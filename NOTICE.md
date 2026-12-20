@@ -1,4 +1,25 @@
-# 来源与第三方组件 · Credits · 謝辞
+<p align="center">
+  <a href="#zh"><img src="docs/assets/readme/lang-zh.svg" width="91" alt="简体中文"></a>
+  <a href="#en"><img src="docs/assets/readme/lang-en.svg" width="91" alt="English"></a>
+  <a href="#ja"><img src="docs/assets/readme/lang-ja.svg" width="91" alt="日本語"></a>
+</p>
+
+<h1 align="center"><img src="docs/assets/readme/brand.svg" alt="译浮if" width="255"><br><strong>来源与鸣谢</strong></h1>
+
+<p align="center"><strong>Credits　·　謝辞</strong></p>
+
+<p align="center">
+  <a href="README.md"><img src="docs/assets/readme/home-zh.svg" width="140" alt="项目首页"></a>
+  <a href="README.en.md"><img src="docs/assets/readme/home-en.svg" width="140" alt="Overview"></a>
+  <a href="README.ja.md"><img src="docs/assets/readme/home-ja.svg" width="140" alt="トップ"></a>
+</p>
+
+
+<a id="zh"></a>
+
+## <img src="docs/assets/readme/credits.svg" width="30" align="absmiddle" alt=""> **简体中文**
+
+更新流程参考了 [ergosphere-it](https://github.com/moeru-ai/ergosphere-it) 的版本发布机制。译浮独立实现了 GitHub 版本检查和下载校验。
 
 - [SimulStreaming](https://github.com/ionic-bond/stream-translator-gpt/tree/4729ff87a3742c657fb122cb11e67ae8f4c0b964/stream_translator_gpt/simul_streaming) 和其中的 [Whisper](https://github.com/openai/whisper) 组件保留 [Charles University 许可](engine/stream_translator_gpt/simul_streaming/LICENCE.txt) 和 [OpenAI 许可](engine/stream_translator_gpt/simul_streaming/simul_whisper/whisper/LICENSE)。桌面端增加了分段音频适配、独立下载目录和按需加载。
 - 选装包通过 [PyPI](https://pypi.org/) 获取 [PyTorch](https://github.com/pytorch/pytorch)、[Transformers](https://github.com/huggingface/transformers)、openai-whisper 和依赖。确切下载文件及哈希见 [扩展清单](engine/asr_wheels.json)。包的许可随安装文件保留。HF 自选仓库需单独核对模型卡和许可。
@@ -22,7 +43,17 @@
 - 新增按需下载的 [Meta M2M100 418M](https://huggingface.co/facebook/m2m100_418M) 和 [jncraton INT8 转换包](https://huggingface.co/jncraton/m2m100_418M-ct2-int8/tree/7c1b2620a4e58dacecbd8bf89cfd6da7eb9eb7b0)，模型页标注 MIT。日中两个方向共用一个模型。
 - [Meta NLLB-200 distilled 600M](https://huggingface.co/facebook/nllb-200-distilled-600M) 和 [skywood INT8 转换包](https://huggingface.co/skywood/nllb-200-distilled-600M-ct2-int8/tree/e114450981f0bf7792f2d00fe81a4d3c1ce05695) 标注 [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/)。该可选模型用于非商业研究，原作者未将其作为生产部署模型发布。应用的 Apache-2.0 不覆盖任何模型。请根据实际用途核对相关许可。
 
-## English
+<p align="center">
+  <a href="README.md"><img src="docs/assets/readme/home-zh.svg" width="140" alt="项目首页"></a>
+  <a href="GUIDE.zh.md"><img src="docs/assets/readme/guide-zh.svg" width="140" alt="使用指南"></a>
+  <a href="CHANGELOG.md"><img src="docs/assets/readme/changes-zh.svg" width="140" alt="更新日志"></a>
+</p>
+
+<a id="en"></a>
+
+## <img src="docs/assets/readme/credits.svg" width="30" align="absmiddle" alt=""> **English**
+
+The update flow was informed by [ergosphere-it](https://github.com/moeru-ai/ergosphere-it). YiFuIF implements its own GitHub release checks and download verification.
 
 Optional M2M100 418M weights by Meta, converted to INT8 by jncraton, are listed under MIT. Meta’s NLLB-200 distilled 600M, converted by skywood, is a noncommercial research option under CC BY-NC 4.0. The model card excludes production deployment from its intended use. Both downloads are separate from the application. See the model cards, pinned versions and license links above.
 
@@ -30,7 +61,17 @@ Optional M2M100 418M weights by Meta, converted to INT8 by jncraton, are listed 
 
 Thanks to Wry, WebView2, Windows bindings, Python, Faster-Whisper, OpenAI Whisper, Silero VAD, CTranslate2, SentencePiece, ONNX Runtime, Argos Translate, OPUS-MT, yt-dlp, PyAV, FFmpeg and the projects above. The English-to-Chinese model derives from OPUS-MT by Jörg Tiedemann and Santhosh Thottingal (2020), under CC BY 4.0. The desktop package omits the unused Stanza component. Design guidance came from UI UX Pro Max. See Cargo.lock and engine/requirements.txt for exact dependencies.
 
-## 日本語
+<p align="center">
+  <a href="README.en.md"><img src="docs/assets/readme/home-en.svg" width="140" alt="Overview"></a>
+  <a href="GUIDE.en.md"><img src="docs/assets/readme/guide-en.svg" width="140" alt="User guide"></a>
+  <a href="CHANGELOG.en.md"><img src="docs/assets/readme/changes-en.svg" width="140" alt="Changelog"></a>
+</p>
+
+<a id="ja"></a>
+
+## <img src="docs/assets/readme/credits.svg" width="30" align="absmiddle" alt=""> **日本語**
+
+更新の仕組みは [ergosphere-it](https://github.com/moeru-ai/ergosphere-it) を参考にしました。GitHub での更新確認とダウンロードの検証は独自に実装しています。
 
 Meta の M2M100 418M（jncraton による INT8 変換）は MIT 表記です。NLLB-200 distilled 600M（skywood による INT8 変換）は CC BY-NC 4.0 で、非商用の研究用です。開発元は本番運用を想定していません。両モデルとも任意で取得します。上記の配布元およびライセンスを参照してください。
 
@@ -39,3 +80,9 @@ Meta の M2M100 418M（jncraton による INT8 変換）は MIT 表記です。N
 上記の各プロジェクトに感謝いたします。英中モデルは Jörg Tiedemann、Santhosh Thottingal 両氏の OPUS-MT（2020、CC BY 4.0）に由来し、パッケージから未使用の Stanza を除外しました。ライブラリ、モデル、ランタイム、コーデックは個別の利用条件に従います。
 
 [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0) · [OPUS-MT](https://github.com/Helsinki-NLP/OPUS-MT) · [FFmpeg licensing](https://ffmpeg.org/legal.html) · [Rust bindings](https://github.com/microsoft/windows-rs) · [CTranslate2](https://github.com/OpenNMT/CTranslate2) · [Faster-Whisper](https://github.com/SYSTRAN/faster-whisper) · [yt-dlp](https://github.com/yt-dlp/yt-dlp)
+
+<p align="center">
+  <a href="README.ja.md"><img src="docs/assets/readme/home-ja.svg" width="140" alt="トップ"></a>
+  <a href="GUIDE.ja.md"><img src="docs/assets/readme/guide-ja.svg" width="140" alt="使い方"></a>
+  <a href="CHANGELOG.ja.md"><img src="docs/assets/readme/changes-ja.svg" width="140" alt="更新履歴"></a>
+</p>

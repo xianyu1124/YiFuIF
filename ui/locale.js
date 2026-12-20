@@ -1,5 +1,94 @@
 'use strict';
 const labels={
+ "正在加载本地引擎":["Loading the local engine","ローカルエンジンを読み込み中"],
+ "更新日志": [
+  "What’s new",
+  "更新履歴"
+ ],
+ "软件更新": [
+  "Software updates",
+  "ソフトウェア更新"
+ ],
+ "检查更新": [
+  "Check for updates",
+  "更新を確認"
+ ],
+ "自动检查更新": [
+  "Check automatically",
+  "自動で更新を確認"
+ ],
+ "关闭更新窗口": [
+  "Close updates",
+  "更新画面を閉じる"
+ ],
+ "下载更新包": [
+  "Download update",
+  "更新版をダウンロード"
+ ],
+ "打开下载目录": [
+  "Open download folder",
+  "保存先を開く"
+ ],
+ "忽略此版本": [
+  "Skip this version",
+  "この版をスキップ"
+ ],
+ "查看更新": [
+  "View update",
+  "更新内容を見る"
+ ],
+ "发现新版本": [
+  "Update available",
+  "新しいバージョンがあります"
+ ],
+ "启动时及每 6 小时检查一次 GitHub。仅下载，不自动安装。": [
+  "Checks GitHub on startup and every 6 hours. Installation is manual.",
+  "起動時と 6 時間ごとに GitHub を確認します。インストールは手動です。"
+ ],
+ "正在检查 GitHub…": [
+  "Checking GitHub…",
+  "GitHub を確認中…"
+ ],
+ "正在下载并校验…": [
+  "Downloading and verifying…",
+  "ダウンロードして検証中…"
+ ],
+ "你正在使用最新版本。": [
+  "You’re up to date.",
+  "最新バージョンです。"
+ ],
+ "暂无正式发布的版本。": [
+  "No stable releases yet.",
+  "正式版はまだ公開されていません。"
+ ],
+ "暂时无法读取 GitHub 发布信息，请稍后重试。": [
+  "GitHub releases are temporarily unavailable. Try again later.",
+  "GitHub のリリース情報を取得できません。しばらくしてから再試行してください。"
+ ],
+ "请检查网络和代理，稍后重试。": [
+  "Check your connection and proxy, then try again.",
+  "ネットワークとプロキシを確認して再試行してください。"
+ ],
+ "更新信息或文件校验失败，未安装。": [
+  "Release information or file verification failed. Nothing was installed.",
+  "更新情報またはファイルの検証に失敗しました。インストールしていません。"
+ ],
+ "发布内容已变化，请重新检查。": [
+  "The release changed. Check again.",
+  "公開内容が変更されました。もう一度確認してください。"
+ ],
+ "已校验。请退出程序，将压缩包解压到新目录。保留旧版，确认运行正常后再迁移数据。": [
+  "Verified. Quit the app and extract the ZIP into a new folder. Keep the old version until you have tested the new one and moved your data.",
+  "検証済みです。アプリを終了し、新しいフォルダーに展開してください。動作確認とデータの移行が終わるまで旧版を残してください。"
+ ],
+ "请检查保存目录权限和剩余空间。": [
+  "Check storage space and write permissions.",
+  "空き容量と書き込み権限をご確認ください。"
+ ],
+ "更新组件不可用，请检查便携包是否完整。": [
+  "Updater unavailable. Check the portable installation.",
+  "更新機能を利用できません。必要なファイルが揃っているか確認してください。"
+ ],
  "识别扩展未安装":["Speech extension required","音声認識拡張が未導入です"],
  "首次安装约 233 MB，另需下载所选模型。":["233 MB plus the chosen model.","約 233 MB、モデルは別途必要です。"],
  "手动填写采样与超时":["Custom sampling and timeout","サンプリングと制限時間を指定"],

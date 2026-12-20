@@ -145,7 +145,7 @@
     <select id="sectionPicker" aria-label="设置分类"><option value="general">常用设置</option><option value="audio">音频与断句</option><option value="models">识别与 GPU</option><option value="services">翻译服务</option><option value="dictionary">术语词典</option><option value="network">网络与登录</option><option value="storage">保存与备份</option></select>
   </div>
   <div id="settingsContent">
-  <div id="sectionTitle"><h2></h2><span>译浮if　0.14.0</span></div>
+  <div id="sectionTitle"><h2></h2><button id="showUpdates" aria-haspopup="dialog"><i data-i="book"></i>更新日志</button></div>
   <div id="modelFeedback" role="status" hidden><div><span></span><progress max="100" aria-label="运行库下载进度" hidden></progress></div><button class="textlink" id="cancelTask">取消</button></div>
   <div id="general" class="settingsPage">
   <section class="group" id="uiLocale">
@@ -501,6 +501,22 @@
 </aside>
 <footer><div class="status" role="status"><span id="dot"></span><span id="message">就绪</span></div>
 <div class="actions"><button id="logs" aria-controls="logDrawer" aria-expanded="false" title="查看调试日志"><i data-i="terminal"></i>日志</button><button id="apply" hidden>应用切换</button><button id="start"><i data-i="play"></i><span>开始翻译</span></button></div></footer>
+<aside id="updateToast" hidden aria-live="polite">
+ <strong id="releaseLabel"></strong><button id="seeUpdate">查看更新</button><button id="laterUpdate">忽略此版本</button>
+</aside>
+<dialog id="updateDialog" aria-labelledby="updateTitle">
+ <div class="updateTop"><i data-i="book"></i><h2 id="updateTitle">软件更新</h2><button id="closeUpdates" aria-label="关闭更新窗口" autofocus>×</button></div>
+ <div class="updateBody">
+  <div class="versionPanel">
+   <div class="versionRow"><b id="installed">译浮if · v0.15.0</b><button id="checkRelease">检查更新</button></div>
+   <div id="updateState" role="status"></div><p id="remoteNotes" hidden></p>
+   <button id="fetchRelease" hidden>下载更新包</button><button id="openRelease" hidden>打开下载目录</button>
+   <label class="updateAuto"><input id="autoUpdates" type="checkbox" checked>自动检查更新</label>
+   <p>启动时及每 6 小时检查一次 GitHub。仅下载，不自动安装。</p>
+  </div>
+  <h3>更新日志</h3><div id="changes"></div>
+ </div>
+</dialog>
 <script>/*LANGUAGE*/
 /*APP*/</script>
 </body></html>

@@ -338,7 +338,7 @@ impl Journal {
                 .min(self.recent.len().saturating_sub(1))
         }
     }
-    pub fn visible(&self, count: usize, latency: bool, only: bool) -> Vec<[String; 2]> {
+    pub fn visible(&self, count: usize, latency: bool, only: bool) -> Vec<[String; 3]> {
         let end = self.recent.len().saturating_sub(self.offset);
         self.recent
             .range(end.saturating_sub(count)..end)
@@ -346,25 +346,24 @@ impl Journal {
             .collect()
     }
 }
-pub fn display(row: &Value, show: bool, only: bool) -> [String; 2] {
+// Original, translation and latency are separate display columns. Never decorate the transcript.
+pub fn display(row: &Value, show: bool, only: bool) -> [String; 3] {
     let a = row["a"].as_str().unwrap_or_default();
     let b = row["b"].as_str().unwrap_or_default();
-    let prefix = |text: &str| match row["latencyMs"].as_u64() {
-        Some(ms) if show => format!("[{ms} ms] {text}"),
-        _ => text.to_owned(),
+    let latency = match row["latencyMs"].as_u64() {
+        Some(ms) if show && ms <= u32::MAX as u64 => format!("{ms} ms"),
+        _ => String::new(),
     };
-    if only {
-        [
-            String::new(),
-            prefix(if b.is_empty() {
-                "译文暂不可用"
-            } else {
-                b
-            }),
-        ]
-    } else {
-        [prefix(a), b.to_owned()]
-    }
+    [
+        if only { String::new() } else { a.to_owned() },
+        if only && b.is_empty() {
+            "译文暂不可用"
+        } else {
+            b
+        }
+        .to_owned(),
+        latency,
+    ]
 }
 fn valid(name: &str) -> bool {
     name.starts_with("Luma-")
@@ -597,7 +596,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(j.visible(2, false, false)[1][0], "line 2");
-        assert_eq!(j.visible(2, true, false)[1][0], "[20 ms] line 2");
+        assert_eq!(j.visible(2, true, false)[1], ["line 2", "测试", "20 ms"]);
         j.scroll(0);
         assert_eq!(j.visible(3, true, false).len(), 3);
         assert_eq!(
@@ -606,11 +605,11 @@ mod tests {
                 true,
                 true
             ),
-            ["", "[42 ms] 翻译"]
+            ["", "翻译", "42 ms"]
         );
         assert_eq!(
             display(&json!({"a":"original","b":""}), false, true),
-            ["", "译文暂不可用"]
+            ["", "译文暂不可用", ""]
         );
         j.close();
         assert_eq!(catalog(&cfg), vec![j.name.clone()]);

@@ -1,22 +1,32 @@
-# 译浮if · 使用指南
+<p align="center">
+  <a href="GUIDE.zh.md"><img src="docs/assets/readme/lang-zh-active.svg" width="91" alt="简体中文"></a>
+  <a href="GUIDE.en.md"><img src="docs/assets/readme/lang-en.svg" width="91" alt="English"></a>
+  <a href="GUIDE.ja.md"><img src="docs/assets/readme/lang-ja.svg" width="91" alt="日本語"></a>
+</p>
 
-[← 产品介绍](README.md)　·　[简体中文](GUIDE.zh.md)　·　[English](GUIDE.en.md)　·　[日本語](GUIDE.ja.md)
+<h1 align="center"><img src="docs/assets/readme/brand.svg" alt="译浮if" width="255"><br><strong>使用指南</strong></h1>
 
-**Windows x64　/　v0.14.0**　从第一句字幕到导出时间轴，按任务查找操作步骤。
+<p align="center">
+  <a href="README.md"><img src="docs/assets/readme/home-zh.svg" width="140" alt="项目首页"></a>
+  <a href="CHANGELOG.md"><img src="docs/assets/readme/changes-zh.svg" width="140" alt="更新日志"></a>
+  <a href="#build"><img src="docs/assets/readme/build-zh.svg" width="140" alt="源码构建"></a>
+  <a href="#help"><img src="docs/assets/readme/help-zh.svg" width="140" alt="常见问题"></a>
+</p>
 
-1. [第一句字幕](#quick)
-2. [选模型与 GPU](#models)
-3. [音源与断句](#input)
-4. [调整悬浮字幕](#captions)
-5. [配置在线服务](#online)
-6. [回看与导出](#export)
-7. [数据与隐私](#privacy)
-8. [常见问题](#help)
-9. [从源码构建](#build)
+<p align="center">
+  <a href="#models"><img src="docs/assets/readme/models-zh.svg" width="244" alt="选模型与 GPU"></a>
+  <a href="#input"><img src="docs/assets/readme/input-zh.svg" width="244" alt="音源与断句"></a>
+  <a href="#captions"><img src="docs/assets/readme/captions-zh.svg" width="244" alt="调整悬浮字幕"></a>
+  <a href="#online"><img src="docs/assets/readme/online-zh.svg" width="244" alt="配置在线服务"></a>
+  <a href="#export"><img src="docs/assets/readme/export-zh.svg" width="244" alt="回看与导出"></a>
+  <a href="#privacy"><img src="docs/assets/readme/privacy-zh.svg" width="244" alt="数据与隐私"></a>
+</p>
+
+<p align="center"><strong>Windows x64　·　v0.15.0</strong></p>
 
 <a id="quick"></a>
 
-## 01　第一句字幕
+## <img src="docs/assets/readme/start.svg" width="30" align="absmiddle" alt=""> **第一句字幕**
 
 ### 从完整便携包开始
 
@@ -32,7 +42,7 @@
 
 <a id="models"></a>
 
-## 02　选模型与 GPU
+## <img src="docs/assets/readme/nav.svg" width="30" align="absmiddle" alt=""> **选模型与 GPU**
 
 ### 先选识别，再选翻译
 
@@ -52,7 +62,7 @@
 
 <a id="input"></a>
 
-## 03　音源与断句
+## <img src="docs/assets/readme/start.svg" width="30" align="absmiddle" alt=""> **音源与断句**
 
 ### 电脑、麦克风或本地文件
 
@@ -68,7 +78,7 @@
 
 <a id="captions"></a>
 
-## 04　调整悬浮字幕
+## <img src="docs/assets/readme/screen.svg" width="30" align="absmiddle" alt=""> **调整悬浮字幕**
 
 ### 位置、颜色和行数
 
@@ -80,13 +90,11 @@
 
 ### 毫秒数代表什么
 
-从这句最后一帧音频进入程序算到生成字幕，包含排队和推理。播放器缓冲与屏幕刷新不计入。预览中的数字是示例。
-
-![调整悬浮字幕](docs/assets/style.png)
+左侧数值是从一句话的最后一帧音频进入程序，到该句字幕生成所用的时间，包含排队和推理，不含播放器缓冲和屏幕刷新。可在「字幕样式」中关闭。示例数值不代表实测性能。
 
 <a id="online"></a>
 
-## 05　配置在线服务
+## <img src="docs/assets/readme/nav.svg" width="30" align="absmiddle" alt=""> **配置在线服务**
 
 ### 选择提供方
 
@@ -102,7 +110,7 @@
 
 <a id="export"></a>
 
-## 06　回看与导出
+## <img src="docs/assets/readme/credits.svg" width="30" align="absmiddle" alt=""> **回看与导出**
 
 ### 保存一条可编辑的时间轴
 
@@ -120,7 +128,7 @@
 
 <a id="privacy"></a>
 
-## 07　数据与隐私
+## <img src="docs/assets/readme/secure.svg" width="30" align="absmiddle" alt=""> **数据与隐私**
 
 ### 哪些内容会离开电脑
 
@@ -136,7 +144,7 @@ Windows 当前账户加密保护配置与会话。字幕、备份和日志是明
 
 <a id="help"></a>
 
-## 08　常见问题
+## <img src="docs/assets/readme/agreement.svg" width="30" align="absmiddle" alt=""> **常见问题**
 
 ### 没有字幕
 
@@ -152,7 +160,7 @@ Windows 当前账户加密保护配置与会话。字幕、备份和日志是明
 
 <a id="build"></a>
 
-## 09　从源码构建
+## <img src="docs/assets/readme/screen.svg" width="30" align="absmiddle" alt=""> **从源码构建**
 
 ### 准备 Windows x64 环境
 
@@ -178,4 +186,25 @@ node tools/docs.cjs
 
 [查看上游参数对照表（中文）](UPSTREAM.md)
 
-[测试报告](QA.md)　·　[安全反馈](SECURITY.md)　·　[使用协议](TERMS.md)　·　[来源与鸣谢](NOTICE.md)
+<a id="updates"></a>
+
+## <img src="docs/assets/readme/spark.svg" width="30" align="absmiddle" alt=""> **软件更新**
+
+### 第一次升级
+
+从 v0.14.0 或更早版本升级时，先手动安装一次带更新功能的完整便携包。打开「设置 → 更新日志」，可查看当前版本和历史改动。
+
+### 检查和下载
+
+启动时及运行期间每 6 小时检查一次 GitHub。无需登录，可关闭自动检查。只有版本号更高、附带 Windows x64 便携包的正式版才会提示更新。
+
+### 保留旧版
+
+收到通知后点「下载更新包」。文件大小和 SHA-256 校验通过后，点「打开下载目录」。退出程序，将新版解压到新目录。先备份 Data，再按需迁移设置和模型。保留旧目录，出现问题可启动旧版。
+
+<p align="center">
+  <a href="README.md"><img src="docs/assets/readme/home-zh.svg" width="140" alt="项目首页"></a>
+  <a href="CHANGELOG.md"><img src="docs/assets/readme/changes-zh.svg" width="140" alt="更新日志"></a>
+</p>
+
+[使用协议](TERMS.md)　·　[安全反馈](SECURITY.md)　·　[项目鸣谢](NOTICE.md)

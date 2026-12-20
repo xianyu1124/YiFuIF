@@ -104,7 +104,7 @@ const html=read('index.html').replace('<!--ICON-->',read('icon.svg')).replace('/
           if(el.scrollWidth>el.clientWidth+2)bad.push([el.id||el.className||el.tagName,el.scrollWidth-el.clientWidth]);
           if(el.tagName==='BUTTON'&&el.scrollHeight>el.clientHeight+2)bad.push([el.innerText,'height'])
         }
-        const leftover=locale==='en'?document.body.innerText.split('\n').filter(x=>/[\u3400-\u9fff]/.test(x)&&!/(译浮|^简体中文|^日本語|東京|山の|字幕=caption|日本語|星=|キップ=|下一|太阳正落|山の向こう)/.test(x)):[];
+        const leftover=locale==='en'?document.body.innerText.split('\n').filter(x=>/[\u3400-\u9fff]/.test(x)&&!/(译浮|^简体中文|^日本語|東京|山の|字幕=caption|日本語|星=|キップ=|下一|太阳缓缓落到山后。|山の向こう)/.test(x)):[];
         return {bad,leftover}
       },page);
       count++;

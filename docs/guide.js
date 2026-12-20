@@ -49,7 +49,7 @@ const chapters={
         "点不到字幕怎么办",
         "右键托盘猫图标，取消「字幕点击穿透」即可继续拖动和回看。滚轮向上回看，右键返回最新。仅显示译文时，原始双语记录仍保留。",
         "毫秒数代表什么",
-        "从这句最后一帧音频进入程序算到生成字幕，包含排队和推理。播放器缓冲与屏幕刷新不计入。预览中的数字是示例。"
+        "左侧数值是从一句话的最后一帧音频进入程序，到该句字幕生成所用的时间，包含排队和推理，不含播放器缓冲和屏幕刷新。可在「字幕样式」中关闭。示例数值不代表实测性能。"
       ]
     },
     {
@@ -107,6 +107,18 @@ const chapters={
         "准备 Windows x64 环境",
         "安装 Rust MSVC 工具链、Visual Studio C++ 生成工具、Windows SDK、WebView2 Runtime 和 uv。在源码根目录打开 PowerShell，首次构建需要联网。"
       ]
+    },
+    {
+      "id": "updates",
+      "title": "软件更新",
+      "steps": [
+        "第一次升级",
+        "从 v0.14.0 或更早版本升级时，先手动安装一次带更新功能的完整便携包。打开「设置 → 更新日志」，可查看当前版本和历史改动。",
+        "检查和下载",
+        "启动时及运行期间每 6 小时检查一次 GitHub。无需登录，可关闭自动检查。只有版本号更高、附带 Windows x64 便携包的正式版才会提示更新。",
+        "保留旧版",
+        "收到通知后点「下载更新包」。文件大小和 SHA-256 校验通过后，点「打开下载目录」。退出程序，将新版解压到新目录。先备份 Data，再按需迁移设置和模型。保留旧目录，出现问题可启动旧版。"
+      ]
     }
   ],
   "en": [
@@ -157,7 +169,7 @@ const chapters={
         "When clicks go through",
         "Right-click the tray cat and disable click-through to drag or review captions. Scroll up for history and right-click to return to live captions. Translation-only display keeps the bilingual record.",
         "What the milliseconds mean",
-        "The counter runs from the final audio frame entering the app to the caption being generated. It includes queuing and inference, excluding player buffering and screen refresh. Preview values are examples."
+        "The number on the left measures time from receipt of the last audio frame to caption generation. It includes queuing and inference but excludes player buffering and display refresh. Hide it in caption settings. Preview numbers are examples."
       ]
     },
     {
@@ -215,6 +227,18 @@ const chapters={
         "Prepare Windows x64",
         "Install the Rust MSVC toolchain, Visual Studio C++ Build Tools, Windows SDK, WebView2 Runtime and uv. Open PowerShell in the repository root. The first build requires internet access."
       ]
+    },
+    {
+      "id": "updates",
+      "title": "Software updates",
+      "steps": [
+        "Upgrading for the first time",
+        "If you use v0.14.0 or earlier, install a full portable build with update support once. Open Settings → What’s new to see the installed version and release history.",
+        "Check and download",
+        "The app checks GitHub at startup and every six hours while running. No sign-in is required. You can turn off automatic checks. Only newer stable releases with a Windows x64 package trigger a notification.",
+        "Keep the previous version",
+        "Choose Download update. After the size and SHA-256 checks pass, open the download folder. Quit the app and extract the ZIP into a new folder. Back up Data before moving your settings and models. Keep the old folder so you can switch back."
+      ]
     }
   ],
   "ja": [
@@ -265,7 +289,7 @@ const chapters={
         "クリックできないとき",
         "トレイの猫を右クリックしてクリック透過を解除すると、再び移動や履歴の確認ができます。上にスクロールして履歴へ、右クリックで最新へ戻ります。訳文のみの表示でも二言語の記録は残ります。",
         "ミリ秒表示の意味",
-        "最後の音声フレームを受け取ってから字幕を生成するまでの待ち時間と推論時間です。プレーヤーのバッファーと画面の更新は含みません。プレビューの数値は例です。"
+        "左端の数値は、各発話の最後の音声フレームを受け取ってから字幕を生成するまでの時間です。処理待ちと推論の時間を含み、プレーヤーのバッファリングや画面の更新時間は含みません。字幕の設定で非表示にできます。プレビューの値は一例です。"
       ]
     },
     {
@@ -322,6 +346,18 @@ const chapters={
       "steps": [
         "Windows x64 の準備",
         "Rust MSVC ツールチェーン、Visual Studio C++ ビルドツール、Windows SDK、WebView2 Runtime、uv をインストールします。ソースのルートで PowerShell を開きます。初回ビルドにはネット接続が必要です。"
+      ]
+    },
+    {
+      "id": "updates",
+      "title": "ソフトウェアの更新",
+      "steps": [
+        "初めて更新する場合",
+        "v0.14.0 以前をお使いの場合は、更新機能を備えたポータブル版を一度手動で導入してください。「設定 → 更新履歴」で現在のバージョンと変更点を確認できます。",
+        "更新の確認とダウンロード",
+        "起動時と起動中は 6 時間ごとに GitHub を確認します。ログインは不要です。自動確認はオフにできます。Windows x64 版の ZIP が付いた新しい正式版があるときに通知します。",
+        "旧版を残す",
+        "通知から「更新版をダウンロード」を選びます。サイズと SHA-256 の照合後、保存先を開きます。アプリを終了し、別のフォルダーに展開してください。Data をバックアップしてから、必要な設定とモデルを移行します。旧版のフォルダーを残しておくと、問題が発生したときに元に戻せます。"
       ]
     }
   ]

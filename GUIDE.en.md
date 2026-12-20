@@ -1,22 +1,32 @@
-# 译浮if · User guide
+<p align="center">
+  <a href="GUIDE.zh.md"><img src="docs/assets/readme/lang-zh.svg" width="91" alt="简体中文"></a>
+  <a href="GUIDE.en.md"><img src="docs/assets/readme/lang-en-active.svg" width="91" alt="English"></a>
+  <a href="GUIDE.ja.md"><img src="docs/assets/readme/lang-ja.svg" width="91" alt="日本語"></a>
+</p>
 
-[← Overview](README.en.md)　·　[简体中文](GUIDE.zh.md)　·　[English](GUIDE.en.md)　·　[日本語](GUIDE.ja.md)
+<h1 align="center"><img src="docs/assets/readme/brand.svg" alt="译浮if" width="255"><br><strong>User guide</strong></h1>
 
-**Windows x64　/　v0.14.0**　From the first caption to a timed export. Find steps by task or setting.
+<p align="center">
+  <a href="README.en.md"><img src="docs/assets/readme/home-en.svg" width="140" alt="Overview"></a>
+  <a href="CHANGELOG.en.md"><img src="docs/assets/readme/changes-en.svg" width="140" alt="Changelog"></a>
+  <a href="#build"><img src="docs/assets/readme/build-en.svg" width="140" alt="Build"></a>
+  <a href="#help"><img src="docs/assets/readme/help-en.svg" width="140" alt="Help"></a>
+</p>
 
-1. [Your first caption](#quick)
-2. [Models and GPU](#models)
-3. [Audio and segmentation](#input)
-4. [Style the overlay](#captions)
-5. [Online services](#online)
-6. [History and export](#export)
-7. [Data and privacy](#privacy)
-8. [Troubleshooting](#help)
-9. [Build from source](#build)
+<p align="center">
+  <a href="#models"><img src="docs/assets/readme/models-en.svg" width="244" alt="Models and GPU"></a>
+  <a href="#input"><img src="docs/assets/readme/input-en.svg" width="244" alt="Audio and segmentation"></a>
+  <a href="#captions"><img src="docs/assets/readme/captions-en.svg" width="244" alt="Style the overlay"></a>
+  <a href="#online"><img src="docs/assets/readme/online-en.svg" width="244" alt="Online services"></a>
+  <a href="#export"><img src="docs/assets/readme/export-en.svg" width="244" alt="History and export"></a>
+  <a href="#privacy"><img src="docs/assets/readme/privacy-en.svg" width="244" alt="Data and privacy"></a>
+</p>
+
+<p align="center"><strong>Windows x64　·　v0.15.0</strong></p>
 
 <a id="quick"></a>
 
-## 01　Your first caption
+## <img src="docs/assets/readme/start.svg" width="30" align="absmiddle" alt=""> **Your first caption**
 
 ### Start with the portable folder
 
@@ -32,7 +42,7 @@ Play speech you have permission to use, start translation and show the overlay. 
 
 <a id="models"></a>
 
-## 02　Models and GPU
+## <img src="docs/assets/readme/nav.svg" width="30" align="absmiddle" alt=""> **Models and GPU**
 
 ### Recognition and translation are separate
 
@@ -52,7 +62,7 @@ Whisper, SimulStreaming and HF ASR share a CPU extension of about 233 MB, plus m
 
 <a id="input"></a>
 
-## 03　Audio and segmentation
+## <img src="docs/assets/readme/start.svg" width="30" align="absmiddle" alt=""> **Audio and segmentation**
 
 ### Desktop, microphone or file
 
@@ -68,7 +78,7 @@ Start with natural pauses. Try shorter phrases for less waiting or longer senten
 
 <a id="captions"></a>
 
-## 04　Style the overlay
+## <img src="docs/assets/readme/screen.svg" width="30" align="absmiddle" alt=""> **Style the overlay**
 
 ### Position, color and lines
 
@@ -80,13 +90,11 @@ Right-click the tray cat and disable click-through to drag or review captions. S
 
 ### What the milliseconds mean
 
-The counter runs from the final audio frame entering the app to the caption being generated. It includes queuing and inference, excluding player buffering and screen refresh. Preview values are examples.
-
-![Style the overlay](docs/assets/style.png)
+The number on the left measures time from receipt of the last audio frame to caption generation. It includes queuing and inference but excludes player buffering and display refresh. Hide it in caption settings. Preview numbers are examples.
 
 <a id="online"></a>
 
-## 05　Online services
+## <img src="docs/assets/readme/nav.svg" width="30" align="absmiddle" alt=""> **Online services**
 
 ### Choose the provider
 
@@ -102,7 +110,7 @@ Network settings apply to streams, downloads, API calls and messages. Use system
 
 <a id="export"></a>
 
-## 06　History and export
+## <img src="docs/assets/readme/credits.svg" width="30" align="absmiddle" alt=""> **History and export**
 
 ### Keep an editable timeline
 
@@ -120,7 +128,7 @@ Under Storage, enable CQHTTP, Discord or Telegram only if you intend to share ca
 
 <a id="privacy"></a>
 
-## 07　Data and privacy
+## <img src="docs/assets/readme/secure.svg" width="30" align="absmiddle" alt=""> **Data and privacy**
 
 ### What leaves this PC
 
@@ -136,7 +144,7 @@ Windows user encryption protects settings and sessions. Captions, backups and lo
 
 <a id="help"></a>
 
-## 08　Troubleshooting
+## <img src="docs/assets/readme/agreement.svg" width="30" align="absmiddle" alt=""> **Troubleshooting**
 
 ### No captions
 
@@ -152,7 +160,7 @@ Verify the base URL, model ID and key. Restore default advanced parameters. If t
 
 <a id="build"></a>
 
-## 09　Build from source
+## <img src="docs/assets/readme/screen.svg" width="30" align="absmiddle" alt=""> **Build from source**
 
 ### Prepare Windows x64
 
@@ -178,4 +186,25 @@ node tools/docs.cjs
 
 [Upstream option map (Chinese)](UPSTREAM.md)
 
-[QA report](QA.md)　·　[Security](SECURITY.md)　·　[Terms](TERMS.md)　·　[Credits](NOTICE.md)
+<a id="updates"></a>
+
+## <img src="docs/assets/readme/spark.svg" width="30" align="absmiddle" alt=""> **Software updates**
+
+### Upgrading for the first time
+
+If you use v0.14.0 or earlier, install a full portable build with update support once. Open Settings → What’s new to see the installed version and release history.
+
+### Check and download
+
+The app checks GitHub at startup and every six hours while running. No sign-in is required. You can turn off automatic checks. Only newer stable releases with a Windows x64 package trigger a notification.
+
+### Keep the previous version
+
+Choose Download update. After the size and SHA-256 checks pass, open the download folder. Quit the app and extract the ZIP into a new folder. Back up Data before moving your settings and models. Keep the old folder so you can switch back.
+
+<p align="center">
+  <a href="README.en.md"><img src="docs/assets/readme/home-en.svg" width="140" alt="Overview"></a>
+  <a href="CHANGELOG.en.md"><img src="docs/assets/readme/changes-en.svg" width="140" alt="Changelog"></a>
+</p>
+
+[Terms](TERMS.md#en)　·　[Security](SECURITY.md#en)　·　[Credits](NOTICE.md#en)
