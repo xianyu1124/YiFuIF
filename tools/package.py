@@ -1,0 +1,156 @@
+"""Build from the project root using the .runtime Python 3.12 environment."""
+import hashlib
+from pathlib import Path
+import shutil
+import struct
+import sys
+import os
+import subprocess
+from zipfile import ZipFile, ZIP_DEFLATED
+from urllib.request import Request, urlopen
+
+ROOT = Path(__file__).resolve().parents[1]
+OUT = ROOT/'dist'/'LumaCaption'
+MODEL = ROOT/'models'
+PROGRAM = 'YiFuIF.exe'
+ICON = ROOT/'ui/Luma.ico'
+
+
+def icon_path():
+    # A new path on artwork changes also invalidates the Windows shortcut cache.
+    digest=hashlib.sha256(ICON.read_bytes()).hexdigest()[:12]
+    return Path('icons')/f'YiFuIF-{digest}.ico'
+
+
+def verify_brand(executable):
+    data=executable.read_bytes()
+    ico=ICON.read_bytes()
+    magic,kind,count=struct.unpack_from('<HHH',ico)
+    if (magic,kind)!=(0,1) or not count or (ROOT/'ui/icon.svg').read_bytes() not in data:
+        raise RuntimeError('Missing icon or header artwork. Rebuild the release.')
+    sizes=set()
+    for i in range(count):
+        width,height,size,offset=struct.unpack_from('<BB6xII',ico,6+i*16)
+        if width!=height or not size or offset+size>len(ico) or ico[offset:offset+size] not in data:
+            raise RuntimeError('The executable and the packaged icon differ. Rebuild the release.')
+        sizes.add(width or 256)
+    if not {16,20,24,32,40,48,64,96,128,256}<=sizes:
+        raise RuntimeError('Incomplete Windows icon sizes')
+SKIP = shutil.ignore_patterns('__pycache__','*.pyc','*.pyo','*.pdb','_virtualenv*','direct_url.json',
+                              'tests','test','idlelib','turtledemo','ensurepip','tkinter','_tkinter.pyd',
+                              'tk86t.dll','tcl86t.dll','site-packages')
+WHISPER = 'https://huggingface.co/Systran/faster-whisper-tiny/resolve/d90ca5fe260221311c53c58e660288d3deb8d356/'
+WEIGHTS = {
+    'config.json':'a73a28cdfe1c43ccc7202fa333d1f89c202477271407ae9a7f19afa52039cac8',
+    'vocabulary.txt':'34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913',
+    'tokenizer.json':'fb7b63191e9bb045082c79fd742a3106a12c99513ab30df4a0d47fa6cb6fd0ab',
+    'model.bin':'dcb76c6586fc06cbdac6dd21f14cfd129cc4cdd9dce19bf4ffa62e59cbe6e6d1'
+}
+
+
+def fetch(url, target, digest):
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if not target.exists():
+        part = target.with_suffix('.part')
+        with urlopen(Request(url,headers={'User-Agent':'YiFuIF/0.13.0 (Windows; x64)'}),timeout=180) as src, part.open('wb') as dst:
+            shutil.copyfileobj(src,dst)
+        if hashlib.sha256(part.read_bytes()).hexdigest()!=digest:
+            raise ValueError(f'Incomplete download: {target}')
+        part.replace(target)
+    if hashlib.sha256(target.read_bytes()).hexdigest()!=digest:
+        raise ValueError(f'Checksum mismatch: {target}')
+
+
+def models():
+    for name,digest in WEIGHTS.items():
+        fetch(WHISPER+name,MODEL/'whisper-tiny'/name,digest)
+    copy(MODEL/'whisper-tiny',OUT/'models'/'whisper-tiny')
+
+
+def copy(src,dst):
+    shutil.copytree(src,dst,dirs_exist_ok=True,ignore=SKIP)
+
+
+def package():
+    if sys.version_info[:2]!=(3,12) or sys.prefix==sys.base_prefix:
+        raise RuntimeError('Use .runtime/Scripts/python.exe')
+    base=Path(sys.base_prefix)
+    rt=OUT/'runtime'
+    rt.mkdir(parents=True,exist_ok=True)
+    for name in ('python.exe','python312.dll','python3.dll','vcruntime140.dll','vcruntime140_1.dll','LICENSE.txt'):
+        shutil.copy2(base/name,rt/name)
+    for sub in ['DLLs','Lib']:
+        copy(base/sub,rt/sub)
+    copy(Path(sys.prefix)/'Lib/site-packages',rt/'Lib/site-packages')
+    models()
+
+
+def benchmark_sample():
+    # Offline Windows speech synthesis, with no microphone or network access.
+    sample=OUT/'engine'/'benchmark.wav'
+    if sample.is_file():
+        return
+    powershell=Path(os.environ['SystemRoot'])/'System32/WindowsPowerShell/v1.0/powershell.exe'
+    script="""$ErrorActionPreference='Stop'
+Add-Type -AssemblyName System.Speech
+$s = New-Object System.Speech.Synthesis.SpeechSynthesizer
+try {
+  $voice = $s.GetInstalledVoices() | Where-Object { $_.Enabled -and $_.VoiceInfo.Culture.TwoLetterISOLanguageName -eq 'en' } | Select-Object -First 1
+  if($voice){$s.SelectVoice($voice.VoiceInfo.Name)}
+  $format = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(22050,16,1)
+  $s.SetOutputToWaveFile($env:LUMA_SAMPLE, $format)
+  $s.Speak('Hello, welcome to our meeting. The weather is beautiful today.')
+} finally { $s.Dispose() }"""
+    subprocess.run([str(powershell),'-NoProfile','-NonInteractive','-Command',script],
+                   check=True,timeout=30,env=dict(os.environ,LUMA_SAMPLE=str(sample)))
+
+
+def archive():
+    target=OUT.with_suffix('.zip')
+    icon=icon_path()
+    with ZipFile(target,'w',compression=ZIP_DEFLATED,compresslevel=5) as z:
+        for p in sorted(OUT.rglob('*')):
+            rel=p.relative_to(OUT)
+            include_engine=rel.parts[0]=="engine" and (p.suffix==".py" or p.name in ("LICENSE","requirements.txt","models.json","translations.json","benchmark.wav"))
+            if p.is_file() and (include_engine or rel==icon or rel.parts[0]=="runtime" or (rel.parts[:2]==("models","whisper-tiny") and p.name in WEIGHTS) or (rel.parts[:2] == ("docs","assets") and rel.suffix in (".svg",".png")) or str(rel) in (PROGRAM,"QA.md","README.md","NOTICE.md","UPSTREAM.md","LICENSE","NOTICE","TERMS.md","SECURITY.md","README.en.md","README.ja.md","GUIDE.zh.md")) and "__pycache__" not in rel.parts:
+                z.write(p,p.relative_to(OUT.parent))
+    with ZipFile(target) as z:
+        bad=z.testzip()
+        if bad:
+            raise RuntimeError(bad)
+    with target.open('rb') as f:
+        print('archive',target.stat().st_size,'sha256',hashlib.file_digest(f,'sha256').hexdigest())
+
+
+if __name__=='__main__':
+    if '--update' not in sys.argv:
+        package()
+    copy(ROOT/'engine',OUT/'engine')
+    sys.path.insert(0,str(OUT/'engine'))
+    import gpu_runtime
+    gpu_runtime.restore_cpp(OUT/'runtime')
+    gpu_runtime.require_core()
+    benchmark_sample()
+    executable=ROOT/'target/release/LumaCaption.exe'
+    verify_brand(executable)
+    installed=OUT/PROGRAM
+    icon=OUT/icon_path()
+    icon.parent.mkdir(parents=True,exist_ok=True)
+    shutil.copy2(ICON,icon)
+    if not installed.exists() or installed.read_bytes()!=executable.read_bytes():
+        shutil.copy2(executable,installed)
+    # Preserve the previous entry point on upgrades. New ZIPs have one EXE.
+    legacy=OUT/'LumaCaption.exe'
+    if legacy.is_file() and legacy.read_bytes()!=executable.read_bytes():
+        try:
+            shutil.copy2(executable,legacy)
+        except PermissionError:
+            print('Existing LumaCaption.exe is in use. Restart with '+PROGRAM)
+    for name in ['README.md','NOTICE.md','QA.md','UPSTREAM.md','LICENSE','NOTICE','TERMS.md','SECURITY.md','README.en.md','README.ja.md','GUIDE.zh.md']:
+        if (ROOT/name).exists():
+            shutil.copy2(ROOT/name,OUT/name)
+    if (ROOT/'docs/assets').is_dir():
+        copy(ROOT/'docs/assets',OUT/'docs/assets')
+    print('folder',sum(p.stat().st_size for p in OUT.rglob('*') if p.is_file()),flush=True)
+    if '--zip' in sys.argv:
+        archive()

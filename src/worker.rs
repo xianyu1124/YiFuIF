@@ -1,0 +1,363 @@
+use crate::{data_dir, Bus};
+use serde_json::{json, Value};
+use std::{
+    io::{self, BufRead, BufReader, Write},
+    mem::size_of,
+    os::windows::{io::AsRawHandle, process::CommandExt},
+    path::PathBuf,
+    process::{Command, Stdio},
+    ptr::{null, null_mut},
+    thread,
+};
+use windows_sys::Win32::{
+    Foundation::*,
+    System::{JobObjects::*, Threading::CREATE_NO_WINDOW},
+};
+
+pub struct Job(HANDLE, #[cfg(test)] u32);
+#[cfg(test)]
+impl Job {
+    pub fn pid(&self) -> u32 {
+        self.1
+    }
+    fn record_pid(mut self, pid: u32) -> Self {
+        self.1 = pid;
+        self
+    }
+}
+impl Drop for Job {
+    fn drop(&mut self) {
+        unsafe {
+            CloseHandle(self.0);
+        }
+    }
+}
+impl Job {
+    unsafe fn create() -> io::Result<Self> {
+        let handle = CreateJobObjectW(null(), null());
+        if handle.is_null() {
+            return Err(io::Error::last_os_error());
+        }
+        let job = Job(
+            handle,
+            #[cfg(test)]
+            0,
+        );
+        let mut info = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+        info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        if SetInformationJobObject(
+            handle,
+            JobObjectExtendedLimitInformation,
+            (&info as *const JOBOBJECT_EXTENDED_LIMIT_INFORMATION).cast(),
+            size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as _,
+        ) == 0
+        {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(job)
+    }
+}
+
+pub fn paths() -> (PathBuf, PathBuf) {
+    let exe = std::env::current_exe().unwrap();
+    let dir = exe.parent().unwrap();
+    let py = dir.join("runtime/python.exe");
+    #[cfg(test)]
+    {
+        let package = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("dist/LumaCaption");
+        if package.join("runtime/python.exe").is_file() {
+            return (package.join("runtime/python.exe"), package);
+        }
+    }
+    if !py.is_file() {
+        if let Some(dev) = dir
+            .ancestors()
+            .take(3)
+            .find(|path| path.ends_with("target"))
+            .and_then(|t| t.parent())
+        {
+            if dev.join("Cargo.toml").is_file() {
+                return (dev.join(".runtime/Scripts/python.exe"), dev.to_owned());
+            }
+        }
+    }
+    (py, dir.to_owned())
+}
+
+pub fn start(c: &Value, id: u64, bus: Bus) -> io::Result<Job> {
+    let mut config = worker_config(c);
+    crate::session::attach(&mut config);
+    launch(config, id, bus)
+}
+
+// Report missing bootstrap files even when Python cannot start to run its own checks.
+pub fn missing_bootstrap(app: &std::path::Path, python: &std::path::Path) -> Option<&'static str> {
+    let present = |p: &std::path::Path| p.metadata().is_ok_and(|m| m.is_file() && m.len() > 0);
+    if !present(python) {
+        return Some("runtime/python.exe");
+    }
+    if python.starts_with(app.join("runtime")) {
+        for name in [
+            "runtime/python312.dll",
+            "runtime/Lib/encodings/__init__.py",
+            "runtime/vcruntime140.dll",
+            "runtime/vcruntime140_1.dll",
+        ] {
+            if !present(&app.join(name)) {
+                return Some(name);
+            }
+        }
+    }
+    [
+        "engine/run.py",
+        "engine/hardware.py",
+        "engine/gpu_runtime.py",
+        "engine/models.json",
+        "engine/model_store.py",
+        "engine/translations.json",
+        "engine/translation_store.py",
+        "engine/glossary.py",
+        "engine/stream_translator_gpt/audio_slicer.py",
+        "engine/stream_translator_gpt/audio_getter.py",
+        "engine/stream_translator_gpt/common.py",
+    ]
+    .into_iter()
+    .find(|name| !present(&app.join(name)))
+}
+
+pub fn launch(config: Value, id: u64, bus: Bus) -> io::Result<Job> {
+    let (py, dir) = paths();
+    let home = data_dir();
+    std::fs::create_dir_all(home.join("Temp"))?;
+    std::fs::create_dir_all(home.join("Cache"))?;
+    let job = unsafe { Job::create()? };
+    let mut child = Command::new(py)
+        .current_dir(&dir)
+        .args(["-E", "-s", "-B", "-u", "-X", "utf8", "engine/run.py"])
+        .env("LUMA_HOME", &home)
+        .env("CUDA_CACHE_PATH", home.join("Cache/cuda"))
+        .env("CUDA_MODULE_LOADING", "LAZY")
+        .env("HF_HOME", home.join("Cache/huggingface"))
+        .env("XDG_CACHE_HOME", home.join("Cache"))
+        .env("TEMP", home.join("Temp"))
+        .env("TMP", home.join("Temp"))
+        .env("TMPDIR", home.join("Temp"))
+        .env_remove("IMAGEIO_FFMPEG_EXE")
+        .env_remove("HIP_PATH")
+        .env_remove("CUDA_PATH")
+        .env_remove("CUDA_HOME")
+        .env("YTDLP_NO_PLUGINS", "1")
+        .env_remove("LUMA_TEST")
+        .env("HF_HUB_DISABLE_IMPLICIT_TOKEN", "1")
+        .env("HF_HUB_DISABLE_TELEMETRY", "1")
+        .env("OMP_NUM_THREADS", "1")
+        .env("OPENBLAS_NUM_THREADS", "1")
+        .env("OMP_WAIT_POLICY", "PASSIVE")
+        .env("KMP_BLOCKTIME", "0")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .creation_flags(CREATE_NO_WINDOW)
+        .spawn()?;
+    if unsafe { AssignProcessToJobObject(job.0, child.as_raw_handle()) } == 0 {
+        let e = io::Error::last_os_error();
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err(e);
+    }
+    #[cfg(test)]
+    let job = Job::record_pid(job, child.id());
+    let mut pipe = child.stdin.take().unwrap();
+    let out = child.stdout.take().unwrap();
+    thread::spawn(move || {
+        let _ = writeln!(pipe, "{config}");
+        drop(pipe);
+        let mut done = false;
+        for line in BufReader::new(out).lines().map_while(Result::ok) {
+            if let Ok(msg) = serde_json::from_str::<Value>(&line) {
+                if msg["kind"] == "done" || msg["kind"] == "error" {
+                    done = true
+                }
+                if !bus.send(id, msg) {
+                    break;
+                }
+            }
+        }
+        let status = child.wait().ok().and_then(|s| s.code());
+        if !done {
+            bus.send(id,json!({"kind":"error","text":format!("引擎意外退出（{}），请检查运行库是否完整",status.unwrap_or(-1))}));
+        }
+    });
+    Ok(job)
+}
+
+fn worker_config(c: &Value) -> Value {
+    let mut config = c.clone();
+    if let Some(map) = config.as_object_mut() {
+        for k in [
+            "_books",
+            "uiLanguage",
+            "recordDir",
+            "backupDir",
+            "_profiles",
+            "lastBenchmark",
+            "benchmarks",
+            "ytSession",
+            "ytExpiry",
+            "position",
+        ] {
+            map.remove(k);
+        }
+    }
+    // Never forward an inactive service's key.
+    for (service, field) in [
+        ("gpt", "gptKey"),
+        ("gemini", "geminiKey"),
+        ("custom", "customKey"),
+    ] {
+        if config["service"] != service {
+            config[field] = Value::Null
+        }
+    }
+    if config["asr"] != "api" {
+        config["asrKey"] = Value::Null
+    }
+    if config["asr"] != "speech" {
+        config["speechKey"] = Value::Null;
+        config["speechEndpoint"] = Value::Null;
+    }
+    if c["source"] != "url" {
+        config["url"] = Value::Null
+    }
+    if c["source"] != "file" {
+        config["file"] = Value::Null
+    }
+    if c["service"] == "off" || c["useTerms"] == false {
+        config["terms"] = json!("");
+    }
+    if c["service"] != "custom" {
+        config["endpoint"] = Value::Null
+    }
+    config
+}
+
+pub unsafe fn pick(owner: HWND) -> Option<String> {
+    pick_kind(owner, false)
+}
+pub unsafe fn pick_kind(owner: HWND, cookie: bool) -> Option<String> {
+    use windows_sys::Win32::UI::Controls::Dialogs::*;
+    let mut path = vec![0u16; 32768];
+    let filter = if cookie {
+        crate::wide("YouTube Cookies（Netscape 文本）\0*.txt;*.cookies\0\0")
+    } else {
+        crate::wide("视频与音频\0*.mp4;*.mkv;*.avi;*.mov;*.webm;*.flv;*.mp3;*.wav;*.flac;*.aac;*.m4a;*.ogg;*.wma;*.opus;*.ts\0全部文件\0*.*\0")
+    };
+    let mut ofn = OPENFILENAMEW {
+        hwndOwner: owner,
+        lStructSize: size_of::<OPENFILENAMEW>() as _,
+        lpstrFilter: filter.as_ptr(),
+        lpstrFile: path.as_mut_ptr(),
+        nMaxFile: path.len() as _,
+        Flags: OFN_EXPLORER | OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR | OFN_PATHMUSTEXIST,
+        ..Default::default()
+    };
+    if GetOpenFileNameW(&mut ofn) == 0 {
+        return None;
+    }
+    Some(String::from_utf16_lossy(
+        &path[..path.iter().position(|c| *c == 0)?],
+    ))
+}
+
+// Bind the entire configuration (including API keys and links) to this Windows account.
+pub fn protect(data: &[u8], encrypt: bool) -> io::Result<Vec<u8>> {
+    use windows_sys::Win32::Security::Cryptography::*;
+    unsafe {
+        let input = CRYPT_INTEGER_BLOB {
+            cbData: data.len() as _,
+            pbData: data.as_ptr() as _,
+        };
+        let mut out = CRYPT_INTEGER_BLOB::default();
+        let ok = if encrypt {
+            CryptProtectData(
+                &input,
+                null(),
+                null(),
+                null(),
+                null(),
+                CRYPTPROTECT_UI_FORBIDDEN,
+                &mut out,
+            )
+        } else {
+            CryptUnprotectData(
+                &input,
+                null_mut(),
+                null(),
+                null(),
+                null(),
+                CRYPTPROTECT_UI_FORBIDDEN,
+                &mut out,
+            )
+        };
+        if ok == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        let bytes = std::slice::from_raw_parts(out.pbData, out.cbData as usize).to_vec();
+        LocalFree(out.pbData.cast());
+        Ok(bytes)
+    }
+}
+
+pub fn save(c: &Value) -> io::Result<()> {
+    let dir = data_dir();
+    std::fs::create_dir_all(&dir)?;
+    let tmp = dir.join("settings.new");
+    std::fs::write(&tmp, protect(&serde_json::to_vec(c)?, true)?)?;
+    std::fs::rename(tmp, dir.join("settings.dat"))
+}
+
+pub fn load() -> Value {
+    let current = data_dir().join("settings.dat");
+    if !cfg!(test) && !current.exists() {
+        if let Some(old) = std::env::var_os("LOCALAPPDATA") {
+            let prev = PathBuf::from(old).join("LumaCaption/settings.dat");
+            if prev.is_file() {
+                let _ = std::fs::copy(prev, &current);
+            }
+        }
+    }
+    std::fs::read(current)
+        .ok()
+        .and_then(|bytes| protect(&bytes, false).ok())
+        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+        .filter(|v| v.is_object())
+        .unwrap_or(json!({}))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn omit_unrelated_data() {
+        let cfg = serde_json::json!({"service":"local","source":"system","file":"not-sent","url":"not-sent","endpoint":"not-sent","asrKey":"not-sent","geminiKey":"not-sent","gptKey":"not-sent","customKey":"not-sent"});
+        assert!(!super::worker_config(&cfg).to_string().contains("not-sent"));
+    }
+    #[test]
+    fn isolate_and_restore_glossaries() {
+        let c = serde_json::json!({"service":"local","from":"ja","to":"en","useTerms":true,"terms":"東京=Tokyo","_books":{"en-ja":{"terms":"other=別"}},"uiLanguage":"ja"});
+        let bytes = super::protect(&serde_json::to_vec(&c).unwrap(), true).unwrap();
+        let restored: serde_json::Value =
+            serde_json::from_slice(&super::protect(&bytes, false).unwrap()).unwrap();
+        assert_eq!(restored, c);
+        let worker = super::worker_config(&restored);
+        assert_eq!(worker["terms"], "東京=Tokyo");
+        assert!(!worker.to_string().contains("other=別"));
+        assert!(worker.get("uiLanguage").is_none());
+    }
+    #[test]
+    fn windows_secrets_roundtrip() {
+        let plain = b"example-token-123456";
+        let encrypted = super::protect(plain, true).unwrap();
+        assert!(!encrypted.windows(plain.len()).any(|w| w == plain));
+        assert_eq!(super::protect(&encrypted, false).unwrap(), plain);
+    }
+}

@@ -1,0 +1,422 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-src 'none'; object-src 'none'">
+<title>译浮if</title>
+<style>/*STYLE*/</style>
+</head>
+<body>
+<header>
+  <div class="brand"><!--ICON--><span>译浮<b>if</b></span></div>
+  <nav aria-label="控制面板">
+    <button data-tab="main" aria-pressed="true"><i data-i="audio"></i>实时翻译</button>
+    <button data-tab="style"><i data-i="type"></i>字幕样式</button>
+    <button data-tab="records"><i data-i="history"></i>记录</button>
+    <button data-tab="engine"><i data-i="tune"></i>设置</button>
+  </nav>
+</header>
+<main>
+<div class="wrap">
+<section id="scene" aria-label="双语字幕预览">
+  <svg class="art" viewBox="0 0 1000 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <defs>
+      <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#4e90d9"/><stop offset=".45" stop-color="#baddff"/><stop offset=".68" stop-color="#ffe3c8"/></linearGradient>
+      <radialGradient id="light"><stop stop-color="#ffedbe" stop-opacity=".94"/><stop offset="1" stop-color="#ffdead" stop-opacity="0"/></radialGradient>
+      <linearGradient id="water" x2=".12" y2="1"><stop stop-color="#bedefe"/><stop offset="1" stop-color="#406fa7"/></linearGradient>
+      <linearGradient id="haze" x2="0" y2="1"><stop stop-color="#507db1"/><stop offset="1" stop-color="#9dbfe5"/></linearGradient>
+      <linearGradient id="shade" x2="0" y2="1"><stop stop-color="#052630" stop-opacity="0"/><stop offset="1" stop-color="#011f2a" stop-opacity=".75"/></linearGradient>
+      <path id="tree" d="M0 0l-3 13 2-1-5 12 3-1-6 14 5-2-8 15 9-2-1 8h7l-1-8 10 2-8-15 5 2-6-14 3 1-5-12 2 1z"/>
+    </defs>
+    <rect width="1000" height="300" fill="url(#sky)"/>
+    <ellipse cx="680" cy="119" rx="340" ry="180" fill="url(#light)"/>
+    <circle cx="678" cy="95" r="39" fill="#fff7ce"/>
+    <g fill="#f9efca" opacity=".46">
+      <path d="M335 92q57-4 84-9l47 1 100-6-123 11zM390 70l89-5h61l53-2-81 5zM728 104l78-9h58l67-9-92 14zM535 114l61-3 35 1 87-2-65 5z"/>
+    </g>
+    <path fill="#9ab9dd" d="M0 90L98 70l90 36 94 5 81 31 26-7 78-33 12 1 23-6 34 11 22 2 44 21 36-9 32 7 55-15 34-5 65-27 89-9 97 27v153H0Z"/>
+    <path fill="#789cc9" d="M0 53l59-12 80 45 58 5 34 18 28 7 50 18 30 3 43 12 42-16 44-6 43-7 73 30 65 10 69-35 80-23 98 13 104-62v157H0Z"/>
+    <path fill="url(#haze)" d="M0 57l93 22 25-1 55 29 34 4 30 9 17 9 66 18 27 1 68 12 52 4 35 10 40 3 35-8 55-6 46-11 37-13 39-4 80-38 31-7 55-37 80-10v154H0Z"/>
+    <path fill="#345f95" d="M0 65l109 36 92 56 129 16 136 15 146-3 108-28 90-36 72-24 47-39 71-28v172H0Z"/>
+    <path fill="url(#water)" d="M0 186l488 2 512-4v116H0Z"/>
+    <path fill="#fbe5b3" opacity=".47" d="M587 192h155l-66 3 28 3-62 2h49l-28 4 61 2-104 3 39-4-75-1 86-7zM405 197l97-1-12 2zM490 212l99-2-40 3zM665 220h98l-45 2z"/>
+    <g id="woods"></g>
+    <path fill="#1b416e" d="M0 121l72 10 55 31 50 14 57 18 131 4 27 4-125 8-267 46zM1000 120l-94 23-41 25-38 10-18 13-55 5 246 18z"/>
+    <path fill="#102e53" d="M0 166l63 32 47 9 71 25 136 19 106 31 118 18H0zM1000 150l-100 59-74 16-94 44-132 31h400Z"/>
+    <g id="pines"></g>
+    <g stroke="#244779" stroke-width="2.2" stroke-linecap="round" fill="none"><path d="M510 53q8 0 13 6 4-9 15-11m21 18q6-1 10 3 3-6 11-7m-90 11q5 0 8 4 3-5 10-6"/></g>
+    <rect width="1000" height="300" fill="url(#shade)"/>
+  </svg>
+  <div class="top"><span id="sceneLabel">字幕预览</span><button id="toggle"><i data-i="window"></i><span>显示悬浮窗</span></button></div>
+  <div id="sample" aria-live="polite"></div>
+</section>
+<section id="main" class="tab">
+  <aside id="startupIssue" class="setupIssue" role="status" hidden>
+    <div><strong id="setupTitle"></strong><p id="setupText"></p></div>
+    <div class="setupButtons"><button id="setupAction"></button><button id="setupCPU">使用 CPU</button><button id="setupDetails" class="textlink">检查详情</button></div>
+  </aside>
+  <div class="title"><h2>音频来源</h2><button id="pickDevice" class="textlink">音频设备 <i data-i="right"></i></button></div>
+  <div class="choices" data-choice="source">
+    <button data-val="system"><i data-i="monitor"></i>电脑声音</button>
+    <button data-val="mic"><i data-i="mic"></i>麦克风</button>
+    <button data-val="file"><i data-i="folder"></i>本地文件</button>
+    <button data-val="url"><i data-i="link"></i>直播链接</button>
+  </div>
+  <div id="fileRow" class="extra"><input data-key="file" aria-label="音视频路径" placeholder="选择本地音频或视频" readonly><button id="pick">浏览文件</button></div>
+  <div id="urlRow" class="extra"><input maxlength="16384" data-key="url" aria-label="直播链接" type="url" placeholder="粘贴直播或视频链接"><button id="member">会员登录</button></div>
+  <button class="textlink" id="browserPlay" hidden>在浏览器播放 YouTube · 沿用登录并切换电脑声音</button>
+  <div class="title"><h2>翻译方向</h2><button id="useEngine" class="textlink"></button></div>
+  <div class="languages">
+    <label><span>原文</span><select aria-label="原文语言" data-key="from"></select></label>
+    <button id="swap" aria-label="交换语言" title="交换语言"><i data-i="swap"></i></button>
+    <label><span>译文</span><select aria-label="译文语言" data-key="to"></select></label>
+  </div>
+  <div class="routeBar">
+    <button data-route="ja-zh">日 → 中</button><button data-route="zh-ja">中 → 日</button><button data-route="ja-en">日 → 英</button><button data-route="en-ja">英 → 日</button>
+    <button id="quickTerms" class="textlink"><i data-i="book"></i>术语词典</button>
+  </div>
+  <button class="textlink" id="getTranslation" hidden></button>
+  <div class="title"><h2>识别模式</h2><button id="modeHint" class="textlink"></button></div>
+  <div class="choices" data-choice="mode">
+    <button data-val="tiny"><i data-i="leaf"></i>轻量</button>
+    <button data-val="base"><i data-i="balance"></i>均衡</button>
+    <button data-val="small"><i data-i="target"></i>精细</button>
+  </div>
+  <p id="remoteHint" hidden>当前通过接口识别语音，点击模型名称可切回本地。</p>
+</section>
+<section id="style" class="tab" hidden>
+  <div class="title"><h2>字幕文字</h2><button data-bool="translationOnly" id="translationOnly" title="只改变悬浮窗和预览，保留双语记录">仅显示译文</button><button class="textlink" id="reset">恢复默认</button></div>
+  <div id="types"></div>
+  <div class="title"><h2>悬浮窗</h2><small>长句自动换行 · 滚轮回看，右键返回最新</small></div>
+  <div class="palette"><span>背景颜色</span><div id="tones" role="group" aria-label="背景预设"></div><input type="color" data-key="bg" aria-label="自定义背景颜色" title="自定义背景颜色"><button data-bool="showLatency" id="latency" title="从最后一帧音频进入程序到这句字幕生成，含排队、识别和翻译"><i data-i="timer"></i>显示延迟</button></div>
+  <div class="pairs">
+    <label>显示组数<select data-key="pairs" aria-label="显示组数"><option value="1">1 组</option><option value="2">2 组</option><option value="3">3 组</option><option value="4">4 组</option><option value="5">5 组</option></select></label>
+    <label>字幕动效<select data-key="motion" aria-label="字幕动效"><option value="fade">柔和渐显</option><option value="wipe">向右展开</option><option value="off">直接显示</option></select></label>
+  </div>
+  <div class="ranges">
+    <label>背景透明度 <output id="opacityValue"></output><input type="range" min="0" max="100" step="1" data-key="opacity"></label>
+    <div class="widthMode"><div>悬浮窗宽度 <output id="widthValue"></output></div><button data-bool="autoWidth" aria-pressed="true" title="切换自适应或手动宽度">自适应</button><input aria-label="悬浮窗宽度" type="range" min="380" max="1600" step="20" data-key="width"></div>
+  </div>
+  <div class="tools">
+    <button data-bool="pin"><i data-i="pin"></i>保持置顶</button>
+    <button data-bool="snap"><i data-i="magnet"></i>边缘吸附</button>
+    <button id="center"><i data-i="center"></i>底部居中</button>
+  </div>
+  <div id="passBar">
+    <button data-bool="passThrough" class="toggleBtn">点击穿透<span></span></button>
+    <small>隐藏图钉，让鼠标操作下方窗口。可在此处或托盘菜单关闭。</small>
+  </div>
+</section>
+<section id="records" class="tab" hidden>
+  <div class="recordTools">
+    <select id="sessions" aria-label="选择字幕记录"><option value="">本次字幕</option></select>
+    <button id="openRecords"><i data-i="folder"></i>保存目录</button>
+    <button id="latest">回到最新</button>
+  </div>
+  <div class="recordTools" id="historyNav">
+    <input type="search" placeholder="搜索原文或译文" id="search" aria-label="搜索历史字幕">
+    <button id="older" title="悬浮窗上一句">上一句</button><button id="newer" title="悬浮窗下一句">下一句</button>
+  </div>
+  <p id="recordHint"></p>
+  <details id="exportPanel">
+    <summary>导出字幕与文本</summary>
+    <div class="exportRow">
+      <select id="exportLines" aria-label="导出内容"><option value="both">双语字幕</option><option value="source">仅原文</option><option value="translated">仅译文</option></select>
+      <select id="exportType" aria-label="导出格式"><option value="vtt">WebVTT (.vtt)</option><option value="srt">SubRip (.srt)</option><option value="txt">TXT (.txt)</option></select>
+      <button id="exportNow">导出到记录目录</button>
+    </div>
+    <p id="exportHint" role="status">按上方选中的完整记录导出，搜索不会裁切内容。</p>
+  </details>
+  <div id="transcript" tabindex="0" aria-label="字幕历史"></div>
+</section>
+<section id="engine" class="tab" hidden>
+  <div class="settingsRail">
+    <label class="finder"><i data-i="searchLog"></i><input id="findSetting" type="search" autocomplete="off" placeholder="搜索设置" aria-label="搜索设置" aria-controls="foundSettings"></label>
+    <div id="foundSettings" hidden></div>
+    <div id="sections" role="group" aria-label="设置分类">
+      <button data-section="general"><i data-i="tune"></i>常用设置</button>
+      <button data-section="audio"><i data-i="audio"></i>音频与断句</button>
+      <button data-section="models"><i data-i="mic"></i>识别与 GPU</button>
+      <button data-section="services"><i data-i="globe"></i>翻译服务</button>
+      <button data-section="dictionary"><i data-i="book"></i>术语词典</button>
+      <button data-section="network"><i data-i="link"></i>网络与登录</button>
+      <button data-section="storage"><i data-i="folder"></i>保存与备份</button>
+    </div>
+    <select id="sectionPicker" aria-label="设置分类"><option value="general">常用设置</option><option value="audio">音频与断句</option><option value="models">识别与 GPU</option><option value="services">翻译服务</option><option value="dictionary">术语词典</option><option value="network">网络与登录</option><option value="storage">保存与备份</option></select>
+  </div>
+  <div id="settingsContent">
+  <div id="sectionTitle"><h2></h2><span>译浮if　0.13.0</span></div>
+  <div id="modelFeedback" role="status" hidden><div><span></span><progress max="100" aria-label="运行库下载进度" hidden></progress></div><button class="textlink" id="cancelTask">取消</button></div>
+  <div id="general" class="settingsPage">
+  <section class="group" id="uiLocale">
+    <div class="title"><h2><i data-i="globe"></i>界面语言</h2><small>Language</small></div>
+    <div class="choices" data-choice="uiLanguage" aria-label="界面语言"><button data-val="zh" lang="zh-CN">简体中文</button><button data-val="en" lang="en">English</button><button data-val="ja" lang="ja">日本語</button></div>
+  </section>
+  <section class="group">
+  <div class="title"><h2><i data-i="monitor"></i>窗口与托盘</h2></div>
+  <div class="displayRow">
+    <label>面板透明度 <output id="panelValue"></output><input type="range" min="0" max="40" step="1" data-key="panelFade"></label>
+    <button class="toggleBtn" data-bool="tray">最小化到托盘<span aria-hidden="true"></span></button>
+  </div>
+  </section>
+  <div class="shortcuts">
+  <button id="modelShortcut" class="group"><i data-i="tune"></i><span>识别与 GPU<small></small></span><i data-i="right"></i></button>
+   <button id="bookShortcut" class="group"><i data-i="book"></i><span>术语词典<small></small></span><i data-i="right"></i></button>
+  </div>
+  </div>
+  <div id="audio" class="settingsPage" hidden>
+  <section class="group">
+  <div class="title"><h2><i data-i="audio"></i>字幕节奏</h2></div>
+  <div class="choices" data-choice="pace"><button data-val="fast">快速短句</button><button data-val="normal">自然断句</button><button data-val="long">完整长句</button></div>
+  <p>自然断句会等待短语接续，长句停顿时更快出字幕。快速模式可能拆开一句话。</p>
+  </section>
+
+  <section class="group" id="devicePanel">
+    <div class="title"><h2><i data-i="audio"></i>音频设备</h2><button class="textlink" id="refreshDevices">刷新设备</button></div>
+    <div class="fields">
+      <label>电脑声音<select data-key="systemDevice"><option value="">系统默认播放设备</option></select></label>
+      <label>麦克风<select data-key="micDevice"><option value="">系统默认输入设备</option></select></label>
+    </div>
+    <p id="deviceNote" role="status">按播放设备和输入设备分别保存。</p>
+  </section>
+  </div>
+  <div id="dictionary" class="settingsPage" hidden>
+  <section class="group" id="termsPanel">
+   <div class="title"><h2><i data-i="book"></i><span id="bookTitle"></span></h2><button data-bool="useTerms" class="toggleBtn">启用词典<span></span></button></div>
+   <div class="routeBar"><button data-route="ja-zh">日 → 中</button><button data-route="zh-ja">中 → 日</button><button data-route="ja-en">日 → 英</button><button data-route="en-ja">英 → 日</button><button id="selectDirection" class="textlink">其他方向</button></div>
+   <p class="bookNote">每个翻译方向独立保存。切换方向会同步更新首页。</p>
+   <label for="terms">每行一条，原词与译词之间用等号分隔</label>
+   <textarea id="terms" data-key="terms" aria-describedby="termStatus" maxlength="8000" spellcheck="false" placeholder="YiFu=译浮if&#10;subtitle=字幕"></textarea>
+   <p id="termStatus" role="status"></p>
+   <p>优先匹配长词。在线翻译只附加本句命中的词条，词典不会发送到识别服务。修改后在下次任务生效。</p>
+  </section>
+  </div>
+  <div id="models" class="settingsPage" hidden>
+  <section id="machine" class="group">
+    <div class="title"><h2><i data-i="activity"></i>本机推荐</h2><button id="refreshMachine" class="textlink">重新检测</button></div>
+    <div class="machineRow"><div><strong id="suggestion">检测处理器、内存与显卡…</strong><small id="hardwareDetail" role="status"></small></div>
+    <button id="recommend" disabled>应用推荐</button></div>
+    <div id="gpuNotice" class="setupIssue" hidden>
+      <div><strong id="gpuTitle"></strong><p id="gpuMessage"></p></div>
+      <div class="setupButtons"><button id="installGPU">一键安装</button><button id="settingsCPU">使用 CPU</button></div>
+    </div>
+    <details id="readiness">
+      <summary>环境与依赖检查</summary>
+      <div id="healthRows"></div>
+      <div class="helpLinks">
+        <button id="checkAll">完整复检</button>
+        <button class="textlink" data-help="driver">NVIDIA 驱动</button>
+        <button class="textlink" data-help="cuda">CUDA 12 官网</button>
+        <button class="textlink" data-help="vc">微软 C++ 运行库</button>
+        <button class="textlink" data-help="app">程序目录</button>
+      </div>
+      <p>通常只需显卡驱动和程序内的运行库。完整 CUDA Toolkit 为可选项。</p>
+    </details>
+    <div id="suggestUpgrade"><p id="optionalModel" hidden></p><button class="textlink" id="upgradeModel" hidden>下载并切换</button></div>
+  </section>
+  <div class="presetRow">
+    <select id="profileSelect" aria-label="一键套用模型方案"><option value="">我的方案</option></select>
+    <button id="saveProfile"><i data-i="folder"></i>存为方案</button>
+    <button id="removeProfile" hidden>移除</button>
+  </div>
+  <div id="profileEditor" hidden>
+    <div class="modelPick"><input id="profileName" maxlength="24" aria-label="方案名" placeholder="例如：日语直播"><button id="confirmProfile">保存</button><button id="cancelProfile">取消</button></div>
+    <p>保存模型、语言、节奏和参数。沿用当前密钥和下载目录。切换兼容地址后需重填密钥。</p>
+  </div>
+  <p id="inUse" hidden></p>
+
+  <section class="group" id="recognition">
+  <div class="title"><h2><i data-i="mic"></i>语音识别</h2><small id="asrTag"></small></div>
+  <div class="choices" data-choice="asr">
+    <button data-val="local">本地识别</button><button data-val="api">OpenAI</button><button data-val="speech">兼容接口</button>
+  </div>
+  <div id="localModel">
+    <div class="choices" data-choice="accelerator" aria-label="识别加速方式"><button data-val="auto">自动</button><button data-val="cpu">CPU</button><button data-val="cuda">GPU</button></div>
+    <div class="fields">
+      <label class="full">Faster-Whisper 模型<select data-key="mode" aria-label="本地识别模型"></select></label>
+    </div>
+    <div id="localPath" hidden><code id="modelPath"></code><button data-folder="modelDir">选模型目录</button></div>
+    <div class="modelPick" id="installBar"><span id="localState"></span><button id="prepareModel" data-fetch="prepare">校验模型</button></div>
+  </div>
+  <div class="fields" id="api">
+    <label>识别密钥<input type="password" maxlength="4096" autocomplete="off" data-key="asrKey" placeholder="OpenAI API Key"></label>
+    <label>识别模型<input data-key="asrModel" maxlength="256" placeholder="输入模型 ID 或获取列表" list="asrModels"><datalist id="asrModels"><option>whisper-1</option><option>gpt-4o-mini-transcribe</option><option>gpt-4o-transcribe</option></datalist></label>
+    <div class="modelPick full"><select id="asrList" aria-label="识别模型候选列表" hidden></select><button data-fetch="asr">获取模型列表</button></div>
+  </div>
+  <div class="fields" id="speech">
+    <label class="full">OpenAI 兼容地址<input type="url" maxlength="2048" data-key="speechEndpoint" placeholder="填写基础地址，通常以 /v1 结尾"></label>
+    <label>识别密钥<input type="password" maxlength="4096" autocomplete="off" data-key="speechKey" placeholder="本机服务可留空"></label>
+    <label>兼容识别模型<input data-key="speechModel" maxlength="256" placeholder="输入模型 ID 或获取列表" list="speechModels"><datalist id="speechModels"></datalist></label>
+    <div class="modelPick full"><select id="speechList" aria-label="兼容识别模型候选列表" hidden></select><button data-fetch="speech">获取模型列表</button></div>
+  </div>
+  <div id="benchPanel">
+    <div class="modelPick"><button data-fetch="benchmark">性能测试</button><span id="benchNote">随附样本 · 3 轮识别</span></div>
+    <div id="benchResults" hidden role="status"></div>
+    <details id="benchCompare" hidden><summary>最近测速对比</summary><div id="scores"></div><p>固定英文样本，统计后两轮平均耗时。私有内存为测速进程占用，不含独立显存。</p></details>
+    <details id="gpuSettings"><summary>GPU 与运行库</summary>
+      <button class="toggleBtn" data-bool="gpuInt8" id="gpuQuant">节省显存 · INT8<span></span></button>
+      <p>默认 FP16。量化可能影响识别结果，不支持时沿用 FP16。</p>
+      <p id="gpuHint"></p>
+      <p>从 NVIDIA 下载到程序内的 GPU 目录。无需全局 CUDA 环境。缺少驱动时请先安装或更新 NVIDIA 显卡驱动。</p>
+      <button class="textlink" id="checkGPU">检查依赖</button>
+    </details>
+  </div>
+  <p id="asrNote"></p>
+  <details id="asrDetails">
+    <summary>识别参数与术语</summary>
+    <div class="fields" id="compute">
+      <label>CPU 线程<select data-key="threads"><option value="0">自动</option><option>1</option><option>2</option><option>4</option><option>6</option><option>8</option><option>12</option><option>16</option></select></label>
+      <label>搜索宽度<select data-key="beam"><option value="1">1 · 最快</option><option value="3">3 · 均衡</option><option value="5">5 · 精细</option></select></label>
+    </div>
+    <div class="fields"><label class="full">识别术语<input data-key="keywords" maxlength="300" placeholder="人名、品牌、专有名词"></label></div>
+    <div class="modelToggles">
+      <button class="toggleBtn" data-bool="asrContext">参考上一句<span></span></button>
+      <button class="toggleBtn" data-bool="languageFilter">按语言过滤<span></span></button>
+      <button class="toggleBtn" data-bool="filterEmoji">过滤表情<span></span></button>
+      <button class="toggleBtn" data-bool="filterRepetition">减少重复<span></span></button>
+    </div>
+    <button class="textlink restore" id="resetAsr">恢复识别参数</button>
+    <p>增加线程或搜索宽度会提高负载。接口识别会将术语和开启的上下文随语音发送。</p>
+  </details>
+  </section>
+  <details class="group" id="modelFiles">
+    <summary>模型与空间管理 <span id="storageSummary"></span></summary>
+    <div id="cacheList"></div>
+    <p>仅可清理译浮if管理的可选识别模型和未完成下载。内置与外部模型受保护。</p>
+    <div class="folderRow"><code id="cachePath">程序目录 / Data / models</code><button data-folder="modelCache">更改</button><button data-open="modelCache">打开</button></div>
+    <p>同时用于识别和翻译模型。旧文件会留在原目录。只加载你信任的本地模型文件。</p>
+  </details>
+  </div>
+  <div id="services" class="settingsPage" hidden>
+  <section class="group" id="translation">
+  <div class="title"><h2><i data-i="swap"></i>翻译服务</h2><small id="route"></small></div>
+  <div class="choices" data-choice="service">
+    <button data-val="local">离线翻译</button><button data-val="pack">本地模型包</button><button data-val="gpt">OpenAI</button>
+    <button data-val="gemini">Gemini</button><button data-val="custom">兼容接口</button><button data-val="off">仅转写</button>
+  </div>
+  <div id="offlineModel"><strong id="offlineName"></strong><p id="offlineText"></p></div>
+  <div id="directSettings" hidden>
+    <div class="title"><h2>日中直译模型</h2><small id="directDirection"></small></div>
+    <div id="directOptions" role="group" aria-label="日中直译模型">
+      <button data-direct="opus"><strong>OPUS-MT</strong><small></small></button>
+      <button data-direct="m2m"><strong>M2M100</strong><small></small></button>
+      <button data-direct="nllb"><strong>NLLB</strong><small></small></button>
+    </div>
+    <p id="directDetail"></p>
+    <button id="directInstall" hidden></button>
+    <div id="textBackend" hidden>
+      <button data-bool="textCpu" aria-pressed="false">翻译只用 CPU</button>
+      <small>默认跟随识别加速。节省显存时用 CPU。</small>
+    </div>
+  </div>
+  <div id="pack">
+    <code id="packPath"></code>
+    <div class="modelPick"><button data-folder="packDir">选翻译目录</button><button data-fetch="pack">试载模型</button></div>
+  </div>
+  <div class="fields" id="gpt">
+    <label>翻译密钥<input type="password" maxlength="4096" autocomplete="off" data-key="gptKey" placeholder="OpenAI API Key"></label>
+    <label>OpenAI 模型<input data-key="gptModel" maxlength="256" placeholder="输入模型 ID 或获取列表" list="gptModels"><datalist id="gptModels"><option>gpt-4o-mini</option><option>gpt-4.1-mini</option><option>gpt-5-mini</option></datalist></label>
+    <div class="modelPick full"><select id="gptList" aria-label="OpenAI 模型候选列表" hidden></select><button data-fetch="gpt">获取模型列表</button></div>
+  </div>
+  <div class="fields" id="gemini">
+    <label>翻译密钥<input type="password" maxlength="4096" autocomplete="off" data-key="geminiKey" placeholder="Google API Key"></label>
+    <label>Gemini 模型<input data-key="geminiModel" maxlength="256" placeholder="输入模型 ID 或获取列表" list="geminiModels"><datalist id="geminiModels"><option>gemini-2.5-flash-lite</option><option>gemini-2.5-flash</option></datalist></label>
+    <div class="modelPick full"><select id="geminiList" aria-label="Gemini 模型候选列表" hidden></select><button data-fetch="gemini">获取模型列表</button></div>
+  </div>
+  <div id="localServers" class="modelPick"><button data-base="http://127.0.0.1:11434/v1">Ollama</button><button data-base="http://127.0.0.1:1234/v1">LM Studio</button></div>
+  <div class="fields" id="custom">
+    <label class="full">OpenAI 兼容地址<input type="url" maxlength="2048" data-key="endpoint" placeholder="填写基础地址，通常以 /v1 结尾"></label>
+    <label>翻译密钥<input type="password" maxlength="4096" autocomplete="off" data-key="customKey" placeholder="本机服务可留空"></label>
+    <label>兼容翻译模型<input data-key="customModel" maxlength="256" placeholder="输入模型 ID 或获取列表" list="customModels"><datalist id="customModels"></datalist></label>
+    <div class="modelPick full"><select id="customList" aria-label="兼容翻译模型候选列表" hidden></select><button data-fetch="custom">获取模型列表</button></div>
+  </div>
+  <p id="serviceNote"></p>
+  <details id="advancedTranslation">
+    <summary>翻译指令与高级参数</summary>
+    <div class="fields">
+      <label class="full">补充翻译指令<input data-key="instruction" maxlength="1000" placeholder="例如：保留人名，使用口语表达"></label>
+      <label>上下文<select data-key="historySize"></select></label>
+      <label>请求超时<select data-key="timeout"></select></label>
+      <label>温度<select data-key="temperature"></select></label>
+      <label>Top P<select data-key="topP"></select></label>
+      <label id="geminiK">Top K<select data-key="topK"></select></label>
+    </div>
+    <div class="modelToggles">
+      <button class="toggleBtn" data-bool="jsonResult">JSON 输出<span></span></button>
+      <button class="toggleBtn" data-bool="retry">临时失败重试一次<span></span></button>
+    </div>
+    <button class="textlink restore" id="resetOnline">恢复翻译参数</button>
+    <p>默认沿用模型的采样设置。部分模型不支持自定义参数或 JSON。重试可能额外计费。</p>
+  </details>
+  </section>
+
+  <section id="packLibrary" class="group">
+   <div class="title"><h2><i data-i="folder"></i>翻译模型</h2><small id="pairTotal"></small></div>
+   <div id="pairList"></div>
+   <p id="pairNote"></p>
+   <details><summary>模型下载位置</summary>
+    <div class="folderRow"><code id="pairCache">程序目录 / Data / models</code><button data-folder="modelCache">更改</button><button data-open="modelCache">打开</button></div>
+    <p>与识别模型共用下载目录。更改位置不会移动旧文件。</p>
+   </details>
+  </section>
+  <p class="security">密钥由当前 Windows 账户加密保存。运行中更改模型后，点击「应用切换」。</p>
+  </div>
+  <div id="network" class="settingsPage" hidden>
+    <section class="group">
+      <div class="title"><h2><i data-i="link"></i>YouTube 会员</h2><small id="membership">未导入会话</small></div>
+      <div class="rowActions"><button id="youtube">打开 YouTube</button><button id="importSession">导入 Cookie 文件</button><button id="clearSession">清除会话</button></div>
+      <div class="displayRow account">
+        <button class="toggleBtn" data-bool="useSession">直播链接使用会话<span aria-hidden="true"></span></button>
+        <label>保留天数<input type="number" step="1" min="1" max="365" data-key="keepDays"></label>
+      </div>
+      <p>沿用浏览器登录时，在网页播放并选择「电脑声音」。直接解析会员链接时，可导入本人账号的 Netscape 格式文件。仅保留 YouTube 会话并加密，网站可能提前使其失效。</p>
+    </section>
+    <section class="group">
+      <div class="title"><h2><i data-i="tune"></i>网络代理</h2></div>
+      <div class="choices" data-choice="proxyMode"><button data-val="system">跟随系统</button><button data-val="direct">直连</button><button data-val="manual">手动代理</button></div>
+      <label id="proxyRow" hidden>HTTP / HTTPS 代理地址<input type="url" data-key="proxy" maxlength="256" placeholder="http://127.0.0.1:7890"></label>
+      <p>用于链接解析、云端服务和模型下载。手动地址需填写端口，不含用户名或密码。</p>
+    </section>
+  </div>
+  <div id="storage" class="settingsPage" hidden>
+    <section class="group">
+      <div class="title"><h2><i data-i="folder"></i>翻译记录</h2><small>Markdown + SRT</small></div>
+      <div class="folderRow"><code id="recordPath">程序目录 / Data / Records</code><button data-folder="records">更改</button><button data-open="records">打开</button></div>
+      <p>每段字幕自动写入原文、译文和毫秒时间轴。新目录从下次开始生效。记录为本地明文，请妥善保管。</p>
+    </section>
+    <section class="group">
+      <div class="title"><h2><i data-i="history"></i>字幕备份</h2></div>
+      <div class="folderRow"><code id="backupPath">程序目录 / Data / Backups</code><button data-folder="backup">更改</button><button data-open="backup">打开</button></div>
+      <div class="rowActions backup"><button class="toggleBtn" data-bool="autoBackup">新字幕同步备份<span aria-hidden="true"></span></button><button id="backup">立即备份全部记录</button></div>
+      <p>只备份当前保存目录中由译浮if生成的字幕文件。建议选择另一块磁盘。</p>
+    </section>
+    <section class="group">
+      <div class="title"><h2><i data-i="monitor"></i>程序数据</h2></div>
+      <code id="dataPath">程序目录 / Data</code>
+      <p>设置、会话和日志保存在这里。可选模型的下载目录在「识别与 GPU」中更改。安装目录不可写时使用当前用户的本地目录。</p>
+    </section>
+  </div>
+  </div>
+</section>
+</div></main>
+<aside id="logDrawer" aria-label="运行日志" hidden>
+  <div class="logHead">
+   <h2><i data-i="activity"></i>运行日志</h2><span id="logCount"></span>
+   <button id="followLog" title="自动跟随新日志" aria-label="跟随最新日志" aria-pressed="true"><i data-i="follow"></i><span>跟随</span></button>
+   <button data-open="logs" title="打开日志目录" aria-label="打开日志目录"><i data-i="folder"></i><span>目录</span></button>
+   <button id="expandLog" aria-label="展开日志" title="展开日志" aria-pressed="false"><i data-i="expand"></i></button>
+   <button id="closeLog" aria-label="关闭日志" title="关闭日志"><i data-i="close"></i></button>
+  </div>
+  <div class="logFilters">
+   <div id="levels" role="group" aria-label="日志级别">
+    <button data-level="ALL" aria-pressed="true">全部</button><button data-level="INFO">信息</button><button data-level="DEBUG">调试</button><button data-level="WARN">警告</button><button data-level="ERROR">错误</button>
+   </div>
+   <label class="logSearch"><i data-i="searchLog"></i><input type="search" id="logQuery" placeholder="搜索日志" aria-label="搜索日志"></label>
+  </div>
+  <div class="logBody"><div id="logText" tabindex="0" role="log" aria-label="运行日志内容" aria-live="off"></div><div id="noLogs" hidden>暂无日志</div></div>
+</aside>
+<footer><div class="status" role="status"><span id="dot"></span><span id="message">就绪</span></div>
+<div class="actions"><button id="logs" aria-controls="logDrawer" aria-expanded="false" title="查看调试日志"><i data-i="terminal"></i>日志</button><button id="apply" hidden>应用切换</button><button id="start"><i data-i="play"></i><span>开始翻译</span></button></div></footer>
+<script>/*LANGUAGE*/
+/*APP*/</script>
+</body></html>
