@@ -110,6 +110,8 @@ pub fn missing_bootstrap(app: &std::path::Path, python: &std::path::Path) -> Opt
     }
     [
         "engine/run.py",
+        "engine/advanced.py",
+        "engine/proxy_bridge.py",
         "engine/hardware.py",
         "engine/gpu_runtime.py",
         "engine/models.json",
@@ -207,6 +209,26 @@ fn worker_config(c: &Value) -> Value {
             "position",
         ] {
             map.remove(k);
+        }
+    }
+    for (enable, fields) in [
+        ("sendCq", &["cqUrl", "cqToken"][..]),
+        ("sendDiscord", &["discordHook"][..]),
+        ("sendTelegram", &["telegramToken", "chatId"][..]),
+    ] {
+        if c[enable] != true {
+            for key in fields {
+                config.as_object_mut().unwrap().remove(*key);
+            }
+        }
+    }
+    if c["asr"] == "api" && c["inheritKey"] == true && c["asrKey"].as_str().unwrap_or("").is_empty()
+    {
+        config["asrKey"] = c["gptKey"].clone();
+    }
+    if !matches!(c["service"].as_str(), Some("gpt" | "custom")) {
+        for key in ["extraBody", "cacheKey"] {
+            config.as_object_mut().unwrap().remove(key);
         }
     }
     // Never forward an inactive service's key.
@@ -312,7 +334,13 @@ pub fn save(c: &Value) -> io::Result<()> {
     let dir = data_dir();
     std::fs::create_dir_all(&dir)?;
     let tmp = dir.join("settings.new");
-    std::fs::write(&tmp, protect(&serde_json::to_vec(c)?, true)?)?;
+    let mut persistent = c.clone();
+    if let Some(map) = persistent.as_object_mut() {
+        for k in ["insecureTls", "debugMode"] {
+            map.remove(k);
+        }
+    }
+    std::fs::write(&tmp, protect(&serde_json::to_vec(&persistent)?, true)?)?;
     std::fs::rename(tmp, dir.join("settings.dat"))
 }
 
@@ -352,6 +380,16 @@ mod tests {
         assert_eq!(worker["terms"], "東京=Tokyo");
         assert!(!worker.to_string().contains("other=別"));
         assert!(worker.get("uiLanguage").is_none());
+    }
+    #[test]
+    fn chat_and_asr_credential_isolation() {
+        let mut c = serde_json::json!({"asr":"api","inheritKey":true,"gptKey":"one,two","service":"off","chatId":"unused","discordHook":"unused","telegramToken":"unused","cqToken":"unused","extraBody":"unused"});
+        let first = super::worker_config(&c);
+        assert!(!first.to_string().contains("unused"));
+        assert_eq!(first["asrKey"], "one,two");
+        c["asr"] = serde_json::json!("speech");
+        let second = super::worker_config(&c);
+        assert!(!second.to_string().contains("one,two"));
     }
     #[test]
     fn windows_secrets_roundtrip() {

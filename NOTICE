@@ -1,4 +1,4 @@
-译浮if 0.13.0 (formerly Luma Caption)
+译浮if 0.14.0 (formerly Luma Caption)
 Copyright 2026 Luma Caption contributors
 
 Original contributions to this project are licensed under the Apache License, Version 2.0.
@@ -14,6 +14,13 @@ The original MIT permission and disclaimer are preserved in engine/stream_transl
 Changes in the desktop adaptation include audio capture and resampling,
 media subprocess handling, speech activity detection, stream processing,
 translation integration, a Windows host and caption rendering.
+
+Includes SimulStreaming code from the upstream revision above.
+Copyright (c) 2025 Charles University, MIT license in
+engine/stream_translator_gpt/simul_streaming/LICENCE.txt.
+The embedded Whisper sources and tokenizer assets include OpenAI code.
+Copyright (c) 2022 OpenAI, MIT license in
+engine/stream_translator_gpt/simul_streaming/simul_whisper/whisper/LICENSE.
 
 Models, runtimes, codecs and dependencies are separately licensed.
 See NOTICE.md for references. No endorsement by upstream projects is implied.

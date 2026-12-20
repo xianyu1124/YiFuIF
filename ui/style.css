@@ -778,3 +778,37 @@ input.hasSuggestions:not([type=range],[type=color]){
  #gpuNotice .setupButtons button{flex:1 1 auto}
  .exportRow button{width:100%}
 }
+/* Advanced controls stay attached to their related settings. */
+#settingsContent .choices:is([data-choice=asr],[data-choice=pace]){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+#settingsContent .choices[data-choice=pace]{grid-template-columns:repeat(4,minmax(0,1fr))}
+#settingsContent .choices:is([data-choice=asr],[data-choice=pace]) button{white-space:normal;overflow-wrap:anywhere;min-height:42px;line-height:1.35;padding:6px}
+.optBox{margin-top:12px;padding:13px 14px;border:1px solid #d1e3f9;background:#f5f9ff;border-radius:14px}
+.optFields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,194px),1fr));align-items:end;gap:13px;margin:12px 0;min-width:0}
+.optFields>.spanAll{grid-column:1/-1}
+#settingsContent .optFields label{display:block;min-width:0;font-size:13px;font-weight:600;color:#34557c;line-height:1.55;overflow-wrap:anywhere}
+#settingsContent .optFields :is(input,select,textarea){display:block;width:100%;min-width:0;min-height:42px;margin-top:5px;font-size:14px;font-weight:400;color:#163764;background-color:#fff;border:1px solid #ccddf3;border-radius:11px;padding:9px 11px}
+#settingsContent .optFields select{padding-right:32px}
+#settingsContent .optFields textarea{resize:vertical;font-family:Consolas,monospace}
+#settingsContent .optFields :is(input,select,textarea):focus{outline:3px solid #c9e1ff;outline-offset:1px;border-color:#4086d8}
+#settingsContent .optFields input:invalid{border-color:#bd531e}
+#settingsContent #sliceIssue{color:#a34116}
+#settingsContent .optBox>.toggleBtn{width:100%;min-height:42px}
+#settingsContent .optFields .optAction{min-height:43px;white-space:normal;color:#125396;background:#e4f0ff;border:1px solid #bed9fb;font-weight:650}
+#settingsContent .optFields .optAction:hover:not(:disabled){background:#d5e9ff}
+#settingsContent #liveOutput details{margin-top:14px}
+#settingsContent #sendSettings .optBox{padding:10px 12px}
+#settingsContent #sendSettings .optFields{margin-bottom:4px}
+#settingsContent #streamOptions summary{line-height:1.5}
+@media(max-width:670px){
+ #settingsContent .choices:is([data-choice=asr],[data-choice=pace]){grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:420px){
+ #settingsContent .choices[data-choice=asr]{grid-template-columns:1fr}
+ #settingsContent .optBox{padding:10px}
+}
+@supports (appearance:base-select){
+ #settingsContent .optFields select{display:flex;align-items:center;padding-right:13px}
+}
+#settingsContent #recognition .optBox .optFields label:has(select){align-self:stretch}
+#settingsContent .optFields input:invalid:focus{outline-color:#ffded0}
+#settingsContent .optFields button:focus-visible{outline:3px solid #2374c8;outline-offset:2px}

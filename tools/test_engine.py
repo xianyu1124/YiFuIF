@@ -686,5 +686,196 @@ class HardwareAndTermsTests(unittest.TestCase):
             self.assertEqual(marker.read_bytes(),b'unrelated')
 
 
+
+class AdvancedTests(unittest.TestCase):
+    def test_slice_parameters(self):
+        cfg={'minAudio':.25,'maxAudio':12,'targetAudio':4,'prefix':0,'vad':.22,'silence':.8,
+             'dynamicSilence':False,'dynamicVad':False}
+        with patch('stream_translator_gpt.audio_slicer.VAD'):
+            slicer=run.make_slicer('manual',cfg)
+            self.assertEqual(slicer.max_audio_length,12)
+            self.assertEqual(slicer.vad_threshold,.22)
+            slicer.audio_buffer=[np.ones(512)]*16
+            slicer.speech_count=10
+            slicer.continuous_no_speech_count=6
+            self.assertFalse(run.segment_ready(slicer,'manual'))
+            slicer.continuous_no_speech_count=26
+            self.assertTrue(run.segment_ready(slicer,'manual'))
+            slicer.slice()
+            self.assertEqual(slicer.prefix_audio_buffer,[])
+        for value in [0,13,float('nan')]:
+            with self.assertRaises(run.UserError):
+                run.make_slicer('manual',dict(cfg,targetAudio=value))
+
+    def test_input_knobs(self):
+        with patch('stream_translator_gpt.audio_getter.DeviceAudioGetter') as device:
+            run.source({'source':'mic','deviceInterval':.21})
+            self.assertEqual(device.call_args.kwargs['interval'],.21)
+        with patch('stream_translator_gpt.audio_getter.StreamAudioGetter') as stream:
+            run.source({'source':'url','url':'https://example.org/input','streamFormat':'128','manifestInterval':0})
+            self.assertEqual(stream.call_args.args[1:],('128',None,None,0))
+
+    def test_format_list_is_redacted(self):
+        with patch('yt_dlp.YoutubeDL') as ydl:
+            ydl.return_value.__enter__.return_value.extract_info.return_value={'formats':[
+                {'format_id':'140','acodec':'AAC','url':'private','http_headers':{'Cookie':'private'}},
+                {'format_id':'v','acodec':'none'}]}
+            choices=run.advanced.formats({'url':'https://example.org/media'},None)
+            self.assertEqual(choices,{'140':'140 · AAC'})
+
+    def test_key_rotation_and_inheritance(self):
+        cfg={'gptKey':'one, two','inheritKey':True}
+        self.assertEqual([run.connection(cfg,'asr')[1]['Authorization'] for i in range(3)],['Bearer one','Bearer two','Bearer one'])
+        self.assertEqual(run.connection(dict(cfg,speechEndpoint='http://localhost:8111'),'speech')[1],{})
+        cfg.update(geminiEndpoint='https://example.org/v1beta/',geminiKey='a,b')
+        self.assertEqual(run.connection(cfg,'gemini'),('https://example.org/v1beta',{'x-goog-api-key':'a'}))
+        self.assertEqual(run.connection(cfg,'gemini')[1]['x-goog-api-key'],'b')
+
+    def test_advanced_completion_and_retry(self):
+        cfg=dict(service='gpt',gptKey='a,b',gptModel='m',to='zh',reasoning='medium',verbosity='high',
+                 cacheKey='sample',serviceTier='flex',extraBody='{"enable_thinking":false}',retry=True,debugMode=True)
+        task=TranslationTask(None,(0,1))
+        task.transcript='hello'
+        reply={'choices':[{'message':{'content':'你好'}}],'usage':{'total_tokens':16,'unknown':'secret'}}
+        with patch.object(run,'request',side_effect=[run.TemporaryError('retry'),reply]) as fetch, patch.object(run,'emit') as event:
+            self.assertEqual(run.Online(cfg).translate(task),'你好')
+            self.assertEqual([c.args[1]['Authorization'] for c in fetch.call_args_list],['Bearer a','Bearer b'])
+            self.assertLess(fetch.call_args_list[1].kwargs['timeout'],fetch.call_args_list[0].kwargs['timeout'])
+            body=fetch.call_args.args[2]
+            self.assertEqual([body[k] for k in ('reasoning_effort','verbosity','prompt_cache_key','service_tier','enable_thinking')],['medium','high','sample','flex',False])
+            self.assertNotIn('secret',str(event.call_args_list))
+            self.assertIn('16',str(event.call_args_list))
+        for bad in ['[]','{"model":"bad"}','{"messages":[]}','{"n":NaN}','{}test']:
+            with self.assertRaises(run.UserError):
+                run.Online(dict(cfg,extraBody=bad))
+
+    def test_extra_fields_never_carry_credentials(self):
+        for name in ['apiKey','ACCESS_TOKEN','cookie','tool_choice','Extra-Headers','Authorization']:
+            cfg={'extraBody':json.dumps({'options':[{name:'example'}]})}
+            with self.assertRaises(run.UserError):
+                run.advanced.extra_params(cfg)
+        self.assertEqual(run.advanced.extra_params({'extraBody':'{"max_tokens":24}'}),{'max_tokens':24})
+
+    def test_extension_marker_must_match_lock(self):
+        import asr_extra as ext
+        with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
+            root=Path(tmp)
+            site=root/'test'
+            for name in ('transformers','torch','whisper'):
+                (site/name).mkdir(parents=True)
+                (site/name/'__init__.py').touch()
+            with patch.multiple(ext,ROOT=root,APP=root,SITE=site):
+                (site/'complete').write_bytes(b'x'*64)
+                self.assertFalse(ext.ready())
+                (site/'complete').write_bytes(hashlib.sha256(ext.LOCK).hexdigest().encode())
+                self.assertTrue(ext.ready())
+
+    def test_debug_off_and_timeout(self):
+        task=TranslationTask(None,(0,1))
+        task.transcript='hello'
+        agent=run.Online(dict(service='gpt',gptKey='a',gptModel='m',to='zh',timeout=3))
+        with patch.object(run,'emit') as event,patch.object(agent,'_submit',return_value='late'),patch('run.time.monotonic',side_effect=[0.,0.,4.]):
+            with self.assertRaises(run.UserError):
+                agent.translate(task)
+            event.assert_not_called()
+
+    def test_publisher_to_local_fixture(self):
+        inbox=[]
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                inbox.append((self.headers.get('Authorization'),json.loads(self.rfile.read(int(self.headers['Content-Length'])))))
+                self.send_response(204)
+                self.end_headers()
+            def log_message(self,*args):
+                pass
+        with ThreadingHTTPServer(('127.0.0.1',0),Handler) as srv:
+            threading.Thread(target=srv.serve_forever,daemon=True).start()
+            try:
+                cfg=dict(sendCq=True,cqUrl=f'http://127.0.0.1:{srv.server_port}/post?group_id=123',cqToken='test',outputTime=False,translationOnly=True)
+                p=run.advanced.Publisher(cfg,run.endpoint,run.emit)
+                p.send('hello','你好',1000,2000)
+                p.close()
+                self.assertEqual(inbox,[('Bearer test',{'message':'你好','auto_escape':True,'group_id':'123'})])
+            finally:
+                srv.shutdown()
+
+    def test_chat_selection_and_wire_format(self):
+        cfg=dict(telegramToken='123:dummy',chatId='-321',discordHook='https://discord.com/api/webhooks/123/dummy')
+        self.assertEqual(run.advanced.channels(cfg,run.endpoint),[])
+        with patch('urllib.request.build_opener') as mock:
+            mock.return_value.open.return_value.__enter__.return_value.read.return_value=b'{}'
+            for route in run.advanced.channels(dict(cfg,sendDiscord=True,sendTelegram=True),run.endpoint):
+                run.advanced.post(route,'@everyone')
+            calls=mock.return_value.open.call_args_list
+            self.assertEqual(json.loads(calls[0].args[0].data)['allowed_mentions'],{'parse':[]})
+            self.assertEqual(json.loads(calls[1].args[0].data)['chat_id'],'-321')
+            self.assertNotIn('everyone',calls[1].args[0].full_url)
+        with self.assertRaises(run.UserError):
+            run.advanced.channels(dict(cfg,sendDiscord=True,discordHook='https://example.com'),run.endpoint)
+        self.assertEqual(run.advanced.output_text({},'a','b',123,1013),'00:00:00.123 --> 00:00:01.013\na\nb')
+
+    def test_socks_proxy_used(self):
+        import os
+        with patch.dict(os.environ,{},clear=True),patch('proxy_bridge.start',return_value='http://127.0.0.1:4512') as adapter:
+            run.network({'proxyMode':'manual','proxy':'socks5://localhost:1080'})
+            adapter.assert_called_once()
+            self.assertEqual(os.environ['https_proxy'],'http://127.0.0.1:4512')
+            self.assertEqual(os.environ['http_proxy'],os.environ['https_proxy'])
+
+    def test_proxy_bridge_tunnels_and_fetches_without_external_network(self):
+        from urllib.parse import urlsplit
+        import socketserver,socket,proxy_bridge
+        targets=[]
+        class Socks(socketserver.StreamRequestHandler):
+            def handle(self):
+                self.connection.settimeout(4)
+                if self.rfile.read(3)!=b'\x05\x01\x00':
+                    return
+                self.wfile.write(b'\x05\x00')
+                if self.rfile.read(4)!=b'\x05\x01\x00\x03':
+                    return
+                host=self.rfile.read(self.rfile.read(1)[0]).decode()
+                port=int.from_bytes(self.rfile.read(2),'big')
+                targets.append((host,port))
+                self.wfile.write(b'\x05\x00\x00\x01\x7f\x00\x00\x01\x00\x50')
+                if port==443:
+                    self.wfile.write(self.rfile.read(4))
+                else:
+                    line=self.rfile.readline()
+                    while self.rfile.readline() not in (b'\r\n',b''):
+                        pass
+                    self.wfile.write(b'HTTP/1.1 200 OK\r\nContent-Length: '+str(len(line)).encode()+b'\r\n\r\n'+line)
+        with socketserver.ThreadingTCPServer(('127.0.0.1',0),Socks) as server:
+            threading.Thread(target=server.serve_forever,daemon=True).start()
+            try:
+                bridge=urlsplit(proxy_bridge.start(urlsplit(f'socks5h://127.0.0.1:{server.server_address[1]}')))
+                with socket.create_connection((bridge.hostname,bridge.port),timeout=3) as sock:
+                    sock.sendall(b'CONNECT demo.invalid:443 HTTP/1.1\r\nHost: demo.invalid\r\n\r\n')
+                    self.assertIn(b'200',sock.recv(256))
+                    sock.sendall(b'ping')
+                    self.assertEqual(sock.recv(4),b'ping')
+                with socket.create_connection((bridge.hostname,bridge.port),timeout=3) as sock:
+                    sock.sendall(b'GET http://demo.invalid/test HTTP/1.1\r\nHost: demo.invalid\r\n\r\n')
+                    self.assertIn(b'GET /test HTTP/1.1',sock.recv(512))
+                self.assertEqual(targets,[('demo.invalid',443),('demo.invalid',80)])
+            finally:
+                server.shutdown()
+
+    def test_ordered_filters(self):
+        cfg={'filterChain':'repetition_filter,emoji_filter,emoji_filter'}
+        self.assertEqual(run.filter_names(cfg),['repetition_filter','emoji_filter'])
+        self.assertEqual(run.filter_text('hello😀','en',cfg),'hello')
+        with self.assertRaises(run.UserError):
+            run.filter_names({'filterChain':'__import__'})
+
+    def test_separate_asr_validation(self):
+        import asr_extra
+        self.assertEqual(asr_extra.model_name({'asr':'hf','hfModel':'openai/whisper-tiny'}),'openai/whisper-tiny')
+        for invalid in ('folder','../x','http://a','org/../file'):
+            with self.assertRaises(run.UserError):
+                asr_extra.model_name({'asr':'hf','hfModel':invalid})
+        self.assertTrue(all(len(item['sha256'])==64 for item in asr_extra.SPEC))
+        self.assertGreaterEqual(len(run.LANGUAGES),100)
+
 if __name__=='__main__':
     unittest.main()

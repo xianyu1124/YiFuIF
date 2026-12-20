@@ -14,6 +14,7 @@ import urllib.parse
 import urllib.request
 import wave
 
+import advanced
 import model_store
 import translation_store
 import hardware
@@ -25,6 +26,7 @@ MODELS = ROOT / 'models'
 LANGUAGES = {'zh':'Simplified Chinese','en':'English','ja':'Japanese','ko':'Korean',
     'fr':'French','de':'German','es':'Spanish','ru':'Russian','it':'Italian',
     'pt':'Portuguese','th':'Thai','vi':'Vietnamese','id':'Indonesian','yue':'Traditional Chinese'}
+LANGUAGES={**{"en":"english","zh":"chinese","de":"german","es":"spanish","ru":"russian","ko":"korean","fr":"french","ja":"japanese","pt":"portuguese","tr":"turkish","pl":"polish","ca":"catalan","nl":"dutch","ar":"arabic","sv":"swedish","it":"italian","id":"indonesian","hi":"hindi","fi":"finnish","vi":"vietnamese","he":"hebrew","uk":"ukrainian","el":"greek","ms":"malay","cs":"czech","ro":"romanian","da":"danish","hu":"hungarian","ta":"tamil","no":"norwegian","th":"thai","ur":"urdu","hr":"croatian","bg":"bulgarian","lt":"lithuanian","la":"latin","mi":"maori","ml":"malayalam","cy":"welsh","sk":"slovak","te":"telugu","fa":"persian","lv":"latvian","bn":"bengali","sr":"serbian","az":"azerbaijani","sl":"slovenian","kn":"kannada","et":"estonian","mk":"macedonian","br":"breton","eu":"basque","is":"icelandic","hy":"armenian","ne":"nepali","mn":"mongolian","bs":"bosnian","kk":"kazakh","sq":"albanian","sw":"swahili","gl":"galician","mr":"marathi","pa":"punjabi","si":"sinhala","km":"khmer","sn":"shona","yo":"yoruba","so":"somali","af":"afrikaans","oc":"occitan","ka":"georgian","be":"belarusian","tg":"tajik","sd":"sindhi","gu":"gujarati","am":"amharic","yi":"yiddish","lo":"lao","uz":"uzbek","fo":"faroese","ht":"haitian creole","ps":"pashto","tk":"turkmen","nn":"nynorsk","mt":"maltese","sa":"sanskrit","lb":"luxembourgish","my":"myanmar","bo":"tibetan","tl":"tagalog","mg":"malagasy","as":"assamese","tt":"tatar","haw":"hawaiian","ln":"lingala","ha":"hausa","ba":"bashkir","jw":"javanese","su":"sundanese","yue":"cantonese"},**LANGUAGES}
 LOCK = threading.Lock()
 OUT = sys.stdout
 
@@ -54,18 +56,27 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 def network(cfg):
     mode=cfg.get('proxyMode','system')
     if mode=='system':
+        # urllib reads WinINet automatically. FFmpeg, requests and yt-dlp may only see the environment.
+        system=urllib.request.getproxies()
+        for protocol in ('http','https'):
+            value=system.get(protocol)
+            if value and value.startswith(('http://','https://')):
+                os.environ.setdefault(protocol+'_proxy',value)
         return None
     proxy=''
     if mode=='manual':
         proxy=cfg.get('proxy','').strip()
         try:
             addr=urllib.parse.urlsplit(proxy)
-            if (addr.scheme not in ('http','https') or not addr.hostname or not addr.port or
+            if (addr.scheme not in ('http','https','socks5','socks5h','socks4','socks4a') or not addr.hostname or not addr.port or
                 addr.path not in ('','/') or addr.query or addr.fragment or '@' in addr.netloc
                 or any(ch.isspace() or ch=='\\' for ch in proxy)):
                 raise ValueError
         except ValueError:
             raise UserError('代理地址须包含协议、主机和端口，例如 http://127.0.0.1:7890') from None
+        if addr.scheme != 'http':
+            import proxy_bridge
+            proxy=proxy_bridge.start(addr)
     for key in ('http_proxy','https_proxy','all_proxy','no_proxy'):
         for name in (key,key.upper()):
             os.environ.pop(name,None)
@@ -78,20 +89,23 @@ def network(cfg):
 def membership(cfg,addr):
     host=addr.hostname or ''
     if (not cfg.get('useSession') or addr.scheme!='https' or
-            not (host in ('youtu.be','youtube.com') or host.endswith('.youtube.com'))):
+            not (host in ('youtu.be','youtube.com') or host.endswith('.youtube.com') or host==cfg.get('sessionHost'))):
         return None
     if not cfg.get('ytSession') or cfg.get('ytExpiry',0)<=time.time():
-        raise UserError('已启用的 YouTube 会话不存在或已过期，请重新导入或关闭会话开关')
+        raise UserError('已启用的网站会话不存在或已过期，请重新导入或关闭会话开关')
     return io.StringIO(cfg.pop('ytSession'))
 
 
-def request(url, headers, body, *, timeout=20):
+def request(url, headers, body, *, timeout=20, insecure=False):
     if body is not None and not isinstance(body, bytes):
         body = json.dumps(body).encode()
         headers['Content-Type'] = 'application/json'
     req = urllib.request.Request(url, data=body, headers=headers)
     try:
         handlers = [NoRedirect]
+        if insecure:
+            import ssl
+            handlers.append(urllib.request.HTTPSHandler(context=ssl._create_unverified_context()))
         if urllib.parse.urlsplit(url).hostname in ('127.0.0.1','localhost','::1'):
             handlers.append(urllib.request.ProxyHandler({}))
         with urllib.request.build_opener(*handlers).open(req, timeout=timeout) as r:
@@ -129,13 +143,24 @@ def endpoint(value):
 def connection(cfg, provider):
     if provider not in ('gpt','gemini','custom','asr','speech'):
         raise UserError('请选择服务')
-    key = (cfg.get(provider+'Key') or '').strip()
+    raw=cfg.get(provider+'Key') or ''
+    if not raw and provider=='asr' and cfg.get('inheritKey'):
+        raw=cfg.get('gptKey') or ''
+    keys=[k.strip() for k in raw.split(',') if k.strip()]
+    if len(keys)>32:
+        raise UserError('每个服务最多保存 32 个密钥')
+    key=keys[0] if keys else ''
+    if len(keys)>1:
+        cursor=cfg.setdefault('_keyCursor',{})
+        index=cursor.get(provider,0)
+        key=keys[index%len(keys)]
+        cursor[provider]=index+1
     if any(ord(c)<32 or ord(c)>126 for c in key):
         raise UserError('请检查密钥格式')
     if not key and provider in ('gpt','gemini','asr'):
         raise UserError('请先填写当前服务的密钥')
     if provider == 'gemini':
-        return 'https://generativelanguage.googleapis.com/v1beta', {'x-goog-api-key':key}
+        return endpoint(cfg.get('geminiEndpoint') or 'https://generativelanguage.googleapis.com/v1beta'), {'x-goog-api-key':key}
     base = 'https://api.openai.com/v1'
     if provider in ('custom','speech'):
         base = endpoint(cfg.get('endpoint' if provider=='custom' else 'speechEndpoint'))
@@ -154,7 +179,7 @@ def list_models(cfg, provider):
     url = base + '/models'
     if provider == 'gemini':
         url += '?pageSize=1000'
-    reply = request(url, headers, None, timeout=12)
+    reply = request(url, headers, None, timeout=12,**({'insecure':True} if cfg.get('insecureTls') else {}))
     names = set()
     for row in reply.get('models' if provider=='gemini' else 'data', []):
         if not isinstance(row,dict):
@@ -192,13 +217,13 @@ def api_transcribe(cfg, audio, language, prompt=''):
     if language:
         fields['language'] = language
     if prompt:
-        fields['prompt'] = prompt
+        fields['keywords' if fields['model']=='gpt-transcribe' else 'prompt'] = prompt
     data = ''.join(f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'
                    for k, v in fields.items()).encode()
     data += (f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="speech.wav"\r\n'
              'Content-Type: audio/wav\r\n\r\n').encode() + buf.getvalue() + f'\r\n--{boundary}--\r\n'.encode()
     headers['Content-Type'] = 'multipart/form-data; boundary='+boundary
-    reply = request(base+'/audio/transcriptions', headers, data)
+    reply = request(base+'/audio/transcriptions', headers, data,**({'insecure':True} if cfg.get('insecureTls') else {}))
     if not isinstance(reply,dict) or not isinstance(reply.get('text'),str):
         raise UserError('转写接口需要返回含 text 的 JSON，请检查模型和地址')
     return reply['text']
@@ -207,14 +232,15 @@ def api_transcribe(cfg, audio, language, prompt=''):
 class Online:
     def __init__(self, cfg):
         from stream_translator_gpt.llm_translator import GeminiTranslator, GPTTranslator
+        self.cfg=cfg.copy()
         self.service = cfg['service']
         self.model = model_id(cfg[self.service+'Model'])
-        self.endpoint, self.headers = connection(cfg,self.service)
+        self.endpoint, self.headers = connection(dict(cfg,_keyCursor={}),self.service)
         self.timeout = cfg.get('timeout',20)
         self.glossary = Glossary(cfg)
         self.retry = cfg.get('retry',False)
         self.use_json = cfg.get('jsonResult',False)
-        self.params = {}
+        self.params = {} if self.service=='gemini' else advanced.extra_params(cfg)
         for key in ('temperature','topP','topK'):
             if key=='topK' and self.service!='gemini':
                 continue
@@ -232,15 +258,29 @@ class Online:
         self.prompts._prepare_context(task)
         system, user = self.prompts._build_messages(task)
         system += self.glossary.instruction(task.transcript)
-        try:
-            return self._submit(system,user)
-        except TemporaryError:
-            if not self.retry:
-                raise
-            time.sleep(.5)
-            return self._submit(system,user)
+        deadline=time.monotonic()+self.timeout
+        for attempt in range(2 if self.retry else 1):
+            try:
+                remaining=deadline-time.monotonic()
+                if remaining<=0:
+                    raise UserError('本句翻译超时')
+                self.deadline=deadline
+                result=self._submit(system,user)
+                if time.monotonic()>deadline:
+                    raise UserError('本句翻译超时')
+                return result
+            except TemporaryError:
+                if not self.retry or attempt:
+                    raise
+                time.sleep(min(.5,max(0,deadline-time.monotonic())))
 
     def _submit(self,system,user):
+        _,headers=connection(self.cfg,self.service)
+        args={'timeout':max(.01,self.deadline-time.monotonic())}
+        if self.cfg.get('insecureTls'):
+            args['insecure']=True
+        if self.cfg.get('debugMode'):
+            emit('debugPrompt',text=(system+'\n'+user)[:8192])
         if self.service == 'gemini':
             model = urllib.parse.quote(self.model.removeprefix('models/'), safe='')
             body = {'system_instruction':{'parts':[{'text':system}]},
@@ -250,16 +290,20 @@ class Online:
                 params['responseMimeType'] = 'application/json'
             if params:
                 body['generationConfig'] = params
-            response = request(f'{self.endpoint}/models/{model}:generateContent', self.headers.copy(), body,
-                               timeout=self.timeout)
+            response = request(f'{self.endpoint}/models/{model}:generateContent', headers,body,**args)
             text = response['candidates'][0]['content']['parts'][-1]['text']
         else:
             body = {'model':self.model, 'messages':[{'role':'system','content':system},
                     {'role':'user','content':user}], **self.params}
             if self.use_json:
                 body['response_format'] = {'type':'json_object'}
-            output = request(self.endpoint+'/chat/completions', self.headers.copy(), body, timeout=self.timeout)
+            output = request(self.endpoint+'/chat/completions', headers,body,**args)
             text = output['choices'][0]['message']['content']
+        if self.cfg.get('debugMode'):
+            usage=response.get('usageMetadata',{}) if self.service=='gemini' else output.get('usage',{})
+            if isinstance(usage,dict):
+                stats={k:v for k,v in usage.items() if k in ('promptTokenCount','candidatesTokenCount','totalTokenCount','prompt_tokens','completion_tokens','total_tokens') and type(v) is int}
+                emit('diagnostic',text='API · '+self.service+' · tokens '+str(stats))
         if self.use_json:
             try:
                 text = json.loads(text)['translation']
@@ -598,15 +642,25 @@ def translator_for(cfg,key):
 
 
 def preflight(cfg):
+    filter_names(cfg)
     mode, service = cfg['mode'], cfg['service']
-    if cfg['asr'] not in ('api','local','speech') or service not in ('local','pack','gpt','gemini','custom','off'):
+    if cfg.get('pace')=='manual':
+        advanced.slicing(cfg)
+    if cfg['asr'] not in ('api','local','speech','native','hf','simul') or service not in ('local','pack','gpt','gemini','custom','off'):
         raise UserError('请选择识别与翻译服务')
-    if cfg['asr']=='local':
+    if cfg['asr'] == 'local':
         model_store.check_folder(cfg)
         if mode.endswith('.en') and cfg['from'] not in ('en','auto'):
             raise UserError('英文专用模型只支持英语')
         if mode=='turbo' and service=='local' and cfg['from']!='en' and not direct_pack(cfg):
             raise UserError('Turbo 不支持通过英语中转，请改用其他识别模型或翻译服务')
+    elif cfg['asr'] in ('native','simul','hf'):
+        import asr_extra
+        name=asr_extra.model_name(cfg)
+        if name.endswith('.en') and cfg['from'] not in ('en','auto'):
+            raise UserError('英文专用模型只支持英语')
+        if service=='local' and not direct_pack(cfg):
+            raise UserError('扩展识别搭配离线翻译时请选择支持直译的语言对')
     else:
         provider = 'speech' if cfg['asr']=='speech' else 'asr'
         connection(cfg,provider)
@@ -637,20 +691,33 @@ def check_pack(cfg):
         raise UserError('请检查本地翻译包及其语言方向，需为单语对 SentencePiece + CTranslate2 目录') from None
 
 
+def filter_names(cfg):
+    names=cfg.get('filterChain','').strip()
+    if not names:
+        return [name for k,name in [('filterSymbols','symbol_filter'),('filterEmoji','emoji_filter'),
+                                    ('filterRepetition','repetition_filter')] if cfg.get(k)]
+    result=list(dict.fromkeys(n.strip() for n in names.split(',') if n.strip()))
+    if any(n not in ('symbol_filter','emoji_filter','repetition_filter','chinese_filter','english_filter','japanese_filter') for n in result):
+        raise UserError('请检查过滤器名称')
+    return result
+
+
 def filter_text(text, spoken, cfg):
     from stream_translator_gpt import filters
-    if cfg.get('filterEmoji'):
-        text = filters.emoji_filter(text)
-    if cfg.get('filterRepetition') and len(text) <= 512:
-        text = filters.repetition_filter(text)
+    chain=[getattr(filters,name) for name in filter_names(cfg)]
     if cfg.get('languageFilter',True):
-        for fn in filters.get_language_filters(spoken):
-            text = fn(text)
+        chain+=filters.get_language_filters(spoken)
+    for fn in dict.fromkeys(chain):
+        if fn==filters.repetition_filter:
+            text=''.join(fn(text[i:i+512]) for i in range(0,len(text),512))
+        else:
+            text=fn(text)
     return single_line(text)
 
 
 def model_task(cfg):
     provider = cfg['_task']
+    model_store.ALLOW_UNVERIFIED_HUB=bool(cfg.get('insecureTls') and provider in ('prepare','prepareTranslation'))
     if provider=='inspect':
         emit('done',hardware=hardware.inspect(cfg))
         return
@@ -684,6 +751,19 @@ def model_task(cfg):
             raise UserError('翻译模型操作失败，请检查目录、网络或文件占用') from exc
         return
     network(cfg)
+    if provider=='formats':
+        u=urllib.parse.urlsplit(cfg.get('url','').strip())
+        if u.scheme not in ('http','https') or not u.hostname or '@' in u.netloc:
+            raise UserError('请先在首页填写有效的直播链接')
+        cfg['_proxy']=os.environ.get('http_proxy') if cfg.get('proxyMode')=='manual' else '' if cfg.get('proxyMode')=='direct' else None
+        choices=advanced.formats(cfg,membership(cfg,u))
+        emit('done',text='可用音频格式 · '+str(len(choices)),formats=choices)
+        return
+    if provider=='asrInstall':
+        import asr_extra
+        asr_extra.prepare(cfg,progress)
+        emit('done',text='识别扩展已就绪')
+        return
     if provider == 'coreRepair':
         hardware.gpu_runtime.install(progress,with_cuda=False)
         import ctranslate2
@@ -732,7 +812,7 @@ def source(cfg):
     from stream_translator_gpt.audio_getter import DeviceAudioGetter, LocalFileAudioGetter, StreamAudioGetter
     name = cfg['source']
     if name in ('system','mic'):
-        return DeviceAudioGetter(device_index=None,use_mic=name=='mic',interval=0.16,
+        return DeviceAudioGetter(device_index=None,use_mic=name=='mic',interval=advanced.number(cfg,'deviceInterval',.16,.032,1),
                                  selected_device=cfg.get(name+'Device'))
     import imageio_ffmpeg
     # Use only the bundled executable, independent of PATH and environment overrides.
@@ -750,7 +830,10 @@ def source(cfg):
         if not endpoint.hostname or '@' in endpoint.netloc:
             raise UserError('直播地址须包含主机名，且不能含有登录凭据')
         cookie=membership(cfg,endpoint)
-        return StreamAudioGetter(cfg['url'].strip(),'ba/wa*',cookie,cfg.get('_proxy'))
+        fmt=(cfg.get('streamFormat') or 'ba/wa*').strip()
+        if len(fmt)>256 or not fmt.isprintable():
+            raise UserError('请检查音频格式代码')
+        return StreamAudioGetter(cfg['url'].strip(),fmt,cookie,cfg.get('_proxy'),advanced.number(cfg,'manifestInterval',2,0,60))
     raise UserError('请检查音频来源')
 
 
@@ -773,15 +856,17 @@ def pump(getter, output):
         output.put(exc)
 
 
-def make_slicer(pace):
+def make_slicer(pace,cfg=None):
     from stream_translator_gpt.audio_slicer import AudioSlicer
+    if pace=='manual':
+        return AudioSlicer(*advanced.slicing(cfg or {}))
     maximum, target, pause = {'fast':(3.0,1.25,.21),'normal':(5.0,2.6,.33),'long':(8.,4.,.45)}[pace]
     return AudioSlicer(.48,maximum,target,pause,True,.16,.45,True)
 
 
 def segment_ready(slicer,pace):
     """Allow short lead-ins to continue, shorten the tail of sustained speech."""
-    if pace=='long' or not slicer.speech_count:
+    if pace in ('long','manual') or not slicer.speech_count:
         return slicer.should_slice()
     from stream_translator_gpt.common import FRAME_DURATION
     length=len(slicer.audio_buffer)*FRAME_DURATION
@@ -844,16 +929,25 @@ def run(cfg):
     # Overlap VAD setup with the native CUDA model load. Starting VAD earlier
     # competes with library verification and Python imports on laptop CPUs.
     from concurrent.futures import ThreadPoolExecutor
+    publisher=advanced.Publisher(cfg,endpoint,emit)
+    extension=None
+    if cfg['asr'] in ('native','simul','hf'):
+        import asr_extra
+        progress('正在加载识别扩展…')
+        extension=asr_extra.Backend(cfg)
+        emit('diagnostic',text='识别扩展 · '+cfg['asr'],backend=cfg['asr']+' · CPU')
     slicer=transcriber=None
     if cfg['asr']=='local' and cfg['mode']!='tiny':
         with ThreadPoolExecutor(1) as pool:
             ready=None
             def begin_vad():
                 nonlocal ready
-                ready=pool.submit(make_slicer,cfg['pace'])
+                ready=pool.submit(make_slicer,cfg['pace'],cfg)
             transcriber=whisper(cfg,on_loading=begin_vad)
             if ready:
                 slicer=ready.result()
+    if cfg['pace']=='manual' and slicer is None:
+        slicer=make_slicer('manual',cfg)
     pair=direct_pack(cfg)
     # Only use CUDA after the isolated runtime has been checked by Whisper.
     # Small memory mode leaves the shared text model on the host.
@@ -930,6 +1024,8 @@ def run(cfg):
             transcriber,text,spoken = recognize(cfg,transcriber,task.audio,language=language,beam_size=beam,temperature=0,
                 initial_prompt=prompt or None,
                 condition_on_previous_text=False,without_timestamps=True)
+        elif extension:
+            text,spoken=extension.transcribe(task.audio,prompt)
         else:
             text = api_transcribe(cfg,task.audio,language,prompt)
         if not isinstance(text,str) or len(text)>8192:
@@ -981,8 +1077,10 @@ def run(cfg):
         start_ms,end_ms=(max(0,round(t*1000)) for t in task.time_range)
         emit('caption',a=task.transcript,b=single_line(task.translation),warn=warning,
              start=start_ms,end=max(start_ms+1,end_ms),latencyMs=latency_ms(task.final_frame_ns))
+        publisher.send(task.transcript,single_line(task.translation),start_ms,max(start_ms+1,end_ms))
         last = time.monotonic()
         count += 1
+    publisher.close()
     if cfg['source'] in ('mic','system'):
         raise UserError('音频设备已断开，请检查默认设备并重新开始')
     if count:

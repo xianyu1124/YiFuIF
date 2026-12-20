@@ -573,6 +573,9 @@ impl App {
                     KillTimer(self.h, STARTUP);
                     self.log("DEBUG", "音频输入已就绪");
                 }
+                "debugPrompt" if self.active["debugMode"] == true => {
+                    self.post(json!({"kind":"debugPrompt","text":text}));
+                }
                 "diagnostic" => {
                     self.log("DEBUG", text);
                     if let Some(value) = msg["backend"].as_str() {
@@ -808,15 +811,22 @@ impl App {
             }
             "importSession" => {
                 if let Some(path) = worker::pick_kind(self.h, true) {
-                    match session::import(std::path::Path::new(&path)) {
+                    match session::import(
+                        std::path::Path::new(&path),
+                        if msg["forLink"] == true {
+                            self.cfg["url"].as_str().unwrap_or("")
+                        } else {
+                            ""
+                        },
+                    ) {
                         Ok(()) => {
                             self.cfg["useSession"] = json!(true);
                             self.save_later();
                             self.post(json!({"kind":"useSession","enabled":true}));
-                            self.note("已加密保存 YouTube 会话，网站仍可能要求重新登录", false)
+                            self.note("已加密保存网站会话，网站仍可能要求重新登录", false)
                         }
                         Err(_) => self.note(
-                            "未找到有效 YouTube 会话，请选择本人账号的 Netscape 格式文件",
+                            "未找到有效的对应域名会话，请选择本人账号的 Netscape 格式文件",
                             true,
                         ),
                     }
@@ -862,6 +872,37 @@ impl App {
                 self.note("安装或测速中，请等待完成或取消后再开始", true)
             }
             "start" | "switch" if self.job.is_none() || kind == "switch" => {
+                let destinations = [
+                    ("sendCq", "CQHTTP"),
+                    ("sendDiscord", "Discord"),
+                    ("sendTelegram", "Telegram"),
+                ]
+                .into_iter()
+                .filter_map(|(key, label)| (self.cfg[key] == true).then_some(label))
+                .collect::<Vec<_>>();
+                if !destinations.is_empty() || self.cfg["insecureTls"] == true {
+                    let mut notice = String::new();
+                    if !destinations.is_empty() {
+                        notice.push_str(&format!(
+                            "本次识别的字幕将发送至 {}。请确认接收方和内容授权。\n",
+                            destinations.join(", ")
+                        ))
+                    }
+                    if self.cfg["insecureTls"] == true {
+                        notice
+                            .push_str("已关闭在线模型接口的 TLS 证书校验，密钥和内容可能泄露。\n");
+                    }
+                    notice.push_str("继续启动吗？");
+                    if MessageBoxW(
+                        self.h,
+                        wide(&notice).as_ptr(),
+                        wide("译浮if").as_ptr(),
+                        MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2,
+                    ) != IDYES
+                    {
+                        return;
+                    }
+                }
                 self.job = None;
                 self.id += 1;
                 self.latest = None;
@@ -872,11 +913,14 @@ impl App {
                 match worker::start(&self.cfg, self.id, self.bus.clone()) {
                     Ok(job) => {
                         self.job = Some(job);
-                        let timeout = if self.cfg["asr"] == "local" && self.cfg["mode"] != "tiny" {
-                            600_000
-                        } else {
-                            60_000
-                        };
+                        let timeout =
+                            if matches!(self.cfg["asr"].as_str(), Some("native" | "simul" | "hf"))
+                                || (self.cfg["asr"] == "local" && self.cfg["mode"] != "tiny")
+                            {
+                                600_000
+                            } else {
+                                60_000
+                            };
                         SetTimer(self.h, STARTUP, timeout, None);
                         self.tray.update(true);
                         self.active = settings::public(&self.cfg);

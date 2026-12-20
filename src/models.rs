@@ -321,6 +321,15 @@ impl App {
 // session, prompt, inactive keys or profile data are needed for these jobs.
 pub(super) fn config(c: &Value, task: &str) -> Option<Value> {
     let keys: &[&str] = match task {
+        "formats" if c["source"] == "url" => &["source", "url", "useSession"],
+        "asrInstall" if matches!(c["asr"].as_str(), Some("native" | "hf" | "simul")) => &[
+            "asr",
+            "whisperModel",
+            "hfModel",
+            "simulFaster",
+            "modelCache",
+            "from",
+        ],
         "gpuInstall" | "coreRepair" => &[],
         "prepareTranslation" | "removeTranslation" => &["modelCache"],
         "prepare" | "benchmark" if c["asr"] == "local" => &[
@@ -338,7 +347,7 @@ pub(super) fn config(c: &Value, task: &str) -> Option<Value> {
         "asr" if c["asr"] == "api" => &["asrKey"],
         "custom" if c["service"] == "custom" => &["customKey", "endpoint"],
         "gpt" if c["service"] == "gpt" => &["gptKey"],
-        "gemini" if c["service"] == "gemini" => &["geminiKey"],
+        "gemini" if c["service"] == "gemini" => &["geminiKey", "geminiEndpoint"],
         _ => return None,
     };
     let mut cfg = json!({"_task":task});
@@ -350,6 +359,23 @@ pub(super) fn config(c: &Value, task: &str) -> Option<Value> {
         if !c[k].is_null() {
             cfg[k] = c[k].clone()
         }
+    }
+    if task == "formats" {
+        crate::session::attach(&mut cfg);
+    }
+    if task == "asr"
+        && c["inheritKey"] == true
+        && c["asrKey"].as_str().unwrap_or("").is_empty()
+        && c["gptKey"].is_string()
+    {
+        cfg["asrKey"] = c["gptKey"].clone();
+    }
+    if matches!(
+        task,
+        "speech" | "asr" | "gpt" | "custom" | "gemini" | "prepare" | "prepareTranslation"
+    ) && c["insecureTls"] == true
+    {
+        cfg["insecureTls"] = json!(true);
     }
     Some(cfg)
 }
@@ -434,7 +460,7 @@ impl App {
             self.models.job = None;
             if matches!(
                 self.models.latest["task"].as_str(),
-                Some("gpuInstall" | "coreRepair")
+                Some("gpuInstall" | "coreRepair" | "asrInstall")
             ) {
                 self.models.last_probe = Value::Null;
             }
@@ -471,6 +497,9 @@ impl App {
             self.save_later();
         }
         self.models.latest = status.clone();
+        if let Some(items) = msg.get("formats") {
+            status["formats"] = items.clone();
+        }
         if let Some(items) = msg.get("models") {
             status["models"] = items.clone()
         }
@@ -489,6 +518,7 @@ impl App {
                     "benchmark"
                         | "gpuInstall"
                         | "coreRepair"
+                        | "asrInstall"
                         | "prepareTranslation"
                         | "removeTranslation"
                 )
@@ -527,7 +557,12 @@ impl App {
         let task = msg["task"].as_str().unwrap_or_default();
         if matches!(
             task,
-            "benchmark" | "gpuInstall" | "coreRepair" | "prepareTranslation" | "removeTranslation"
+            "benchmark"
+                | "gpuInstall"
+                | "coreRepair"
+                | "asrInstall"
+                | "prepareTranslation"
+                | "removeTranslation"
         ) && self.job.is_some()
         {
             self.post(
@@ -538,6 +573,22 @@ impl App {
         let Some(mut input) = config(&self.cfg, task) else {
             return;
         };
+        if input["insecureTls"] == true {
+            use windows_sys::Win32::UI::WindowsAndMessaging::{
+                MessageBoxW, IDYES, MB_DEFBUTTON2, MB_ICONWARNING, MB_YESNO,
+            };
+            if MessageBoxW(
+                self.h,
+                crate::wide("已关闭当前模型连接的 TLS 证书校验，密钥或内容可能泄露。是否继续？")
+                    .as_ptr(),
+                crate::wide("译浮if").as_ptr(),
+                MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2,
+            ) != IDYES
+            {
+                self.post(json!({"kind":"modelStatus","busy":false,"text":"已取消","task":task}));
+                return;
+            }
+        }
         if self.models.job.is_some() {
             self.note("请等待当前模型操作完成", true);
             return;
@@ -572,10 +623,15 @@ impl App {
                             | "benchmark"
                             | "gpuInstall"
                             | "coreRepair"
+                            | "asrInstall"
                             | "prepareTranslation"
                             | "removeTranslation"
                     ) {
-                        600_000
+                        if task == "asrInstall" {
+                            3_600_000
+                        } else {
+                            600_000
+                        }
                     } else {
                         45_000
                     },
@@ -613,6 +669,23 @@ impl App {
 // Presets reference the current provider credentials, never copy a secret.
 // Directory selections remain under native control.
 const FIELDS: &[&str] = &[
+    "minAudio",
+    "maxAudio",
+    "targetAudio",
+    "silence",
+    "prefix",
+    "vad",
+    "dynamicSilence",
+    "dynamicVad",
+    "deviceInterval",
+    "manifestInterval",
+    "streamFormat",
+    "reasoning",
+    "verbosity",
+    "serviceTier",
+    "whisperModel",
+    "hfModel",
+    "simulFaster",
     "jaZhModel",
     "zhJaModel",
     "textCpu",
@@ -629,6 +702,8 @@ const FIELDS: &[&str] = &[
     "keywords",
     "asrContext",
     "filterEmoji",
+    "filterSymbols",
+    "filterChain",
     "filterRepetition",
     "languageFilter",
     "instruction",

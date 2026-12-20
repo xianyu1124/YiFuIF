@@ -145,7 +145,7 @@
     <select id="sectionPicker" aria-label="设置分类"><option value="general">常用设置</option><option value="audio">音频与断句</option><option value="models">识别与 GPU</option><option value="services">翻译服务</option><option value="dictionary">术语词典</option><option value="network">网络与登录</option><option value="storage">保存与备份</option></select>
   </div>
   <div id="settingsContent">
-  <div id="sectionTitle"><h2></h2><span>译浮if　0.13.0</span></div>
+  <div id="sectionTitle"><h2></h2><span>译浮if　0.14.0</span></div>
   <div id="modelFeedback" role="status" hidden><div><span></span><progress max="100" aria-label="运行库下载进度" hidden></progress></div><button class="textlink" id="cancelTask">取消</button></div>
   <div id="general" class="settingsPage">
   <section class="group" id="uiLocale">
@@ -167,10 +167,37 @@
   <div id="audio" class="settingsPage" hidden>
   <section class="group">
   <div class="title"><h2><i data-i="audio"></i>字幕节奏</h2></div>
-  <div class="choices" data-choice="pace"><button data-val="fast">快速短句</button><button data-val="normal">自然断句</button><button data-val="long">完整长句</button></div>
+  <div class="choices" data-choice="pace"><button data-val="fast">快速短句</button><button data-val="normal">自然断句</button><button data-val="long">完整长句</button><button data-val="manual">自定义断句</button></div>
+  <div id="manualSlicing" class="optBox" hidden>
+    <div class="optFields">
+      <label class="">最短时长（秒）<input data-key="minAudio" type="number" min="0.032" max="30" step="any"></label>
+      <label class="">目标时长（秒）<input data-key="targetAudio" type="number" min="0.1" max="60" step="any"></label>
+      <label class="">最长时长（秒）<input data-key="maxAudio" type="number" min="0.1" max="60" step="any"></label>
+      <label class="">连续静音（秒）<input data-key="silence" type="number" min="0.032" max="10" step="any"></label>
+      <label class="">保留前缀（秒）<input data-key="prefix" type="number" min="0" max="5" step="any"></label>
+      <label class="">语音阈值 · VAD<input data-key="vad" type="number" min="0" max="1" step="any"></label>
+      <button class="toggleBtn" data-bool="dynamicSilence">动态静音阈值<span></span></button>
+      <button class="toggleBtn" data-bool="dynamicVad">动态 VAD 阈值<span></span></button>
+    </div>
+    <p id="sliceIssue" role="alert" hidden>分段长度需满足最短 ≤ 目标 ≤ 最长</p>
+    <button id="resetSlice" class="textlink">恢复上游默认值</button>
+  </div>
   <p>自然断句会等待短语接续，长句停顿时更快出字幕。快速模式可能拆开一句话。</p>
   </section>
 
+  <section class="group">
+   <details id="streamOptions">
+    <summary>直播格式与采集间隔</summary>
+    <div class="optFields">
+      <label class="">设备采集间隔（秒）<input data-key="deviceInterval" type="number" min="0.032" max="1" step="any"></label>
+      <label class="">HLS 刷新间隔（秒）<input data-key="manifestInterval" type="number" min="0" max="60" step="any"></label>
+      <label class="">音频格式代码<input data-key="streamFormat" maxlength="256" placeholder="ba/wa*"></label>
+      <button id="loadFormats" class="optAction">查询直播格式</button>
+      <select id="formatList" class="spanAll" hidden aria-label="可用音频格式"></select>
+    </div>
+    <p>先在首页填写直播链接。格式支持 yt-dlp 语法，HLS 设为 0 可关闭限频。</p>
+   </details>
+  </section>
   <section class="group" id="devicePanel">
     <div class="title"><h2><i data-i="audio"></i>音频设备</h2><button class="textlink" id="refreshDevices">刷新设备</button></div>
     <div class="fields">
@@ -229,6 +256,16 @@
   <div class="title"><h2><i data-i="mic"></i>语音识别</h2><small id="asrTag"></small></div>
   <div class="choices" data-choice="asr">
     <button data-val="local">本地识别</button><button data-val="api">OpenAI</button><button data-val="speech">兼容接口</button>
+    <button data-val="native">原生 Whisper</button><button data-val="simul">SimulStreaming</button><button data-val="hf">HF ASR</button>
+  </div>
+  <div id="extension" class="optBox" hidden>
+    <div class="optFields">
+      <label>Whisper 型号<select data-key="whisperModel"><option value="tiny">tiny</option><option value="tiny.en">tiny.en</option><option value="base">base</option><option value="base.en">base.en</option><option value="small">small</option><option value="small.en">small.en</option><option value="medium">medium</option><option value="medium.en">medium.en</option><option value="large-v1">large-v1</option><option value="large-v2">large-v2</option><option value="large-v3">large-v3</option><option value="turbo">turbo</option></select></label>
+      <label class="">Hugging Face 模型 ID<input data-key="hfModel" maxlength="180" placeholder="openai/whisper-tiny"></label>
+      <button class="toggleBtn" data-bool="simulFaster">Faster-Whisper 编码器<span></span></button>
+      <button class="optAction" id="installAsr">安装扩展并试载</button>
+    </div>
+    <p>CPU 扩展约 233 MB，模型另计。保存到程序目录 Extensions。HF 仅加载公开的 safetensors 权重。</p>
   </div>
   <div id="localModel">
     <div class="choices" data-choice="accelerator" aria-label="识别加速方式"><button data-val="auto">自动</button><button data-val="cpu">CPU</button><button data-val="cuda">GPU</button></div>
@@ -239,6 +276,8 @@
     <div class="modelPick" id="installBar"><span id="localState"></span><button id="prepareModel" data-fetch="prepare">校验模型</button></div>
   </div>
   <div class="fields" id="api">
+    <button class="toggleBtn" data-bool="inheritKey">留空时使用 OpenAI 翻译密钥<span></span></button>
+    <p>多个密钥用英文逗号分隔，每次请求依次切换。</p>
     <label>识别密钥<input type="password" maxlength="4096" autocomplete="off" data-key="asrKey" placeholder="OpenAI API Key"></label>
     <label>识别模型<input data-key="asrModel" maxlength="256" placeholder="输入模型 ID 或获取列表" list="asrModels"><datalist id="asrModels"><option>whisper-1</option><option>gpt-4o-mini-transcribe</option><option>gpt-4o-transcribe</option></datalist></label>
     <div class="modelPick full"><select id="asrList" aria-label="识别模型候选列表" hidden></select><button data-fetch="asr">获取模型列表</button></div>
@@ -272,9 +311,12 @@
     <div class="modelToggles">
       <button class="toggleBtn" data-bool="asrContext">参考上一句<span></span></button>
       <button class="toggleBtn" data-bool="languageFilter">按语言过滤<span></span></button>
+      <button class="toggleBtn" data-bool="filterSymbols">过滤符号与音符<span></span></button>
       <button class="toggleBtn" data-bool="filterEmoji">过滤表情<span></span></button>
       <button class="toggleBtn" data-bool="filterRepetition">减少重复<span></span></button>
     </div>
+    <label>转写过滤器顺序（可选）<input data-key="filterChain" maxlength="240" placeholder="emoji_filter,repetition_filter"></label>
+    <p>填写后替代上方三个过滤开关，按逗号分隔。</p>
     <button class="textlink restore" id="resetAsr">恢复识别参数</button>
     <p>增加线程或搜索宽度会提高负载。接口识别会将术语和开启的上下文随语音发送。</p>
   </details>
@@ -319,6 +361,7 @@
     <div class="modelPick full"><select id="gptList" aria-label="OpenAI 模型候选列表" hidden></select><button data-fetch="gpt">获取模型列表</button></div>
   </div>
   <div class="fields" id="gemini">
+    <label class="full">Gemini 基础地址<input data-key="geminiEndpoint" maxlength="2048" placeholder="https://generativelanguage.googleapis.com/v1beta"></label>
     <label>翻译密钥<input type="password" maxlength="4096" autocomplete="off" data-key="geminiKey" placeholder="Google API Key"></label>
     <label>Gemini 模型<input data-key="geminiModel" maxlength="256" placeholder="输入模型 ID 或获取列表" list="geminiModels"><datalist id="geminiModels"><option>gemini-2.5-flash-lite</option><option>gemini-2.5-flash</option></datalist></label>
     <div class="modelPick full"><select id="geminiList" aria-label="Gemini 模型候选列表" hidden></select><button data-fetch="gemini">获取模型列表</button></div>
@@ -331,6 +374,7 @@
     <div class="modelPick full"><select id="customList" aria-label="兼容翻译模型候选列表" hidden></select><button data-fetch="custom">获取模型列表</button></div>
   </div>
   <p id="serviceNote"></p>
+  <div id="keyHelp">    <p>多个密钥用英文逗号分隔，每次请求依次切换。</p></div>
   <details id="advancedTranslation">
     <summary>翻译指令与高级参数</summary>
     <div class="fields">
@@ -345,6 +389,28 @@
       <button class="toggleBtn" data-bool="jsonResult">JSON 输出<span></span></button>
       <button class="toggleBtn" data-bool="retry">临时失败重试一次<span></span></button>
     </div>
+    <details id="precisionSettings"><summary>手动填写采样与超时</summary>
+     <div class="optFields">
+      <label>上下文<input data-exact="historySize" type="number" min="0" max="100" step="1" required></label>
+      <label>请求超时<input data-exact="timeout" type="number" min="1" max="300" step="1" required></label>
+      <label>温度<input data-exact="temperature" type="number" min="0" max="2" step="any"></label>
+      <label>Top P<input data-exact="topP" type="number" min="0.0001" max="1" step="any"></label>
+      <label>Top K<input data-exact="topK" type="number" min="1" max="1000" step="1"></label>
+     </div>
+     <p>采样值留空时沿用模型默认值。</p>
+    </details>
+    <div id="openAiParams" class="optBox">
+      <div class="optFields">
+        <label>推理强度<select data-key="reasoning"><option value="">沿用模型默认值</option><option value="none">none</option><option value="minimal">minimal</option><option value="low">low</option><option value="medium">medium</option><option value="high">high</option><option value="xhigh">xhigh</option><option value="max">max</option></select></label>
+        <label>回复详略<select data-key="verbosity"><option value="">沿用模型默认值</option><option value="low">low</option><option value="medium">medium</option><option value="high">high</option></select></label>
+        <label>服务优先级<select data-key="serviceTier"><option value="">沿用模型默认值</option><option value="auto">auto</option><option value="default">default</option><option value="flex">flex</option><option value="priority">priority</option></select></label>
+        <label class="">提示缓存键<input data-key="cacheKey" maxlength="128"></label>
+        <label class="spanAll">扩展请求体 · JSON<textarea data-key="extraBody" rows="3" maxlength="2048" spellcheck="false" placeholder='{"enable_thinking": false}'></textarea></label>
+      </div>
+      <p>仅填写模型支持的参数。请勿在 JSON 中填写密钥。</p>
+    </div>
+    <button class="toggleBtn" data-bool="debugMode">调试请求与用量<span></span></button>
+    <p>调试时，提示词和字幕仅在当前日志窗口显示，令牌用量写入日志。</p>
     <button class="textlink restore" id="resetOnline">恢复翻译参数</button>
     <p>默认沿用模型的采样设置。部分模型不支持自定义参数或 JSON。重试可能额外计费。</p>
   </details>
@@ -363,22 +429,40 @@
   </div>
   <div id="network" class="settingsPage" hidden>
     <section class="group">
-      <div class="title"><h2><i data-i="link"></i>YouTube 会员</h2><small id="membership">未导入会话</small></div>
-      <div class="rowActions"><button id="youtube">打开 YouTube</button><button id="importSession">导入 Cookie 文件</button><button id="clearSession">清除会话</button></div>
+      <div class="title"><h2><i data-i="link"></i>网站会话</h2><small id="membership">未导入会话</small></div>
+      <div class="rowActions"><button id="youtube">打开 YouTube</button><button id="importSession">导入 Cookie 文件</button><button id="importHost">按链接域名导入</button><button id="clearSession">清除会话</button></div>
       <div class="displayRow account">
         <button class="toggleBtn" data-bool="useSession">直播链接使用会话<span aria-hidden="true"></span></button>
         <label>保留天数<input type="number" step="1" min="1" max="365" data-key="keepDays"></label>
       </div>
-      <p>沿用浏览器登录时，在网页播放并选择「电脑声音」。直接解析会员链接时，可导入本人账号的 Netscape 格式文件。仅保留 YouTube 会话并加密，网站可能提前使其失效。</p>
+      <p>默认导入 YouTube 会话。其他站点请在首页输入 HTTPS 直播链接，选择按域名导入。仅保留对应域名的 Cookie，覆盖上次会话。</p>
     </section>
     <section class="group">
       <div class="title"><h2><i data-i="tune"></i>网络代理</h2></div>
       <div class="choices" data-choice="proxyMode"><button data-val="system">跟随系统</button><button data-val="direct">直连</button><button data-val="manual">手动代理</button></div>
-      <label id="proxyRow" hidden>HTTP / HTTPS 代理地址<input type="url" data-key="proxy" maxlength="256" placeholder="http://127.0.0.1:7890"></label>
-      <p>用于链接解析、云端服务和模型下载。手动地址需填写端口，不含用户名或密码。</p>
+      <label id="proxyRow" hidden>HTTP / HTTPS / SOCKS<input type="url" data-key="proxy" maxlength="256" placeholder="http://127.0.0.1:7890"></label>
+      <p>直播、下载、模型接口和推送共用代理。支持 HTTP、HTTPS、SOCKS4 与 SOCKS5，请填写端口。</p>
+      <details id="tlsOptions"><summary>证书与兼容性</summary>
+      <button class="toggleBtn" data-bool="insecureTls">跳过模型接口和固定版本模型的证书校验<span></span></button>
+      <p>仅限可信测试环境，会有内容和密钥泄露风险。重启后恢复校验。</p></details>
     </section>
   </div>
   <div id="storage" class="settingsPage" hidden>
+    <section class="group" id="liveOutput">
+      <div class="title"><h2>实时输出</h2></div>
+      <div class="optFields">
+        <button class="toggleBtn" data-bool="liveTxt">写入 TXT<span></span></button>
+        <button class="toggleBtn" data-bool="outputTime">附加时间戳<span></span></button>
+        <label class="spanAll">文件名（可选）<input data-key="outputName" maxlength="70" placeholder="captions.txt"></label>
+      </div>
+      <p>TXT 写入记录目录，重名时自动另存。时间戳与仅译文选项同时作用于 TXT 和推送，历史仍保留双语时间轴。</p>
+      <details id="sendSettings"><summary>推送到聊天工具</summary>
+       <p>默认关闭。开启后会将字幕发给所选接收方，启动前需确认。</p>
+       <div class="optBox"><button class="toggleBtn" data-bool="sendCq">CQHTTP<span></span></button><div id="cqFields" class="optFields"><label class="">发送地址<input data-key="cqUrl" maxlength="2048" placeholder="http://127.0.0.1:5700/send_msg"></label><label class="">令牌（可选）<input data-key="cqToken" type="password" autocomplete="off" maxlength="4096" placeholder="输入后加密保存"></label></div></div>
+       <div class="optBox"><button class="toggleBtn" data-bool="sendDiscord">Discord<span></span></button><div id="discordFields" class="optFields"><label class="">Discord Webhook<input data-key="discordHook" type="password" autocomplete="off" maxlength="4096" placeholder="输入后加密保存"></label></div></div>
+       <div class="optBox"><button class="toggleBtn" data-bool="sendTelegram">Telegram<span></span></button><div id="telegramFields" class="optFields"><label class="">机器人令牌<input data-key="telegramToken" type="password" autocomplete="off" maxlength="4096" placeholder="输入后加密保存"></label><label class="">会话 ID<input data-key="chatId" type="password" autocomplete="off" maxlength="4096" placeholder="输入后加密保存"></label></div></div>
+      </details>
+    </section>
     <section class="group">
       <div class="title"><h2><i data-i="folder"></i>翻译记录</h2><small>Markdown + SRT</small></div>
       <div class="folderRow"><code id="recordPath">程序目录 / Data / Records</code><button data-folder="records">更改</button><button data-open="records">打开</button></div>

@@ -59,6 +59,8 @@ def verified(file, size, digest):
     return h.hexdigest() == digest
 
 
+ALLOW_UNVERIFIED_HUB=False
+
 class HttpsRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         if not newurl.startswith('https://'):
@@ -83,8 +85,13 @@ def download(url, file, size, digest, report, *, block_size=None):
     # contiguous bytes. A server ignoring Range falls back to one stream.
     block = block_size or (4 if size > 500_000_000 else 1) * 1024 * 1024
     def request(start, end):
-        req = urllib.request.Request(url, headers={'Range':f'bytes={start}-{end}','User-Agent':'YiFuIF/0.13.0 (Windows; x64)'})
-        return urllib.request.build_opener(HttpsRedirect).open(req, timeout=75)
+        req = urllib.request.Request(url, headers={'Range':f'bytes={start}-{end}','User-Agent':'YiFuIF/0.14.0 (Windows; x64)'})
+        handlers=[HttpsRedirect]
+        # Only catalog-pinned, hash-checked model files can use the explicit test mode.
+        if ALLOW_UNVERIFIED_HUB and url.startswith('https://huggingface.co/') and len(digest) in (40,64):
+            import ssl
+            handlers.append(urllib.request.HTTPSHandler(context=ssl._create_unverified_context()))
+        return urllib.request.build_opener(*handlers).open(req, timeout=75)
     def read_range(resp, start, end):
         if resp.status!=206 or resp.headers.get('Content-Range') != f'bytes {start}-{end}/{size}':
             raise UserError('模型续传范围不符，请检查网络或代理')

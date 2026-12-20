@@ -142,6 +142,7 @@ pub struct Journal {
     pub offset: usize,
     files: Option<Pair>,
     mirror: Option<Pair>,
+    live_txt: Option<File>,
     pub name: String,
     pub root: Option<PathBuf>,
     seq: usize,
@@ -152,6 +153,26 @@ struct Pair {
     srt: File,
 }
 impl Pair {
+    // The Windows clock can return identical millisecond timestamps. Keep
+    // existing files intact and use one shared stem for all session outputs.
+    fn unique(path: &Path, stamp: &str, cfg: &Value) -> io::Result<(String, Self)> {
+        for serial in 0..=999 {
+            let name = if serial == 0 {
+                stamp.to_owned()
+            } else {
+                format!("{stamp}-{serial:03}")
+            };
+            if path.join(format!("{name}.srt")).symlink_metadata().is_ok() {
+                continue;
+            }
+            match Self::new(path, &name, cfg) {
+                Ok(pair) => return Ok((name, pair)),
+                Err(err) if err.kind() == io::ErrorKind::AlreadyExists => continue,
+                Err(err) => return Err(err),
+            }
+        }
+        Err(io::ErrorKind::AlreadyExists.into())
+    }
     fn new(path: &Path, name: &str, cfg: &Value) -> io::Result<Self> {
         fs::create_dir_all(path)?;
         let mut md = File::create_new(path.join(format!("{name}.md")))?;
@@ -191,12 +212,44 @@ impl Pair {
         Ok(())
     }
 }
+fn live_file(dir: &Path, name: &str, session: &str) -> io::Result<File> {
+    let base = name.trim().strip_suffix(".txt").unwrap_or(name.trim());
+    let base = if base.is_empty() { session } else { base };
+    if base.len() > 240
+        || base.starts_with('.')
+        || base.ends_with([' ', '.'])
+        || base.contains(['/', '\\', ':', '*', '?', '"', '<', '>', '|'])
+        || base.chars().any(char::is_control)
+    {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    let first = base
+        .split('.')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_ascii_uppercase();
+    if matches!(first.as_str(), "CON" | "AUX" | "PRN" | "NUL")
+        || first.starts_with("LPT")
+        || first.starts_with("COM") && first.len() == 4
+    {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    match File::create_new(dir.join(format!("{base}.txt"))) {
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
+            File::create_new(dir.join(format!("{base}-{session}.txt")))
+        }
+        result => result,
+    }
+}
+
 impl Journal {
     pub fn start(&mut self) {
         *self = Self::default();
     }
     pub fn close(&mut self) {
         self.files = None;
+        self.live_txt = None;
         self.mirror = None
     }
     pub fn push(&mut self, item: Value, cfg: &Value) -> Result<(), String> {
@@ -213,13 +266,24 @@ impl Journal {
         }
         let mut warning = None;
         if self.files.is_none() {
-            self.name = stem();
             let primary = dir(cfg, false);
             self.root = Some(primary.clone());
-            self.files = Pair::new(&primary, &self.name, cfg).ok();
-            if self.files.is_none() {
+            let (name, files) = Pair::unique(&primary, &stem(), cfg).map_err(|_| {
                 self.failed = true;
-                return Err("无法创建字幕文件，请检查保存目录和磁盘空间".into());
+                "无法创建字幕文件，请检查保存目录和磁盘空间".to_string()
+            })?;
+            self.name = name;
+            self.files = Some(files);
+            if cfg["liveTxt"] == true {
+                self.live_txt = live_file(
+                    &primary,
+                    cfg["outputName"].as_str().unwrap_or(""),
+                    &self.name,
+                )
+                .ok();
+                if self.live_txt.is_none() {
+                    warning = Some("实时 TXT 创建失败，请检查文件名与保存目录")
+                }
             }
             let backup = dir(cfg, true);
             if cfg["autoBackup"] == true && backup != primary {
@@ -230,6 +294,26 @@ impl Journal {
             }
         }
         let row = self.recent.back().unwrap();
+        if let Some(file) = &mut self.live_txt {
+            let only = cfg["translationOnly"] == true && cfg["service"] != "off";
+            let mut lines = Vec::new();
+            if !only {
+                lines.push(row["a"].as_str().unwrap_or("").to_string());
+            }
+            if let Some(dst) = row["b"].as_str().filter(|s| !s.is_empty()) {
+                lines.push(dst.to_string())
+            }
+            if !lines.is_empty() {
+                if cfg["outputTime"] != false {
+                    let time = |k: &str| stamp(row[k].as_u64().unwrap_or(0)).replace(',', ".");
+                    lines.insert(0, format!("{} --> {}", time("start"), time("end")));
+                }
+                if writeln!(file, "{}\n", lines.join("\n")).is_err() {
+                    warning = Some("实时 TXT 写入失败");
+                    self.live_txt = None;
+                }
+            }
+        }
         if self.files.as_mut().unwrap().append(self.seq, row).is_err() {
             self.failed = true;
             warning = Some("字幕写入失败，请检查目录和磁盘剩余空间")
@@ -284,7 +368,10 @@ pub fn display(row: &Value, show: bool, only: bool) -> [String; 2] {
 }
 fn valid(name: &str) -> bool {
     name.starts_with("Luma-")
-        && name.len() == 28
+        && (name.len() == 28
+            || (name.len() == 32
+                && name.as_bytes()[28] == b'-'
+                && name.as_bytes()[29..].iter().all(u8::is_ascii_digit)))
         && name[5..]
             .chars()
             .all(|c| c.is_ascii_digit() || c == '_' || c == '-')
@@ -417,6 +504,49 @@ pub fn backup(cfg: &Value) -> io::Result<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn simultaneous_sessions_are_distinct_and_readable() {
+        let path = data_dir().join("clock-collisions").join(stem());
+        let cfg = json!({"recordDir":path});
+        let stamp = "Luma-2026-01-01_00-00-00-000";
+        let mut names = Vec::new();
+        for word in ["one", "two", "three"] {
+            let (name, mut pair) = Pair::unique(&path, stamp, &cfg).unwrap();
+            pair.append(1, &json!({"a":word,"b":"test","start":0,"end":250}))
+                .unwrap();
+            drop(pair);
+            names.push(name);
+        }
+        assert_eq!(catalog(&cfg).len(), 3);
+        assert_eq!(names[1], format!("{stamp}-001"));
+        for (name, word) in names.iter().zip(["one", "two", "three"]) {
+            assert!(read(&cfg, name).unwrap().contains(word));
+            assert!(fs::read_to_string(path.join(format!("{name}.md")))
+                .unwrap()
+                .contains(word));
+        }
+        assert!(!valid(&format!("{stamp}-../")));
+    }
+    #[test]
+    fn live_text_file_is_scoped_and_unique() {
+        let path = data_dir().join("live-tests").join(stem());
+        let cfg = json!({"recordDir":path,"liveTxt":true,"outputName":"caption.txt","outputTime":false,"translationOnly":true,"service":"local"});
+        let item = json!({"a":"hello","b":"你好","start":100,"end":500});
+        let mut journal = Journal::default();
+        journal.push(item.clone(), &cfg).unwrap();
+        journal.close();
+        let original = fs::read_to_string(path.join("caption.txt")).unwrap();
+        assert_eq!(original.trim(), "你好");
+        assert!(live_file(&path, "../escape", "tmp").is_err());
+        let mut second = Journal::default();
+        second.push(item, &cfg).unwrap();
+        second.close();
+        assert_eq!(
+            original,
+            fs::read_to_string(path.join("caption.txt")).unwrap()
+        );
+        assert!(path.join(format!("caption-{}.txt", second.name)).exists());
+    }
     #[test]
     fn derived_subtitles_keep_times_and_scope() {
         let cfg = json!({"recordDir":data_dir().join("export-tests").join(stem())});
