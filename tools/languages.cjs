@@ -215,6 +215,72 @@ const html=read('index.html').replace('<!--ICON-->',read('icon.svg')).replace('/
    }
   }
  }
+ await p.evaluate(()=>{
+   Object.assign(cfg,{uiLanguage:'zh',source:'url',url:'https://example.org/live',asr:'local',service:'gpt',pace:'manual',accelerator:'cpu'});
+   chooseTab('engine');section('audio');refresh();$('#streamOptions').open=true;
+ });
+ await p.setViewportSize({width:900,height:890});
+ assert.equal(await p.locator('[data-key=from] option').count(),101);
+ await p.locator('[data-key=targetAudio]').fill('35');
+ assert.ok(await p.locator('#sliceIssue').isVisible());
+ await click('#resetSlice');
+ assert.equal(await p.evaluate(()=>cfg.targetAudio),5);
+ await click('#loadFormats');
+ assert.equal(await p.evaluate(()=>actions.at(-1).task),'formats');
+ await p.evaluate(()=>window.receive({kind:'modelStatus',task:'formats',token:contextToken.token,formats:{'140':'140 · AAC'},busy:false,text:'就绪'}));
+ await p.locator('#formatList').selectOption('140');
+ assert.equal(await p.evaluate(()=>cfg.streamFormat),'140');
+ await p.evaluate(()=>{section('models');document.querySelector('[data-choice=asr] [data-val=simul]').click()});
+ assert.ok(await p.locator('#extension').isVisible());
+ await click('#installAsr');
+ assert.equal(await p.evaluate(()=>actions.at(-1).task),'asrInstall');
+ await p.evaluate(()=>window.receive({kind:'modelStatus',task:'asrInstall',text:'已取消',busy:false}));
+ await p.evaluate(()=>{section('storage');$('#sendSettings').open=true});
+ await click('[data-bool=sendTelegram]');
+ assert.ok(await p.locator('#telegramFields').isVisible());
+ await click('[data-bool=sendTelegram]');
+ await p.evaluate(()=>{cfg.geminiKey=null;cfg.geminiEndpoint='';cfg.service='gemini';section('services');refresh()});
+ await p.locator('[data-key=geminiEndpoint]').fill('https://example.org/v1beta');
+ assert.equal(await p.evaluate(()=>cfg.geminiKey),'');
+ await p.evaluate(()=>{notice(tr('就绪'),false);$('#readiness').open=false;
+    if(!inventory.base)inventory.base={ready:false,size:145000000}});
+ await p.evaluate(()=>{cfg.service='gpt';refresh();$('#advancedTranslation').open=true;$('#precisionSettings').open=true});
+ const fine=p.locator('[data-exact=temperature]');
+ await fine.fill('0.42');await fine.blur();
+ assert.equal(await p.evaluate(()=>cfg.temperature),.42);
+ assert.equal(await p.locator('[data-key=temperature]').inputValue(),'0.42');
+ await p.evaluate(()=>{cfg.debugMode=true;window.receive({kind:'debugPrompt',text:'local only test'});window.receive({kind:'logs',lines:[]});$('#precisionSettings').open=false});
+ assert.ok(await p.evaluate(()=>logs.some(line=>line.includes('local only test'))));
+ await p.evaluate(()=>{for(let i=0;i<40;i++)window.receive({kind:'debugPrompt',text:'fixture #'+i})});
+ assert.equal(await p.evaluate(()=>logs.filter(x=>x.includes('fixture #')).length),32);
+ await p.evaluate(()=>{$('[data-bool=debugMode]').click();window.receive({kind:'debugPrompt',text:'after switch'})});
+ assert.ok(await p.evaluate(()=>!logs.length&&!promptLogs.length));
+ for(const language of ['zh','en','ja']){
+  for(const width of [320,390,560,720,940]){
+   await p.setViewportSize({width,height:870});
+   for(const page of ['audio','simul','hf','services','network','storage']){
+    const bad=await p.evaluate(([language,page])=>{
+      Object.assign(cfg,{uiLanguage:language,service:'custom',pace:'manual',source:'url',asr:['hf','simul'].includes(page)?page:'local',
+       liveTxt:true,sendTelegram:true,sendDiscord:true,sendCq:true,proxyMode:'manual'});
+      $('#gpuNotice').hidden=true;chooseTab('engine');
+      section(['hf','simul'].includes(page)?'models':page);
+      refresh();
+      for(const id of ['streamOptions','advancedTranslation','sendSettings','tlsOptions'])$('#'+id).open=true;
+      const center={simul:'#recognition',hf:'#recognition',services:'#advancedTranslation',storage:'#liveOutput'}[page];
+      if(center)$(center).scrollIntoView({block:'start'});
+      const bad=[];
+      for(const el of document.querySelectorAll('main,.settingsPage,.optBox,.optFields,.optFields label,.group,button,.choices,summary')){
+        if(!el.offsetWidth)continue;
+        if(el.scrollWidth>el.clientWidth+2||el.tagName==='BUTTON'&&el.scrollHeight>el.clientHeight+2)bad.push([el.id||el.className||el.tagName,el.innerText.slice(0,25)]);
+      }
+      if(/undefined|NaN/.test($('#engine').innerText))bad.push('undefined');
+      return bad;
+    },[language,page]);
+    if(bad.length)errors.push([language,width,page,bad]);count++;
+    if(language==='zh'&&[940,390].includes(width))await p.screenshot({path:out+'/advanced-'+page+'-'+width+'.png'})
+   }
+  }
+ }
  console.log('Layouts',count,'errors',errors.length,JSON.stringify(errors.slice(0,15)),'untranslated',Array.from(leaks).slice(0,20));
  fs.writeFileSync(out+'/issues.json',JSON.stringify(errors,null,2));
  assert.equal(errors.length,0);

@@ -1,0 +1,328 @@
+'use strict';
+const commands="uv venv --python 3.12 .runtime\nuv pip install --python .runtime/Scripts/python.exe -r engine/requirements.txt\ncargo build --release --locked\n.runtime/Scripts/python.exe tools/package.py\n.\\dist\\LumaCaption\\YiFuIF.exe";
+const chapters={
+  "zh": [
+    {
+      "id": "quick",
+      "title": "第一句字幕",
+      "steps": [
+        "从完整便携包开始",
+        "在可写目录完整解压，打开 YiFuIF.exe。保留同级 engine、runtime、models。源码包不含可执行程序，需要先按文末步骤构建。",
+        "选择音源和方向",
+        "在「实时翻译」选电脑声音，选「日语 → 简体中文」。保留内置 Tiny。先点「下载直译模型」，等校验完成。仅转写可跳过翻译模型。",
+        "显示浮窗",
+        "播放一段有权使用的对话，点「开始翻译」和「显示悬浮窗」。看到第一句后就可以最小化到托盘。按 Ctrl + K 可搜索设置。"
+      ]
+    },
+    {
+      "id": "models",
+      "title": "选模型与 GPU",
+      "steps": [
+        "先选识别，再选翻译",
+        "「识别与 GPU」把声音转成文字，「翻译服务」决定译文。默认 Faster-Whisper Tiny 用 CPU 即可。先用「应用推荐」，需要更高精度再给 Base 或 Small 测速。",
+        "离线语言对",
+        "日中、日英支持双向直译，另有英译中。每个方向有独立词典。日中可选 OPUS-MT、M2M100 或 NLLB。NLLB 仅限非商业研究。首次下载需要网络。",
+        "NVIDIA 加速",
+        "在「环境与依赖检查」点「完整复检」。按提示更新驱动或安装程序内的 cuBLAS，下载约 564 MB，建议预留 1.5 GB。没有兼容显卡时选择 CPU。",
+        "可选识别扩展",
+        "原生 Whisper、SimulStreaming、HF ASR 共用 CPU 扩展，约 233 MB，模型另计。选择型号，点「安装扩展并试载」。从早期试用版升级后需重新安装扩展。HF 仅支持公开且兼容的 safetensors 权重。"
+      ]
+    },
+    {
+      "id": "input",
+      "title": "音源与断句",
+      "steps": [
+        "电脑、麦克风或本地文件",
+        "「音频与断句」分别记住播放与输入设备。换耳机后先刷新设备。处理文件时在首页选本地文件，录音和系统通知可能包含他人信息，请先确认权限。",
+        "直播链接与格式",
+        "首页填入获准使用的链接，再到「直播格式与采集间隔」查询格式。默认 ba/wa*，也可选 yt-dlp 格式代码。HLS 间隔 0 表示不限制刷新频率。",
+        "减少等待或避免截断",
+        "短对话先用自然断句。等待过长可试快速短句，句子常被拆开可试完整长句。自定义模式先只改连续静音，并保持最短 ≤ 目标 ≤ 最长。采集间隔越短，CPU 唤醒越频繁。"
+      ]
+    },
+    {
+      "id": "captions",
+      "title": "调整悬浮字幕",
+      "steps": [
+        "位置、颜色和行数",
+        "在「字幕样式」预览 1–5 组字幕，分别设置原文和译文的字体、颜色及对齐。长句自动换行，可调背景透明度。拖到屏幕或窗口边缘即可吸附。",
+        "点不到字幕怎么办",
+        "右键托盘猫图标，取消「字幕点击穿透」即可继续拖动和回看。滚轮向上回看，右键返回最新。仅显示译文时，原始双语记录仍保留。",
+        "毫秒数代表什么",
+        "从这句最后一帧音频进入程序算到生成字幕，包含排队和推理。播放器缓冲与屏幕刷新不计入。预览中的数字是示例。"
+      ]
+    },
+    {
+      "id": "online",
+      "title": "配置在线服务",
+      "steps": [
+        "选择提供方",
+        "「识别与 GPU」配置语音转写，「翻译服务」配置文本。选择官方接口或填写兼容服务的 HTTPS 基础地址，本机回环也支持 HTTP。点「获取模型列表」或输入模型 ID。",
+        "密钥与用量",
+        "英文逗号分隔多把密钥可轮换使用。只有官方 OpenAI 转写可选择继承翻译密钥。更改兼容地址后需重填密钥。高级 JSON 不要填写密钥，重试可能增加费用。",
+        "统一代理",
+        "「网络与登录」统一设置直播、模型下载、API 和推送的代理，可跟随系统、直连或填写带端口的 HTTP、HTTPS、SOCKS 地址。保持证书校验开启。跳过验证可能泄露密钥和内容。"
+      ]
+    },
+    {
+      "id": "export",
+      "title": "回看与导出",
+      "steps": [
+        "保存一条可编辑的时间轴",
+        "每次会话自动保存 SRT 和 Markdown。时间从开始采集算起，直播中途开始时与视频时间轴可能有偏移。在「保存与备份」选记录目录与备份目录。",
+        "剪辑、网页或纯文本",
+        "「记录 → 导出字幕与文本」可选原文、译文或双语。剪辑用 SRT，网页用 VTT，纯正文用 TXT。「实时输出」可在采集时同步写 TXT，同名文件另存。",
+        "发送给接收方",
+        "在「保存与备份 → 推送到聊天工具」选择 CQHTTP、Discord 或 Telegram。默认关闭。启动前核对接收方和分享权限。请以本地记录为准，退出时未发完的消息可能丢失。"
+      ]
+    },
+    {
+      "id": "privacy",
+      "title": "数据与隐私",
+      "steps": [
+        "哪些内容会离开电脑",
+        "本地识别和离线翻译可以在模型备齐后断网使用。在线转写会发送音频，在线翻译会发送文字、提示词和选定上下文。网页上的预览使用固定例句，不访问麦克风。",
+        "网站会话",
+        "可在已登录的浏览器播放并选择电脑声音。也可主动导入本人有权使用的 Netscape 文件，仅保留匹配的 HTTPS 站点会话。导入会覆盖上次会话，保留期可设 1–365 天。",
+        "反馈前先脱敏",
+        "Windows 当前账户加密保护配置与会话。字幕、备份和日志是明文。调试窗口可能显示上下文，关闭调试会清除临时请求。反馈问题请只用虚构示例，勿发送 Data 或完整日志。"
+      ]
+    },
+    {
+      "id": "help",
+      "title": "常见问题",
+      "steps": [
+        "没有字幕",
+        "先切到仅转写，用本地音频测试。若能出字，再检查音源、设备及翻译方向。若仍无输出，打开底栏日志，按错误级别筛选并运行环境复检。",
+        "无法启动或升级",
+        "先从托盘完全退出，备份 Data。重新完整解压到可写目录，检查 WebView2 和程序内运行库。若选择了扩展识别，升级后请再次点安装并试载。",
+        "翻译接口报错",
+        "检查基础地址、模型 ID 和密钥。先恢复高级参数默认值。若服务不支持模型列表，直接填写模型 ID。"
+      ]
+    },
+    {
+      "id": "build",
+      "title": "从源码构建",
+      "steps": [
+        "准备 Windows x64 环境",
+        "安装 Rust MSVC 工具链、Visual Studio C++ 生成工具、Windows SDK、WebView2 Runtime 和 uv。在源码根目录打开 PowerShell，首次构建需要联网。"
+      ]
+    }
+  ],
+  "en": [
+    {
+      "id": "quick",
+      "title": "Your first caption",
+      "steps": [
+        "Start with the portable folder",
+        "Extract everything to a writable folder and run YiFuIF.exe. Keep engine, runtime and models beside it. The source archive needs to be built first.",
+        "Choose an input and language pair",
+        "On the main screen choose computer audio and Japanese → English. Keep the bundled Tiny recognizer. Download the direct translation model and let it finish verification. For transcription alone, set translation to Off.",
+        "Show the overlay",
+        "Play speech you have permission to use, start translation and show the overlay. Once you see a caption, minimize to the tray. Press Ctrl + K in the app to find a setting."
+      ]
+    },
+    {
+      "id": "models",
+      "title": "Models and GPU",
+      "steps": [
+        "Recognition and translation are separate",
+        "Speech & GPU controls how audio becomes text. Translation controls the second line. Faster-Whisper Tiny runs on CPU. Start with the hardware recommendation and benchmark Base or Small if you need more detail.",
+        "Offline directions",
+        "Japanese ↔ Chinese, Japanese ↔ English and English → Chinese work offline once installed. Each direction has a glossary. For Japanese ↔ Chinese choose OPUS-MT, M2M100 or NLLB. NLLB is for noncommercial research only.",
+        "NVIDIA acceleration",
+        "Run a full environment check. Follow the driver link or install the app-local cuBLAS runtime when prompted. The download is about 564 MB. Allow 1.5 GB free, or select CPU on other hardware.",
+        "Optional speech engines",
+        "Whisper, SimulStreaming and HF ASR share a CPU extension of about 233 MB, plus model weights. Choose a model and install the extension. Reinstall after upgrading from a preview build. HF requires compatible public safetensors weights."
+      ]
+    },
+    {
+      "id": "input",
+      "title": "Audio and segmentation",
+      "steps": [
+        "Desktop, microphone or file",
+        "Audio settings remember playback and microphone devices separately. Refresh the list after switching headsets. Choose Local file for recordings. Check permissions and mute unrelated notifications when capturing system audio.",
+        "Stream formats",
+        "Enter an authorized stream URL on Home, then list formats under Audio. Keep ba/wa* or choose a yt-dlp format code. An HLS interval of 0 disables refresh throttling.",
+        "Balance delay and cut-offs",
+        "Start with natural pauses. Try shorter phrases for less waiting or longer sentences for fewer cuts. In Custom, adjust silence first and keep minimum ≤ target ≤ maximum. Shorter capture intervals wake the CPU more often."
+      ]
+    },
+    {
+      "id": "captions",
+      "title": "Style the overlay",
+      "steps": [
+        "Position, color and lines",
+        "Preview one to five caption pairs. Set fonts, colors and alignment separately, then adjust background opacity. Long text wraps. Drag near a screen or window edge to snap.",
+        "When clicks go through",
+        "Right-click the tray cat and disable click-through to drag or review captions. Scroll up for history and right-click to return to live captions. Translation-only display keeps the bilingual record.",
+        "What the milliseconds mean",
+        "The counter runs from the final audio frame entering the app to the caption being generated. It includes queuing and inference, excluding player buffering and screen refresh. Preview values are examples."
+      ]
+    },
+    {
+      "id": "online",
+      "title": "Online services",
+      "steps": [
+        "Choose the provider",
+        "Configure transcription under Speech & GPU and text under Translation. Use the official service or an HTTPS base URL. Loopback services may use HTTP. Fetch the model list or enter its ID.",
+        "Keys and usage",
+        "Separate keys with commas to rotate requests. Only official OpenAI transcription can opt into the translation key. Re-enter the key after changing the endpoint. Keep secrets out of extra JSON. Retries can incur charges.",
+        "One proxy setting",
+        "Network settings apply to streams, downloads, API calls and messages. Use system settings, a direct connection or an HTTP, HTTPS or SOCKS proxy with a port. Keep TLS verification enabled to protect keys and content."
+      ]
+    },
+    {
+      "id": "export",
+      "title": "History and export",
+      "steps": [
+        "Keep an editable timeline",
+        "Sessions automatically save SRT and Markdown. Timing starts at capture, so joining a live stream late can introduce an offset. Set the history and backup folders under Storage.",
+        "Editing, web or plain text",
+        "Open History and choose source, translation or both. Export SRT for editing, VTT for the web or TXT for plain text. Live TXT can also be written during capture without overwriting files.",
+        "Optional delivery",
+        "Under Storage, enable CQHTTP, Discord or Telegram only if you intend to share captions. Verify recipients and consent before starting. Keep the local copy because queued messages may be lost on exit."
+      ]
+    },
+    {
+      "id": "privacy",
+      "title": "Data and privacy",
+      "steps": [
+        "What leaves this PC",
+        "With weights installed, local recognition and translation can run offline. Cloud transcription sends audio. Cloud translation sends text, prompts and selected context. The website preview uses sample sentences and never accesses the microphone.",
+        "Website sessions",
+        "Play media in your signed-in browser and select computer audio. Alternatively import your own authorized Netscape file for a matching HTTPS site. One site session is kept at a time, for 1–365 days.",
+        "Before sharing diagnostics",
+        "Windows user encryption protects settings and sessions. Captions, backups and logs are readable. Disable debugging to clear prompt previews. Use synthetic examples in reports and never share Data or raw logs."
+      ]
+    },
+    {
+      "id": "help",
+      "title": "Troubleshooting",
+      "steps": [
+        "No captions",
+        "Start with transcription only and a local file. If that works, check the input device and translation direction. Otherwise filter the log for errors and rerun the environment check.",
+        "Startup or upgrade fails",
+        "Exit through the tray and back up Data. Extract the full package to a writable folder. Check WebView2 and the bundled runtime. If using an optional recognizer, reinstall and test it after the update.",
+        "Service errors",
+        "Verify the base URL, model ID and key. Restore default advanced parameters. If the service does not offer a model list, type the ID manually."
+      ]
+    },
+    {
+      "id": "build",
+      "title": "Build from source",
+      "steps": [
+        "Prepare Windows x64",
+        "Install the Rust MSVC toolchain, Visual Studio C++ Build Tools, Windows SDK, WebView2 Runtime and uv. Open PowerShell in the repository root. The first build requires internet access."
+      ]
+    }
+  ],
+  "ja": [
+    {
+      "id": "quick",
+      "title": "最初の字幕を表示する",
+      "steps": [
+        "ポータブル版から起動",
+        "書き込み可能な場所へすべて展開し、YiFuIF.exe を起動します。engine、runtime、models を同じ階層に残してください。ソース版は末尾の手順でビルドします。",
+        "音源と言語を選択",
+        "メイン画面で PC の音声と「英語 → 日本語」を選び、内蔵の Tiny のまま直訳モデルをダウンロードします。文字起こしのみの場合は翻訳をオフにします。",
+        "字幕を表示",
+        "利用許可のある会話を再生し、翻訳を開始して字幕ウィンドウを表示します。字幕が出たらトレイに最小化できます。設定の検索は Ctrl + K です。"
+      ]
+    },
+    {
+      "id": "models",
+      "title": "モデルと GPU",
+      "steps": [
+        "認識と翻訳を個別に設定",
+        "「認識と GPU」で音声から文字へ、「翻訳サービス」で文字から訳文へ変換します。標準の Faster-Whisper Tiny は CPU で動きます。推奨設定を適用し、必要に応じて Base や Small を計測します。",
+        "オフラインの言語ペア",
+        "日中・日英の双方向と英中に対応します。初回ダウンロード後はオフラインで利用でき、方向ごとに辞書を持てます。日中は OPUS-MT、M2M100、NLLB から選択できます。NLLB は非商用研究に限ります。",
+        "NVIDIA で高速化",
+        "環境チェックを実行し、必要ならドライバーを更新するか、アプリ内に cuBLAS を導入します。約 564 MB のダウンロードに 1.5 GB の空きを推奨します。対応 GPU がなければ CPU を選びます。",
+        "オプションの認識エンジン",
+        "Whisper、SimulStreaming、HF ASR は約 233 MB の CPU 拡張を共有します。モデルは別途取得します。モデルを選んで拡張を導入し、試用版からの更新時は再導入してください。HF は互換性のある公開 safetensors 重みのみ対応です。"
+      ]
+    },
+    {
+      "id": "input",
+      "title": "音源と区切り",
+      "steps": [
+        "PC・マイク・ファイル",
+        "再生機器とマイクは個別に記憶します。ヘッドセットを替えたら一覧を更新してください。録音の処理にはローカルファイルを選び、PC 音声を取り込む際は許可を確認し不要な通知を切ってください。",
+        "配信リンクと形式",
+        "許可された URL をホームに入力し、音声設定で配信形式を取得します。既定値は ba/wa* です。yt-dlp の形式コードも使えます。HLS 間隔を 0 にすると更新制限を解除します。",
+        "遅延と文の切れ目",
+        "まず自然な区切りを試します。待ち時間を減らすには短文、文が切れる場合は長文を選びます。カスタムでは連続無音から調整し、最短 ≤ 目標 ≤ 最長を保ちます。録音間隔を短くすると CPU 負荷が増えます。"
+      ]
+    },
+    {
+      "id": "captions",
+      "title": "字幕の見た目",
+      "steps": [
+        "位置・色・行数",
+        "1〜5 組の字幕をプレビューし、原文と訳文の書体、色、配置を別々に調整します。長文は折り返します。背景の不透明度を選び、画面やウィンドウの端にドラッグして吸着させます。",
+        "クリックできないとき",
+        "トレイの猫を右クリックしてクリック透過を解除すると、再び移動や履歴の確認ができます。上にスクロールして履歴へ、右クリックで最新へ戻ります。訳文のみの表示でも二言語の記録は残ります。",
+        "ミリ秒表示の意味",
+        "最後の音声フレームを受け取ってから字幕を生成するまでの待ち時間と推論時間です。プレーヤーのバッファーと画面の更新は含みません。プレビューの数値は例です。"
+      ]
+    },
+    {
+      "id": "online",
+      "title": "オンラインサービス",
+      "steps": [
+        "サービスを選択",
+        "「認識と GPU」で文字起こし、「翻訳サービス」でテキスト翻訳を設定します。公式サービスか HTTPS のベース URL を指定し、一覧からモデルを選ぶか ID を入力します。ローカルループバックは HTTP も使えます。",
+        "キーと使用量",
+        "キーは半角カンマで区切ると順番に使われます。公式 OpenAI の文字起こしのみ翻訳キーを引き継げます。URL 変更後はキーを再入力します。追加 JSON に秘密情報を入れないでください。再試行で料金が発生する場合があります。",
+        "共通プロキシ",
+        "配信・ダウンロード・API・送信には共通のネットワーク設定が使われます。システム、直接接続、ポート付きの HTTP・HTTPS・SOCKS から選択します。キーと内容を保護するため TLS 検証は有効のままにしてください。"
+      ]
+    },
+    {
+      "id": "export",
+      "title": "履歴と書き出し",
+      "steps": [
+        "編集用のタイムライン",
+        "セッションごとに SRT と Markdown を自動保存します。時刻は取り込み開始が基準です。配信途中からの場合は元動画とずれることがあります。保存とバックアップのフォルダーは設定で変更できます。",
+        "編集・Web・テキスト",
+        "「履歴」の書き出しで原文、訳文、両方から選べます。編集には SRT、Web には VTT、テキストには TXT を使います。リアルタイム TXT は既存のファイルを上書きしません。",
+        "外部送信",
+        "保存設定から CQHTTP、Discord、Telegram を選べます。既定はオフです。宛先と共有の許可を確認してください。終了時に未送信分が残る場合があるため、ローカルの履歴を保管します。"
+      ]
+    },
+    {
+      "id": "privacy",
+      "title": "データとプライバシー",
+      "steps": [
+        "外部へ送る内容",
+        "モデルの取得後はローカル認識と翻訳をオフラインで使えます。クラウド認識は音声を、翻訳は文章・指示・選択した文脈を送信します。紹介ページの例文にマイクは使いません。",
+        "サイトのセッション",
+        "ログイン中のブラウザーで再生し、PC の音声を選べます。許可のある本人の Netscape ファイルを読み込む場合は、一致する HTTPS サイトのセッションのみ保持します。前のセッションを置き換え、保存期間は 1〜365 日です。",
+        "報告する前に",
+        "設定とセッションは Windows ユーザー単位で暗号化します。字幕、バックアップ、ログは平文です。デバッグを切ると一時的なリクエスト表示が消えます。報告には架空の例を使い、Data や完全なログを共有しないでください。"
+      ]
+    },
+    {
+      "id": "help",
+      "title": "困ったとき",
+      "steps": [
+        "字幕が出ない",
+        "まずローカル音声ファイルで文字起こしのみを試します。表示される場合は入力機器と翻訳方向を確認します。表示されない場合はログでエラーを絞り込み、環境を再確認します。",
+        "起動や更新に失敗する",
+        "トレイから完全に終了して Data をバックアップします。書き込み可能な場所へ再展開し、WebView2 とランタイムを確認します。オプション認識を利用中は更新後に拡張を再導入して試してください。",
+        "翻訳 API のエラー",
+        "ベース URL、モデル ID、キーを確認します。詳細設定を既定値に戻し、一覧を取得できない場合はモデル ID を直接入力します。"
+      ]
+    },
+    {
+      "id": "build",
+      "title": "ソースからビルド",
+      "steps": [
+        "Windows x64 の準備",
+        "Rust MSVC ツールチェーン、Visual Studio C++ ビルドツール、Windows SDK、WebView2 Runtime、uv をインストールします。ソースのルートで PowerShell を開きます。初回ビルドにはネット接続が必要です。"
+      ]
+    }
+  ]
+};

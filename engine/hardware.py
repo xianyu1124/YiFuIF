@@ -143,6 +143,11 @@ def inspect(cfg):
     data=dict(cpu=cpu,threads=os.cpu_count() or 1,ram=total,free=free,gpu=gpu_info(cfg),checks=prerequisites(),
               devices={'system':[],'mic':[]})
     try:
+        import asr_extra
+        data['extensionReady']=asr_extra.ready()
+    except (ImportError,ValueError,OSError):
+        data['extensionReady']=False
+    try:
         import pyaudiowpatch as pa
         with pa.PyAudio() as audio:
             data['devices']=devices(audio,pa.paWASAPI)

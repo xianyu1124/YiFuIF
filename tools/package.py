@@ -52,7 +52,7 @@ def fetch(url, target, digest):
     target.parent.mkdir(parents=True, exist_ok=True)
     if not target.exists():
         part = target.with_suffix('.part')
-        with urlopen(Request(url,headers={'User-Agent':'YiFuIF/0.13.0 (Windows; x64)'}),timeout=180) as src, part.open('wb') as dst:
+        with urlopen(Request(url,headers={'User-Agent':'YiFuIF/0.14.0 (Windows; x64)'}),timeout=180) as src, part.open('wb') as dst:
             shutil.copyfileobj(src,dst)
         if hashlib.sha256(part.read_bytes()).hexdigest()!=digest:
             raise ValueError(f'Incomplete download: {target}')
@@ -105,14 +105,23 @@ try {
                    check=True,timeout=30,env=dict(os.environ,LUMA_SAMPLE=str(sample)))
 
 
+DOCUMENTS = ('README.md','README.en.md','README.ja.md','GUIDE.zh.md','GUIDE.en.md','GUIDE.ja.md',
+             'NOTICE.md','QA.md','UPSTREAM.md','LICENSE','NOTICE','TERMS.md','SECURITY.md')
+SITE_FILES = ['docs/'+name for name in ('index.html','guide.html','site.js','guide.js','style.css')]
+SITE_FILES += ['docs/assets/'+name for name in ('cat.svg','lake.svg','cover-zh.png','cover-en.png','cover-ja.png','logs.png','style.png')]
+
+
 def archive():
     target=OUT.with_suffix('.zip')
     icon=icon_path()
     with ZipFile(target,'w',compression=ZIP_DEFLATED,compresslevel=5) as z:
         for p in sorted(OUT.rglob('*')):
             rel=p.relative_to(OUT)
-            include_engine=rel.parts[0]=="engine" and (p.suffix==".py" or p.name in ("LICENSE","requirements.txt","models.json","translations.json","benchmark.wav"))
-            if p.is_file() and (include_engine or rel==icon or rel.parts[0]=="runtime" or (rel.parts[:2]==("models","whisper-tiny") and p.name in WEIGHTS) or (rel.parts[:2] == ("docs","assets") and rel.suffix in (".svg",".png")) or str(rel) in (PROGRAM,"QA.md","README.md","NOTICE.md","UPSTREAM.md","LICENSE","NOTICE","TERMS.md","SECURITY.md","README.en.md","README.ja.md","GUIDE.zh.md")) and "__pycache__" not in rel.parts:
+            include_engine=rel.parts[0]=="engine" and (p.suffix==".py" or p.name in ("LICENSE","requirements.txt","models.json","translations.json","benchmark.wav","asr_wheels.json","LICENCE.txt","mel_filters.npz","multilingual.tiktoken","gpt2.tiktoken"))
+            include=(include_engine or rel==icon or rel.parts[0]=='runtime' or
+                     (rel.parts[:2]==('models','whisper-tiny') and p.name in WEIGHTS) or
+                     rel.as_posix() in SITE_FILES or rel.as_posix() in DOCUMENTS or str(rel)==PROGRAM)
+            if p.is_file() and include and '__pycache__' not in rel.parts:
                 z.write(p,p.relative_to(OUT.parent))
     with ZipFile(target) as z:
         bad=z.testzip()
@@ -146,11 +155,10 @@ if __name__=='__main__':
             shutil.copy2(executable,legacy)
         except PermissionError:
             print('Existing LumaCaption.exe is in use. Restart with '+PROGRAM)
-    for name in ['README.md','NOTICE.md','QA.md','UPSTREAM.md','LICENSE','NOTICE','TERMS.md','SECURITY.md','README.en.md','README.ja.md','GUIDE.zh.md']:
-        if (ROOT/name).exists():
+    for name in (*DOCUMENTS,*SITE_FILES):
+        if (ROOT/name).is_file():
+            (OUT/name).parent.mkdir(parents=True,exist_ok=True)
             shutil.copy2(ROOT/name,OUT/name)
-    if (ROOT/'docs/assets').is_dir():
-        copy(ROOT/'docs/assets',OUT/'docs/assets')
     print('folder',sum(p.stat().st_size for p in OUT.rglob('*') if p.is_file()),flush=True)
     if '--zip' in sys.argv:
         archive()

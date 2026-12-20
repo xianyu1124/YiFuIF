@@ -1,5 +1,15 @@
 use serde_json::{json, Value};
-pub const KEYS: [&str; 5] = ["gptKey", "geminiKey", "customKey", "asrKey", "speechKey"];
+pub const KEYS: [&str; 9] = [
+    "gptKey",
+    "geminiKey",
+    "customKey",
+    "asrKey",
+    "speechKey",
+    "cqToken",
+    "discordHook",
+    "telegramToken",
+    "chatId",
+];
 
 pub fn migrate(cfg: &mut Value) {
     // Version 0.9 loads only the app-private verified CUDA package.
@@ -36,10 +46,9 @@ pub fn dictionaries(cfg: &Value) -> Value {
     let mut books = cfg["_books"].as_object().cloned().unwrap_or_default();
     let from = cfg["from"].as_str().unwrap_or("en");
     let to = cfg["to"].as_str().unwrap_or("zh");
-    let languages = [
-        "en", "ja", "zh", "ko", "fr", "de", "es", "ru", "it", "pt", "th", "vi", "id",
-    ];
-    if (from == "auto" || languages.contains(&from)) && (to == "yue" || languages.contains(&to)) {
+    let language =
+        |s: &str| (2..=3).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_lowercase());
+    if (from == "auto" || language(from)) && language(to) {
         let pair = format!("{from}-{to}");
         let terms = cfg["terms"].as_str().unwrap_or("");
         let enabled = cfg["useTerms"] != false;
@@ -92,7 +101,11 @@ pub fn accept(prev: &Value, raw: &Value) -> Option<Value> {
     for (k, v) in raw.as_object()? {
         let key = k.as_str();
         if KEYS.contains(&key) && v.is_null() {
-            if (key == "customKey" && prev["endpoint"] != raw["endpoint"])
+            if (key == "geminiKey"
+                && prev["geminiEndpoint"].as_str().unwrap_or("")
+                    != raw["geminiEndpoint"].as_str().unwrap_or(""))
+                || (key == "cqToken" && prev["cqUrl"] != raw["cqUrl"])
+                || (key == "customKey" && prev["endpoint"] != raw["endpoint"])
                 || (key == "speechKey" && prev["speechEndpoint"] != raw["speechEndpoint"])
             {
                 cfg[key] = json!("");
@@ -114,25 +127,39 @@ pub fn accept(prev: &Value, raw: &Value) -> Option<Value> {
             "mode" => v
                 .as_str()
                 .is_some_and(|m| m == "folder" || crate::models::catalog().get(m).is_some()),
-            "asr" => matches!(v.as_str(), Some("local" | "api" | "speech")),
+            "asr" => matches!(
+                v.as_str(),
+                Some("local" | "api" | "speech" | "native" | "simul" | "hf")
+            ),
             "service" => matches!(
                 v.as_str(),
                 Some("local" | "pack" | "gpt" | "custom" | "gemini" | "off")
             ),
             "jaZhModel" | "zhJaModel" => matches!(v.as_str(), Some("opus" | "m2m" | "nllb")),
+            "minAudio" | "maxAudio" | "targetAudio" | "silence" | "prefix" | "vad"
+            | "deviceInterval" | "manifestInterval" => {
+                v.as_f64().is_some_and(|x| (0.0..=60.0).contains(&x))
+            }
+            "dynamicSilence" | "dynamicVad" | "sendTelegram" | "sendDiscord" | "sendCq"
+            | "outputTime" | "liveTxt" | "inheritKey" | "simulFaster" | "insecureTls"
+            | "debugMode" => v.is_boolean(),
+            "extraBody" => v.as_str().is_some_and(|s| s.len() <= 8192),
+            "filterChain" | "outputName" => v
+                .as_str()
+                .is_some_and(|s| s.len() <= 240 && !s.chars().any(char::is_control)),
             "threads" => v.as_u64().is_some_and(|n| n <= 16),
             "beam" => v.as_u64().is_some_and(|n| (1..=5).contains(&n)),
-            "historySize" => v.as_u64().is_some_and(|n| n <= 10),
-            "timeout" => v.as_u64().is_some_and(|n| (3..=120).contains(&n)),
+            "historySize" => v.as_u64().is_some_and(|n| n <= 100),
+            "timeout" => v.as_u64().is_some_and(|n| (1..=300).contains(&n)),
             "temperature" => v
                 .as_f64()
                 .is_some_and(|n| n == -1. || (0.0..=2.).contains(&n)),
             "topP" => v.as_f64().is_some_and(|n| n == -1. || (n > 0. && n <= 1.)),
             "topK" => v
                 .as_i64()
-                .is_some_and(|n| n == -1 || (1..=100).contains(&n)),
-            "asrContext" | "filterEmoji" | "filterRepetition" | "languageFilter" | "retry"
-            | "jsonResult" | "textCpu" => v.is_boolean(),
+                .is_some_and(|n| n == -1 || (1..=1000).contains(&n)),
+            "filterSymbols" | "asrContext" | "filterEmoji" | "filterRepetition"
+            | "languageFilter" | "retry" | "jsonResult" | "textCpu" => v.is_boolean(),
             "motion" => matches!(v.as_str(), Some("fade" | "wipe" | "off")),
             "alignA" | "alignB" => matches!(v.as_str(), Some("left" | "center" | "right")),
             "bg" | "colorA" | "colorB" => v.as_str().is_some_and(|s| {
@@ -146,24 +173,25 @@ pub fn accept(prev: &Value, raw: &Value) -> Option<Value> {
             "opacity" | "panelFade" | "width" | "sizeA" | "sizeB" => {
                 v.as_i64().is_some_and(|n| (0..=1800).contains(&n))
             }
-            "proxy" | "proxyMode" | "source" | "keywords" | "instruction" | "pace" | "from"
-            | "to" | "speechKey" | "speechEndpoint" | "speechModel" | "fontA" | "fontB"
-            | "gptModel" | "geminiModel" | "customModel" | "asrModel" | "file" | "url"
-            | "endpoint" | "gptKey" | "geminiKey" | "customKey" | "asrKey" => {
-                v.as_str().is_some_and(|s| {
-                    s.len()
-                        <= match key {
-                            "file" => 32768,
-                            "url" => 16384,
-                            "endpoint" | "speechEndpoint" => 2048,
-                            "keywords" => 1200,
-                            "instruction" => 4000,
-                            k if KEYS.contains(&k) => 4096,
-                            _ => 256,
-                        }
-                        && !s.chars().any(char::is_control)
-                })
-            }
+            "cqToken" | "discordHook" | "telegramToken" | "chatId" | "cqUrl" | "geminiEndpoint"
+            | "reasoning" | "verbosity" | "serviceTier" | "cacheKey" | "streamFormat"
+            | "hfModel" | "whisperModel" | "proxy" | "proxyMode" | "source" | "keywords"
+            | "instruction" | "pace" | "from" | "to" | "speechKey" | "speechEndpoint"
+            | "speechModel" | "fontA" | "fontB" | "gptModel" | "geminiModel" | "customModel"
+            | "asrModel" | "file" | "url" | "endpoint" | "gptKey" | "geminiKey" | "customKey"
+            | "asrKey" => v.as_str().is_some_and(|s| {
+                s.len()
+                    <= match key {
+                        "file" => 32768,
+                        "url" => 16384,
+                        "endpoint" | "speechEndpoint" | "geminiEndpoint" | "cqUrl" => 2048,
+                        "keywords" => 1200,
+                        "instruction" => 4000,
+                        k if KEYS.contains(&k) => 4096,
+                        _ => 256,
+                    }
+                    && !s.chars().any(char::is_control)
+            }),
             _ => continue,
         };
         if !valid {
@@ -211,6 +239,27 @@ mod tests {
         assert_eq!(custom["bg"], "#09151e");
         assert_eq!(custom["autoWidth"], false);
         assert!(accept(&custom, &json!({"alignA":"start","bg":"#zzz"})).is_none());
+    }
+    #[test]
+    fn chat_secrets_are_bound_and_masked() {
+        let before = json!({"cqUrl":"https://one.test","cqToken":"old","discordHook":"private","chatId":"123","telegramToken":"test","geminiKey":"private","geminiEndpoint":"https://example.org"});
+        let mut masked = public(&before);
+        for key in [
+            "cqToken",
+            "discordHook",
+            "telegramToken",
+            "chatId",
+            "geminiKey",
+        ] {
+            assert!(masked[key].is_null());
+        }
+        masked["cqUrl"] = json!("https://another.test");
+        masked["geminiEndpoint"] = json!("https://other.test");
+        let next = accept(&before, &masked).unwrap();
+        assert_eq!(next["cqToken"], "");
+        assert_eq!(next["geminiKey"], "");
+        assert_eq!(next["telegramToken"], "test");
+        assert_eq!(next["chatId"], "123");
     }
     #[test]
     fn credentials_are_write_only() {

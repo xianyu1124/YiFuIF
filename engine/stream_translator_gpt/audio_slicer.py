@@ -137,7 +137,7 @@ class AudioSlicer(LoopWorkerBase):
         concatenate_buffer = self.prefix_audio_buffer + self.audio_buffer
         concatenate_audio = np.concatenate(concatenate_buffer)
         self.audio_buffer = []
-        self.prefix_audio_buffer = concatenate_buffer[-self.prefix_retention_count:]
+        self.prefix_audio_buffer = concatenate_buffer[-self.prefix_retention_count:] if self.prefix_retention_count else []
         self.speech_count = 0
         self.no_speech_count = 0
         self.continuous_no_speech_count = 0

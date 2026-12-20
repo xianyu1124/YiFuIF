@@ -3,59 +3,72 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; img-src 'self'; style-src 'self'; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; img-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'none'; connect-src 'none'">
 <meta name="referrer" content="no-referrer">
-<meta name="description" content="译浮if · Floating bilingual captions for Windows. Offline JA ↔ ZH · JA ↔ EN, searchable history and timed SRT export.">
-<title>译浮if</title>
+<meta name="description" content="译浮if · Windows bilingual captions, offline translation and timed subtitle export.">
+<title>译浮if · 双语悬浮字幕</title>
 <link rel="icon" href="assets/cat.svg">
 <link rel="stylesheet" href="style.css">
+
 <script defer src="site.js"></script>
 </head>
-<body>
-<header><a class="brand" href="#top"><img src="assets/cat.svg" alt="" width="42" height="42">译浮if</a>
-<nav><a href="#explore" data-i="features">功能</a><a href="#start" data-i="start">快速开始</a><a href="#terms" data-i="terms">使用条款</a></nav>
-<select id="lang" aria-label="选择语言 / Language / 言語"><option value="zh">简体中文</option><option value="en">English</option><option value="ja">日本語</option></select></header>
-<main id="top">
+<body id="top" data-page="home">
+<a class="skip" data-i="skip" href="#main">跳到正文</a>
+<header class="wrap"><a class="brand" data-home href="index.html"><img src="assets/cat.svg" width="43" height="43" alt="">译浮if</a>
+<nav>
+ <a data-home href="index.html" data-i="home" aria-current="page">产品介绍</a>
+ <a data-guide href="guide.html" data-i="guide">使用指南</a>
+ <a data-home href="index.html#terms" data-i="terms">使用条款与隐私</a>
+</nav>
+<label class="language">
+ <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>
+ <select id="lang" aria-label="选择语言 / Language / 言語"><option value="zh">简体中文</option><option value="en">English</option><option value="ja">日本語</option></select>
+</label></header>
+<main id="main" class="wrap">
 <section class="hero">
  <div class="lede">
-  <small><i></i>WINDOWS x64　 /　 v0.13.0</small>
+  <div class="status"><i></i>Windows x64 <b>v0.14.0</b></div>
   <h1><span data-i="h1">听见原声，</span><br><em data-i="h2">看见双语。</em></h1>
-  <p data-i="intro">译浮if把原文和译文放在同一扇悬浮窗里。日中、日英双向及英译中可在下载对应模型后离线完成，错过一句，滚动鼠标就能找回来。</p>
-  <div class="actions"><a class="cta" href="#start"><span data-i="start">快速开始</span><b>↓</b></a><a class="alt" data-repo href="../README.md"><span data-i="code">查看源码</span><b>↗</b></a></div>
+  <p data-i="intro"></p>
+  <div class="actions"><a data-guide class="cta" href="guide.html#quick"><span data-i="start">快速开始</span><b>→</b></a><a class="alt" data-file="README" href="../README.md"><span data-i="code">查看源码</span><b>↗</b></a></div>
  </div>
- <div class="playground">
-   <div class="vista">
-    <span class="pill" data-i="example">排版示例</span>
-    <div id="captions" aria-live="polite"><div><span id="ms">[281 ms] </span>The weather is beautiful today.</div><strong data-i="translation">今日天气晴朗。</strong></div>
-   </div>
-   <div class="controls">
-   <button id="tone" aria-pressed="false"><i></i><span data-i="tone">深色背景</span></button>
+ <section class="playground" aria-labelledby="demoTitle">
+  <div class="demoHead"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span data-i="example" id="demoTitle">字幕预览</span><span class="route" data-i="route"></span></div>
+  <div class="vista">
+   <div id="captions" aria-live="polite"><div lang="ja"><span id="ms">[281 ms] </span><span id="line">山の向こうに日が沈む。</span></div><strong id="translation"></strong></div>
+  </div>
+  <div class="controls">
+   <button id="tone" aria-pressed="false"><i></i><span data-i="tone">深色</span></button>
    <button id="align" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M4 10h10M4 15h16M4 20h10"/></svg><span data-i="align">左对齐</span></button>
    <button id="delay" aria-pressed="true"><b>ms</b><span data-i="delay">延迟</span></button>
-   </div>
- </div>
+   <button id="next"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6"/></svg><span data-i="next">下一句</span></button>
+  </div>
+ </section>
 </section>
-<section class="ribbon" aria-label="Formats"><div><b>01</b><span data-i="f1">日中、日英双向直译</span></div><div><b>02</b><span data-i="f2">可调节悬浮字幕</span></div><div><b>03</b><span data-i="f3">SRT 与 Markdown</span></div></section>
-<section id="explore" class="split">
- <div><small>01　/　CAPTIONS</small><h2 data-i="s1">字幕，放在你想看的地方。</h2><p data-i="p1"></p><p data-i="p2"></p></div>
- <figure><img src="assets/style.png" width="760" height="699" alt="译浮if · 字幕样式 / Caption styles / 字幕スタイル" loading="lazy"></figure>
+<div class="ribbon">
+ <a data-guide href="guide.html#models"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="3"/><path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14 0h3m-3-6h3M9 9h6v6H9Z"/></svg><span><strong data-i="f1"></strong><small data-i="sub1"></small></span><b>↗</b></a>
+ <a data-guide href="guide.html#input"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4m4-8v12m5-15v18m5-15v12m4-8v4"/></svg><span><strong data-i="f2"></strong><small data-i="sub2"></small></span><b>↗</b></a>
+ <a data-guide href="guide.html#export"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h9l5 5v13H5zM14 3v5h5M8 12h8m-8 4h5"/></svg><span><strong data-i="f3"></strong><small data-i="sub3"></small></span><b>↗</b></a>
+</div>
+<section class="split" id="explore">
+ <div><small>01　/　CAPTIONS</small><h2 data-i="s1"></h2><p data-i="p1"></p><p data-i="p2"></p><a class="read" data-guide href="guide.html#captions"><span data-i="captions"></span> →</a></div>
+ <figure><img src="assets/style.png" width="760" height="699" alt="字幕样式 / Caption style / 字幕スタイル" loading="lazy"></figure>
 </section>
 <section class="split reverse">
- <div><small>02　/　HISTORY</small><h2 data-i="s2"></h2><p data-i="p3"></p><p data-i="p4"></p></div>
- <figure><img src="assets/logs.png" width="760" height="699" alt="译浮if · 记录 / History / 履歴" loading="lazy"></figure>
+ <div><small>02　/　HISTORY</small><h2 data-i="s2"></h2><p data-i="p3"></p><p data-i="p4"></p><a class="read" data-guide href="guide.html#export"><span data-i="export"></span> →</a></div>
+ <figure><img src="assets/logs.png" width="760" height="699" alt="字幕记录 / History / 字幕履歴" loading="lazy"></figure>
 </section>
 <section id="start">
- <small>03　/　GET STARTED</small>
- <h2 data-i="start"></h2><ol><li data-i="how1"></li><li data-i="how2"></li><li data-i="how3"></li></ol>
- <a data-repo class="cta" href="../README.md"><span data-i="build"></span><b>↗</b></a>
+ <small>03　/　GET STARTED</small><h2 data-i="start"></h2>
+ <ol><li><span>01</span><h3 data-i="step1"></h3><p data-i="how1"></p></li><li><span>02</span><h3 data-i="step2"></h3><p data-i="how2"></p></li><li><span>03</span><h3 data-i="step3"></h3><p data-i="how3"></p></li></ol>
+ <a class="cta" data-guide href="guide.html"><span data-i="guide"></span> →</a>
 </section>
 <section id="terms"><small>04　/　PROJECT</small><h2 data-i="project"></h2>
- <details open><summary data-i="terms"></summary><div id="agreement"></div></details>
- <details><summary data-i="credits"></summary><div id="creditText"></div>
- <p><a href="https://github.com/ionic-bond/stream-translator-gpt/tree/4729ff87a3742c657fb122cb11e67ae8f4c0b964">ionic-bond / stream-translator-gpt ↗</a> · <a href="https://github.com/fortypercnt/stream-translator">fortypercnt / stream-translator ↗</a> · <a href="https://github.com/SYSTRAN/faster-whisper">Faster-Whisper ↗</a> · <a href="https://github.com/argosopentech/argospm-index">Argos ↗</a> · <a href="https://github.com/tauri-apps/wry">Wry ↗</a></p>
- </details>
+ <details open><summary data-i="terms"></summary><div id="agreement"></div><a class="read" data-file="TERMS.md" href="../TERMS.md"><span data-i="fullTerms"></span> ↗</a></details>
+ <details><summary data-i="credits"></summary><p id="creditText" data-i="creditText"></p>
+ <a href="https://github.com/ionic-bond/stream-translator-gpt/tree/4729ff87a3742c657fb122cb11e67ae8f4c0b964">ionic-bond / stream-translator-gpt ↗</a> · <a data-file="NOTICE.md" href="../NOTICE.md"><span data-i="credits"></span> ↗</a></details>
 </section>
-<noscript>Read the README file in the source package for instructions. 请在源码包中阅读 README。ソースの README をご覧ください。</noscript>
 </main>
-<footer><a class="brand" href="#top"><img src="assets/cat.svg" alt="" width="32" height="32"> 译浮if</a><a href="https://www.apache.org/licenses/LICENSE-2.0">Apache-2.0</a><a href="#top" data-i="top"></a></footer>
+<noscript>请启用 JavaScript 或打开随附的 README。Enable JavaScript or read the README. JavaScript を有効にするか、README をご覧ください。</noscript>
+<footer class="wrap"><a data-home href="index.html" class="brand"><img src="assets/cat.svg" alt="" width="30" height="30">译浮if</a><a data-file="NOTICE.md" href="../NOTICE.md" data-i="credits">来源与鸣谢</a><a data-file="LICENSE" href="../LICENSE">Apache-2.0</a><a href="#top" data-i="top">回到顶部 ↑</a></footer>
 </body></html>

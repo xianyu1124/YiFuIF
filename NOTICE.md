@@ -1,5 +1,8 @@
 # 来源与第三方组件 · Credits · 謝辞
 
+- [SimulStreaming](https://github.com/ionic-bond/stream-translator-gpt/tree/4729ff87a3742c657fb122cb11e67ae8f4c0b964/stream_translator_gpt/simul_streaming) 和其中的 [Whisper](https://github.com/openai/whisper) 组件保留 [Charles University 许可](engine/stream_translator_gpt/simul_streaming/LICENCE.txt) 和 [OpenAI 许可](engine/stream_translator_gpt/simul_streaming/simul_whisper/whisper/LICENSE)。桌面端增加了分段音频适配、独立下载目录和按需加载。
+- 选装包通过 [PyPI](https://pypi.org/) 获取 [PyTorch](https://github.com/pytorch/pytorch)、[Transformers](https://github.com/huggingface/transformers)、openai-whisper 和依赖。确切下载文件及哈希见 [扩展清单](engine/asr_wheels.json)。包的许可随安装文件保留。HF 自选仓库需单独核对模型卡和许可。
+
 交互参考了 [Mimi](https://github.com/yuxino/Mimi) 的字幕点击穿透，以及 [VoiceStudio](https://github.com/debpalash/VoiceStudio) 的[多格式导出](https://voicestudio.sh/docs/transcription)。这两项由桌面端独立实现，未引入上述项目的代码或资源。
 
 译浮if新增代码采用 [Apache-2.0](LICENSE)。[NOTICE](NOTICE) 列出改动和归属。上游已有部分保留 [MIT 原文](engine/stream_translator_gpt/LICENSE)，不因本项目选用 Apache-2.0 而失效。以下组件按各自条款使用。对本项目的引用不代表原作者对本项目的认可。

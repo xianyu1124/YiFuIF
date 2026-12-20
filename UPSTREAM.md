@@ -1,15 +1,14 @@
-# 译浮if 0.13.0 与 stream-translator-gpt 参数核对
+# 译浮if 0.14.0 与 stream-translator-gpt 参数核对
 
-核对时上游 HEAD 与本地检出均为 [4729ff8](https://github.com/ionic-bond/stream-translator-gpt/blob/4729ff87a3742c657fb122cb11e67ae8f4c0b964/stream_translator_gpt/main.py)。按 Config 的 63 个用户输入项统计，含 URL 位置参数，不计内部派生字段 parsed_extra_body，不对别名和布尔反向开关重复计数。另将 [WebUI 的 52 个 INPUT_KEYS](https://github.com/ionic-bond/stream-translator-gpt/blob/4729ff87a3742c657fb122cb11e67ae8f4c0b964/webui/webui.py) 映射至相应功能。表中最后一列为上游名称，非桌面版的配置文件格式。
+本次逐项对照的上游提交为 [4729ff8](https://github.com/ionic-bond/stream-translator-gpt/blob/4729ff87a3742c657fb122cb11e67ae8f4c0b964/stream_translator_gpt/main.py)。按 Config 的 63 个用户输入项统计，含 URL 位置参数，不计内部派生字段 parsed_extra_body，不对别名和布尔反向开关重复计数。另将 [WebUI 的 52 个 INPUT_KEYS](https://github.com/ionic-bond/stream-translator-gpt/blob/4729ff87a3742c657fb122cb11e67ae8f4c0b964/webui/webui.py) 映射至相应功能。表中最后一列为上游名称，非桌面版的配置文件格式。
 
-**结论为 18 项已接入、22 项部分支持、8 项固定、15 项缺失。** 桌面程序可以完成常用转写与翻译，但不能替代全部上游选项。此处评估用户能否选择参数和实际请求链路。没有把“磁盘上包含源码”计为接通，也没有把桌面版独有功能折抵缺项。
+**共 63 项，54 项已接入、3 项共用、6 项部分支持。** 输入、处理、输出三种代理沿用同一全局配置。部分支持的具体限制见表格。表中统计屏幕控件和实际调用路径，不代表测试过所有服务端和模型组合。
 
 | 状态 | 判断标准 |
 | --- | --- |
 | 已接入 | 桌面界面可选择核心功能，并传到引擎。默认值可能与上游不同 |
 | 部分 | 有限选项、组合预设、不同输出方式或仅支持一种使用路径 |
-| 固定 | 功能已在执行，数值或开关不可独立调整 |
-| 缺失 | 没有对应功能，或引擎没有实际传递该参数 |
+| 共用 | 由全局网络代理统一控制，不另设专用输入框 |
 
 检查从 UI 事件、设置校验、工作进程配置到 engine/run.py 实际调用，另核对 [音源](https://github.com/ionic-bond/stream-translator-gpt/blob/4729ff87a3742c657fb122cb11e67ae8f4c0b964/stream_translator_gpt/audio_getter.py)、[转写](https://github.com/ionic-bond/stream-translator-gpt/blob/4729ff87a3742c657fb122cb11e67ae8f4c0b964/stream_translator_gpt/audio_transcriber.py)、[翻译](https://github.com/ionic-bond/stream-translator-gpt/blob/4729ff87a3742c657fb122cb11e67ae8f4c0b964/stream_translator_gpt/llm_translator.py) 和 [输出](https://github.com/ionic-bond/stream-translator-gpt/blob/4729ff87a3742c657fb122cb11e67ae8f4c0b964/stream_translator_gpt/result_exporter.py)。属于源码对照，未逐一实测外部付费服务和第三方推送。
 
@@ -18,15 +17,15 @@
 | 上游参数 | 状态 | 桌面版行为 | 上游 WebUI 输入 |
 | --- | --- | --- | --- |
 | `URL` | 已接入 | 直播 HTTP(S) 链接、本地文件和电脑设备分别有入口 | `input_type`、`input_url`、`input_file` |
-| `--verify-ssl` | 部分 | 在线转写和翻译保持证书校验，没有关闭校验或对裸 IP 自动放行的选项 | — |
-| `--proxy` | 部分 | 系统、直连、手动 HTTP(S)。未支持 SOCKS 或按链路分别指定 | `overall_proxy` |
-| `--format` | 固定 | 流格式固定 ba/wa*，没有输入格式代码的控件 | `input_format` |
-| `--list-format` | 缺失 | 没有查询可用流格式列表的操作 | — |
-| `--cookies` | 部分 | 仅对主动导入的本人 YouTube 会话启用，限制域名、HTTPS 与保存期限 | `input_cookies` |
-| `--input-proxy` | 部分 | 音源随全局设置，无法独立指定 | `input_proxy` |
-| `--manifest-proxy-interval` | 固定 | 使用 HLS 清单代理默认间隔 2 秒 | — |
+| `--verify-ssl` | 部分 | 默认验证并且不会对 IP 自动关闭。在网络与登录里可临时跳过模型 API 和固定哈希的 Hugging Face 模型校验，重启恢复。扩展运行库和任意 HF 仓库保持 TLS 校验 | — |
+| `--proxy` | 已接入 | 网络与登录 → 网络代理。系统、直连、手动 HTTP、HTTPS、SOCKS4/4a、SOCKS5/5h，手动代理不接受凭据。推送和下载共用 | `overall_proxy` |
+| `--format` | 已接入 | 音频与断句 → 直播格式与采集间隔。输入 yt-dlp 格式表达式，默认 ba/wa* | `input_format` |
+| `--list-format` | 已接入 | 音频与断句 → 查询直播格式。返回含音频的候选格式及编码，可直接选用，最多 300 项，隐藏真实媒体地址 | — |
+| `--cookies` | 部分 | 网络与登录 → 导入本人 Netscape 文件。YouTube 或指定 HTTPS 直播主机，单站点加密存储，使用期限 1–365 天。不会向不匹配的网站提供会话 | `input_cookies` |
+| `--input-proxy` | 共用 | 直播解析、HLS 清单与媒体流使用统一网络代理 | `input_proxy` |
+| `--manifest-proxy-interval` | 已接入 | 音频与断句 → HLS 刷新间隔。0–60 秒，默认 2 秒，0 关闭限频 | — |
 | `--device-index` | 已接入 | 分别选择 WASAPI 播放回录与麦克风设备，按特征解析当前设备编号 | — |
-| `--device-recording-interval` | 固定 | 桌面端采集间隔 0.16 秒 | `device_rec_interval` |
+| `--device-recording-interval` | 已接入 | 音频与断句 → 设备采集间隔。0.032–1 秒，默认 0.16 秒 | `device_rec_interval` |
 | `--list-devices` | 已接入 | 音频设备面板列出 WASAPI 回录与输入设备并支持刷新 | — |
 | `--mic` | 已接入 | 电脑声音或麦克风可切换 | `audio_source` |
 
@@ -34,80 +33,80 @@
 
 | 上游参数 | 状态 | 桌面版行为 | 上游 WebUI 输入 |
 | --- | --- | --- | --- |
-| `--min-audio-length` | 固定 | 最短分段 0.48 秒 | `min_audio_len` |
-| `--max-audio-length` | 部分 | 快速、自然、完整三档分别为 3、5、8 秒 | `max_audio_len` |
-| `--target-audio-length` | 部分 | 三档分别为 1.25、2.6、4 秒 | `target_audio_len` |
-| `--continuous-no-speech-threshold` | 部分 | 三档分别为 0.21、0.33、0.45 秒 | `silence_threshold` |
-| `--dynamic-no-speech-threshold` | 固定 | 动态静音阈值始终开启 | `dynamic_no_speech_threshold` |
-| `--prefix-retention-length` | 固定 | 保留前缀 0.16 秒 | `prefix_retention_len` |
-| `--vad-threshold` | 固定 | 语音活动阈值 0.45 | `vad_threshold` |
-| `--dynamic-vad-threshold` | 固定 | 动态 VAD 始终开启 | `dynamic_vad_threshold` |
+| `--min-audio-length` | 已接入 | 自定义断句 → 最短时长，默认 0.5 秒 | `min_audio_len` |
+| `--max-audio-length` | 已接入 | 自定义断句 → 最长时长，默认 30 秒，最多 60 秒 | `max_audio_len` |
+| `--target-audio-length` | 已接入 | 自定义断句 → 目标时长，默认 5 秒，必须在最短与最长之间 | `target_audio_len` |
+| `--continuous-no-speech-threshold` | 已接入 | 自定义断句 → 连续静音，默认 1 秒 | `silence_threshold` |
+| `--dynamic-no-speech-threshold` | 已接入 | 自定义断句 → 动态静音阈值，默认开，可关闭 | `dynamic_no_speech_threshold` |
+| `--prefix-retention-length` | 已接入 | 自定义断句 → 保留前缀，默认 0.5 秒，0 完全不保留 | `prefix_retention_len` |
+| `--vad-threshold` | 已接入 | 自定义断句 → 语音阈值，范围 0–1，默认 0.35 | `vad_threshold` |
+| `--dynamic-vad-threshold` | 已接入 | 自定义断句 → 动态 VAD 阈值，默认开，可关闭 | `dynamic_vad_threshold` |
 
 ## 语音转写
 
 | 上游参数 | 状态 | 桌面版行为 | 上游 WebUI 输入 |
 | --- | --- | --- | --- |
-| `--model` | 已接入 | 11 个固定版本的 Faster-Whisper 选项及本地 CTranslate2 文件夹，支持下载、校验和试载 | `model_size` |
-| `--language` | 部分 | 自动检测和常用语种，界面默认英语。没有上游完整语言集合 | `language` |
-| `--use-faster-whisper` | 部分 | 本地采用 Faster-Whisper，提供 CPU INT8、NVIDIA CUDA FP16、可选 INT8/FP16 和自动选择。没有原生 Whisper 后端和编码器组合开关 | `whisper_backend` |
-| `--use-simul-streaming` | 缺失 | 未接入 SimulStreaming。界面渐显只处理已经返回的整句 | — |
+| `--model` | 已接入 | 按所选引擎选择模型。Faster-Whisper 支持 11 个目录项和本机模型。原生 Whisper、SimulStreaming 支持 12 种型号，HF 支持手动填写仓库 ID | `model_size` |
+| `--language` | 已接入 | 自动检测及 Whisper 的 100 种源语言代码，识别支持范围受具体模型影响。粤语为 yue，目标栏沿用原有繁体中文选项 | `language` |
+| `--use-faster-whisper` | 已接入 | 本地识别即 Faster-Whisper。另有原生 Whisper 和 SimulStreaming 下的可选 Faster-Whisper 编码器 | `whisper_backend` |
+| `--use-simul-streaming` | 已接入 | 识别与 GPU → SimulStreaming。可选 CPU 扩展，分段内逐块解码，整段完成后显示。不会在说话过程中预发不稳定文本 | — |
 | `--use-openai-transcription-api` | 已接入 | 设置中可切换本地识别与 OpenAI 转写 | — |
-| `--openai-transcription-api-key` | 部分 | 独立单密钥，不继承翻译密钥或执行多密钥轮换 | `openai_transcription_api_key` |
-| `--openai-transcription-base-url` | 部分 | 独立转写地址及密钥。支持 HTTPS 和回环 HTTP，追加 /audio/transcriptions | `openai_transcription_base_url` |
+| `--openai-transcription-api-key` | 已接入 | 独立密钥支持英文逗号轮换，可选择留空时继承 OpenAI 翻译密钥。兼容转写地址不继承 | `openai_transcription_api_key` |
+| `--openai-transcription-base-url` | 已接入 | 选择兼容接口后单独填写转写基础地址，自动追加 /audio/transcriptions。HTTPS 或本机回环 HTTP | `openai_transcription_base_url` |
 | `--openai-transcription-model` | 已接入 | 可选预设、手动输入或主动获取接口候选列表。默认 whisper-1 | `openai_transcription_model` |
-| `--use-hf-asr` | 缺失 | 未接入 Transformers ASR。使用模型下载站点不等同于该后端 | `hf_model_name` |
-| `--transcription-filters` | 部分 | 可独立启用 emoji_filter 和 repetition_filter。重复过滤限 512 字内的识别片段，无任意插件 | `filter_emoji`、`filter_repetition` |
+| `--use-hf-asr` | 部分 | 识别与 GPU → HF ASR。Transformers CPU 管线，仅公开且具备 safetensors 的兼容模型。不运行仓库的自定义代码 | `hf_model_name` |
+| `--transcription-filters` | 已接入 | 识别参数与术语 → 排序输入框或过滤开关。支持 emoji_filter、symbol_filter、repetition_filter、chinese_filter、english_filter、japanese_filter，重复检查分块 512 字 | `filter_emoji`、`filter_repetition` |
 | `--language-based-filter` | 已接入 | 按语言过滤可关闭，默认开启 | `filter_language_based` |
-| `--transcription-keywords` | 已接入 | 可填写术语，传给本地 initial_prompt 或接口 prompt | `transcription_keywords` |
-| `--transcription-context` | 已接入 | 可选将上一句有效原文末尾最多 240 字传给转写模型 | `transcription_context` |
+| `--transcription-keywords` | 已接入 | 识别术语用于初始提示或 API prompt，gpt-transcribe 传 keywords。HF 由模型管线决定，桌面端不向其传入提示 | `transcription_keywords` |
+| `--transcription-context` | 已接入 | 可携带上句有效原文末尾最多 240 字。SimulStreaming 维护内部上下文，HF 不使用上文 | `transcription_context` |
 
 ## 翻译和网络
 
 | 上游参数 | 状态 | 桌面版行为 | 上游 WebUI 输入 |
 | --- | --- | --- | --- |
 | `--translation-prompt` | 已接入 | 按目标语言生成指令，可补充翻译要求和背景信息 | `translation_prompt`、`translation_provider` |
-| `--openai-api-key` | 部分 | 支持保存单个密钥，无逗号分隔的多密钥轮换 | `openai_key` |
-| `--openai-base-url` | 部分 | 自定义翻译支持 HTTPS 和本机 HTTP 的 OpenAI 兼容接口，限制地址格式 | `openai_base_url` |
+| `--openai-api-key` | 已接入 | OpenAI 和兼容服务独立加密保存，逗号分隔轮换，最多 32 个 | `openai_key` |
+| `--openai-base-url` | 已接入 | 翻译服务 → 兼容接口，HTTPS 或本机回环 HTTP。切换地址时清除旧密钥 | `openai_base_url` |
 | `--gpt-model` | 已接入 | 可选预设或手工输入，默认 gpt-4o-mini | `gpt_model` |
-| `--google-api-key` | 部分 | Gemini 单密钥，无多密钥轮换 | `google_key` |
-| `--google-base-url` | 缺失 | Gemini 请求使用官方端点 | `google_base_url` |
+| `--google-api-key` | 已接入 | Gemini 独立加密保存，可用英文逗号分隔多把密钥轮换 | `google_key` |
+| `--google-base-url` | 已接入 | Gemini 基础地址，留空使用官方 v1beta。切换地址清除旧密钥 | `google_base_url` |
 | `--gemini-model` | 已接入 | 支持输入模型名，默认 gemini-2.5-flash-lite | `gemini_model` |
-| `--translation-history-size` | 已接入 | 可设 0–10 句识别原文作为上下文，默认 2 句，独立于字幕回看 | `history_size` |
-| `--translation-timeout` | 部分 | 可选单次网络请求超时 5–120 秒，默认 20 秒。没有按句总耗时丢弃 | `translation_timeout` |
+| `--translation-history-size` | 已接入 | 在线翻译上下文 0–100 句，默认 2，0 关闭 | `history_size` |
+| `--translation-timeout` | 已接入 | 按句计算超时，1–300 秒。重试使用剩余时间，逾期结果不显示。网络读操作可能延迟返回 | `translation_timeout` |
 | `--use-json-result` | 已接入 | 可选 JSON 输出，读取 translation 字段，需模型支持 | `use_json_result` |
-| `--retry-if-translation-fails` | 部分 | 可对临时网络错误及部分 HTTP 错误重试一次，不重试无效密钥或模型参数 | `retry_if_translation_fails` |
-| `--temperature` | 已接入 | 可选温度预设，默认不传 | — |
-| `--top-p` | 已接入 | 可选 Top P，默认不传 | — |
-| `--top-k` | 已接入 | 可选 Gemini Top K，默认不传 | — |
-| `--prompt-cache-key` | 缺失 | 未传缓存键 | — |
-| `--reasoning-effort` | 缺失 | 未传推理强度 | — |
-| `--verbosity` | 缺失 | 未传回复详略 | — |
-| `--service-tier` | 缺失 | 未传服务优先级 | — |
-| `--extra-body` | 缺失 | 不接受任意 JSON 请求体扩展 | — |
-| `--debug-mode` | 部分 | 提供本地诊断、错误、时间轴事件，无 LLM 原始请求及用量明细 | — |
-| `--processing-proxy` | 部分 | 模型下载及在线处理沿用全局网络选项，不能单独指定 | `processing_proxy` |
+| `--retry-if-translation-fails` | 部分 | 临时网络错误、408、429 和部分 5xx 在剩余时间内最多重试一次。鉴权和参数错误不重试 | `retry_if_translation_fails` |
+| `--temperature` | 已接入 | 预设或输入 0–2，留空使用服务默认值 | — |
+| `--top-p` | 已接入 | 预设或输入 0.0001–1，留空使用服务默认值 | — |
+| `--top-k` | 已接入 | Gemini 预设或输入 1–1000，留空使用服务默认值 | — |
+| `--prompt-cache-key` | 已接入 | OpenAI 与兼容服务 → 提示缓存键。非空时传 prompt_cache_key | — |
+| `--reasoning-effort` | 已接入 | 推理强度，支持 none、minimal、low、medium、high、xhigh、max，默认不传 | — |
+| `--verbosity` | 已接入 | 回复详略，可选 low、medium、high，默认不传 | — |
+| `--service-tier` | 已接入 | 服务优先级，可选 auto、default、flex、priority，默认不传 | — |
+| `--extra-body` | 部分 | 允许追加 JSON 对象，禁止覆盖模型、消息、认证、流式处理及工具调用等保留字段。最多 8192 字节 | — |
+| `--debug-mode` | 已接入 | 调试请求与用量。界面内存记录最近 32 条提示，重启关闭。用量仅记录已知数字字段，不记录授权头或密钥 | — |
+| `--processing-proxy` | 共用 | 转写、翻译、模型列表、下载共用网络代理。本机 API 直连 | `processing_proxy` |
 
 ## 输出
 
 | 上游参数 | 状态 | 桌面版行为 | 上游 WebUI 输入 |
 | --- | --- | --- | --- |
-| `--output-timestamps` | 部分 | 历史、Markdown 和 SRT 始终含相对时间，没有禁用开关 | `show_timestamps` |
-| `--show-transcribe-result` | 部分 | 可切换双语、仅转写或仅显示译文。仅显示译文时，SRT、Markdown 和历史仍保留双语 | `hide_transcription` |
-| `--output-file-path` | 部分 | 可设置保存目录，按会话生成 MD 和 SRT，不支持任意单个输出文件名 | `output_file` |
-| `--cqhttp-url` | 缺失 | 未接入 CQHTTP 发送 | `cqhttp_url` |
-| `--cqhttp-token` | 缺失 | 未引入 CQHTTP 会话令牌 | `cqhttp_token` |
-| `--discord-webhook-url` | 缺失 | 未接入 Discord 推送 | `discord_hook` |
-| `--telegram-token` | 缺失 | 未引入 Telegram 机器人令牌 | `telegram_token` |
-| `--telegram-chat-id` | 缺失 | 未指定 Telegram 会话 | `telegram_chat_id` |
-| `--output-proxy` | 缺失 | 未接入消息推送专用代理 | `output_proxy` |
+| `--output-timestamps` | 已接入 | 保存与备份 → 附加时间戳，作用于实时 TXT 和推送。原始 SRT 与 Markdown 继续保留时间轴 | `show_timestamps` |
+| `--show-transcribe-result` | 已接入 | 字幕样式 → 仅显示译文。作用于悬浮窗、实时 TXT 和推送，历史仍保留双语 | `hide_transcription` |
+| `--output-file-path` | 部分 | 保存与备份 → 记录目录 + 实时 TXT 文件名。限 TXT，重名自动另存，不允许覆盖原文件或输入目录穿越路径 | `output_file` |
+| `--cqhttp-url` | 已接入 | 推送到聊天工具 → CQHTTP 发送地址。支持 HTTPS 或本机回环 HTTP，可附 group_id、user_id、message_type，自动转义消息 | `cqhttp_url` |
+| `--cqhttp-token` | 已接入 | 选填，使用 Bearer 头。更改接收地址时清除旧令牌 | `cqhttp_token` |
+| `--discord-webhook-url` | 已接入 | Discord 官方 Webhook 地址，加密保存，禁用自动提及 | `discord_hook` |
+| `--telegram-token` | 已接入 | Telegram 机器人令牌，加密保存 | `telegram_token` |
+| `--telegram-chat-id` | 已接入 | Telegram 数字会话 ID 或 @频道名，加密保存 | `telegram_chat_id` |
+| `--output-proxy` | 共用 | CQHTTP、Discord、Telegram 共用网络代理，本机回环地址直连 | `output_proxy` |
 
 ## WebUI 及命令行的其他差异
 
 - 最后一个 WebUI 输入 `extra_cli_args` 用于追加命令行参数，桌面版没有通用命令行透传。
-- 桌面版可保存、加载及删除最多 12 套模型方案。每套包含语言、识别与翻译模型、参数和节奏。音源、密钥、缓存目录与外观独立管理。目前界面为简体中文。没有对外共享的 Gradio 页面或 `--share`、`--ui-language` 启动项。
+- 桌面版可保存、加载及删除最多 12 套模型方案。每套包含语言、识别与翻译模型、参数和节奏。音源、密钥、缓存目录与外观独立管理。界面支持简体中文、英文和日文。没有对外共享的 Gradio 页面或 `--share`、`--ui-language` 启动项。
 - 上游 `--list-formats` 与 `--list-format` 同义。旧参数 `--hide-transcribe-result` 和 `--transcription-initial-prompt` 分别对应隐藏转写和转写关键词。桌面程序不解析上游 CLI。
 - 桌面端支持按方向切换日中离线翻译模型，调整了短语停顿判断和渐显时间。另提供日中、日英双向直译及本地英译中、窗口吸附、渐显、回看、托盘、加密会话、SRT 与 Markdown 同步保存和备份。这些能力独立于上表。
-- 尚可补充原生 Whisper、Transformers ASR、SimulStreaming 等。新增后端涉及安装体积和推理负载，消息推送需另行考虑数据外发。
+- 扩展引擎从固定下载清单按需安装，依赖约 233 MB，模型另计。消息推送默认关闭，启动前单独确认，停止时若直接终止引擎，尚在队列中的消息可能不会送达。
 
 ## 复核方式
 
