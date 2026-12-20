@@ -3,20 +3,23 @@ use crate::{wide, MOVED, PIN, WAKE};
 mod caption;
 pub const FRAME: usize = 71;
 use serde_json::Value;
-use std::{
-    cell::{Cell, RefCell},
-    mem::size_of,
-    ptr::null_mut,
-};
+use std::{cell::Cell, mem::size_of, ptr::null_mut};
 use windows_sys::Win32::{
     Foundation::*,
     Graphics::{Dwm::*, Gdi::*},
-    UI::{HiDpi::*, WindowsAndMessaging::*},
+    UI::{
+        HiDpi::*,
+        Input::KeyboardAndMouse::{
+            GetKeyState, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT, VK_SHIFT,
+        },
+        WindowsAndMessaging::*,
+    },
 };
 
 thread_local! {
-    // Resolve other windows once, outside the per-pointer-move hot path.
-    static TARGETS: RefCell<Vec<RECT>> = const {RefCell::new(Vec::new())};
+    static HOT: Cell<bool> = const { Cell::new(false) };
+    static PRESS: Cell<bool> = const { Cell::new(false) };
+    static WHEEL: Cell<Wheel> = const {Cell::new(Wheel{remainder:0, steps:0, scheduled:false})};
     #[cfg(test)] static ENUMS:Cell<u32> = const{Cell::new(0)};
     static OWNER: Cell<HWND> = const { Cell::new(null_mut()) };
     static MAGNET: Cell<bool> = const { Cell::new(true) };
@@ -111,17 +114,105 @@ fn snap(r: &mut RECT, monitor: RECT, targets: &[RECT], d: i32) {
     r.bottom = r.top + h;
 }
 
+pub(super) const WHEEL_FRAME: usize = 81;
+const WHEEL_RESET: usize = 82;
+const MOUSE_LEAVE: u32 = 0x02a3;
+
+#[derive(Clone, Copy, Default)]
+struct Wheel {
+    remainder: i32,
+    steps: i32,
+    scheduled: bool,
+}
+impl Wheel {
+    fn push(&mut self, delta: i32) {
+        // A precision touchpad can send many small fractions of a detent.
+        if self.remainder.signum() != delta.signum() {
+            self.remainder = 0
+        }
+        let sum = self.remainder + delta;
+        self.remainder = sum % 120;
+        self.steps = (self.steps + sum / 120).clamp(-2000, 2000);
+    }
+    fn drain(&mut self) -> i32 {
+        self.scheduled = false;
+        std::mem::take(&mut self.steps)
+    }
+}
+unsafe fn flush_wheel(hwnd: HWND) {
+    KillTimer(hwnd, WHEEL_FRAME);
+    let mut wheel = WHEEL.get();
+    let steps = wheel.drain();
+    WHEEL.set(wheel);
+    if steps != 0 {
+        PostMessageW(OWNER.get(), WAKE, crate::SCROLL, steps as isize);
+    }
+}
+unsafe fn reset_wheel(hwnd: HWND) {
+    KillTimer(hwnd, WHEEL_FRAME);
+    KillTimer(hwnd, WHEEL_RESET);
+    WHEEL.set(Wheel::default());
+}
+unsafe fn snap_on_release(hwnd: HWND) {
+    if !MAGNET.get() || GetKeyState(VK_SHIFT as i32) < 0 {
+        return;
+    }
+    let mut c = Candidates {
+        skip: hwnd,
+        windows: Vec::with_capacity(24),
+    };
+    EnumWindows(Some(collect), (&mut c as *mut Candidates) as _);
+    #[cfg(test)]
+    ENUMS.set(ENUMS.get() + 1);
+    let before = bounds(hwnd);
+    let mut r = before;
+    snap(
+        &mut r,
+        work(&before),
+        &c.windows,
+        (GetDpiForWindow(hwnd) * 10 / 96) as i32,
+    );
+    if (r.left, r.top) != (before.left, before.top) {
+        SetWindowPos(
+            hwnd,
+            null_mut(),
+            r.left,
+            r.top,
+            0,
+            0,
+            SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+        );
+    }
+}
+
 pub unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     match msg {
         WM_MOUSEWHEEL => {
-            let step = (wp >> 16) as i16;
-            if step != 0 {
-                PostMessageW(OWNER.get(), WAKE, crate::SCROLL, step.signum() as isize);
+            let mut wheel = WHEEL.get();
+            wheel.push((wp >> 16) as i16 as i32);
+            let start = wheel.steps != 0 && !wheel.scheduled;
+            if start {
+                wheel.scheduled = true
             }
+            WHEEL.set(wheel);
+            if start && SetTimer(hwnd, WHEEL_FRAME, 16, None) == 0 {
+                flush_wheel(hwnd)
+            }
+            SetTimer(hwnd, WHEEL_RESET, 320, None);
+            0
+        }
+        WM_TIMER if wp == WHEEL_FRAME => {
+            flush_wheel(hwnd);
+            0
+        }
+        WM_TIMER if wp == WHEEL_RESET => {
+            flush_wheel(hwnd);
+            reset_wheel(hwnd);
             0
         }
         WM_NCRBUTTONUP | WM_RBUTTONUP => {
-            PostMessageW(OWNER.get(), WAKE, crate::SCROLL, 0);
+            reset_wheel(hwnd);
+            PostMessageW(OWNER.get(), WAKE, crate::OVERLAY_MENU, 0);
             0
         }
         WM_NCHITTEST => {
@@ -129,7 +220,7 @@ pub unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
                 return HTTRANSPARENT as _;
             }
             let r = bounds(hwnd);
-            let s = (GetDpiForWindow(hwnd) * 42 / 96) as i32;
+            let s = (GetDpiForWindow(hwnd) * 36 / 96) as i32;
             let x = lp as i16 as i32;
             let y = (lp >> 16) as i16 as i32;
             if x >= r.right - s && y < r.top + s {
@@ -142,32 +233,45 @@ pub unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
             SetCursor(LoadCursorW(null_mut(), IDC_HAND));
             1
         }
-        WM_ENTERSIZEMOVE if MAGNET.get() => {
-            let mut c = Candidates {
-                skip: hwnd,
-                windows: Vec::with_capacity(24),
-            };
-            EnumWindows(Some(collect), (&mut c as *mut Candidates) as _);
-            TARGETS.replace(c.windows);
-            #[cfg(test)]
-            ENUMS.set(ENUMS.get() + 1);
+        WM_MOUSEMOVE => {
+            if !HOT.get() {
+                let mut track = TRACKMOUSEEVENT {
+                    cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
+                    dwFlags: TME_LEAVE,
+                    hwndTrack: hwnd,
+                    dwHoverTime: 0,
+                };
+                if TrackMouseEvent(&mut track) != 0 {
+                    HOT.set(true);
+                    PostMessageW(OWNER.get(), WAKE, crate::PIN_HOVER, 0);
+                }
+            }
+            0
+        }
+        MOUSE_LEAVE => {
+            PRESS.set(false);
+            if HOT.replace(false) {
+                PostMessageW(OWNER.get(), WAKE, crate::PIN_HOVER, 0);
+            }
+            0
+        }
+        WM_LBUTTONDOWN => {
+            PRESS.set(true);
             0
         }
         WM_LBUTTONUP => {
-            PostMessageW(OWNER.get(), WAKE, PIN, 0);
+            if PRESS.replace(false) {
+                PostMessageW(OWNER.get(), WAKE, PIN, 0);
+            }
             0
         }
+        // Leave pointer tracking to Windows. No monitor/window queries, drawing
+        // or settings writes on WM_MOVING, even when crossing several edges.
+        WM_MOVING => 1,
         WM_EXITSIZEMOVE => {
-            TARGETS.replace(Vec::new());
+            snap_on_release(hwnd);
             PostMessageW(OWNER.get(), WAKE, MOVED, 0);
             0
-        }
-        WM_MOVING if MAGNET.get() && lp != 0 => {
-            let r = &mut *(lp as *mut RECT);
-            let d = (GetDpiForWindow(hwnd) * 12 / 96) as i32;
-            let m = work(r);
-            TARGETS.with_borrow(|windows| snap(r, m, windows, d));
-            1
         }
         WM_DPICHANGED | WM_DISPLAYCHANGE => {
             PostMessageW(OWNER.get(), WAKE, MOVED, 0);
@@ -188,6 +292,7 @@ pub struct Overlay {
     pub anchor_size: Option<(i32, i32)>,
     pub lines: [String; 3],
     pub history: Vec<[String; 3]>,
+    pub review_width: Option<i32>,
     pub page: usize,
     pub pages: usize,
     pub pos: Option<(i32, i32)>,
@@ -256,14 +361,16 @@ unsafe fn longest<'a>(
 }
 // Vector pushpin, anti-aliased at the current display scale.
 fn pin(pixels: &mut [u32], stride: i32, scale: f32, pinned: bool, light: bool) {
-    let side = (42.0 * scale) as i32;
+    let side = ((36.0 * scale) as i32)
+        .min(stride)
+        .min(pixels.len() as i32 / stride);
     for row in 0..side {
         for col in 0..side {
             let mut cov = 0;
             for dx in 0..3 {
                 for dy in 0..3 {
-                    let u = (col as f32 + (dx as f32 + 0.5) / 3.) / scale - 20.;
-                    let v = (row as f32 + (dy as f32 + 0.5) / 3.) / scale - 21.;
+                    let u = (col as f32 + (dx as f32 + 0.5) / 3.) / scale - 17.;
+                    let v = (row as f32 + (dy as f32 + 0.5) / 3.) / scale - 19.;
                     let (x, y) = if pinned {
                         (u, v)
                     } else {
@@ -282,16 +389,24 @@ fn pin(pixels: &mut [u32], stride: i32, scale: f32, pinned: bool, light: bool) {
                 }
             }
             let i = (row * stride + stride - side + col) as usize;
-            pixels[i] = over(
+            let dx = (col as f32 + 0.5) / scale - 17.;
+            let dy = (row as f32 + 0.5) / scale - 19.;
+            let edge = (14.0 - (dx * dx + dy * dy).sqrt()).clamp(0., 1.);
+            let chip = over(
                 pixels[i],
+                if light { 0xffffff } else { 0x102643 },
+                (edge * 208.) as u32,
+            );
+            pixels[i] = over(
+                chip,
                 if light {
                     if pinned {
-                        0x036355
+                        0x1e62b8
                     } else {
                         0x46525c
                     }
                 } else if pinned {
-                    0x73f1d5
+                    0x95ccff
                 } else {
                     0xf2f7fa
                 },
@@ -322,6 +437,9 @@ fn preview_slot(m: RECT, host: RECT, w: i32, h: i32, gap: i32) -> Option<(i32, i
 impl Overlay {
     pub unsafe fn new(hwnd: HWND, owner: HWND) -> Self {
         OWNER.set(owner);
+        HOT.set(false);
+        PRESS.set(false);
+        WHEEL.set(Wheel::default());
         Self {
             hwnd,
             visible: false,
@@ -332,6 +450,7 @@ impl Overlay {
             lines: Default::default(),
             history: Vec::new(),
             pos: None,
+            review_width: None,
             page: 0,
             pages: 1,
         }
@@ -368,6 +487,11 @@ impl Overlay {
         if style != changed {
             SetWindowLongW(self.hwnd, GWL_EXSTYLE, changed as i32);
         }
+        if !self.visible || pass {
+            HOT.set(false);
+            PRESS.set(false);
+            reset_wheel(self.hwnd);
+        }
         if !self.visible {
             ShowWindow(self.hwnd, SW_HIDE);
             return;
@@ -399,6 +523,8 @@ impl Overlay {
             return;
         }
         let face = |key: &str| c[key].as_str().unwrap_or("Microsoft YaHei UI");
+        let weight_a = if c["boldA"] == true { 700 } else { 400 };
+        let weight_b = if c["boldB"] != false { 700 } else { 400 };
         let pairs = || self.history.iter().chain(std::iter::once(&self.lines));
         // A symmetric gutter keeps the visual centre fixed as the latency changes.
         let ms_size = px(13);
@@ -408,9 +534,11 @@ impl Overlay {
         } else {
             px(44)
         };
-        let w = if c["autoWidth"] != false {
-            let wa = longest(dc, pairs().map(|p| &p[0]), face("fontA"), a, 500);
-            let wb = longest(dc, pairs().map(|p| &p[1]), face("fontB"), b, 700);
+        let w = if let Some(locked) = self.review_width.filter(|_| c["autoWidth"] != false) {
+            locked.clamp(px(160), screen)
+        } else if c["autoWidth"] != false {
+            let wa = longest(dc, pairs().map(|p| &p[0]), face("fontA"), a, weight_a);
+            let wb = longest(dc, pairs().map(|p| &p[1]), face("fontB"), b, weight_b);
             // Quantize in small increments to avoid jitter between similar phrases.
             let step = px(12).max(1);
             let natural = (wa.max(wb) + 2 * gutter + px(12) + step - 1) / step * step;
@@ -429,8 +557,8 @@ impl Overlay {
         self.pages = 1;
         for pair in std::iter::once(&self.lines).chain(self.history.iter().rev()) {
             let mut row = caption::Pair(
-                caption::wrap(dc, &pair[0], available, face("fontA"), a, 500),
-                caption::wrap(dc, &pair[1], available, face("fontB"), b, 700),
+                caption::wrap(dc, &pair[0], available, face("fontA"), a, weight_a),
+                caption::wrap(dc, &pair[1], available, face("fontB"), b, weight_b),
             );
             if rows.is_empty() {
                 self.pages = row.pages(sa, sb, between, cap);
@@ -518,7 +646,7 @@ impl Overlay {
             caption::draw(
                 dc,
                 &row.0,
-                (face("fontA"), a, 500),
+                (face("fontA"), a, weight_a),
                 rect(top, mid),
                 sa,
                 alignment(&c["alignA"]),
@@ -526,7 +654,7 @@ impl Overlay {
             caption::draw(
                 dc,
                 &row.1,
-                (face("fontB"), b, 700),
+                (face("fontB"), b, weight_b),
                 rect(if row.0.is_empty() { mid } else { mid + between }, bottom),
                 sb,
                 alignment(&c["alignB"]),
@@ -612,7 +740,7 @@ impl Overlay {
             }
         }
         let pinned = c["pin"] != false;
-        if !pass {
+        if !pass && HOT.get() {
             pin(buf, w, scale, pinned, light);
         }
         #[cfg(test)]
@@ -685,7 +813,7 @@ mod tests {
     use super::*;
     #[test]
     #[ignore = "Requires an interactive Windows desktop"]
-    fn drag_cache() {
+    fn drag_defers_snap_until_release() {
         unsafe {
             let h = crate::window(true);
             let before = ENUMS.get();
@@ -703,15 +831,34 @@ mod tests {
                 proc(h, WM_MOVING, 0, (&mut r as *mut RECT) as _);
                 assert_eq!(r.right - r.left, 640);
             }
-            println!(
-                "1000 moving calculations with {} targets: {:?}",
-                TARGETS.with_borrow(|v| v.len()),
-                start.elapsed()
-            );
-            assert_eq!(ENUMS.get() - before, 1);
-            TARGETS.replace(Vec::new());
+            println!("1000 drag messages: {:?}", start.elapsed());
+            assert_eq!(ENUMS.get(), before);
+            assert_eq!(r.left, 299);
+            proc(h, WM_EXITSIZEMOVE, 0, 0);
+            if GetKeyState(VK_SHIFT as i32) >= 0 {
+                assert_eq!(ENUMS.get(), before + 1);
+            }
             DestroyWindow(h);
         }
+    }
+    #[test]
+    fn precise_wheel_accumulates_and_batches() {
+        let mut wheel = Wheel::default();
+        for _ in 0..7 {
+            wheel.push(15);
+        }
+        assert_eq!(wheel.drain(), 0);
+        wheel.push(15);
+        wheel.push(240);
+        assert_eq!(wheel.drain(), 3);
+        wheel.push(100);
+        wheel.push(-60);
+        assert_eq!(wheel.drain(), 0);
+        wheel.push(-60);
+        assert_eq!(wheel.drain(), -1);
+        wheel.push(120);
+        wheel.push(-120);
+        assert_eq!(wheel.drain(), 0);
     }
     #[test]
     fn snap_negative_monitor_and_window() {

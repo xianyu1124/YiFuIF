@@ -1,4 +1,52 @@
 use serde_json::{json, Value};
+// Keep the WebView's ordinary IPC envelope small. A large glossary is sent
+// once in ordered chunks and reused by subsequent controls in this panel.
+const MAX_TERMS_BYTES: usize = 8 * 1024 * 1024;
+
+#[derive(Default)]
+pub struct TermBuffer {
+    revision: Option<u64>,
+    text: String,
+}
+
+impl TermBuffer {
+    pub fn decode(&mut self, body: &str) -> Option<Value> {
+        if body.len() > 96 * 1024 {
+            return None;
+        }
+        let mut msg: Value = serde_json::from_str(body).ok()?;
+        if msg["kind"] == "termChunk" {
+            let part = msg["text"].as_str()?;
+            let revision = msg["revision"].as_u64()?;
+            let offset = msg["offset"].as_u64()?;
+            if offset == 0 {
+                self.text.clear();
+                self.revision = Some(revision);
+            }
+            if self.revision != Some(revision)
+                || offset != self.text.len() as u64
+                || self.text.len() + part.len() > MAX_TERMS_BYTES
+            {
+                self.revision = None;
+                self.text.clear();
+                return None;
+            }
+            self.text.push_str(part);
+            return None;
+        }
+        let terms = &msg["config"]["terms"];
+        if terms.is_object() {
+            if terms["revision"].as_u64()? != self.revision?
+                || terms["bytes"].as_u64()? != self.text.len() as u64
+            {
+                return None;
+            }
+            msg["config"]["terms"] = Value::String(self.text.clone());
+        }
+        Some(msg)
+    }
+}
+
 pub const KEYS: [&str; 9] = [
     "gptKey",
     "geminiKey",
@@ -68,6 +116,7 @@ pub fn public(cfg: &Value) -> Value {
     let mut result = cfg.clone();
     result.as_object_mut().unwrap().remove("_profiles");
     result.as_object_mut().unwrap().remove("_books");
+    result.as_object_mut().unwrap().remove("_fontFiles");
     for k in KEYS {
         // null means that the host holds a key. The WebView cannot read it back.
         result[k] = if cfg[k].as_str().is_some_and(|s| !s.is_empty()) {
@@ -92,6 +141,7 @@ pub fn accept(prev: &Value, raw: &Value) -> Option<Value> {
         "packFrom",
         "packTo",
         "_profiles",
+        "_fontFiles",
     ] {
         if !prev[field].is_null() {
             cfg[field] = prev[field].clone();
@@ -121,9 +171,11 @@ pub fn accept(prev: &Value, raw: &Value) -> Option<Value> {
                 v.is_empty() || (v.len() == 64 && v.bytes().all(|b| b.is_ascii_hexdigit()))
             }),
             "terms" => v.as_str().is_some_and(|v| {
-                v.len() <= 24000 && !v.chars().any(|c| c.is_control() && c != '\n')
+                v.len() <= MAX_TERMS_BYTES && !v.chars().any(|c| c.is_control() && c != '\n')
             }),
-            "useTerms" | "translationOnly" | "gpuInt8" | "passThrough" => v.is_boolean(),
+            "boldA" | "boldB" | "useTerms" | "translationOnly" | "gpuInt8" | "passThrough" => {
+                v.is_boolean()
+            }
             "mode" => v
                 .as_str()
                 .is_some_and(|m| m == "folder" || crate::models::catalog().get(m).is_some()),
@@ -168,7 +220,7 @@ pub fn accept(prev: &Value, raw: &Value) -> Option<Value> {
             "showLatency" | "autoWidth" | "useSession" | "autoBackup" | "pin" | "snap" | "tray" => {
                 v.is_boolean()
             }
-            "pairs" => v.as_u64().is_some_and(|n| (1..=5).contains(&n)),
+            "pairs" => v.as_u64().is_some_and(|n| (1..=10).contains(&n)),
             "keepDays" => v.as_u64().is_some_and(|n| (1..=365).contains(&n)),
             "opacity" | "panelFade" | "width" | "sizeA" | "sizeB" => {
                 v.as_i64().is_some_and(|n| (0..=1800).contains(&n))
@@ -198,6 +250,14 @@ pub fn accept(prev: &Value, raw: &Value) -> Option<Value> {
             return None;
         }
         cfg[key] = v.clone();
+    }
+    // The selected book is already held in terms. Keep only other directions
+    // in the archive so a large book is never saved twice.
+    if let (Some(from), Some(to)) = (cfg["from"].as_str(), cfg["to"].as_str()) {
+        let pair = format!("{from}-{to}");
+        if let Some(books) = cfg["_books"].as_object_mut() {
+            books.remove(&pair);
+        }
     }
     Some(cfg)
 }
@@ -296,6 +356,63 @@ mod tests {
         let v = accept(&c, &json!({"gpuInt8":true,"gpuDir":"new-path"})).unwrap();
         assert_eq!(v["gpuInt8"], true);
         assert!(v.get("gpuDir").is_none());
+    }
+    #[test]
+    fn large_dictionary_chunks_require_exact_offsets_and_complete_length() {
+        let mut panel = TermBuffer::default();
+        let terms = (0..10000)
+            .map(|n| format!("用語{n}=词条{n}🐈\n"))
+            .collect::<String>();
+        assert!(terms.len() > 96 * 1024);
+        let request = json!({"kind":"config","config":{"from":"ja","to":"zh",
+            "terms":{"revision":1,"bytes":terms.len()}}})
+        .to_string();
+        assert!(panel.decode(&request).is_none());
+        let mut offset = 0;
+        for n in (0..10000).step_by(500) {
+            let part = (n..n + 500)
+                .map(|i| format!("用語{i}=词条{i}🐈\n"))
+                .collect::<String>();
+            let chunk = json!({"kind":"termChunk","revision":1,"offset":offset,"text":part});
+            assert!(panel.decode(&chunk.to_string()).is_none());
+            offset += part.len();
+        }
+        let message = panel.decode(&request).unwrap();
+        let first = accept(&json!({}), &message["config"]).unwrap();
+        let reverse = accept(&first, &json!({"from":"zh","to":"ja","terms":"猫=ねこ"})).unwrap();
+        assert_eq!(dictionaries(&reverse)["ja-zh"]["terms"], terms);
+        let back = accept(&reverse, &panel.decode(&request).unwrap()["config"]).unwrap();
+        assert_eq!(back["terms"], terms);
+        assert_eq!(dictionaries(&back)["zh-ja"]["terms"], "猫=ねこ");
+        assert!(back["_books"].get("ja-zh").is_none());
+        assert!(panel
+            .decode(r#"{"kind":"termChunk","revision":1,"offset":77,"text":"gap"}"#)
+            .is_none());
+        assert!(panel.decode(&request).is_none());
+        assert!(panel
+            .decode(&json!({"kind":"config","config":{"terms":terms}}).to_string())
+            .is_none());
+        assert!(accept(&json!({}), &json!({"terms":"a".repeat(MAX_TERMS_BYTES+1)})).is_none());
+    }
+    #[test]
+    fn overlay_styles_and_private_font_locations() {
+        let prior = json!({"_fontFiles":{"Sample":{"path":"private-path"}}});
+        let result = accept(
+            &prior,
+            &json!({"fontA":"Sample","boldA":true,"boldB":false,"pairs":10,"_fontFiles":{}}),
+        )
+        .unwrap();
+        assert_eq!(result["pairs"], 10);
+        assert_eq!(result["boldB"], false);
+        assert_eq!(result["_fontFiles"], prior["_fontFiles"]);
+        assert!(public(&result).get("_fontFiles").is_none());
+        for invalid in [
+            json!({"pairs":11}),
+            json!({"pairs":0}),
+            json!({"boldA":"false"}),
+        ] {
+            assert!(accept(&prior, &invalid).is_none());
+        }
     }
     #[test]
     fn bound_messages() {

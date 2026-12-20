@@ -97,7 +97,7 @@ def unpack(archive,folder,spec):
             tmp.replace(dest)
 
 
-def install(cfg,key,progress):
+def install(cfg,key,progress,*,transfer=None):
     spec=spec_for(key)
     folder,legacy=location(cfg,key)
     progress('校验翻译模型 · '+key)
@@ -131,20 +131,16 @@ def install(cfg,key,progress):
     if shutil.disk_usage(folder).free<needed+16*1024**2:
         raise UserError('翻译模型目录可用空间不足')
     done=0
-    last=-1
-    def report(n):
-        nonlocal last
-        pct=(done+n)*100//total
-        if last!=pct:
-            last=pct
-            progress(f'下载 {key} · {pct}% · {(done+n)/1e6:.1f} / {total/1e6:.1f} MB')
+    report=model_store.transfer_report(key,total,progress,transfer)
     for name,(size,digest) in items.items():
         dest=folder/name
         if not verified(dest,size,digest):
             url=source if name==ARCHIVE else source+name
-            model_store.download(url,dest,size,digest,report,block_size=1024**2)
+            if not (folder/(name+'.luma-part')).exists():
+                report(done)
+            model_store.download(url,dest,size,digest,lambda n: report(done+n),block_size=1024**2)
         done+=size
-        report(0)
+        report(done)
     if 'archive' in spec:
         progress('解压翻译模型 · '+key)
         try:

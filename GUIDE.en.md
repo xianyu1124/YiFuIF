@@ -46,11 +46,11 @@ Play speech you have permission to use, start translation and show the overlay. 
 
 ### Recognition and translation are separate
 
-Speech & GPU controls how audio becomes text. Translation controls the second line. Faster-Whisper Tiny runs on CPU. Start with the hardware recommendation and benchmark Base or Small if you need more detail.
+Select Download models on the home screen or open Settings → Model library. Download speech and translation models and use the log button beside the progress bar to check verification. Choose the active speech model under Speech recognition. Run hardware checks and benchmarks under Hardware & GPU.
 
 ### Offline directions
 
-Japanese ↔ Chinese, Japanese ↔ English and English → Chinese work offline once installed. Each direction has a glossary. For Japanese ↔ Chinese choose OPUS-MT, M2M100 or NLLB. NLLB is for noncommercial research only.
+Japanese ↔ Chinese, Japanese ↔ English and English → Chinese work offline once installed. Each direction has a glossary. For Japanese ↔ Chinese choose OPUS-MT, M2M100 or NLLB. NLLB is for noncommercial research only. Each language direction has a separate glossary. Paste multiple entries at once, up to 8 MiB per direction.
 
 ### NVIDIA acceleration
 
@@ -82,11 +82,11 @@ Start with natural pauses. Try shorter phrases for less waiting or longer senten
 
 ### Position, color and lines
 
-Preview one to five caption pairs. Set fonts, colors and alignment separately, then adjust background opacity. Long text wraps. Drag near a screen or window edge to snap.
+Select Next sample in Subtitles to check how longer lines wrap. Set the font, bold weight, size, color and alignment separately for each language. Choose an installed Windows font or use the folder button to load a local TTF or OTF file up to 32 MiB. The font stays private to the app. Keep the file in place. Select 1–10 pairs. The number that fits depends on the screen, font size and line breaks.
 
 ### When clicks go through
 
-Right-click the tray cat and disable click-through to drag or review captions. Scroll up for history and right-click to return to live captions. Translation-only display keeps the bilingual record.
+Release near a screen or window edge to snap. Hold Shift while releasing to bypass snapping. Hover in the upper right to reveal the pin. Scroll up to review history. Right-click for Return to live, Always on top or Click-through. Turn click-through off from the tray menu or Subtitles. Translation-only display keeps bilingual history.
 
 ### What the milliseconds mean
 
@@ -98,7 +98,7 @@ The number on the left measures time from receipt of the last audio frame to cap
 
 ### Choose the provider
 
-Configure transcription under Speech & GPU and text under Translation. Use the official service or an HTTPS base URL. Loopback services may use HTTP. Fetch the model list or enter its ID.
+Configure transcription under Speech recognition and text under Translation. Use the official service or an HTTPS base URL. Loopback services may use HTTP. Fetch the model list or enter its ID.
 
 ### Keys and usage
 
@@ -106,7 +106,7 @@ Separate keys with commas to rotate requests. Only official OpenAI transcription
 
 ### One proxy setting
 
-Network settings apply to streams, downloads, API calls and messages. Use system settings, a direct connection or an HTTP, HTTPS or SOCKS proxy with a port. Keep TLS verification enabled to protect keys and content.
+Use Proxy at the top to switch modes. Settings → Proxy applies to streams, downloads, APIs, chat delivery and updates. Use system settings, a direct connection, or an HTTP, HTTPS or SOCKS address with a port. Keep TLS checks enabled. Manage sessions under Website login.
 
 <a id="export"></a>
 
@@ -114,7 +114,7 @@ Network settings apply to streams, downloads, API calls and messages. Use system
 
 ### Keep an editable timeline
 
-Sessions automatically save SRT and Markdown. Timing starts at capture, so joining a live stream late can introduce an offset. Set the history and backup folders under Storage.
+Each session saves SRT and Markdown. Timing starts at capture, so joining a live stream late can introduce an offset. In Export & backup, set the history and backup folders or choose Export captions and text to open History.
 
 ### Editing, web or plain text
 
@@ -122,13 +122,13 @@ Open History and choose source, translation or both. Export SRT for editing, VTT
 
 ### Optional delivery
 
-Under Storage, enable CQHTTP, Discord or Telegram only if you intend to share captions. Verify recipients and consent before starting. Keep the local copy because queued messages may be lost on exit.
+Under Chat delivery, enable CQHTTP, Discord or Telegram only if you intend to share captions. Verify recipients and consent before starting. Keep the local copy because queued messages may be lost on exit.
 
 ![History and export](docs/assets/logs.png)
 
 ### Create a translation-only SRT
 
-Choose a local audio or video file, set the source and target languages and enable translation. In Settings → Files & backup, turn on Auto-save translated SRT and optionally enter result.srt. Set the recording folder before you start. Each translated cue is saved with its time range regardless of the overlay or TXT settings. Missing translations are skipped. Bilingual history stays intact. For online translation, enable Retry temporary errors once under Translation.
+Choose a local audio or video file, set the source and target languages and enable translation. In Settings → Export & backup, turn on Auto-save translated SRT and optionally enter result.srt. Set the recording folder before you start. Each translated cue is saved with its time range regardless of the overlay or TXT settings. Missing translations are skipped. Bilingual history stays intact. For online translation, enable Retry temporary errors once under Translation.
 
 ### Configure chat delivery
 
@@ -200,7 +200,7 @@ node tools/docs.cjs
 
 ### First installation
 
-Download the Windows x64 ZIP from GitHub Releases, extract it to a writable folder and run YiFuIF.exe. If you used a preview build, close it and install the first stable release manually. Open Settings → What’s new to check your version.
+Download the Windows x64 ZIP from GitHub Releases, extract it to a writable folder and run YiFuIF.exe. This guide describes main. The published v0.1.0 ZIP still uses the earlier layout and manual update flow.
 
 ### Check and download
 
@@ -208,7 +208,7 @@ The app checks GitHub at startup and every six hours while running. No sign-in i
 
 ### Keep the previous version
 
-Choose Download update. After the size and SHA-256 checks pass, open the download folder. Quit the app and extract the ZIP into a new folder. Back up Data before moving your settings and models. Keep the old folder so you can switch back.
+Check for updates under Software updates. Builds from main verify the publisher signature on the release metadata, file size and SHA-256 before replacing files and restarting. User data stays in place. Set a retention period to allow manual rollback while the previous build is available.
 
 <p align="center">
   <a href="README.en.md"><img src="docs/assets/readme/home-en.svg" width="140" alt="Overview"></a>

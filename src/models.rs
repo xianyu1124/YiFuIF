@@ -331,7 +331,7 @@ pub(super) fn config(c: &Value, task: &str) -> Option<Value> {
             "from",
         ],
         "gpuInstall" | "coreRepair" => &[],
-        "prepareTranslation" | "removeTranslation" => &["modelCache"],
+        "downloadModel" | "prepareTranslation" | "removeTranslation" => &["modelCache"],
         "prepare" | "benchmark" if c["asr"] == "local" => &[
             "mode",
             "modelDir",
@@ -372,7 +372,14 @@ pub(super) fn config(c: &Value, task: &str) -> Option<Value> {
     }
     if matches!(
         task,
-        "speech" | "asr" | "gpt" | "custom" | "gemini" | "prepare" | "prepareTranslation"
+        "speech"
+            | "asr"
+            | "gpt"
+            | "custom"
+            | "gemini"
+            | "prepare"
+            | "downloadModel"
+            | "prepareTranslation"
     ) && c["insecureTls"] == true
     {
         cfg["insecureTls"] = json!(true);
@@ -387,6 +394,49 @@ pub struct State {
     job: Option<worker::Job>,
     id: u64,
     latest: Value,
+    milestones: Milestones,
+}
+
+// Forward every measurement to the UI, but keep disk writes bounded on fast links.
+#[derive(Default)]
+struct Milestones {
+    last: Option<(u64, std::time::Instant)>,
+}
+
+impl Milestones {
+    fn record(&mut self, bytes: u64, total: u64) -> bool {
+        if total == 0 || bytes > total {
+            return false;
+        }
+        let bucket = bytes.saturating_mul(10) / total;
+        if let Some((prev, at)) = self.last {
+            if bucket == prev && at.elapsed().as_secs() < 30 {
+                return false;
+            }
+        }
+        self.last = Some((bucket, std::time::Instant::now()));
+        true
+    }
+}
+
+fn speech_download(mode: &Value) -> Option<&str> {
+    mode.as_str()
+        .filter(|&id| id != "tiny" && catalog().get(id).is_some())
+}
+
+fn model_label(task: &str, input: &Value) -> Option<String> {
+    match task {
+        "downloadModel" | "prepare" => input["mode"]
+            .as_str()
+            .filter(|&id| id == "folder" || catalog().get(id).is_some())
+            .map(str::to_owned),
+        "prepareTranslation" => input["pair"]
+            .as_str()
+            .filter(|&id| translations().get(id).is_some())
+            .map(str::to_owned),
+        "asrInstall" => Some("ASR".to_owned()),
+        _ => None,
+    }
 }
 
 fn language_pair(dir: &Path) -> Option<(String, String)> {
@@ -452,9 +502,33 @@ impl App {
             return;
         }
         let busy = msg["kind"] == "progress";
+        let cancelled = msg["kind"] == "cancelled";
         let error = msg["kind"] == "error";
+        let mut status = self.models.latest.clone();
+        status["busy"] = json!(busy);
+        status["error"] = json!(error);
+        status["text"] = msg["text"].clone();
+        status["cancelled"] = json!(cancelled);
+        let label = status["target"].as_str().map(str::to_owned);
+        let text = msg["text"].as_str().unwrap_or("模型操作结束");
+        let mut log_event = !busy || label.is_some();
         if busy {
             SetTimer(self.h, TIMER, 600_000, None);
+            if let (Some(bytes), Some(total)) = (msg["received"].as_u64(), msg["total"].as_u64()) {
+                if total > 0 && bytes <= total {
+                    status["received"] = json!(bytes);
+                    status["total"] = json!(total);
+                    log_event = self.models.milestones.record(bytes, total);
+                }
+            } else if status["task"] == "asrInstall" && text.contains('%') {
+                // Optional extensions may report per-file percentages without byte counts.
+                log_event = text
+                    .split('%')
+                    .next()
+                    .and_then(|s| s.split_whitespace().last())
+                    .and_then(|v| v.parse::<u64>().ok())
+                    .is_some_and(|pct| self.models.milestones.record(pct, 100));
+            }
         } else {
             KillTimer(self.h, TIMER);
             self.models.job = None;
@@ -464,16 +538,16 @@ impl App {
             ) {
                 self.models.last_probe = Value::Null;
             }
-            self.log(
-                if error { "ERROR" } else { "INFO" },
-                msg["text"].as_str().unwrap_or("模型操作结束"),
-            );
             self.post(scan(&self.cfg));
         }
-        let mut status = self.models.latest.clone();
-        status["busy"] = json!(busy);
-        status["error"] = json!(error);
-        status["text"] = msg["text"].clone();
+        if log_event {
+            let entry = match label {
+                Some(id) if text.contains(&id) => format!("[Model] {text}"),
+                Some(id) => format!("[Model] {id} · {text}"),
+                None => text.to_owned(),
+            };
+            self.log(if error { "ERROR" } else { "INFO" }, &entry);
+        }
         if let Some(stats) = msg.get("benchmark") {
             status["benchmark"] = stats.clone();
             self.cfg["lastBenchmark"] = stats.clone();
@@ -507,9 +581,17 @@ impl App {
     }
 
     pub unsafe fn cancel_model(&mut self, reason: &str) {
-        self.model_event(self.models.id, json!({"kind":"error","text":reason}))
+        let kind = if reason == "操作已取消" {
+            "cancelled"
+        } else {
+            "error"
+        };
+        self.model_event(self.models.id, json!({"kind":kind,"text":reason}))
     }
 
+    pub(super) fn model_task_active(&self) -> bool {
+        self.models.job.is_some()
+    }
     pub fn benchmarking(&self) -> bool {
         self.models.job.is_some()
             && matches!(
@@ -519,6 +601,7 @@ impl App {
                         | "gpuInstall"
                         | "coreRepair"
                         | "asrInstall"
+                        | "downloadModel"
                         | "prepareTranslation"
                         | "removeTranslation"
                 )
@@ -561,6 +644,7 @@ impl App {
                 | "gpuInstall"
                 | "coreRepair"
                 | "asrInstall"
+                | "downloadModel"
                 | "prepareTranslation"
                 | "removeTranslation"
         ) && self.job.is_some()
@@ -570,9 +654,21 @@ impl App {
             );
             return;
         }
+        if self.models.job.is_some() {
+            self.post(self.models.latest.clone());
+            return;
+        }
         let Some(mut input) = config(&self.cfg, task) else {
             return;
         };
+        if task == "downloadModel" {
+            let Some(id) = speech_download(&msg["mode"]) else {
+                self.post(json!({"kind":"modelStatus","busy":false,"error":true,
+                    "text":"不支持此识别模型，请重新选择","task":task}));
+                return;
+            };
+            input["mode"] = json!(id);
+        }
         if input["insecureTls"] == true {
             use windows_sys::Win32::UI::WindowsAndMessaging::{
                 MessageBoxW, IDYES, MB_DEFBUTTON2, MB_ICONWARNING, MB_YESNO,
@@ -588,10 +684,6 @@ impl App {
                 self.post(json!({"kind":"modelStatus","busy":false,"text":"已取消","task":task}));
                 return;
             }
-        }
-        if self.models.job.is_some() {
-            self.note("请等待当前模型操作完成", true);
-            return;
         }
         if matches!(task, "prepareTranslation" | "removeTranslation") {
             let key = msg["pair"].as_str().unwrap_or("");
@@ -611,6 +703,11 @@ impl App {
         }
         self.models.id = (self.models.id + 1) | TASK;
         self.models.latest = json!({"kind":"modelStatus","busy":true,"task":task,"text":"正在准备…","token":msg["token"]});
+        self.models.milestones = Milestones::default();
+        if let Some(id) = model_label(task, &input) {
+            self.models.latest["target"] = json!(id);
+            self.log("INFO", &format!("[Model] {id} · 开始检查与准备模型"));
+        }
         match worker::launch(input, self.models.id, self.bus.clone()) {
             Ok(job) => {
                 self.models.job = Some(job);
@@ -624,6 +721,7 @@ impl App {
                             | "gpuInstall"
                             | "coreRepair"
                             | "asrInstall"
+                            | "downloadModel"
                             | "prepareTranslation"
                             | "removeTranslation"
                     ) {
@@ -641,7 +739,13 @@ impl App {
             Err(_) => {
                 self.models.latest["busy"] = json!(false);
                 self.models.latest["error"] = json!(true);
-                self.models.latest["text"] = json!("模型管理进程无法启动，请检查运行库");
+                let reason = "模型管理进程无法启动，请检查运行库";
+                self.models.latest["text"] = json!(reason);
+                if let Some(id) = self.models.latest["target"].as_str() {
+                    self.log("ERROR", &format!("[Model] {id} · {reason}"));
+                } else {
+                    self.log("ERROR", reason);
+                }
             }
         }
         self.post(self.models.latest.clone())
@@ -846,6 +950,36 @@ mod tests {
         );
         assert!(config(&c, "arbitrary").is_none());
     }
+    #[test]
+    fn library_download_is_catalog_only_and_independent_of_active_provider() {
+        let c = json!({"asr":"api","mode":"tiny","asrKey":"private","url":"private",
+            "from":"en","terms":"test","modelDir":"private","proxyMode":"system","modelCache":"models"});
+        assert_eq!(
+            config(&c, "downloadModel").unwrap(),
+            json!({"_task":"downloadModel","proxyMode":"system","modelCache":"models"})
+        );
+        for mode in ["tiny", "folder", "", "../small", "https://example.invalid"] {
+            assert!(speech_download(&json!(mode)).is_none());
+        }
+        for id in catalog()
+            .as_object()
+            .unwrap()
+            .keys()
+            .filter(|k| k.as_str() != "tiny")
+        {
+            assert_eq!(speech_download(&json!(id)), Some(id.as_str()));
+        }
+    }
+
+    #[test]
+    fn download_log_milestones_are_bounded() {
+        let mut log = Milestones::default();
+        assert!(!log.record(1, 0));
+        assert!(!log.record(2, 1));
+        assert_eq!((0..=20000).filter(|n| log.record(*n, 20000)).count(), 11);
+        assert!(!log.record(20000, 20000));
+    }
+
     #[test]
     fn translation_task_limits() {
         let cfg = json!({"modelCache":"E:/models","proxy":"http://localhost:8080","proxyMode":"manual","from":"ja","to":"zh","packDir":"external","customKey":"private","terms":"sensitive","pair":"untrusted"});

@@ -1,4 +1,6 @@
-"""Read a pinned GitHub release feed. Never execute or extract a remote payload."""
+"""Pinned GitHub release feed, verified downloads and isolated update staging."""
+import base64
+import ctypes as c
 import hashlib
 import json
 import os
@@ -22,6 +24,44 @@ CDN = {"release-assets.githubusercontent.com", "objects.githubusercontent.com",
 
 class Invalid(Exception):
     pass
+
+
+class SignatureError(Invalid):
+    pass
+
+
+# Windows BCRYPT_ECCPUBLIC_BLOB. Trust never comes from the release feed.
+PUBLISHER = "RUNTMSAAAABpzu62zQgz01bXNk0izBYmW3c8rIVOU92w6E7ib8mZt1x59cTP5xt4ywfOmbAqvKZMRISMB079NFWrXR4tGiIE"
+
+
+def signed_bytes(item):
+    notes_hash = hashlib.sha256(item["notes"].encode("utf8")).hexdigest()
+    return (f"YiFuIF-release-v1\n{REPOSITORY}\n{item['tag']}\n{item['name']}\n"
+            f"{item['size']}\n{item['digest']}\n{notes_hash}\n").encode("ascii")
+
+
+def authenticate(item):
+    """Verify a P-256 / SHA-256 signature (fixed-width r || s) with Windows CNG."""
+    alg, key = c.c_void_p(), c.c_void_p()
+    try:
+        public = base64.b64decode(PUBLISHER, validate=True)
+        sig = base64.b64decode(item["signature"], validate=True)
+        if (len(public) != 72 or public[:8] != b"ECS1\x20\0\0\0" or len(sig) != 64
+                or base64.b64encode(sig).decode("ascii") != item["signature"]):
+            raise SignatureError
+        digest = hashlib.sha256(signed_bytes(item)).digest()
+        api = c.WinDLL("bcrypt")
+        if (api.BCryptOpenAlgorithmProvider(c.byref(alg), "ECDSA_P256", None, 0)
+                or api.BCryptImportKeyPair(alg, None, "ECCPUBLICBLOB", c.byref(key), public, len(public), 0)
+                or api.BCryptVerifySignature(key, None, digest, 32, sig, len(sig), 0)):
+            raise SignatureError
+    except (KeyError, OSError, ValueError, TypeError, AttributeError, c.ArgumentError) as err:
+        raise SignatureError from err
+    finally:
+        if key.value:
+            api.BCryptDestroyKey(key)
+        if alg.value:
+            api.BCryptCloseAlgorithmProvider(alg, 0)
 
 
 def version(tag):
@@ -48,9 +88,14 @@ def candidate(release, current):
             or not re.fullmatch("sha256:[0-9a-f]{64}", item.get("digest") or "")):
         raise Invalid
     # Display release notes as plain text only. Never accept URLs or commands from them.
-    notes = (release.get("body") or "")[:6000]
-    return dict(tag=tag, name=name, size=item["size"], digest=item["digest"][7:],
-                asset=item["id"], notes=notes)
+    body = (release.get("body") or "").replace("\r\n", "\n").rstrip()
+    notes, marker, footer = body.rpartition("\n<!-- yifu-signature-v1:")
+    if not marker or len(notes) > 6000 or "yifu-signature-v1:" in notes or not footer.endswith(" -->"):
+        raise SignatureError
+    result = dict(tag=tag, name=name, size=item["size"], digest=item["digest"][7:],
+                  asset=item["id"], notes=notes.rstrip(), signature=footer[:-4])
+    authenticate(result)
+    return result
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -97,11 +142,106 @@ def network(cfg):
         urllib.request.HTTPSHandler(context=ssl.create_default_context()))
 
 
-def save_archive(stream, item, directory):
+
+# Only release-owned content is staged. Models live in a separate, persistent tree.
+FILES = {"YiFuIF.exe", "LICENSE", "NOTICE", "NOTICE.md", "SECURITY.md", "TERMS.md",
+         "UPSTREAM.md", "LICENSES.md", "README.md", "README.en.md", "README.ja.md",
+         "GUIDE.zh.md", "GUIDE.en.md", "GUIDE.ja.md", "CHANGELOG.md",
+         "CHANGELOG.en.md", "CHANGELOG.ja.md"}
+DIRECTORIES = {"docs", "engine", "runtime", "icons"}
+REQUIRED = {"YiFuIF.exe", "engine/updates.py", "engine/run.py", "engine/models.json",
+            "runtime/python.exe", "runtime/python312.dll", "runtime/Lib/encodings/__init__.py"}
+TINY = {"config.json","vocabulary.txt","tokenizer.json","model.bin"}
+
+
+def validate_members(files):
+    if not files or len(files) > 30000 or sum(e.file_size for e in files) > 2*1024**3:
+        raise Invalid
+    names = set()
+    for e in files:
+        if (e.orig_filename != e.filename or not e.filename.startswith("LumaCaption/")
+                or e.flag_bits & 1 or (e.external_attr & 0x400)
+                or ((e.external_attr >> 16) & 0o170000) not in (0,0o100000,0o040000)):
+            raise Invalid
+        parts = e.filename.rstrip("/").split("/")
+        key = e.filename.rstrip("/").casefold()
+        if key in names:
+            raise Invalid
+        for part in parts:
+            if (not part or part.endswith((".", " ")) or len(part)>255
+                    or re.search(r'[\x00-\x1f<>:"\\|?*~]',part)
+                    or re.fullmatch(r"CON|CONIN\$|CONOUT\$|PRN|AUX|NUL|(?:COM|LPT)[0-9¹²³]",
+                                    part.split(".")[0].strip(),re.I)):
+                raise Invalid
+        if len(parts)>1 and parts[1].casefold() in {"data","updates","gpu","extensions",".yifu-update",".yifu-previous"}:
+            raise Invalid
+        names.add(key)
+    if not {"lumacaption/yifuif.exe","lumacaption/engine/updates.py","lumacaption/runtime/python.exe"} <= names:
+        raise Invalid
+
+
+def stage_archive(archive, item, work, report):
+    """Recheck the same open file before extracting to a fresh private directory."""
+    import shutil
+    authenticate(item)
+    with archive.open("rb") as src:
+        if os.fstat(src.fileno()).st_size != item["size"] or hashlib.file_digest(src,"sha256").hexdigest()!=item["digest"]:
+            raise Invalid
+        src.seek(0)
+        with zipfile.ZipFile(src) as z:
+            entries=z.infolist()
+            validate_members(entries)
+            if shutil.disk_usage(work).free < sum(e.file_size for e in entries)+64*1024**2:
+                raise OSError("space")
+            dest=work/"next"
+            dest.mkdir()
+            manifest={}
+            for i,e in enumerate(entries):
+                if e.is_dir():
+                    continue
+                rel=e.filename[len("LumaCaption/"):]
+                parts=rel.split("/")
+                if parts[0]=="models" and len(parts)==3 and parts[1]=="whisper-tiny" and parts[2] in TINY:
+                    # A portable ZIP includes these for new installs. Never replace local weights.
+                    continue
+                if not (rel in FILES or len(parts)>1 and parts[0] in DIRECTORIES):
+                    raise Invalid
+                path=dest.joinpath(*parts)
+                path.parent.mkdir(parents=True,exist_ok=True)
+                if not path.resolve().is_relative_to(dest.resolve()):
+                    raise Invalid
+                sha=hashlib.sha256()
+                with z.open(e) as member, path.open("xb") as out:
+                    while block:=member.read(512*1024):
+                        sha.update(block)
+                        out.write(block)
+                    if out.tell()!=e.file_size or (rel in REQUIRED and out.tell()==0):
+                        raise Invalid
+                    out.flush()
+                    os.fsync(out.fileno())
+                manifest[rel]=sha.hexdigest()
+                if i%200==0:
+                    report("extract",i*100//len(entries))
+            if not REQUIRED.issubset(manifest):
+                raise Invalid
+        raw=json.dumps({"tag":item["tag"],"files":manifest},ensure_ascii=False).encode("utf8")
+        with (work/"manifest.json").open("xb") as f:
+            f.write(raw)
+            f.flush()
+            os.fsync(f.fileno())
+        return hashlib.sha256(raw).hexdigest()
+
+
+def report_phase(phase, percent=None):
+    print(json.dumps({"phase":phase,"percent":percent}),flush=True)
+
+def save_archive(stream, item, directory, report=None):
+    authenticate(item)
     directory.mkdir(parents=True, exist_ok=True)
     target = directory / item["name"]
     checksum = hashlib.sha256()
     received = 0
+    last = -1
     deadline = time.monotonic() + 900
     temp = None
     try:
@@ -113,26 +253,14 @@ def save_archive(stream, item, directory):
                     raise Invalid
                 checksum.update(chunk)
                 dest.write(chunk)
+                percent=received*100//item["size"]
+                if report and percent!=last:
+                    report("download",percent)
+                    last=percent
         if received != item["size"] or checksum.hexdigest() != item["digest"]:
             raise Invalid
         with zipfile.ZipFile(temp) as bundle:
-            files = bundle.infolist()
-            names = set()
-            if not files or len(files)>30000 or sum(f.file_size for f in files)>2*1024**3:
-                raise Invalid
-            for entry in files:
-                parts = entry.filename.rstrip("/").split("/")
-                key = entry.filename.rstrip("/").casefold()
-                if (entry.orig_filename != entry.filename or not entry.filename.startswith("LumaCaption/") or key in names
-                        or any(p in ("", ".", "..") or p.endswith((".", " ")) or ":" in p
-                               or "\\" in p for p in parts)
-                        or ((entry.external_attr >> 16) & 0o170000) == 0o120000
-                        or (len(parts)>1 and parts[1].casefold() in {"data","gpu","updates"})):
-                    raise Invalid
-                names.add(key)
-            if not {"lumacaption/yifuif.exe", "lumacaption/engine/updates.py",
-                    "lumacaption/runtime/python.exe"} <= names:
-                raise Invalid
+            validate_members(bundle.infolist())
         os.replace(temp, target)
     finally:
         if temp:
@@ -151,18 +279,27 @@ def check(cfg):
         releases = json.loads(data)
     if not isinstance(releases, list):
         raise Invalid
-    choices = [candidate(release,current) for release in releases
-               if isinstance(release,dict) and not release.get("draft") and not release.get("prerelease")
-               and version(release.get("tag_name")) > version(current)]
-    choices = [item for item in choices if item is not None]
+    choices = [rel for rel in releases if isinstance(rel, dict) and rel.get("id") != 489741714
+               and rel.get("draft") is False and rel.get("prerelease") is False
+               and version(rel.get("tag_name")) > version(current)]
     if not choices:
         return {"state":"current" if releases else "empty"}
-    item = max(choices, key=lambda x:version(x["tag"]))
+    item = candidate(max(choices, key=lambda rel: version(rel["tag_name"])), current)
     if wanted := cfg.get("wanted"):
         if wanted != item["digest"] or cfg.get("tag") != item["tag"]:
             return {"state":"changed"}
+        install=cfg.get("install") is True
+        folder=Path.cwd()/".yifu-update" if install else Path(cfg["folder"])
+        if install and (not folder.is_dir() or folder.resolve()!=Path.cwd().resolve()/".yifu-update"):
+            raise Invalid
         with open_api(client, API+"/assets/"+str(item["asset"]), True) as stream:
-            save_archive(stream, item, Path(cfg["folder"]))
+            save_archive(stream,item,folder,report_phase if install else None)
+        if install:
+            report_phase("verify")
+            archive=folder/item["name"]
+            sealed=stage_archive(archive,item,folder,report_phase)
+            archive.unlink()
+            return {"state":"staged","tag":item["tag"],"manifest":sealed}
         return {"state":"saved", **item}
     return {"state":"available", **item}
 
@@ -174,9 +311,13 @@ def run(cfg):
         if error.code in (401,403,404):
             return {"state":"access"}
         return {"state":"offline"}
-    except (Invalid, zipfile.BadZipFile, TypeError, KeyError, AttributeError, ValueError):
+    except SignatureError:
+        return {"state":"signature"}
+    except (Invalid, zipfile.BadZipFile, NotImplementedError, TypeError, KeyError, AttributeError, ValueError):
         return {"state":"invalid"}
-    except (PermissionError, FileNotFoundError):
+    except (urllib.error.URLError, TimeoutError, ConnectionError):
+        return {"state":"offline"}
+    except OSError:
         return {"state":"storage"}
     except Exception:
         return {"state":"offline"}

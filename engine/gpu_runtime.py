@@ -89,7 +89,7 @@ def check(verify=True, *, with_cuda=True):
 @lru_cache(maxsize=1)
 def require_core():
     if check(with_cuda=False)['missing']:
-        raise UserError('本地推理组件缺失或损坏，请到「设置 → 识别与 GPU」一键修复')
+        raise UserError('本地推理组件缺失或损坏，请到「设置 → 硬件与 GPU」一键修复')
     if (APP/'runtime').is_dir():
         # Load dependencies only from the packaged interpreter and System32.
         return ct.WinDLL(str(APP/'runtime'/MSVCP),winmode=0x900)

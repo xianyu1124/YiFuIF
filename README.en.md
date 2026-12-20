@@ -19,11 +19,13 @@
 
 <p align="center"><strong>Windows x64</strong>　 ·　 v0.1.0</p>
 
+**On main · Unreleased**　The source now supports 1–10 caption pairs, independent bold controls, custom fonts, longer samples and an overlay menu. The download still points to the published v0.1.0 build.
+
 ## <img src="docs/assets/readme/start.svg" width="32" align="absmiddle" alt=""> **Start in three steps**
 
 1. **Open the app.** Extract the entire portable ZIP to a writable folder and run **YiFuIF.exe**. To compile it yourself, select **Build** above.
 2. **Choose the audio and languages.** Select computer audio and Japanese → English. Use the bundled Tiny speech recognition model and download the Japanese-to-English translation model when prompted.
-3. **Show the overlay.** Start translation and open the caption window. Scroll up to review earlier captions. Right-click to return to the latest line.
+3. **Show the overlay.** Start translation and open the caption window. Scroll up to review earlier captions. Right-click and choose Return to live.
 
 ## <img src="docs/assets/readme/nav.svg" width="32" align="absmiddle" alt=""> **Explore the guide**
 

@@ -19,7 +19,7 @@
 
 ## <img src="docs/assets/readme/secure.svg" width="30" align="absmiddle" alt=""> **简体中文**
 
-自动检查更新会连接 GitHub，可在「设置 → 更新日志」中关闭。更新请求不包含账号令牌、字幕或本地配置。文件大小和 SHA-256 均与 GitHub Release 核对。此校验不能替代开发者数字签名。
+自动检查更新会连接 GitHub，可在「设置 → 软件更新」中关闭。更新请求不含账号令牌、字幕或用户配置。main 分支校验发布信息签名以及文件大小和 SHA-256。已发布的 v0.1.0 仅核对大小和 SHA-256。仅加载可信来源的本地字体文件。
 
 **试用版升级提示**　早期试用包中选装的识别扩展使用旧版 Transformers。更新程序后请重新安装扩展。新版仅加载新清单对应的扩展目录，可复用已有模型权重。请保持证书校验开启。
 
@@ -37,7 +37,7 @@
 
 ## <img src="docs/assets/readme/secure.svg" width="30" align="absmiddle" alt=""> **English**
 
-Automatic checks contact GitHub. Turn them off under Settings → What’s new. Update requests contain no account tokens, captions or local settings. The size and SHA-256 digest are checked against the release on GitHub. This is not a publisher signature.
+Automatic checks contact GitHub and can be disabled under Settings → Software updates. Requests exclude account tokens, captions and local settings. Builds from main check the release metadata signature, file size and SHA-256. The published v0.1.0 checks size and SHA-256 only. Load local fonts only from sources you trust.
 
 **Upgrading from a preview build**　Reinstall optional speech engines after updating. Preview builds included an older Transformers dependency. This build loads only the extension directory matching its new manifest and can reuse cached model weights. Keep TLS verification enabled.
 
@@ -53,7 +53,7 @@ Reproduce with synthetic inputs on the latest version. If enabled, use Security 
 
 ## <img src="docs/assets/readme/secure.svg" width="30" align="absmiddle" alt=""> **日本語**
 
-自動更新チェックでは GitHub に接続します。「設定 → 更新履歴」でオフにできます。認証トークン、字幕、端末の設定は更新リクエストに含まれません。サイズと SHA-256 の照合は発行者の電子署名とは異なります。
+自動更新チェックは GitHub に接続し、「設定 → ソフトウェア更新」でオフにできます。認証トークン、字幕、設定は送信しません。main 版はリリース情報の署名、ファイルサイズ、SHA-256 を検証します。公開済みの v0.1.0 はサイズと SHA-256 のみを照合します。信頼できる提供元のフォントだけを読み込んでください。
 
 **試用版からの更新**　試用版の認識拡張は旧版の Transformers を使用していました。更新後に拡張を再導入してください。新しい依存ファイル一覧に対応するディレクトリのみを読み込み、取得済みの重みを再利用できます。TLS 検証は有効にしてください。
 

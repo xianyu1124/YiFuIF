@@ -2,7 +2,7 @@
 const {chromium}=require('playwright-core');
 const fs=require('node:fs'),assert=require('node:assert/strict');
 const read=f=>fs.readFileSync('ui/'+f,'utf8');
-const html=read('index.html').replace('<!--ICON-->',read('icon.svg')).replace('/*STYLE*/',read('style.css')).replace('/*LANGUAGE*/',read('locale.js')).replace('/*APP*/',read('app.js'));
+const html=read('index.html').replace('<!--ICON-->',read('icon.svg')).replace('/*STYLE*/',read('style.css')).replace('/*LANGUAGE*/',read('locale.js')).replace('/*EXAMPLES*/',read('examples.json')).replace('/*APP*/',read('app.js'));
 (async()=>{
  const browser=await chromium.launch({headless:true,executablePath:process.env.EDGE_EXE||'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'});
  const errors=[],leaks=new Set(),out='.checks/languages';
@@ -64,7 +64,7 @@ const html=read('index.html').replace('<!--ICON-->',read('icon.svg')).replace('/
  await click('[data-pair=ja-zh] [data-op=remove]');
  assert.equal(await p.evaluate(()=>contextToken.task),'removeTranslation');
  await p.evaluate(()=>window.receive({kind:'modelStatus',task:'removeTranslation',busy:false,text:'已取消'}));
- await p.evaluate(()=>{chooseRoute('ja','zh');cfg.terms='キップ=车票';refresh()});
+ await p.evaluate(()=>{section('services');chooseRoute('ja','zh');cfg.terms='キップ=车票';refresh()});
  assert.deepEqual(await active(),['ja','zh','キップ=车票',true]);
  await click('[data-direct=m2m]');
  assert.equal(await p.evaluate(()=>neededModel()),'m2m');
@@ -74,7 +74,7 @@ const html=read('index.html').replace('<!--ICON-->',read('icon.svg')).replace('/
  await click('#directInstall');
  assert.equal(await p.evaluate(()=>contextToken.pair),'m2m');
  await p.evaluate(()=>window.receive({kind:'modelStatus',task:'prepareTranslation',busy:false,text:'已取消'}));
- await p.evaluate(()=>chooseRoute('zh','ja'));
+ await p.evaluate(()=>{section('services');chooseRoute('zh','ja')});
  assert.equal(await p.evaluate(()=>neededModel()),'zh-ja');
  await click('[data-direct=nllb]');
  assert.equal(await p.evaluate(()=>neededModel()),'nllb');
@@ -88,7 +88,7 @@ const html=read('index.html').replace('<!--ICON-->',read('icon.svg')).replace('/
    await p.evaluate(l=>{chooseTab('engine');section('general');cfg.uiLanguage=l;refresh();state({running:false,text:'就绪'})},locale);
    for(const width of [320,375,480,520,650,760,900,1240]){
     await p.setViewportSize({width,height:width<500?585:768});
-    for(const page of ['main','general','audio','models','services','shared','dictionary','network','storage','style','records','logs','advanced']){
+    for(const page of ['main','general','audio','slicing','models','performance','library','push','updates','services','shared','dictionary','network','accounts','storage','style','records','logs','advanced']){
       const result=await p.evaluate(page=>{
         toggleLog(false);
         cfg.service=page==='advanced'?'custom':'local';cfg.asr='local';
@@ -208,7 +208,7 @@ const html=read('index.html').replace('<!--ICON-->',read('icon.svg')).replace('/
     const bad=await p.evaluate(([l,page])=>{
      cfg.uiLanguage=l;cfg.source='system';cfg.accelerator='cuda';
      window.receive({kind:'hardware',info:device});chooseTab(page);refresh();
-     if(page==='engine'){section('models');$('#readiness').open=true}
+     if(page==='engine'){section('performance');$('#readiness').open=true}
      return [...document.querySelectorAll('main,.tab,#startupIssue,.setupButtons,#readiness,#healthRows,#gpuNotice,.exportRow,#passBar,.setupButtons button,.helpLinks button')].filter(e=>e.offsetWidth&&e.scrollWidth>e.clientWidth+2).map(e=>e.id||e.className||e.innerText)
     },[l,page]);
     if(bad.length)errors.push([l,width,page,bad]);count++
@@ -221,10 +221,12 @@ const html=read('index.html').replace('<!--ICON-->',read('icon.svg')).replace('/
  });
  await p.setViewportSize({width:900,height:890});
  assert.equal(await p.locator('[data-key=from] option').count(),101);
+ await click('[data-section=slicing]');
  await p.locator('[data-key=targetAudio]').fill('35');
  assert.ok(await p.locator('#sliceIssue').isVisible());
  await click('#resetSlice');
  assert.equal(await p.evaluate(()=>cfg.targetAudio),5);
+ await click('[data-section=audio]');
  await click('#loadFormats');
  assert.equal(await p.evaluate(()=>actions.at(-1).task),'formats');
  await p.evaluate(()=>window.receive({kind:'modelStatus',task:'formats',token:contextToken.token,formats:{'140':'140 · AAC'},busy:false,text:'就绪'}));
@@ -235,7 +237,7 @@ const html=read('index.html').replace('<!--ICON-->',read('icon.svg')).replace('/
  await click('#installAsr');
  assert.equal(await p.evaluate(()=>actions.at(-1).task),'asrInstall');
  await p.evaluate(()=>window.receive({kind:'modelStatus',task:'asrInstall',text:'已取消',busy:false}));
- await p.evaluate(()=>{section('storage');$('#sendSettings').open=true});
+ await click('[data-section=push]');
  await click('[data-bool=sendTelegram]');
  assert.ok(await p.locator('#telegramFields').isVisible());
  await click('[data-bool=sendTelegram]');
@@ -258,15 +260,15 @@ const html=read('index.html').replace('<!--ICON-->',read('icon.svg')).replace('/
  for(const language of ['zh','en','ja']){
   for(const width of [320,390,560,720,940]){
    await p.setViewportSize({width,height:870});
-   for(const page of ['audio','simul','hf','services','network','storage']){
+   for(const page of ['audio','slicing','simul','hf','services','network','accounts','storage','push','performance','library']){
     const bad=await p.evaluate(([language,page])=>{
       Object.assign(cfg,{uiLanguage:language,service:'custom',pace:'manual',source:'url',asr:['hf','simul'].includes(page)?page:'local',
        liveTxt:true,saveTranslatedSrt:true,sendTelegram:true,sendDiscord:true,sendCq:true,proxyMode:'manual'});
       $('#gpuNotice').hidden=true;chooseTab('engine');
       section(['hf','simul'].includes(page)?'models':page);
       refresh();
-      for(const id of ['streamOptions','advancedTranslation','sendSettings','tlsOptions'])$('#'+id).open=true;
-      const center={simul:'#recognition',hf:'#recognition',services:'#advancedTranslation',storage:'#liveOutput'}[page];
+      for(const id of ['streamOptions','advancedTranslation','tlsOptions'])$('#'+id).open=true;
+      const center={simul:'#recognition',hf:'#recognition',services:'#advancedTranslation',storage:'#liveOutput',push:'#sendSettings'}[page];
       if(center)$(center).scrollIntoView({block:'start'});
       const bad=[];
       for(const el of document.querySelectorAll('main,.settingsPage,.optBox,.optFields,.optFields label,.group,button,.choices,summary')){
@@ -281,6 +283,250 @@ const html=read('index.html').replace('<!--ICON-->',read('icon.svg')).replace('/
    }
   }
  }
+ // A manual check must work with automatic checks off. Reading the changelog stays offline.
+ for(const [language,label] of [['zh','检查更新'],['en','Check for updates'],['ja','更新を確認']]){
+  for(const width of [320,390,510,560,760,1090]){
+   await p.setViewportSize({width,height:650});
+   await p.evaluate(language=>{
+    cfg.uiLanguage=language;chooseTab('engine');section('general');refresh();
+    window.receive({kind:'updates',auto:false,busy:false,result:{state:'current'}});
+    actions.length=0;
+   },language);
+   assert.ok(await p.isVisible('#checkUpdates'));
+   if(width<650)await p.selectOption('#sectionPicker','updates');
+   else await p.click('[data-section=updates]');
+   assert.equal((await p.innerText('#checkRelease')).trim(),label);
+   assert.ok(await p.isVisible('#showUpdates'));
+   assert.ok(await p.evaluate(()=>['#sectionTitle','#checkRelease','#showUpdates'].every(s=>{
+    const el=$(s),r=el.getBoundingClientRect();
+    return r.left>=0&&r.right<=innerWidth+1&&el.scrollWidth<=el.clientWidth+1
+   })),language+' '+width);
+   await p.click('#showUpdates');
+   assert.ok(await p.isVisible('#changes'));
+   assert.deepEqual(await p.evaluate(()=>actions.filter(a=>a.kind==='updates')),[]);
+   await p.click('#checkRelease');
+   assert.ok(await p.isVisible('#updates'));
+   assert.ok(await p.isDisabled('#checkRelease'));
+   assert.ok(!await p.isChecked('#autoUpdates'));
+   await p.evaluate(()=>window.receive({kind:'updates',auto:false,busy:false,result:{state:'current'}}));
+   assert.equal(await p.innerText('#updateState'),await p.evaluate(()=>tr('你正在使用最新版本。')));
+   await p.evaluate(()=>section('general'));
+   assert.deepEqual(await p.evaluate(()=>actions.filter(a=>a.kind==='updates')),[{kind:'updates',action:'check'}]);
+   count++;
+  }
+  await p.keyboard.press('Control+k');
+  await p.fill('#findSetting',label);
+  await p.press('#findSetting','Enter');
+  assert.ok(await p.isVisible('#updates'));
+  assert.equal(await p.evaluate(()=>actions.filter(a=>a.action==='check').length),2);
+  await p.evaluate(()=>window.receive({kind:'updates',auto:false,busy:false,result:{state:'offline'}}));
+  assert.ok(await p.isEnabled('#checkRelease'));
+  await p.evaluate(()=>{
+    actions.length=0;
+    window.receive({kind:'updates',auto:false,busy:false,result:{state:'available',tag:'v1.0.0',size:2e8,notes:'## zh\n测试\n## en\nExample\n## ja\nテスト'}});
+  });
+  assert.ok(await p.isVisible('#installRelease'));
+  assert.ok(await p.isVisible('#fetchRelease'));
+  assert.equal(await p.evaluate(()=>actions.length),0);
+  await p.click('#installRelease');
+  assert.deepEqual(await p.evaluate(()=>actions),[{kind:'updates',action:'install'}]);
+  assert.ok(!await p.isVisible('#installActions'));
+  await p.evaluate(()=>window.receive({kind:'updateBlocked'}));
+  assert.ok(await p.isEnabled('#installRelease'));
+  await p.evaluate(()=>window.receive({kind:'updates',auto:false,busy:true,progress:{phase:'download',percent:65}}));
+  assert.equal(await p.getAttribute('#updateProgress','value'),'65');
+  await p.evaluate(()=>window.receive({kind:'updates',auto:false,busy:false,result:{state:'rollback'}}));
+  assert.ok(!await p.isVisible('#updateProgress'));
+  assert.ok(await p.isEnabled('#checkRelease'));
+  assert.equal(await p.innerText('#updateState'),await p.evaluate(()=>tr(updateMessages.rollback)));
+  await p.evaluate(()=>{chooseTab('main');window.receive({kind:'updateTrial'})});
+  assert.ok(await p.isVisible('#updateDialog #installed'));
+  assert.ok(await p.isDisabled('#closeUpdates'));
+  await p.evaluate(()=>window.receive({kind:'updateOutcome'}));
+  await p.click('#closeUpdates');
+  await p.waitForSelector('#updates #installed',{state:'attached'});
+ }
+
+ // The quick switch, settings, search and chat all use the same saved proxy.
+ await p.setViewportSize({width:810,height:740});
+ await p.evaluate(()=>{chooseTab('main');$('#tlsOptions').open=false;actions.length=0});
+ assert.equal(await p.locator('[data-key=proxy]').count(),1);
+ await click('#proxyQuick');
+ await p.keyboard.press('Escape');
+ assert.equal(await p.evaluate(()=>[tab,document.activeElement.id].join('/')),'main/proxyQuick');
+ await click('#proxyQuick');
+ await click('#manageProxy');
+ assert.equal(await p.evaluate(()=>sectionName),'network');
+ const address=p.locator('[data-key=proxy]');
+ await address.fill('socks5h://127.0.0.1:1080');
+ await address.press('Enter');
+ await click('[data-choice=proxyMode] [data-val=direct]');
+ await click('[data-tab=records]');
+ await click('#proxyQuick');
+ await click('[data-proxy-mode=manual]');
+ assert.deepEqual(await p.evaluate(()=>[tab,cfg.proxyMode,cfg.proxy]),['records','manual','socks5h://127.0.0.1:1080']);
+ await click('#proxyQuick');
+ await click('[data-proxy-mode=system]');
+ await p.keyboard.press('Control+k');
+ await p.locator('#findSetting').fill('SOCKS');
+ await p.keyboard.press('Enter');
+ assert.equal(await p.evaluate(()=>sectionName),'network');
+ assert.ok(await p.locator('#tlsOptions [data-bool]').isHidden());
+ await address.fill('http://invalid@example.invalid:1080');
+ await click('[data-choice=proxyMode] [data-val=manual]');
+ assert.ok(await p.locator('#proxyError').isVisible());
+ assert.equal(await p.evaluate(()=>cfg.proxyMode),'system');
+ assert.equal(await p.evaluate(()=>JSON.stringify(actions).includes('invalid@example.invalid')),false);
+ await address.press('Escape');
+ assert.equal(await address.inputValue(),'socks5h://127.0.0.1:1080');
+ await p.evaluate(()=>{section('push');active={...cfg};state({running:true,text:'运行中'});actions.length=0});
+ await click('#pushFormat [data-go=network]');
+ await click('#proxyQuick');
+ await click('[data-proxy-mode=direct]');
+ assert.ok(await p.isVisible('#proxyPending'));
+ assert.ok(await p.isVisible('#apply'));
+ assert.equal(await p.evaluate(()=>actions.some(x=>['switch','stop','start'].includes(x.kind))),false);
+ await click('[data-choice=proxyMode] [data-val=system]');
+ assert.ok(await p.isHidden('#proxyPending'));
+ await p.evaluate(()=>{active=null;state({running:false,text:'就绪'});chooseTab('main');cfg.source='url';refresh()});
+ await click('#member');
+ assert.equal(await p.evaluate(()=>sectionName),'accounts');
+
+ // Library actions work independently from the selected ASR provider.
+ const catalog=JSON.parse(fs.readFileSync('engine/models.json','utf8'));
+ const speech=Object.fromEntries(Object.entries(catalog).map(([id,spec])=>{
+  const size=Object.values(spec.files).reduce((a,b)=>a+b[0],0);
+  return [id,{size,ready:id==='tiny',bytes:id==='tiny'?size:0,partial:id==='medium'?26000000:0,managed:id==='medium'}]
+ }));
+ await p.evaluate(items=>{
+  window.receive({kind:'modelScan',items,cache:'Data / models',free:23750000000,translations:translationModels});
+  Object.assign(cfg,{uiLanguage:'zh',asr:'api',mode:'tiny'});chooseTab('main');refresh();
+ },speech);
+ await click('#libraryShortcut');
+ assert.equal(await p.locator('[data-speech]').count(),11);
+ assert.equal(await p.locator('[data-speech] [data-op=download]').count(),10);
+ assert.ok(await p.isVisible('[data-speech=medium] [data-op=remove]'));
+ assert.equal(await p.locator('[data-speech=tiny] button').count(),0);
+ await click('[data-speech=small] [data-op=download]');
+ const req=await p.evaluate(()=>actions.at(-1));
+ assert.deepEqual(req,{kind:'modelTask',task:'downloadModel',token:req.token,mode:'small'});
+ assert.ok(await p.isVisible('#modelFeedback progress:not([value])'));
+ assert.ok(await p.isDisabled('[data-speech=medium] [data-op=download]'));
+ const transfer=()=>p.evaluate(()=>window.receive({kind:'modelStatus',busy:true,target:'small',task:'downloadModel',received:220000000,total:500000000,text:'下载 small · 44%'}));
+ await transfer();
+ assert.equal(await p.locator('#modelFeedback progress').getAttribute('value'),'44');
+ assert.ok((await p.innerText('#modelFeedback')).includes('220.0 / 500.0 MB'));
+ await click('#modelLog');
+ await p.evaluate(()=>window.receive({kind:'logs',lines:['10:00:01.001  INFO   [Model] 下载 small · 40%','10:00:01.002  INFO   unrelated']}));
+ assert.equal(await p.locator('.logRow').count(),1);
+ assert.ok((await p.innerText('#logText')).includes('40%'));
+ await click('#closeLog');
+ await click('#cancelTask');
+ assert.equal(await p.evaluate(()=>actions.at(-1).kind),'modelCancel');
+ await p.evaluate(()=>window.receive({kind:'modelStatus',busy:false,target:'small',task:'downloadModel',cancelled:true,text:'操作已取消'}));
+ assert.ok(await p.isHidden('#modelFeedback progress'));
+ assert.ok(await p.isEnabled('[data-speech=small] [data-op=download]'));
+ await click('[data-speech=small] [data-op=download]');
+ await p.evaluate(()=>window.receive({kind:'modelStatus',busy:false,error:true,target:'small',task:'downloadModel',text:'文件校验失败，请重试下载'}));
+ assert.ok(await p.isVisible('#modelFeedback.failed'));
+ await click('[data-speech=small] [data-op=download]');
+ await transfer();
+ for(const language of ['zh','ja','en']){
+  await p.evaluate(lang=>{cfg.uiLanguage=lang;refresh()},language);
+  for(const width of [320,375,510,650,760,810,1100]){
+   await p.setViewportSize({width,height:width<600?540:700});
+   for(const view of ['packLibrary','modelLocation','modelFiles']){
+    await p.evaluate(name=>libraryView(name),view);
+    const overflow=await p.evaluate(()=>all('main,#modelFeedback,#modelFeedback button,#library,#library button,.pairRow,.pairActions,#libraryViews').filter(el=>el.offsetWidth&&el.scrollWidth>el.clientWidth+2).map(el=>el.id||el.innerText.slice(0,30)));
+    if(overflow.length)errors.push({language,width,view,overflow});
+    count++;
+   }
+  }
+ }
+ await p.evaluate(items=>{
+  items.small={...items.small,bytes:items.small.size,managed:true,ready:true};
+  window.receive({kind:'modelScan',items,cache:'Data / models',translations:translationModels});
+  window.receive({kind:'modelStatus',task:'downloadModel',target:'small',busy:false,text:'识别模型已就绪'});
+ },speech);
+ assert.ok(await p.isVisible('[data-speech=small] [data-op=verify]'));
+ assert.deepEqual(await p.evaluate(()=>[cfg.mode,cfg.asr]),['tiny','api']);
+ await click('[data-library=packLibrary]');
+ await p.keyboard.press('Control+k');
+ await p.fill('#findSetting','small');
+ await p.keyboard.press('Enter');
+ assert.ok(await p.isVisible('#modelFiles'));
+ await p.keyboard.press('Control+k');
+ await p.fill('#findSetting','download folder');
+ await p.keyboard.press('Enter');
+ assert.ok(await p.isVisible('#modelLocation'));
+
+ // A large, direction-specific book must survive chunking, immediate navigation
+ // and editing the reverse direction. Neither individual messages nor repeated edits resend it all.
+ await p.setViewportSize({width:810,height:740});
+ await p.evaluate(()=>{
+  cfg.asr='local';cfg.service='local';cfg.uiLanguage='zh';chooseRoute('ja','zh');
+  chooseTab('engine');section('dictionary');actions.length=0
+ });
+ const bigBook=Array.from({length:10000},(_,n)=>'用語'+n+'=翻译'+n+'🐈').join('\n');
+ const edit=p.locator('#terms');
+ await edit.focus();
+ await p.keyboard.press('Control+a');
+ const beforePaste=await edit.inputValue();
+ await p.keyboard.insertText(bigBook);
+ assert.ok(await edit.inputValue()===bigBook);
+ await edit.press('Control+z');
+ assert.equal(await edit.inputValue(),beforePaste);
+ await edit.press('Control+y');
+ await click('#termsPanel [data-route=zh-ja]');
+ const stream=await p.evaluate(()=>actions.filter(x=>x.kind==='termChunk'||x.kind==='config'));
+ const chunks=stream.filter(m=>m.kind==='termChunk'&&m.revision===stream.filter(v=>v.kind==='termChunk').at(-1)?.revision);
+ assert.ok(chunks.length>1);
+ let rebuilt='';
+ for(const chunk of chunks){
+  assert.ok(Buffer.byteLength(JSON.stringify(chunk))<=96*1024);
+  assert.equal(chunk.offset,Buffer.byteLength(rebuilt));rebuilt+=chunk.text
+ }
+ assert.ok(rebuilt===bigBook);
+ const savedBook=stream.find(msg=>msg.config?.from==='ja'&&msg.config?.to==='zh'&&msg.config?.terms?.revision===chunks.at(-1).revision);
+ assert.deepEqual(savedBook.config.terms,{revision:chunks.at(-1).revision,bytes:Buffer.byteLength(rebuilt)});
+ await edit.fill('翻译=翻訳');
+ await click('#termsPanel [data-route=ja-zh]');
+ assert.ok(await edit.inputValue()===bigBook);
+ assert.equal(await edit.getAttribute('aria-invalid'),'false');
+ assert.match(await p.innerText('#termStatus'),/10000/);
+ await p.evaluate(()=>{actions.length=0;send('config',true)});
+ assert.equal(await p.evaluate(()=>actions.some(m=>m.kind==='termChunk')),false);
+ await edit.focus();await edit.press('Control+End');await p.keyboard.insertText('\n用語9999=重复');
+ await edit.blur();
+ assert.equal(await edit.getAttribute('aria-invalid'),'true');
+ assert.match(await p.innerText('#termStatus'),/10001/);
+ await edit.focus();await edit.press('Control+a');await p.keyboard.insertText(bigBook);
+ await edit.blur();
+ await p.evaluate(()=>{section('storage')});
+ assert.equal(await p.innerText('#sectionTitle h2'),'导出与备份');
+ await click('#exportShortcut');
+ assert.ok(await p.isVisible('#records #exportLines'));
+ // The font controls, editable sample and ten-pair setting are independent.
+ await p.evaluate(()=>{
+  recent=[];latest=null;offset=0;Object.assign(cfg,appearance,{from:'ja',to:'zh',service:'local',uiLanguage:'zh'});
+  chooseTab('style');refresh();
+  window.receive({kind:'fontList',items:['Microsoft YaHei UI','Arial','Yu Gothic UI','Test Family'],custom:[]});
+ });
+ await click('#nextExample');
+ assert.ok((await p.innerText('#sample .lineA')).length>30);
+ assert.ok((await p.innerText('#sample .lineB')).length>24);
+ await click('.boldFont[data-bool=boldA]');
+ await click('.boldFont[data-bool=boldB]');
+ assert.deepEqual(await p.evaluate(()=>[cfg.boldA,cfg.boldB,getComputedStyle($('#sample .lineA')).fontWeight,getComputedStyle($('#sample .lineB')).fontWeight]),[true,false,'700','400']);
+ await p.selectOption('[data-key=fontB]','Test Family');
+ assert.equal(await p.evaluate(()=>cfg.fontB),'Test Family');
+ await click('#types .type:first-child .chooseFont');
+ assert.deepEqual(await p.evaluate(()=>actions.at(-1)),{kind:'pickFont',key:'fontA'});
+ await p.selectOption('[data-key=pairs]','10');
+ assert.equal(await p.locator('.captionPair').count(),10);
+ assert.equal(await p.evaluate(()=>cfg.pairs),10);
+ await click('#reset');
+ assert.deepEqual(await p.evaluate(()=>[cfg.pairs,cfg.boldA,cfg.boldB]),[1,false,true]);
  console.log('Layouts',count,'errors',errors.length,JSON.stringify(errors.slice(0,15)),'untranslated',Array.from(leaks).slice(0,20));
  fs.writeFileSync(out+'/issues.json',JSON.stringify(errors,null,2));
  assert.equal(errors.length,0);

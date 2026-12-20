@@ -106,8 +106,34 @@ impl Tray {
             self.v4 = Shell_NotifyIconW(NIM_SETVERSION, &self.data) != 0;
         }
     }
+    pub unsafe fn subtitle_menu(&self, pinned: bool, reviewing: bool) {
+        let menu = CreatePopupMenu();
+        if menu.is_null() {
+            return;
+        }
+        for (id, labels, state) in [
+            (
+                PIN,
+                ["保持置顶", "Always on top", "最前面に固定"],
+                if pinned { MF_CHECKED } else { 0 },
+            ),
+            (PASS, ["点击穿透", "Click-through", "クリック透過"], 0),
+            (
+                crate::LIVE,
+                ["返回最新字幕", "Return to live", "最新の字幕に戻る"],
+                if reviewing { 0 } else { MF_GRAYED },
+            ),
+        ] {
+            AppendMenuW(
+                menu,
+                MF_STRING | state,
+                id,
+                wide(labels[self.locale]).as_ptr(),
+            );
+        }
+        self.show_menu(menu, false)
+    }
     pub unsafe fn popup(&self, running: bool, shown: bool, pinned: bool, pass: bool) {
-        let h = self.data.hWnd;
         let menu = CreatePopupMenu();
         if menu.is_null() {
             return;
@@ -152,6 +178,10 @@ impl Tray {
             ["退出译浮if", "Quit 译浮if", "译浮if を終了"][self.locale],
             0,
         );
+        self.show_menu(menu, true)
+    }
+    unsafe fn show_menu(&self, menu: HMENU, from_tray: bool) {
+        let h = self.data.hWnd;
         let mut p = POINT::default();
         GetCursorPos(&mut p);
         SetForegroundWindow(h);
@@ -168,7 +198,7 @@ impl Tray {
         PostMessageW(h, WM_NULL, 0, 0);
         if id > 0 {
             PostMessageW(h, WAKE, id as _, 0);
-        } else if self.v4 {
+        } else if from_tray && self.v4 {
             Shell_NotifyIconW(NIM_SETFOCUS, &self.data);
         }
     }

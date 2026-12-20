@@ -19,9 +19,9 @@ const chapters={
       "title": "选模型与 GPU",
       "steps": [
         "先选识别，再选翻译",
-        "「识别与 GPU」把声音转成文字，「翻译服务」决定译文。默认 Faster-Whisper Tiny 用 CPU 即可。先用「应用推荐」，需要更高精度再给 Base 或 Small 测速。",
+        "在首页点「模型下载」，或打开「设置 → 模型管理」，按需下载识别和翻译模型。进度条旁的日志按钮可查看下载与校验情况。识别模型下载后，在「语音识别」选择要用的模型。在「硬件与 GPU」检测设备和测速。",
         "离线语言对",
-        "日中、日英支持双向直译，另有英译中。每个方向有独立词典。日中可选 OPUS-MT、M2M100 或 NLLB。NLLB 仅限非商业研究。首次下载需要网络。",
+        "日中、日英支持双向直译，另有英译中。每个方向有独立词典。日中可选 OPUS-MT、M2M100 或 NLLB。NLLB 仅限非商业研究。首次下载需要网络。 术语词典按翻译方向独立保存，支持批量粘贴，单方向容量为 8 MiB。",
         "NVIDIA 加速",
         "在「环境与依赖检查」点「完整复检」。按提示更新驱动或安装程序内的 cuBLAS，下载约 564 MB，建议预留 1.5 GB。没有兼容显卡时选择 CPU。",
         "可选识别扩展",
@@ -33,7 +33,7 @@ const chapters={
       "title": "音源与断句",
       "steps": [
         "电脑、麦克风或本地文件",
-        "「音频与断句」分别记住播放与输入设备。换耳机后先刷新设备。处理文件时在首页选本地文件，录音和系统通知可能包含他人信息，请先确认权限。",
+        "「音频输入」分别记住播放与输入设备。换耳机后先刷新设备。处理文件时在首页选本地文件，录音和系统通知可能包含他人信息，请先确认权限。",
         "直播链接与格式",
         "首页填入获准使用的链接，再到「直播格式与采集间隔」查询格式。默认 ba/wa*，也可选 yt-dlp 格式代码。HLS 间隔 0 表示不限制刷新频率。",
         "减少等待或避免截断",
@@ -45,9 +45,9 @@ const chapters={
       "title": "调整悬浮字幕",
       "steps": [
         "位置、颜色和行数",
-        "在「字幕样式」预览 1–5 组字幕，分别设置原文和译文的字体、颜色及对齐。长句自动换行，可调背景透明度。拖到屏幕或窗口边缘即可吸附。",
+        "在「字幕样式」点「换个示例」预览长句和换行。原文和译文可分别设置字体、粗体、字号、颜色与对齐方式。可选 Windows 已安装的字体，或点文件夹按钮载入本地 TTF / OTF 文件（最多 32 MiB）。字体仅供本程序使用，请保留原文件。可选 1–10 组字幕，实际可见组数取决于屏幕高度、字号和换行。",
         "点不到字幕怎么办",
-        "右键托盘猫图标，取消「字幕点击穿透」即可继续拖动和回看。滚轮向上回看，右键返回最新。仅显示译文时，原始双语记录仍保留。",
+        "拖到屏幕或窗口边缘松手即可吸附，按住 Shift 松手可暂时跳过。移到右上角会显示图钉。向上滚动回看历史，右键选择「返回最新字幕」「保持置顶」或「点击穿透」。穿透开启后，在托盘菜单或「字幕样式」中关闭。仅显示译文时仍保留双语记录。",
         "毫秒数代表什么",
         "左侧数值是从一句话的最后一帧音频进入程序，到该句字幕生成所用的时间，包含排队和推理，不含播放器缓冲和屏幕刷新。可在「字幕样式」中关闭。示例数值不代表实测性能。"
       ]
@@ -57,11 +57,11 @@ const chapters={
       "title": "配置在线服务",
       "steps": [
         "选择提供方",
-        "「识别与 GPU」配置语音转写，「翻译服务」配置文本。选择官方接口或填写兼容服务的 HTTPS 基础地址，本机回环也支持 HTTP。点「获取模型列表」或输入模型 ID。",
+        "「语音识别」配置语音转写，「翻译服务」配置文本。选择官方接口或填写兼容服务的 HTTPS 基础地址，本机回环也支持 HTTP。点「获取模型列表」或输入模型 ID。",
         "密钥与用量",
         "英文逗号分隔多把密钥可轮换使用。只有官方 OpenAI 转写可选择继承翻译密钥。更改兼容地址后需重填密钥。高级 JSON 不要填写密钥，重试可能增加费用。",
         "统一代理",
-        "「网络与登录」统一设置直播、模型下载、API 和推送的代理，可跟随系统、直连或填写带端口的 HTTP、HTTPS、SOCKS 地址。保持证书校验开启。跳过验证可能泄露密钥和内容。"
+        "顶部「代理」可快速切换模式。「设置 → 网络代理」统一配置直播、下载、接口、聊天推送和更新，可跟随系统、直连或使用带端口的 HTTP、HTTPS、SOCKS 地址。保持 TLS 校验开启。网站会话在「网站登录」管理。"
       ]
     },
     {
@@ -69,13 +69,13 @@ const chapters={
       "title": "回看与导出",
       "steps": [
         "保存一条可编辑的时间轴",
-        "每次会话自动保存 SRT 和 Markdown。时间从开始采集算起，直播中途开始时与视频时间轴可能有偏移。在「保存与备份」选记录目录与备份目录。",
+        "每次会话自动保存 SRT 和 Markdown。时间从开始采集算起，中途加入直播时与视频时间轴可能有偏移。打开「导出与备份」可选记录与备份目录，也可点「导出字幕与文本」进入记录页。",
         "剪辑、网页或纯文本",
         "「记录 → 导出字幕与文本」可选原文、译文或双语。剪辑用 SRT，网页用 VTT，纯正文用 TXT。「实时输出」可在采集时同步写 TXT，同名文件另存。",
         "发送给接收方",
-        "在「保存与备份 → 推送到聊天工具」选择 CQHTTP、Discord 或 Telegram。默认关闭。启动前核对接收方和分享权限。请以本地记录为准，退出时未发完的消息可能丢失。",
+        "在「聊天推送」选择 CQHTTP、Discord 或 Telegram。默认关闭。启动前核对接收方和分享权限。请以本地记录为准，退出时未发完的消息可能丢失。",
         "自动生成纯译文 SRT",
-        "先在「实时翻译 → 本地文件」选择音频或视频，设置原文语言、目标语言和翻译服务。打开「设置 → 保存与备份 → 自动保存译文 SRT」，可填写 result.srt。在开始翻译前选好记录目录。每句译文生成后写入文件，时间轴始终保留，不受浮窗或 TXT 选项影响。缺少译文的句子会跳过，双语历史仍然保留。在线翻译可在「翻译服务」中开启「临时失败重试一次」。",
+        "先在「实时翻译 → 本地文件」选择音频或视频，设置原文语言、目标语言和翻译服务。打开「设置 → 导出与备份 → 自动保存译文 SRT」，可填写 result.srt。在开始翻译前选好记录目录。每句译文生成后写入文件，时间轴始终保留，不受浮窗或 TXT 选项影响。缺少译文的句子会跳过，双语历史仍然保留。在线翻译可在「翻译服务」中开启「临时失败重试一次」。",
         "配置聊天推送",
         "Discord 填写 Webhook 地址。Telegram 填写机器人令牌与会话 ID。CQHTTP 填写发送地址和可选令牌。所有推送默认关闭，共用程序代理。请先确认发送权限。"
       ]
@@ -117,11 +117,11 @@ const chapters={
       "title": "软件更新",
       "steps": [
         "首次安装",
-        "从 GitHub Releases 下载 Windows x64 便携包，完整解压到可写目录，运行 YiFuIF.exe。以前装过测试版时，请先退出旧版，手动安装这次发布的正式版。打开「设置 → 更新日志」查看版本。",
+        "从 GitHub Releases 下载 Windows x64 压缩包，完整解压到可写目录，运行 YiFuIF.exe。此指南介绍 main 分支。已发布的 v0.1.0 压缩包仍采用原有布局和手动更新流程。",
         "检查和下载",
         "启动时及运行期间每 6 小时检查一次 GitHub。无需登录，可关闭自动检查。只有版本号更高、附带 Windows x64 便携包的正式版才会提示更新。",
         "保留旧版",
-        "收到通知后点「下载更新包」。文件大小和 SHA-256 校验通过后，点「打开下载目录」。退出程序，将新版解压到新目录。先备份 Data，再按需迁移设置和模型。保留旧目录，出现问题可启动旧版。"
+        "在「软件更新」检查新版。源码版会验证更新信息的发布者签名、文件大小和 SHA-256，校验成功后才替换程序并重启。更新时保留用户数据。可设定旧版保留天数，并在备份有效期内手动回滚。"
       ]
     }
   ],
@@ -143,9 +143,9 @@ const chapters={
       "title": "Models and GPU",
       "steps": [
         "Recognition and translation are separate",
-        "Speech & GPU controls how audio becomes text. Translation controls the second line. Faster-Whisper Tiny runs on CPU. Start with the hardware recommendation and benchmark Base or Small if you need more detail.",
+        "Select Download models on the home screen or open Settings → Model library. Download speech and translation models and use the log button beside the progress bar to check verification. Choose the active speech model under Speech recognition. Run hardware checks and benchmarks under Hardware & GPU.",
         "Offline directions",
-        "Japanese ↔ Chinese, Japanese ↔ English and English → Chinese work offline once installed. Each direction has a glossary. For Japanese ↔ Chinese choose OPUS-MT, M2M100 or NLLB. NLLB is for noncommercial research only.",
+        "Japanese ↔ Chinese, Japanese ↔ English and English → Chinese work offline once installed. Each direction has a glossary. For Japanese ↔ Chinese choose OPUS-MT, M2M100 or NLLB. NLLB is for noncommercial research only. Each language direction has a separate glossary. Paste multiple entries at once, up to 8 MiB per direction.",
         "NVIDIA acceleration",
         "Run a full environment check. Follow the driver link or install the app-local cuBLAS runtime when prompted. The download is about 564 MB. Allow 1.5 GB free, or select CPU on other hardware.",
         "Optional speech engines",
@@ -169,9 +169,9 @@ const chapters={
       "title": "Style the overlay",
       "steps": [
         "Position, color and lines",
-        "Preview one to five caption pairs. Set fonts, colors and alignment separately, then adjust background opacity. Long text wraps. Drag near a screen or window edge to snap.",
+        "Select Next sample in Subtitles to check how longer lines wrap. Set the font, bold weight, size, color and alignment separately for each language. Choose an installed Windows font or use the folder button to load a local TTF or OTF file up to 32 MiB. The font stays private to the app. Keep the file in place. Select 1–10 pairs. The number that fits depends on the screen, font size and line breaks.",
         "When clicks go through",
-        "Right-click the tray cat and disable click-through to drag or review captions. Scroll up for history and right-click to return to live captions. Translation-only display keeps the bilingual record.",
+        "Release near a screen or window edge to snap. Hold Shift while releasing to bypass snapping. Hover in the upper right to reveal the pin. Scroll up to review history. Right-click for Return to live, Always on top or Click-through. Turn click-through off from the tray menu or Subtitles. Translation-only display keeps bilingual history.",
         "What the milliseconds mean",
         "The number on the left measures time from receipt of the last audio frame to caption generation. It includes queuing and inference but excludes player buffering and display refresh. Hide it in caption settings. Preview numbers are examples."
       ]
@@ -181,11 +181,11 @@ const chapters={
       "title": "Online services",
       "steps": [
         "Choose the provider",
-        "Configure transcription under Speech & GPU and text under Translation. Use the official service or an HTTPS base URL. Loopback services may use HTTP. Fetch the model list or enter its ID.",
+        "Configure transcription under Speech recognition and text under Translation. Use the official service or an HTTPS base URL. Loopback services may use HTTP. Fetch the model list or enter its ID.",
         "Keys and usage",
         "Separate keys with commas to rotate requests. Only official OpenAI transcription can opt into the translation key. Re-enter the key after changing the endpoint. Keep secrets out of extra JSON. Retries can incur charges.",
         "One proxy setting",
-        "Network settings apply to streams, downloads, API calls and messages. Use system settings, a direct connection or an HTTP, HTTPS or SOCKS proxy with a port. Keep TLS verification enabled to protect keys and content."
+        "Use Proxy at the top to switch modes. Settings → Proxy applies to streams, downloads, APIs, chat delivery and updates. Use system settings, a direct connection, or an HTTP, HTTPS or SOCKS address with a port. Keep TLS checks enabled. Manage sessions under Website login."
       ]
     },
     {
@@ -193,13 +193,13 @@ const chapters={
       "title": "History and export",
       "steps": [
         "Keep an editable timeline",
-        "Sessions automatically save SRT and Markdown. Timing starts at capture, so joining a live stream late can introduce an offset. Set the history and backup folders under Storage.",
+        "Each session saves SRT and Markdown. Timing starts at capture, so joining a live stream late can introduce an offset. In Export & backup, set the history and backup folders or choose Export captions and text to open History.",
         "Editing, web or plain text",
         "Open History and choose source, translation or both. Export SRT for editing, VTT for the web or TXT for plain text. Live TXT can also be written during capture without overwriting files.",
         "Optional delivery",
-        "Under Storage, enable CQHTTP, Discord or Telegram only if you intend to share captions. Verify recipients and consent before starting. Keep the local copy because queued messages may be lost on exit.",
+        "Under Chat delivery, enable CQHTTP, Discord or Telegram only if you intend to share captions. Verify recipients and consent before starting. Keep the local copy because queued messages may be lost on exit.",
         "Create a translation-only SRT",
-        "Choose a local audio or video file, set the source and target languages and enable translation. In Settings → Files & backup, turn on Auto-save translated SRT and optionally enter result.srt. Set the recording folder before you start. Each translated cue is saved with its time range regardless of the overlay or TXT settings. Missing translations are skipped. Bilingual history stays intact. For online translation, enable Retry temporary errors once under Translation.",
+        "Choose a local audio or video file, set the source and target languages and enable translation. In Settings → Export & backup, turn on Auto-save translated SRT and optionally enter result.srt. Set the recording folder before you start. Each translated cue is saved with its time range regardless of the overlay or TXT settings. Missing translations are skipped. Bilingual history stays intact. For online translation, enable Retry temporary errors once under Translation.",
         "Configure chat delivery",
         "Use a webhook URL for Discord, a bot token and chat ID for Telegram, or an endpoint and optional token for CQHTTP. Delivery is off by default and uses the app’s proxy settings. Confirm permission to share before sending."
       ]
@@ -241,11 +241,11 @@ const chapters={
       "title": "Software updates",
       "steps": [
         "First installation",
-        "Download the Windows x64 ZIP from GitHub Releases, extract it to a writable folder and run YiFuIF.exe. If you used a preview build, close it and install the first stable release manually. Open Settings → What’s new to check your version.",
+        "Download the Windows x64 ZIP from GitHub Releases, extract it to a writable folder and run YiFuIF.exe. This guide describes main. The published v0.1.0 ZIP still uses the earlier layout and manual update flow.",
         "Check and download",
         "The app checks GitHub at startup and every six hours while running. No sign-in is required. You can turn off automatic checks. Only newer stable releases with a Windows x64 package trigger a notification.",
         "Keep the previous version",
-        "Choose Download update. After the size and SHA-256 checks pass, open the download folder. Quit the app and extract the ZIP into a new folder. Back up Data before moving your settings and models. Keep the old folder so you can switch back."
+        "Check for updates under Software updates. Builds from main verify the publisher signature on the release metadata, file size and SHA-256 before replacing files and restarting. User data stays in place. Set a retention period to allow manual rollback while the previous build is available."
       ]
     }
   ],
@@ -267,9 +267,9 @@ const chapters={
       "title": "モデルと GPU",
       "steps": [
         "認識と翻訳を個別に設定",
-        "「認識と GPU」で音声から文字へ、「翻訳サービス」で文字から訳文へ変換します。標準の Faster-Whisper Tiny は CPU で動きます。推奨設定を適用し、必要に応じて Base や Small を計測します。",
+        "ホームの「モデルのダウンロード」または「設定 → モデル管理」から認識・翻訳モデルを取得します。進捗バー横のログボタンでダウンロードと検証の状況を確認できます。使用するモデルは「音声認識」で選択し、機器の確認と速度測定は「ハードウェアと GPU」で行います。",
         "オフラインの言語ペア",
-        "日中・日英の双方向と英中に対応します。初回ダウンロード後はオフラインで利用でき、方向ごとに辞書を持てます。日中は OPUS-MT、M2M100、NLLB から選択できます。NLLB は非商用研究に限ります。",
+        "日中・日英の双方向と英中に対応します。初回ダウンロード後はオフラインで利用でき、方向ごとに辞書を持てます。日中は OPUS-MT、M2M100、NLLB から選択できます。NLLB は非商用研究に限ります。 用語集は翻訳方向ごとに保存されます。複数の項目をまとめて貼り付けられます。上限は各方向 8 MiB です。",
         "NVIDIA で高速化",
         "環境チェックを実行し、必要ならドライバーを更新するか、アプリ内に cuBLAS を導入します。約 564 MB のダウンロードに 1.5 GB の空きを推奨します。対応 GPU がなければ CPU を選びます。",
         "オプションの認識エンジン",
@@ -293,9 +293,9 @@ const chapters={
       "title": "字幕の見た目",
       "steps": [
         "位置・色・行数",
-        "1〜5 組の字幕をプレビューし、原文と訳文の書体、色、配置を別々に調整します。長文は折り返します。背景の不透明度を選び、画面やウィンドウの端にドラッグして吸着させます。",
+        "「字幕」で「次の例文」を押すと、長文の折り返しを確認できます。原文と訳文ごとに書体、太字、サイズ、色、配置を設定できます。Windows のフォントを選ぶか、フォルダーボタンから 32 MiB 以下の TTF / OTF を読み込みます。アプリ内のみで使用するため、元ファイルは移動しないでください。表示は 1〜10 組から選べます。画面の高さや文字サイズ、折り返しによって表示できる組数が変わります。",
         "クリックできないとき",
-        "トレイの猫を右クリックしてクリック透過を解除すると、再び移動や履歴の確認ができます。上にスクロールして履歴へ、右クリックで最新へ戻ります。訳文のみの表示でも二言語の記録は残ります。",
+        "画面やウィンドウの端でドラッグを終えると吸着します。Shift キーを押したまま離すと吸着を一時的に無効にできます。右上にポインターを合わせるとピンが現れます。ホイールで履歴を確認し、右クリックで「最新の字幕に戻る」「最前面に固定」「クリック透過」を選べます。透過はトレイメニューまたは「字幕」で解除できます。訳文のみを表示しても対訳の履歴は残ります。",
         "ミリ秒表示の意味",
         "左端の数値は、各発話の最後の音声フレームを受け取ってから字幕を生成するまでの時間です。処理待ちと推論の時間を含み、プレーヤーのバッファリングや画面の更新時間は含みません。字幕の設定で非表示にできます。プレビューの値は一例です。"
       ]
@@ -305,11 +305,11 @@ const chapters={
       "title": "オンラインサービス",
       "steps": [
         "サービスを選択",
-        "「認識と GPU」で文字起こし、「翻訳サービス」でテキスト翻訳を設定します。公式サービスか HTTPS のベース URL を指定し、一覧からモデルを選ぶか ID を入力します。ローカルループバックは HTTP も使えます。",
+        "「音声認識」で文字起こし、「翻訳サービス」でテキスト翻訳を設定します。公式サービスか HTTPS のベース URL を指定し、一覧からモデルを選ぶか ID を入力します。ローカルループバックは HTTP も使えます。",
         "キーと使用量",
         "キーは半角カンマで区切ると順番に使われます。公式 OpenAI の文字起こしのみ翻訳キーを引き継げます。URL 変更後はキーを再入力します。追加 JSON に秘密情報を入れないでください。再試行で料金が発生する場合があります。",
         "共通プロキシ",
-        "配信・ダウンロード・API・送信には共通のネットワーク設定が使われます。システム、直接接続、ポート付きの HTTP・HTTPS・SOCKS から選択します。キーと内容を保護するため TLS 検証は有効のままにしてください。"
+        "上部の「プロキシ」で接続方法を切り替えます。「設定 → プロキシ」は配信、ダウンロード、API、チャット送信、更新に共通です。システム設定、直接接続、ポート付きの HTTP・HTTPS・SOCKS から選択します。TLS 検証は有効のままにしてください。セッションは「サイトログイン」で管理します。"
       ]
     },
     {
@@ -317,13 +317,13 @@ const chapters={
       "title": "履歴と書き出し",
       "steps": [
         "編集用のタイムライン",
-        "セッションごとに SRT と Markdown を自動保存します。時刻は取り込み開始が基準です。配信途中からの場合は元動画とずれることがあります。保存とバックアップのフォルダーは設定で変更できます。",
+        "セッションごとに SRT と Markdown を自動保存します。時刻は取り込み開始が基準です。配信途中からの場合は元動画とずれることがあります。「書き出し・バックアップ」で保存先を設定し、「字幕・テキストの書き出し」から履歴を開けます。",
         "編集・Web・テキスト",
         "「履歴」の書き出しで原文、訳文、両方から選べます。編集には SRT、Web には VTT、テキストには TXT を使います。リアルタイム TXT は既存のファイルを上書きしません。",
         "外部送信",
-        "保存設定から CQHTTP、Discord、Telegram を選べます。既定はオフです。宛先と共有の許可を確認してください。終了時に未送信分が残る場合があるため、ローカルの履歴を保管します。",
+        "「チャット送信」から CQHTTP、Discord、Telegram を選べます。既定はオフです。宛先と共有の許可を確認してください。終了時に未送信分が残る場合があるため、ローカルの履歴を保管します。",
         "訳文だけの SRT を自動保存する",
-        "ローカルの音声または動画ファイルを選び、原文と訳文の言語を指定して翻訳を有効にします。「設定 → 保存・バックアップ」で「訳文のみの SRT を自動保存」をオンにします。必要に応じて result.srt などのファイル名を指定し、保存先を選んでから翻訳を開始します。画面表示や TXT の設定にかかわらず、訳文を時刻付きで逐次保存します。訳文がない区間は省き、対訳履歴はそのまま残します。オンライン翻訳では「翻訳サービス」の「一時エラー時に 1 回再試行」を利用できます。",
+        "ローカルの音声または動画ファイルを選び、原文と訳文の言語を指定して翻訳を有効にします。「設定 → 書き出し・バックアップ」で「訳文のみの SRT を自動保存」をオンにします。必要に応じて result.srt などのファイル名を指定し、保存先を選んでから翻訳を開始します。画面表示や TXT の設定にかかわらず、訳文を時刻付きで逐次保存します。訳文がない区間は省き、対訳履歴はそのまま残します。オンライン翻訳では「翻訳サービス」の「一時エラー時に 1 回再試行」を利用できます。",
         "チャット転送の設定",
         "Discord には Webhook URL、Telegram にはボットのトークンとチャット ID、CQHTTP には送信先 URL と必要に応じてトークンを入力します。転送は初期状態ではオフで、アプリのプロキシ設定を使用します。送信前に共有の許可を確認してください。"
       ]
@@ -365,11 +365,11 @@ const chapters={
       "title": "ソフトウェアの更新",
       "steps": [
         "初回インストール",
-        "GitHub Releases から Windows x64 版の ZIP をダウンロードし、書き込み可能な場所に展開して YiFuIF.exe を起動します。試用版をご利用の場合は終了し、初回正式版を手動で導入してください。「設定 → 更新履歴」でバージョンを確認できます。",
+        "GitHub Releases から Windows x64 版の ZIP をダウンロードし、書き込み可能なフォルダーに展開して YiFuIF.exe を実行します。このガイドは main ブランチ向けです。公開済みの v0.1.0 は従来の画面と手動更新方式を使用します。",
         "更新の確認とダウンロード",
         "起動時と起動中は 6 時間ごとに GitHub を確認します。ログインは不要です。自動確認はオフにできます。Windows x64 版の ZIP が付いた新しい正式版があるときに通知します。",
         "旧版を残す",
-        "通知から「更新版をダウンロード」を選びます。サイズと SHA-256 の照合後、保存先を開きます。アプリを終了し、別のフォルダーに展開してください。Data をバックアップしてから、必要な設定とモデルを移行します。旧版のフォルダーを残しておくと、問題が発生したときに元に戻せます。"
+        "「ソフトウェア更新」で新版を確認します。main からのビルドはリリース情報の発行者署名、ファイルサイズ、SHA-256 を検証してからプログラムを置き換え、再起動します。ユーザーデータは保持されます。旧版の保存日数を設定し、保存期間中に手動で戻すこともできます。"
       ]
     }
   ]

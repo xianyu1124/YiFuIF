@@ -45,7 +45,7 @@ def check_folder(cfg):
             raise UserError('模型文件不全，需要 config.json、model.bin、tokenizer.json 和词表')
     elif not all((path / n).is_file() and (path / n).stat().st_size == size
                  for n, (size, _) in CATALOG[cfg['mode']]['files'].items()):
-        raise UserError('模型文件缺失或不完整，请在「设置 → 识别与 GPU」下载或修复')
+        raise UserError('模型文件缺失或不完整，请在「设置 → 语音识别」下载或修复')
     return path
 
 
@@ -113,6 +113,8 @@ def download(url, file, size, digest, report, *, block_size=None):
                 if attempt==2:
                     raise
                 time.sleep(1+attempt)
+    if offset:
+        report(offset)
     first_end = min(offset+block,size)-1
     with request(offset,first_end) as reply:
         if reply.status == 200:
@@ -127,6 +129,7 @@ def download(url, file, size, digest, report, *, block_size=None):
                     if time.monotonic() - last > .45:
                         report(offset)
                         last = time.monotonic()
+            report(offset)
         else:
             data=read_range(reply,offset,first_end)
             with part.open('ab' if offset else 'wb') as out:
@@ -153,7 +156,25 @@ def download(url, file, size, digest, report, *, block_size=None):
     part.replace(file)
 
 
-def prepare(cfg, progress):
+def transfer_report(key, total, progress, transfer):
+    """Report bytes for the whole model, including completed files and resumed ranges."""
+    last_bytes, last_time = -1, None
+    def report(received):
+        nonlocal last_bytes, last_time
+        now = time.monotonic()
+        if received == last_bytes:
+            return
+        if last_time is not None and received != total and now-last_time < .25:
+            return
+        last_bytes, last_time = received, now
+        if transfer is not None:
+            transfer(key, received, total)
+        else:
+            progress(f'下载 {key} · {received*100//total}% · {received/1e6:.1f} / {total/1e6:.1f} MB')
+    return report
+
+
+def prepare(cfg, progress, *, transfer=None):
     mode = cfg['mode']
     path = folder(cfg)
     if mode == 'folder':
@@ -163,6 +184,8 @@ def prepare(cfg, progress):
     files = spec['files']
     total = sum(v[0] for v in files.values())
     completed = 0
+    report = transfer_report(mode,total,progress,transfer)
+    downloading = False
     try:
         if mode != 'tiny':
             for component in [path.parents[2],path.parents[1],path.parent,path]:
@@ -181,11 +204,14 @@ def prepare(cfg, progress):
                 if file.is_symlink() or file.is_junction():
                     raise UserError('外部模型链接不支持自动修复，请更换目录')
                 url = 'https://huggingface.co/{repo}/resolve/{revision}/'.format(**spec) + name
-                def report(n):
-                    progress(f'下载 {mode} · {(completed+n)*100//total}% · {(completed+n)/1e6:.1f} / {total/1e6:.1f} MB')
-                report(0)
-                download(url, file, size, digest, report)
+                downloading = True
+                part = file.with_suffix(file.suffix + '.luma-part')
+                if not part.exists():
+                    report(completed)
+                download(url, file, size, digest, lambda n: report(completed+n))
             completed += size
+        if downloading:
+            report(completed)
     except (OSError, ValueError) as exc:
         raise UserError('下载或校验失败，请检查网络、代理与目录权限，再重试') from exc
     check_folder(cfg)

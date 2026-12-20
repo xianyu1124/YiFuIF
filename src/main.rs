@@ -1,4 +1,6 @@
 #![windows_subsystem = "windows"]
+mod fonts;
+mod installer;
 #[cfg(test)]
 mod integration;
 mod journal;
@@ -42,6 +44,14 @@ const NEXT_PAGE: usize = 62;
 const MEMORY: usize = 20;
 const RESTORE: usize = 21;
 const SCROLL: usize = 22;
+const OVERLAY_MENU: usize = 23;
+const PIN_HOVER: usize = 24;
+const LIVE: usize = 25;
+
+fn examples() -> &'static [[String; 3]; 10] {
+    static SAMPLES: std::sync::OnceLock<[[String; 3]; 10]> = std::sync::OnceLock::new();
+    SAMPLES.get_or_init(|| serde_json::from_str(include_str!("../ui/examples.json")).unwrap())
+}
 const STARTUP: usize = 63;
 const EXPIRY: usize = 64;
 const GUARD: usize = 65;
@@ -137,6 +147,7 @@ impl Bus {
 }
 
 fn panel(h: HWND, bus: Bus) -> wry::Result<WebView> {
+    let terms = std::cell::RefCell::new(settings::TermBuffer::default());
     let mut context = wry::WebContext::new(Some(data_dir().join("WebView")));
     WebViewBuilder::new_with_web_context(&mut context)
         .with_html(
@@ -144,6 +155,7 @@ fn panel(h: HWND, bus: Bus) -> wry::Result<WebView> {
                 .replace("/*STYLE*/", include_str!("../ui/style.css"))
                 .replace("<!--ICON-->", include_str!("../ui/icon.svg"))
                 .replace("/*LANGUAGE*/", include_str!("../ui/locale.js"))
+                .replace("/*EXAMPLES*/", include_str!("../ui/examples.json"))
                 .replace("/*APP*/", include_str!("../ui/app.js")),
         )
         .with_background_color((242, 247, 255, 255))
@@ -158,10 +170,10 @@ fn panel(h: HWND, bus: Bus) -> wry::Result<WebView> {
         .with_new_window_req_handler(|_, _| wry::NewWindowResponse::Deny)
         .with_download_started_handler(|_, _| false)
         .with_ipc_handler(move |request| {
-            if request.uri() != "about:blank" || request.body().len() > 96 * 1024 {
+            if request.uri() != "about:blank" {
                 return;
             }
-            if let Ok(data) = serde_json::from_str::<Value>(request.body()) {
+            if let Some(data) = terms.borrow_mut().decode(request.body()) {
                 if matches!(
                     data["kind"].as_str(),
                     Some(
@@ -182,6 +194,9 @@ fn panel(h: HWND, bus: Bus) -> wry::Result<WebView> {
                             | "backup"
                             | "history"
                             | "scroll"
+                            | "previewExample"
+                            | "fonts"
+                            | "pickFont"
                             | "importSession"
                             | "clearSession"
                             | "youtube"
@@ -347,6 +362,8 @@ struct App {
     id: u64,
     cfg: Value,
     overlay: Overlay,
+    fonts: fonts::Library,
+    preview_example: Option<usize>,
     status: Value,
     latest: Option<Value>,
     dirty: bool,
@@ -382,9 +399,19 @@ impl App {
         );
     }
     unsafe fn scroll(&mut self, step: i32) {
+        let before = self.book.offset;
         self.book.scroll(step);
-        if !self.book.recent.is_empty() {
-            self.show(true);
+        if self.book.offset == before {
+            return;
+        }
+        if before == 0 && self.overlay.visible {
+            let r = bounds(self.overlay.hwnd);
+            self.overlay.review_width = Some(r.right - r.left);
+        }
+        if self.overlay.visible {
+            self.draw()
+        } else {
+            self.show(true)
         }
         self.post(json!({"kind":"offset","value":self.book.offset}));
     }
@@ -413,45 +440,31 @@ impl App {
     unsafe fn draw(&mut self) {
         KillTimer(self.h, NEXT_PAGE);
         self.overlay.history.clear();
-        let count = self.cfg["pairs"].as_u64().unwrap_or(1).clamp(1, 5) as usize;
+        let count = self.cfg["pairs"]
+            .as_u64()
+            .unwrap_or(1)
+            .clamp(1, examples().len() as u64) as usize;
         let only = self.cfg["translationOnly"] == true && self.cfg["service"] != "off";
         let latency = self.cfg["showLatency"] != false;
-        let mut rows = self.book.visible(count, latency, only);
+        if self.book.offset == 0 {
+            self.overlay.review_width = None;
+        }
+        let demo = self.tab == "style" && self.job.is_none() && self.preview_example.is_some();
+        let mut rows = if demo {
+            vec![]
+        } else {
+            self.book.visible(count, latency, only)
+        };
         if let Some(line) = rows.pop() {
             self.overlay.lines = line;
             self.overlay.history = rows;
-        } else if let Some(msg) = &self.latest {
+        } else if let Some(msg) = self.latest.as_ref().filter(|_| !demo) {
             self.overlay.lines = journal::display(msg, latency, only);
         } else if self.job.is_some() && self.tab != "style" {
             self.overlay.lines = Default::default();
         } else {
-            let samples = [
-                [
-                    "A breeze stirs the trees.",
-                    "微风吹动了树梢。",
-                    "そよ風が木々を揺らす。",
-                ],
-                [
-                    "The trail follows the river.",
-                    "小路沿河延伸。",
-                    "川沿いに小道が続く。",
-                ],
-                [
-                    "The sky turns gold.",
-                    "天边泛起了金色。",
-                    "空が金色に染まる。",
-                ],
-                [
-                    "The lake grows quiet.",
-                    "湖面渐渐安静下来。",
-                    "湖が静かになる。",
-                ],
-                [
-                    "The sun is setting behind the mountains.",
-                    "太阳缓缓落到山后。",
-                    "山の向こうに日が沈む。",
-                ],
-            ];
+            let samples = examples();
+            let last = self.preview_example.unwrap_or(samples.len() - 1);
             let column = |language: &Value, default| match language.as_str() {
                 Some("ja") => 2usize,
                 Some("zh") => 1,
@@ -460,7 +473,7 @@ impl App {
             };
             let from = column(&self.cfg["from"], 0);
             let to = column(&self.cfg["to"], 1);
-            let pair = |sample: &[&str; 3]| {
+            let pair = |sample: &[String; 3]| {
                 [
                     sample[from].to_string(),
                     sample[to].to_string(),
@@ -471,16 +484,19 @@ impl App {
                     },
                 ]
             };
-            self.overlay.history = samples[5 - count..4].iter().map(pair).collect();
-            self.overlay.lines = pair(&samples[4]);
+            self.overlay.history = (1..count)
+                .rev()
+                .map(|n| pair(&samples[(last + samples.len() - n) % samples.len()]))
+                .collect();
+            self.overlay.lines = pair(&samples[last]);
         }
-        if self.latest.is_none() && self.cfg["service"] == "off" {
+        if (demo || self.latest.is_none()) && self.cfg["service"] == "off" {
             self.overlay.lines[1].clear();
             for row in &mut self.overlay.history {
                 row[1].clear();
             }
         }
-        if self.latest.is_none() && only {
+        if (demo || self.latest.is_none()) && only {
             self.overlay.lines[0].clear();
             for row in &mut self.overlay.history {
                 row[0].clear();
@@ -537,6 +553,9 @@ impl App {
         Ok(())
     }
     unsafe fn receive(&mut self, id: u64, msg: Value) {
+        if self.updates.restarting {
+            return;
+        }
         let kind = msg["kind"].as_str().unwrap_or_default();
         if id == updates::EVENT {
             self.update_result(msg);
@@ -627,6 +646,8 @@ impl App {
                 "colorB",
                 "fontA",
                 "fontB",
+                "boldA",
+                "boldB",
                 "pin",
                 "snap",
                 "passThrough",
@@ -652,7 +673,12 @@ impl App {
                 self.tray
                     .language(next["uiLanguage"].as_str(), self.job.is_some());
             }
+            let font_changed =
+                next["fontA"] != self.cfg["fontA"] || next["fontB"] != self.cfg["fontB"];
             self.cfg = next;
+            if font_changed {
+                self.sync_fonts(false)
+            }
             self.save_later();
             if kind == "config" && !changed {
                 return;
@@ -664,8 +690,8 @@ impl App {
                 PANEL_READY.store(true, std::sync::atomic::Ordering::Release);
                 KillTimer(self.h, GUARD);
                 self.post(json!({"kind":"init","config":settings::public(&self.cfg),"books":settings::dictionaries(&self.cfg),"show":self.overlay.visible,"state":self.status,"latest":self.latest,"active":self.active,"tab":self.tab,"recent":self.book.recent,"offset":self.book.offset}));
-                self.update_action(&json!({"action":"view"}));
-                self.poll_updates();
+                self.sync_fonts(true);
+                self.update_on_ready();
                 self.profile_names();
                 self.scan_models();
                 self.post(journal::paths(&self.cfg));
@@ -682,7 +708,14 @@ impl App {
                         self.overlay.temporary = false;
                         self.show(false);
                     }
+                    let leave_demo = t != "style" && self.preview_example.is_some();
+                    if leave_demo {
+                        self.preview_example = None;
+                    }
                     self.tab = t.into();
+                    if leave_demo && self.overlay.visible {
+                        self.draw()
+                    }
                     if self.job.is_some() && self.latest.is_none() && self.overlay.visible {
                         self.draw();
                     }
@@ -872,6 +905,18 @@ impl App {
                     self.draw()
                 }
             }
+            "fonts" => self.send_fonts(),
+            "pickFont" => self.pick_font(&msg),
+            "previewExample" if self.job.is_none() && self.tab == "style" => {
+                self.preview_example = msg["index"]
+                    .as_u64()
+                    .filter(|n| *n < examples().len() as u64)
+                    .map(|n| n as usize);
+                if !self.overlay.visible {
+                    self.overlay.temporary = true;
+                }
+                self.show(true)
+            }
             "toggle" => {
                 self.overlay.temporary = false;
                 self.show(!self.overlay.visible)
@@ -892,6 +937,7 @@ impl App {
                 self.note("安装或测速中，请等待完成或取消后再开始", true)
             }
             "start" | "switch" if self.job.is_none() || kind == "switch" => {
+                self.preview_example = None;
                 let destinations = [
                     ("sendCq", "CQHTTP"),
                     ("sendDiscord", "Discord"),
@@ -994,6 +1040,8 @@ unsafe fn run() -> Result<(), String> {
         id: 0,
         cfg,
         overlay,
+        fonts: Default::default(),
+        preview_example: None,
         dirty: false,
         latest: None,
         active: Value::Null,
@@ -1017,6 +1065,11 @@ unsafe fn run() -> Result<(), String> {
         if msg.hwnd == h && msg.message == WAKE {
             match msg.wParam {
                 SCROLL => app.scroll(msg.lParam as i32),
+                LIVE => app.scroll(0),
+                OVERLAY_MENU => app
+                    .tray
+                    .subtitle_menu(app.cfg["pin"] != false, app.book.offset > 0),
+                PIN_HOVER if app.overlay.visible => app.paint(),
                 PIN => {
                     app.cfg["pin"] = json!(app.cfg["pin"] == false);
                     app.draw();
@@ -1120,6 +1173,14 @@ unsafe fn run() -> Result<(), String> {
 }
 
 fn main() {
+    match installer::dispatch() {
+        Ok(false) => {}
+        Ok(true) => return,
+        Err(e) => {
+            journal::log("ERROR", &format!("更新助手未完成 · {:?}", e.kind()));
+            return;
+        }
+    }
     let home = data_dir();
     let _ = std::fs::create_dir_all(home.join("Temp"));
     std::env::set_var("TEMP", home.join("Temp"));

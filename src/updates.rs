@@ -1,8 +1,8 @@
-use crate::{data_dir, journal, worker, App};
+use crate::{data_dir, installer, journal, worker, App, Bus};
 use serde_json::{json, Value};
 use std::{
     fs,
-    io::{self, Write},
+    io::{self, BufRead, BufReader, Read, Write},
     os::windows::process::CommandExt,
     process::{Command, Stdio},
     time::{Duration, Instant},
@@ -16,10 +16,15 @@ pub struct State {
     prefs: Value,
     result: Value,
     busy: bool,
+    phase: Value,
+    pub(super) restarting: bool,
     checked: Option<Instant>,
+    previous: Value,
+    pruning: bool,
+    maintenance: Option<Instant>,
 }
 
-fn execute(config: Value) -> io::Result<Value> {
+fn execute(config: Value, bus: &Bus) -> io::Result<Value> {
     let (python, root) = worker::paths();
     let mut child = Command::new(python)
         .current_dir(root)
@@ -32,13 +37,78 @@ fn execute(config: Value) -> io::Result<Value> {
     if let Some(mut stdin) = child.stdin.take() {
         stdin.write_all(&serde_json::to_vec(&config)?)?;
     }
-    let response = child.wait_with_output()?;
-    if !response.status.success() || response.stdout.len() > 128 * 1024 {
+    let stdout = child.stdout.take().ok_or(io::ErrorKind::BrokenPipe)?;
+    let mut result = Value::Null;
+    let read = (|| -> io::Result<()> {
+        for line in BufReader::new(stdout.take(256 * 1024)).lines() {
+            let item: Value = serde_json::from_str(&line?)?;
+            if item["phase"].is_string() {
+                bus.send(EVENT, item);
+            } else {
+                result = item;
+            }
+        }
+        Ok(())
+    })();
+    if read.is_err() {
+        let _ = child.kill();
+    }
+    let status = child.wait()?;
+    if !status.success() || !result["state"].is_string() {
         return Err(io::ErrorKind::InvalidData.into());
     }
-    Ok(serde_json::from_slice(&response.stdout)?)
+    read?;
+    Ok(result)
 }
 
+fn prepare(config: Value, bus: &Bus) -> Value {
+    let preparing = match installer::begin(config["snapshot"].is_string()) {
+        Ok(guard) => guard,
+        Err(e) if e.kind() == io::ErrorKind::InvalidData => return json!({"state":"noBackup"}),
+        Err(_) => return json!({"state":"storage"}),
+    };
+    let tag = config["tag"].as_str().unwrap_or_default().to_string();
+    let mut answer = if let Some(expected) = config["snapshot"].as_str() {
+        match installer::prepare_previous(config["days"].as_u64().unwrap_or(7), expected) {
+            Ok((version, seal)) if version == tag => {
+                json!({"state":"staged","manifest":seal,"tag":tag})
+            }
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    io::ErrorKind::StorageFull | io::ErrorKind::PermissionDenied
+                ) =>
+            {
+                json!({"state":"storage"})
+            }
+            _ => json!({"state":"noBackup"}),
+        }
+    } else {
+        execute(config, bus).unwrap_or_else(|_| json!({"state":"runtime"}))
+    };
+    if answer["state"] == "staged" && answer["tag"] == tag {
+        bus.send(EVENT, json!({"phase":"inspect"}));
+        if let Some(seal) = answer["manifest"]
+            .as_str()
+            .filter(|s| s.len() == 64 && s.bytes().all(|c| c.is_ascii_hexdigit()))
+        {
+            if installer::launch(seal, &tag).is_ok() {
+                return answer;
+            }
+        }
+        answer = json!({"state":"invalid"});
+    }
+    drop(preparing);
+    installer::discard();
+    answer
+}
+
+fn retention(prefs: &Value) -> u64 {
+    prefs["retentionDays"]
+        .as_u64()
+        .filter(|n| (1..=365).contains(n))
+        .unwrap_or(7)
+}
 impl State {
     pub fn load() -> Self {
         let prefs = fs::read(data_dir().join("updates.dat"))
@@ -48,31 +118,157 @@ impl State {
             .filter(Value::is_object)
             .unwrap_or(json!({}));
         State {
+            previous: installer::previous(retention(&prefs)),
             prefs,
+            result: if installer::is_rollback() {
+                json!({"state":"rollback"})
+            } else {
+                Value::Null
+            },
             ..Default::default()
         }
     }
     fn save(&mut self, prefs: Value) -> io::Result<()> {
-        let tmp = data_dir().join("updates.new");
-        fs::write(&tmp, worker::protect(&serde_json::to_vec(&prefs)?, true)?)?;
-        fs::rename(tmp, data_dir().join("updates.dat"))?;
+        installer::atomic_new(
+            &data_dir().join("updates.dat"),
+            &worker::protect(&serde_json::to_vec(&prefs)?, true)?,
+        )?;
         self.prefs = prefs;
         Ok(())
     }
     fn view(&self) -> Value {
         json!({"kind":"updates","current":VERSION,"auto":self.prefs["auto"]!=false,
-            "result":self.result,
-            "dismissed":self.prefs["seen"],"busy":self.busy})
+            "result":self.result,"previous":self.previous,"retentionDays":retention(&self.prefs),
+            "dismissed":self.prefs["seen"],"busy":self.busy,"progress":self.phase})
     }
 }
 
 impl App {
-    pub fn update_result(&mut self, result: Value) {
+    fn update_blocked(&self) -> bool {
+        self.job.is_some() || self.model_task_active() || self.backing_up || self.exporting
+    }
+    pub fn update_result(&mut self, mut result: Value) {
+        if result["maintenance"].is_boolean() {
+            self.updates.pruning = false;
+            if result["maintenance"] == false {
+                self.log("WARN", "上一个版本未清理，请检查备份完整性和磁盘权限");
+            }
+            self.updates.previous = installer::previous(retention(&self.updates.prefs));
+            self.post(self.updates.view());
+            return;
+        }
+        if result["phase"].is_string() {
+            self.updates.phase = result;
+            self.post(self.updates.view());
+            return;
+        }
+        if result["state"] == "staged" {
+            unsafe { self.flush() };
+            if self.update_blocked() || installer::overlaps_user_data(&self.cfg) {
+                installer::cancel();
+                result = json!({"state":"inUse"})
+            } else if self.dirty
+                || installer::allow(result["manifest"].as_str().unwrap_or_default()).is_err()
+            {
+                installer::cancel();
+                result = json!({"state":"storage"})
+            } else {
+                self.updates.restarting = true;
+                self.updates.phase = json!({"phase":"restart"});
+                self.post(self.updates.view());
+                self.book.close();
+                self.log("INFO", "更新已校验，即将重启");
+                unsafe {
+                    windows_sys::Win32::UI::WindowsAndMessaging::PostMessageW(
+                        self.h,
+                        crate::WAKE,
+                        crate::QUIT,
+                        0,
+                    );
+                }
+                return;
+            }
+        }
         self.updates.busy = false;
+        self.updates.phase = Value::Null;
+        if matches!(
+            result["state"].as_str(),
+            Some(
+                "invalid"
+                    | "signature"
+                    | "noBackup"
+                    | "recoveryPending"
+                    | "offline"
+                    | "storage"
+                    | "runtime"
+                    | "changed"
+                    | "inUse"
+                    | "access"
+            )
+        ) {
+            self.log("WARN", &format!("更新未完成 · {}", result["state"]));
+        }
+        let outcome = match result["state"].as_str() {
+            Some("installed") => Some(("INFO", "更新成功，软件已重新启动")),
+            Some("reverted") => Some(("INFO", "手动回滚完成，软件已重新启动")),
+            Some("recoveryPending") => Some(("WARN", "请关闭程序后重新启动以完成恢复")),
+            _ => None,
+        };
+        if outcome.is_some() || result["state"] == "noBackup" {
+            self.updates.previous = installer::previous(retention(&self.updates.prefs));
+            self.updates.checked = Some(Instant::now());
+        }
         self.updates.result = result;
+        self.post(self.updates.view());
+        if let Some((level, message)) = outcome {
+            self.log(level, message);
+            self.post(json!({"kind":"updateOutcome"}))
+        }
+    }
+    pub fn update_on_ready(&mut self) {
+        self.update_action(&json!({"action":"view"}));
+        if installer::in_trial() && self.updates.result.is_null() {
+            self.updates.busy = true;
+            self.updates.phase = json!({"phase":"startup"});
+            self.post(self.updates.view());
+            self.post(json!({"kind":"updateTrial"}));
+        } else if self.updates.result["state"] == "rollback" {
+            self.updates.checked = Some(Instant::now());
+            self.log("WARN", "更新失败，已自动恢复之前的程序文件");
+            self.post(json!({"kind":"updateOutcome"}));
+        } else {
+            self.poll_updates();
+        }
+    }
+    fn maintain_previous(&mut self) {
+        let days = retention(&self.updates.prefs);
+        self.updates.maintenance = Some(Instant::now());
+        self.updates.previous = installer::previous(days);
+        if self.updates.previous["expired"] == true
+            && !self.updates.pruning
+            && !installer::overlaps_user_data(&self.cfg)
+        {
+            self.updates.pruning = true;
+            let bus = self.bus.clone();
+            std::thread::spawn(move || {
+                bus.send(
+                    EVENT,
+                    json!({"maintenance":installer::expire(days).is_ok()}),
+                );
+            });
+        }
         self.post(self.updates.view());
     }
     pub fn poll_updates(&mut self) {
+        if !cfg!(test)
+            && !self.updates.busy
+            && self
+                .updates
+                .maintenance
+                .is_none_or(|t| t.elapsed() >= Duration::from_secs(60))
+        {
+            self.maintain_previous();
+        }
         if !cfg!(test)
             && self.updates.prefs["auto"] != false
             && self
@@ -85,6 +281,10 @@ impl App {
     }
     pub fn update_action(&mut self, msg: &Value) {
         let action = msg["action"].as_str().unwrap_or("");
+        if action == "healthy" && installer::in_trial() {
+            installer::acknowledge(self.bus.clone());
+            return;
+        }
         if action == "view" {
             self.post(self.updates.view());
             return;
@@ -97,9 +297,70 @@ impl App {
             "proxy":self.cfg["proxy"],"folder":data_dir().join("Updates")});
         match action {
             "check" => {}
-            "download" if self.updates.result["state"] == "available" => {
-                config["wanted"] = self.updates.result["digest"].clone();
-                config["tag"] = self.updates.result["tag"].clone();
+            "retention" => {
+                let Some(days) = msg["days"].as_u64().filter(|v| (1..=365).contains(v)) else {
+                    self.post(self.updates.view());
+                    return;
+                };
+                if self.updates.pruning {
+                    self.post(self.updates.view());
+                    return;
+                }
+                let previous = installer::previous(days);
+                if previous["expired"] == true && previous["id"] != msg["confirm"] {
+                    self.post(self.updates.view());
+                    self.post(json!({"kind":"confirmExpiry","days":days,"id":previous["id"]}));
+                    return;
+                }
+                prefs["retentionDays"] = json!(days);
+                if self.updates.save(prefs).is_err() {
+                    self.update_result(json!({"state":"storage"}));
+                    return;
+                }
+                self.maintain_previous();
+                return;
+            }
+            "rollback" | "install" | "download"
+                if action == "rollback" || self.updates.result["state"] == "available" =>
+            {
+                if action != "download" {
+                    if self.updates.pruning {
+                        self.post(json!({"kind":"updateBlocked","reason":"noBackup"}));
+                        return;
+                    }
+                    if action == "rollback" {
+                        let days = retention(&prefs);
+                        let previous = installer::previous(days);
+                        if !previous["id"].is_string()
+                            || previous["id"] != msg["id"]
+                            || previous["expired"] != false
+                        {
+                            self.update_result(json!({"state":"noBackup"}));
+                            return;
+                        }
+                        config["snapshot"] = previous["id"].clone();
+                        config["tag"] = previous["tag"].clone();
+                        config["days"] = json!(days);
+                    }
+                    if installer::overlaps_user_data(&self.cfg) {
+                        self.post(json!({"kind":"updateBlocked","reason":"overlap"}));
+                        return;
+                    }
+                    if self.update_blocked() {
+                        self.post(json!({"kind":"updateBlocked"}));
+                        return;
+                    }
+                    unsafe { self.flush() };
+                    if self.dirty {
+                        self.update_result(json!({"state":"storage"}));
+                        return;
+                    }
+                    config["install"] = json!(true);
+                }
+                if action != "rollback" {
+                    config["wanted"] = self.updates.result["digest"].clone();
+                    config["tag"] = self.updates.result["tag"].clone();
+                }
             }
             "folder" => {
                 let path = data_dir().join("Updates");
@@ -129,10 +390,15 @@ impl App {
         }
         self.updates.checked = Some(Instant::now());
         self.updates.busy = true;
+        self.updates.phase = json!({"phase":action});
         self.post(self.updates.view());
         let bus = self.bus.clone();
         std::thread::spawn(move || {
-            let answer = execute(config).unwrap_or_else(|_| json!({"state":"runtime"}));
+            let answer = if config["install"] == true {
+                prepare(config, &bus)
+            } else {
+                execute(config, &bus).unwrap_or_else(|_| json!({"state":"runtime"}))
+            };
             bus.send(EVENT, answer);
         });
     }
@@ -141,6 +407,22 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn retention_bounds() {
+        for days in [
+            json!(-1),
+            json!(0),
+            json!(366),
+            json!(null),
+            json!("7"),
+            json!(1.5),
+        ] {
+            assert_eq!(retention(&json!({"retentionDays":days})), 7);
+        }
+        for days in [1, 14, 365] {
+            assert_eq!(retention(&json!({"retentionDays":days})), days);
+        }
+    }
     #[test]
     fn view_exposes_preferences_but_no_other_settings() {
         let state = State {

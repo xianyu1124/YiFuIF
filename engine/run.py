@@ -715,9 +715,14 @@ def filter_text(text, spoken, cfg):
     return single_line(text)
 
 
+def transfer_progress(key, received, total):
+    emit('progress',text=f'下载 {key} · {received*100//total}% · {received/1e6:.1f} / {total/1e6:.1f} MB',
+         received=received,total=total)
+
+
 def model_task(cfg):
     provider = cfg['_task']
-    model_store.ALLOW_UNVERIFIED_HUB=bool(cfg.get('insecureTls') and provider in ('prepare','prepareTranslation'))
+    model_store.ALLOW_UNVERIFIED_HUB=bool(cfg.get('insecureTls') and provider in ('prepare','downloadModel','prepareTranslation'))
     if provider=='inspect':
         emit('done',hardware=hardware.inspect(cfg))
         return
@@ -738,7 +743,7 @@ def model_task(cfg):
                 emit('done',text='已删除翻译模型 · '+key)
             else:
                 network(cfg)
-                translation_store.install(cfg,key,progress)
+                translation_store.install(cfg,key,progress,transfer=transfer_progress)
                 progress('正在试载模型…')
                 if key in MULTILINGUAL:
                     test=translator_for(dict(cfg,jaZhModel=key),'ja-zh')
@@ -790,8 +795,13 @@ def model_task(cfg):
         if model.model.device!='cuda':
             raise UserError('文件已安装，但 GPU 推理失败，请检查 NVIDIA 驱动')
         emit('done',text='独立 GPU 运行库已安装，GPU 推理验证通过')
-    elif provider == 'prepare':
-        model_store.prepare(cfg,progress)
+    elif provider in ('prepare','downloadModel'):
+        if provider=='downloadModel' and cfg.get('mode') not in model_store.CATALOG:
+            raise UserError('不支持此识别模型，请重新选择')
+        model_store.prepare(cfg,progress,transfer=transfer_progress)
+        if provider=='downloadModel':
+            emit('done',text='识别模型已就绪')
+            return
         progress('正在试载模型…')
         model = whisper(cfg)
         label = '多语种' if model.model.is_multilingual else '英语专用'

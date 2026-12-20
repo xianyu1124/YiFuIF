@@ -199,6 +199,7 @@ fn worker_config(c: &Value) -> Value {
     if let Some(map) = config.as_object_mut() {
         for k in [
             "_books",
+            "_fontFiles",
             "uiLanguage",
             "recordDir",
             "backupDir",
@@ -268,13 +269,16 @@ pub unsafe fn pick(owner: HWND) -> Option<String> {
     pick_kind(owner, false)
 }
 pub unsafe fn pick_kind(owner: HWND, cookie: bool) -> Option<String> {
-    use windows_sys::Win32::UI::Controls::Dialogs::*;
-    let mut path = vec![0u16; 32768];
     let filter = if cookie {
         crate::wide("YouTube Cookies（Netscape 文本）\0*.txt;*.cookies\0\0")
     } else {
         crate::wide("视频与音频\0*.mp4;*.mkv;*.avi;*.mov;*.webm;*.flv;*.mp3;*.wav;*.flac;*.aac;*.m4a;*.ogg;*.wma;*.opus;*.ts\0全部文件\0*.*\0")
     };
+    pick_filtered(owner, &filter)
+}
+pub unsafe fn pick_filtered(owner: HWND, filter: &[u16]) -> Option<String> {
+    use windows_sys::Win32::UI::Controls::Dialogs::*;
+    let mut path = vec![0u16; 32768];
     let mut ofn = OPENFILENAMEW {
         hwndOwner: owner,
         lStructSize: size_of::<OPENFILENAMEW>() as _,
@@ -334,15 +338,16 @@ pub fn protect(data: &[u8], encrypt: bool) -> io::Result<Vec<u8>> {
 pub fn save(c: &Value) -> io::Result<()> {
     let dir = data_dir();
     std::fs::create_dir_all(&dir)?;
-    let tmp = dir.join("settings.new");
     let mut persistent = c.clone();
     if let Some(map) = persistent.as_object_mut() {
         for k in ["insecureTls", "debugMode"] {
             map.remove(k);
         }
     }
-    std::fs::write(&tmp, protect(&serde_json::to_vec(&persistent)?, true)?)?;
-    std::fs::rename(tmp, dir.join("settings.dat"))
+    crate::installer::atomic_new(
+        &dir.join("settings.dat"),
+        &protect(&serde_json::to_vec(&persistent)?, true)?,
+    )
 }
 
 pub fn load() -> Value {
@@ -381,6 +386,21 @@ mod tests {
         assert_eq!(worker["terms"], "東京=Tokyo");
         assert!(!worker.to_string().contains("other=別"));
         assert!(worker.get("uiLanguage").is_none());
+    }
+    #[test]
+    fn large_books_survive_encryption_and_remain_direction_specific() {
+        let text = (0..10000)
+            .map(|i| format!("用語{i}=翻译{i}🐈\n"))
+            .collect::<String>();
+        let settings = serde_json::json!({"from":"ja","to":"zh","service":"local",
+            "useTerms":true,"terms":text,"_books":{"zh-ja":{"terms":"翻译=翻訳"}}});
+        let sealed = super::protect(&serde_json::to_vec(&settings).unwrap(), true).unwrap();
+        let restored: serde_json::Value =
+            serde_json::from_slice(&super::protect(&sealed, false).unwrap()).unwrap();
+        let worker = super::worker_config(&restored);
+        assert_eq!(worker["terms"], text);
+        assert!(worker.get("_books").is_none());
+        assert_eq!(restored["_books"]["zh-ja"]["terms"], "翻译=翻訳");
     }
     #[test]
     fn chat_and_asr_credential_isolation() {

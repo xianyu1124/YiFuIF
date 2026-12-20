@@ -14,6 +14,10 @@
 
 The first stable release is v0.1.0.
 
+**On main · Unreleased**　The source now supports 1–10 caption pairs, independent bold controls, custom fonts, longer samples and an overlay menu. The download still points to the published v0.1.0 build.
+
+Snapping now happens on release. Trackpad input is accumulated and the pin appears on hover. Settings include a proxy switch, model downloads with logs, bulk glossary editing, export and backup, signed updates and rollback.
+
 ## <img src="docs/assets/readme/spark.svg" width="30" align="absmiddle" alt=""> **v0.1.0**
 
 - First stable release. Use local audio or video, system audio, a microphone, or a stream URL.

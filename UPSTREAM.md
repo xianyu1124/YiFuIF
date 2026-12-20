@@ -24,15 +24,15 @@
 | 上游参数 | 状态 | 桌面版行为 | 上游 WebUI 输入 |
 | --- | --- | --- | --- |
 | `URL` | 已接入 | 直播 HTTP(S) 链接、本地文件和电脑设备分别有入口 | `input_type`、`input_url`、`input_file` |
-| `--verify-ssl` | 部分 | 默认验证并且不会对 IP 自动关闭。在网络与登录里可临时跳过模型 API 和固定哈希的 Hugging Face 模型校验，重启恢复。扩展运行库和任意 HF 仓库保持 TLS 校验 | — |
-| `--proxy` | 已接入 | 网络与登录 → 网络代理。系统、直连、手动 HTTP、HTTPS、SOCKS4/4a、SOCKS5/5h，手动代理不接受凭据。推送和下载共用 | `overall_proxy` |
-| `--format` | 已接入 | 音频与断句 → 直播格式与采集间隔。输入 yt-dlp 格式表达式，默认 ba/wa* | `input_format` |
-| `--list-format` | 已接入 | 音频与断句 → 查询直播格式。返回含音频的候选格式及编码，可直接选用，最多 300 项，隐藏真实媒体地址 | — |
-| `--cookies` | 部分 | 网络与登录 → 导入本人 Netscape 文件。YouTube 或指定 HTTPS 直播主机，单站点加密存储，使用期限 1–365 天。不会向不匹配的网站提供会话 | `input_cookies` |
+| `--verify-ssl` | 部分 | 默认验证并且不会对 IP 自动关闭。在网络代理里可临时跳过模型 API 和固定哈希的 Hugging Face 模型校验，重启恢复。扩展运行库和任意 HF 仓库保持 TLS 校验 | — |
+| `--proxy` | 已接入 | 网络代理。系统、直连、手动 HTTP、HTTPS、SOCKS4/4a、SOCKS5/5h，手动代理不接受凭据。推送和下载共用 | `overall_proxy` |
+| `--format` | 已接入 | 音频输入 → 直播格式与采集间隔。输入 yt-dlp 格式表达式，默认 ba/wa* | `input_format` |
+| `--list-format` | 已接入 | 音频输入 → 查询直播格式。返回含音频的候选格式及编码，可直接选用，最多 300 项，隐藏真实媒体地址 | — |
+| `--cookies` | 部分 | 网站登录 → 导入本人 Netscape 文件。YouTube 或指定 HTTPS 直播主机，单站点加密存储，使用期限 1–365 天。不会向不匹配的网站提供会话 | `input_cookies` |
 | `--input-proxy` | 共用 | 直播解析、HLS 清单与媒体流使用统一网络代理 | `input_proxy` |
-| `--manifest-proxy-interval` | 已接入 | 音频与断句 → HLS 刷新间隔。0–60 秒，默认 2 秒，0 关闭限频 | — |
+| `--manifest-proxy-interval` | 已接入 | 音频输入 → HLS 刷新间隔。0–60 秒，默认 2 秒，0 关闭限频 | — |
 | `--device-index` | 已接入 | 分别选择 WASAPI 播放回录与麦克风设备，按特征解析当前设备编号 | — |
-| `--device-recording-interval` | 已接入 | 音频与断句 → 设备采集间隔。0.032–1 秒，默认 0.16 秒 | `device_rec_interval` |
+| `--device-recording-interval` | 已接入 | 音频输入 → 设备采集间隔。0.032–1 秒，默认 0.16 秒 | `device_rec_interval` |
 | `--list-devices` | 已接入 | 音频设备面板列出 WASAPI 回录与输入设备并支持刷新 | — |
 | `--mic` | 已接入 | 电脑声音或麦克风可切换 | `audio_source` |
 
@@ -56,12 +56,12 @@
 | `--model` | 已接入 | 按所选引擎选择模型。Faster-Whisper 支持 11 个目录项和本机模型。原生 Whisper、SimulStreaming 支持 12 种型号，HF 支持手动填写仓库 ID | `model_size` |
 | `--language` | 已接入 | 自动检测及 Whisper 的 100 种源语言代码，识别支持范围受具体模型影响。粤语为 yue，目标栏沿用原有繁体中文选项 | `language` |
 | `--use-faster-whisper` | 已接入 | 本地识别即 Faster-Whisper。另有原生 Whisper 和 SimulStreaming 下的可选 Faster-Whisper 编码器 | `whisper_backend` |
-| `--use-simul-streaming` | 已接入 | 识别与 GPU → SimulStreaming。可选 CPU 扩展，分段内逐块解码，整段完成后显示。不会在说话过程中预发不稳定文本 | — |
+| `--use-simul-streaming` | 已接入 | 语音识别 → SimulStreaming。可选 CPU 扩展，分段内逐块解码，整段完成后显示。不会在说话过程中预发不稳定文本 | — |
 | `--use-openai-transcription-api` | 已接入 | 设置中可切换本地识别与 OpenAI 转写 | — |
 | `--openai-transcription-api-key` | 已接入 | 独立密钥支持英文逗号轮换，可选择留空时继承 OpenAI 翻译密钥。兼容转写地址不继承 | `openai_transcription_api_key` |
 | `--openai-transcription-base-url` | 已接入 | 选择兼容接口后单独填写转写基础地址，自动追加 /audio/transcriptions。HTTPS 或本机回环 HTTP | `openai_transcription_base_url` |
 | `--openai-transcription-model` | 已接入 | 可选预设、手动输入或主动获取接口候选列表。默认 whisper-1 | `openai_transcription_model` |
-| `--use-hf-asr` | 部分 | 识别与 GPU → HF ASR。Transformers CPU 管线，仅公开且具备 safetensors 的兼容模型。不运行仓库的自定义代码 | `hf_model_name` |
+| `--use-hf-asr` | 部分 | 语音识别 → HF ASR。Transformers CPU 管线，仅公开且具备 safetensors 的兼容模型。不运行仓库的自定义代码 | `hf_model_name` |
 | `--transcription-filters` | 已接入 | 识别参数与术语 → 排序输入框或过滤开关。支持 emoji_filter、symbol_filter、repetition_filter、chinese_filter、english_filter、japanese_filter，重复检查分块 512 字 | `filter_emoji`、`filter_repetition` |
 | `--language-based-filter` | 已接入 | 按语言过滤可关闭，默认开启 | `filter_language_based` |
 | `--transcription-keywords` | 已接入 | 识别术语用于初始提示或 API prompt，gpt-transcribe 传 keywords。HF 由模型管线决定，桌面端不向其传入提示 | `transcription_keywords` |
@@ -97,9 +97,9 @@
 
 | 上游参数 | 状态 | 桌面版行为 | 上游 WebUI 输入 |
 | --- | --- | --- | --- |
-| `--output-timestamps` | 已接入 | 保存与备份 → 附加时间戳，作用于实时 TXT 和推送。原始 SRT 与 Markdown 继续保留时间轴 | `show_timestamps` |
+| `--output-timestamps` | 已接入 | 导出与备份 → 附加时间戳，作用于实时 TXT 和推送。原始 SRT 与 Markdown 继续保留时间轴 | `show_timestamps` |
 | `--show-transcribe-result` | 已接入 | 字幕样式 → 仅显示译文。作用于悬浮窗、实时 TXT 和推送，历史仍保留双语 | `hide_transcription` |
-| `--output-file-path` | 部分 | 保存与备份 → 记录目录 + TXT 文件名或译文 SRT 文件名。SRT 始终保留时间轴，重名自动另存，不允许覆盖原文件或输入目录穿越路径 | `output_file` |
+| `--output-file-path` | 部分 | 导出与备份 → 记录目录 + TXT 文件名或译文 SRT 文件名。SRT 始终保留时间轴，重名自动另存，不允许覆盖原文件或输入目录穿越路径 | `output_file` |
 | `--cqhttp-url` | 已接入 | 推送到聊天工具 → CQHTTP 发送地址。支持 HTTPS 或本机回环 HTTP，可附 group_id、user_id、message_type，自动转义消息 | `cqhttp_url` |
 | `--cqhttp-token` | 已接入 | 选填，使用 Bearer 头。更改接收地址时清除旧令牌 | `cqhttp_token` |
 | `--discord-webhook-url` | 已接入 | Discord 官方 Webhook 地址，加密保存，禁用自动提及 | `discord_hook` |

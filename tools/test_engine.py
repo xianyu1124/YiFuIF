@@ -263,7 +263,9 @@ class ModelTests(unittest.TestCase):
                   'files':{'model.bin':[len(payload),hashlib.sha256(payload).hexdigest()]}}
             with patch.dict(packs.PACKS,{'ab-cd':spec}),patch.object(model_store,'download') as download:
                 download.side_effect=lambda url,dest,*args,**kw:dest.write_bytes(payload)
-                folder=packs.install(cfg,'ab-cd',lambda _:None)
+                transfers=[]
+                folder=packs.install(cfg,'ab-cd',lambda _:None,transfer=lambda *args:transfers.append(args))
+                self.assertEqual(transfers[-1],('ab-cd',len(payload),len(payload)))
                 self.assertTrue(packs.ready(cfg,'ab-cd',True))
                 packs.install(cfg,'ab-cd',lambda _:None)
                 download.assert_called_once()
@@ -356,6 +358,55 @@ class ModelTests(unittest.TestCase):
                 self.assertIn('vocabulary.json',spec['files'])
         with patch.object(model_store.urllib.request,'build_opener',side_effect=AssertionError):
             model_store.prepare({'mode':'tiny'},lambda _:None)
+
+    def test_download_progress_uses_whole_model_and_does_not_load_it(self):
+        # The first file is already valid, the second resumes from a partial range.
+        header=b'fixture'
+        payload=bytes(range(256))*9000
+        total=len(header)+len(payload)
+        spec={'repo':'test/fixture','revision':'local',
+              'files':{'config.json':[len(header),hashlib.sha256(header).hexdigest()],
+                       'model.bin':[len(payload),hashlib.sha256(payload).hexdigest()]}}
+        class Response(io.BytesIO):
+            status=206
+            def __init__(self,req,timeout):
+                start,end=map(int,req.get_header('Range').split('=')[1].split('-'))
+                super().__init__(payload[start:end+1])
+                self.headers={'Content-Range':f'bytes {start}-{end}/{len(payload)}'}
+        events=[]
+        with tempfile.TemporaryDirectory(dir=ROOT) as tmp, patch.dict(model_store.CATALOG,{'small':spec}), \
+                patch.object(model_store.urllib.request,'build_opener') as opener, \
+                patch.object(run,'emit',side_effect=lambda k,**m:events.append(dict(kind=k,**m))), \
+                patch.object(run,'network') as network, patch.object(run,'whisper') as load:
+            cfg={'_task':'downloadModel','mode':'small','modelCache':tmp,'proxyMode':'direct'}
+            path=model_store.folder(cfg)
+            path.mkdir(parents=True)
+            (path/'config.json').write_bytes(header)
+            (path/'model.bin.luma-part').write_bytes(payload[:12345])
+            opener.return_value.open.side_effect=Response
+            run.model_task(cfg)
+            network.assert_called_once_with(cfg)
+            load.assert_not_called()
+            samples=[(m['received'],m['total']) for m in events if 'received' in m]
+            self.assertEqual(samples[0],(len(header)+12345,total))
+            self.assertEqual(samples[-1],(total,total))
+            self.assertEqual(sorted(samples),samples)
+            self.assertEqual(events[-1]['kind'],'done')
+            self.assertEqual((path/'model.bin').read_bytes(),payload)
+            opener.reset_mock()
+            run.model_task(cfg)
+            opener.assert_not_called()
+            with self.assertRaises(run.UserError):
+                run.model_task(dict(cfg,mode='folder'))
+
+    def test_download_progress_rate_and_final_event(self):
+        seen=[]
+        with patch.object(model_store.time,'monotonic',return_value=5):
+            report=model_store.transfer_report('base',10000,self.fail,lambda _,n,total:seen.append((n,total)))
+            for n in range(10001):
+                report(n)
+            report(10000)
+        self.assertEqual(seen,[(0,10000),(10000,10000)])
 
     def test_resume_and_corrupt_download(self):
         data = bytes(range(256))*18000
@@ -496,6 +547,23 @@ class HardwareAndTermsTests(unittest.TestCase):
         for invalid in ('bad','a=a\nA=b','key=','='+'a'*100,'\tbad'):
             with self.assertRaises(run.UserError):
                 run.Glossary({'terms':invalid})
+
+    def test_large_dictionary_and_dense_sentences(self):
+        terms=''.join(f'用語{i:05d}=术语{i:05d}🐈\n' for i in range(10000))
+        glossary=run.Glossary({'terms':terms+'sky=天空\nSky Lake=天湖\nC++=编程语言'})
+        self.assertEqual(glossary.apply('用語00120、用語09999 Sky LAKE C++ skyline'),
+                         '术语00120🐈、术语09999🐈 天湖 编程语言 skyline')
+        text='、'.join(f'用語{i:05d}' for i in range(50))
+        self.assertEqual(glossary.apply(text),'、'.join(f'术语{i:05d}🐈' for i in range(50)))
+        hint=glossary.instruction('用語09999')
+        self.assertIn('术语09999',hint)
+        self.assertNotIn('术语00120',hint)
+        with self.assertRaisesRegex(run.UserError,'10001'):
+            run.Glossary({'terms':terms+'用語09999=重复'})
+        with self.assertRaises(run.UserError):
+            run.Glossary({'terms':'a'*81+'=b'})
+        with self.assertRaises(run.UserError):
+            run.Glossary({'terms':'a='+'b'*121})
 
     def test_glossary_context(self):
         g=run.Glossary({'terms':'meeting=项目例会\nweather=天气'})

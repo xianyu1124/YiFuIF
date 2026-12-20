@@ -225,6 +225,8 @@ fn tray_and_opacity() {
             id: 0,
             cfg: json!({"tray":true}),
             overlay: Overlay::new(sub, h),
+            fonts: Default::default(),
+            preview_example: None,
             status: json!({}),
             latest: None,
             active: Value::Null,
@@ -345,7 +347,64 @@ fn tray_and_opacity() {
         let multi = bounds(sub);
         assert!(multi.bottom - multi.top > single.bottom - single.top);
         std::fs::copy(".checks/overlay.bmp", ".checks/multiline.bmp").unwrap();
-        overlay::proc(sub, WM_MOUSEWHEEL, 120usize << 16, 0);
+        app.cfg["pairs"] = json!(10);
+        app.cfg["sizeA"] = json!(12);
+        app.cfg["sizeB"] = json!(12);
+        app.cfg["boldA"] = json!(true);
+        app.cfg["boldB"] = json!(false);
+        app.receive(0, json!({"kind":"previewExample","index":0}));
+        assert_eq!(app.overlay.history.len(), 9);
+        assert!(examples()[0].contains(&app.overlay.lines[0]));
+        let full = bounds(sub);
+        let monitor = overlay::work(&full);
+        assert!(full.top >= monitor.top && full.bottom <= monitor.bottom);
+        app.cfg["pairs"] = json!(1);
+        app.cfg["sizeA"] = json!(21);
+        app.cfg["sizeB"] = json!(29);
+        app.cfg["from"] = json!("ja");
+        app.cfg["to"] = json!("zh");
+        app.cfg["boldB"] = json!(true);
+        app.cfg["autoWidth"] = json!(false);
+        app.cfg["width"] = json!(820);
+        app.draw();
+        assert_eq!(app.overlay.lines[0], examples()[0][2]);
+        assert_eq!(app.overlay.lines[1], examples()[0][1]);
+        app.latest = Some(json!({"a":"previous","b":"历史"}));
+        app.cfg["translationOnly"] = json!(true);
+        app.draw();
+        assert!(app.overlay.lines[0].is_empty());
+        assert_eq!(app.overlay.lines[1], examples()[0][1]);
+        app.latest = None;
+        app.cfg["translationOnly"] = json!(false);
+        app.draw();
+        let plain = std::fs::read(".checks/overlay.bmp").unwrap();
+        std::fs::copy(".checks/overlay.bmp", ".checks/overlay-long.bmp").unwrap();
+        overlay::proc(sub, WM_MOUSEMOVE, 0, 0);
+        app.paint();
+        let hovered = std::fs::read(".checks/overlay.bmp").unwrap();
+        assert_ne!(plain.len(), 0);
+        assert!(plain != hovered);
+        std::fs::copy(".checks/overlay.bmp", ".checks/overlay-pin.bmp").unwrap();
+        overlay::proc(sub, 0x02a3, 0, 0);
+        app.paint();
+        assert!(std::fs::read(".checks/overlay.bmp").unwrap() == plain);
+        overlay::proc(sub, WM_NCRBUTTONUP, 0, 0);
+        let mut context = MSG::default();
+        let mut menu = false;
+        while PeekMessageW(&mut context, h, WAKE, WAKE, PM_REMOVE) != 0 {
+            if context.wParam == OVERLAY_MENU {
+                menu = true;
+            }
+        }
+        assert!(menu);
+        app.cfg["boldA"] = json!(false);
+        app.cfg["boldB"] = json!(false);
+        app.draw();
+        assert!(std::fs::read(".checks/overlay.bmp").unwrap() != plain);
+        for _ in 0..8 {
+            overlay::proc(sub, WM_MOUSEWHEEL, 15usize << 16, 0);
+        }
+        overlay::proc(sub, WM_TIMER, overlay::WHEEL_FRAME, 0);
         let mut wheel = MSG::default();
         let mut delivered = false;
         while PeekMessageW(&mut wheel, h, WAKE, WAKE, PM_REMOVE) != 0 {

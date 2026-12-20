@@ -2,13 +2,13 @@ const {chromium}=require('playwright-core');
 const fs=require('node:fs');
 const assert=require('node:assert/strict');
 const read=f=>fs.readFileSync('ui/'+f,'utf8');
-const html=read('index.html').replace('<!--ICON-->',read('icon.svg')).replace('/*STYLE*/',read('style.css')).replace('/*LANGUAGE*/',read('locale.js')).replace('/*APP*/',read('app.js'));
+const html=read('index.html').replace('<!--ICON-->',read('icon.svg')).replace('/*STYLE*/',read('style.css')).replace('/*LANGUAGE*/',read('locale.js')).replace('/*EXAMPLES*/',read('examples.json')).replace('/*APP*/',read('app.js'));
 const manifest=JSON.parse(fs.readFileSync('engine/models.json','utf8'));
 const items=Object.fromEntries(Object.entries(manifest).map(([id,spec])=>[id,{ready:id==='tiny',size:Object.values(spec.files).reduce((n,[size])=>n+size,0)}]));
 const out='.checks/layout';
 fs.mkdirSync(out,{recursive:true});
 (async()=>{
- const browser=await chromium.launch({executablePath:process.env.EDGE_EXE||'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',headless:true});
+ const browser=await chromium.launch({executablePath:process.env.EDGE_EXE||'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',headless:true,ignoreDefaultArgs:['--hide-scrollbars']});
  const errors=[],views=[];
  try{
   for(const scale of [1,1.5,2]){
@@ -28,10 +28,10 @@ fs.mkdirSync(out,{recursive:true});
    },items);
    for(const [width,height] of [[320,430],[375,380],[420,500],[484,503],[570,400],[620,615],[760,699],[980,720],[1280,800],[1440,900]]){
     await page.setViewportSize({width,height});
-    for(const tab of ['main','style','multi','engine','models','custom','advanced','folder','pack','hardware','missingGPU','installing','terms','only','cache','live','network','storage','records','logs','logWide','longText','url']){
+    for(const tab of ['main','style','multi','engine','models','custom','advanced','folder','pack','hardware','missingGPU','installing','terms','only','cache','live','network','accounts','storage','records','logs','logWide','longText','url']){
       await page.evaluate(t=>{
         window.receive({kind:'init',config:{pairs:t==='multi'?5:1,alignA:t==='multi'?'left':'center',alignB:t==='multi'?'right':'center',source:t==='live'?'file':t==='url'?'url':'system',tray:true,service:t==='custom'?'custom':'local',asr:t==='custom'?'api':'local',gptKey:null,from:'en',to:'zh',sizeA:21,sizeB:29},show:false,state:{kind:'state',running:t==='live',text:t==='live'?'测试提示 '.repeat(12):'就绪'},active:t==='live'?{source:'system'}:null,latest:null,tab:t==='multi'?'style':t==='custom'?'engine':['live','url'].includes(t)?'main':t});
-        section(['network','storage'].includes(t)?t:['custom','pack'].includes(t)?'services':['models','advanced','folder'].includes(t)?'models':'general');
+        section(['network','accounts','storage'].includes(t)?t:['custom','pack'].includes(t)?'services':['models','advanced','folder'].includes(t)?'models':'general');
         cfg.mode=t==='folder'?'folder':'tiny';cfg.service=t==='pack'?'pack':cfg.service;
         if(['models','advanced','folder','pack'].includes(t))chooseTab('engine');
         if(t==='folder'||t==='pack'){
@@ -47,28 +47,28 @@ fs.mkdirSync(out,{recursive:true});
         Object.assign(machine.gpu,{available:!missing,missing:missing?['cublas64_12.dll','cublasLt64_12.dll']:[],downloadBytes:missing?563660944:0,reason:missing?'待安装或修复 · 2 个组件':'CUDA · FP16'});
         benchmarking=false;
         if(missing){
-          chooseTab('engine');section('models');refresh();
+          chooseTab('engine');section('performance');refresh();
           if(t==='installing')taskState({busy:true,task:'gpuInstall',text:'下载 cuBLAS · 35% · 197.3 / 563.7 MB'})
         }
         if(t==='hardware'||t==='cache'){
-          chooseTab('engine');section('models');
+          chooseTab('engine');section(t==='cache'?'library':'performance');
           cfg.lastBenchmark={mode:'tiny',device:'cpu',speed:19.89,average:251,first:291,load:517,memory:166};
           refresh()
         }
         if(t==='advanced'){
           cfg.asr='speech';cfg.service='gemini';cfg.speechKey=null;cfg.geminiKey=null;
-          $('#asrDetails').open=$('#advancedTranslation').open=$('#modelFiles').open=true;
+          $('#asrDetails').open=$('#advancedTranslation').open=true;
           $('#profileEditor').hidden=false;refresh();
         }else{
-          $('#asrDetails').open=$('#advancedTranslation').open=$('#modelFiles').open=false;$('#profileEditor').hidden=true
+          $('#asrDetails').open=$('#advancedTranslation').open=false;$('#profileEditor').hidden=true
         }
         toggleLog(t==='logs'||t==='logWide');
-        if(t==='cache'){$('#modelFiles').open=true;$('#modelFiles').scrollIntoView({block:'center'})}
+        if(t==='cache'){$('#modelFiles').scrollIntoView({block:'center'})}
         if(t==='hardware')$('#benchResults').scrollIntoView({block:'center'});
         if(t==='longText'){chooseTab('style');cfg.autoWidth=false;cfg.width=380;refresh();window.receive({kind:'caption',a:'Long identifiers '+('abcdef'.repeat(31)),b:'河畔的小路一直通往远方的山谷。'.repeat(5),start:0,end:2900})}else{cfg.autoWidth=true;refresh()}
         if(t==='logs'||t==='records')state({text:'正在识别',running:true});
         if(t==='storage')window.receive({kind:'paths',records:'D:/LumaCaption/Data/Records',backups:'D:/LumaCaption/Data/Backups',data:'D:/LumaCaption/Data'});
-        if(['network','storage'].includes(t)){chooseTab('engine')}
+        if(['network','accounts','storage'].includes(t)){chooseTab('engine')}
         if(t==='multi'){cfg.sizeA=21;cfg.sizeB=29;refresh()}
         if(t==='network'){cfg.proxyMode='manual';refresh()}
         if(['logs','records','logWide'].includes(t)){
@@ -172,6 +172,7 @@ fs.mkdirSync(out,{recursive:true});
    await page.evaluate(()=>window.receive({kind:'profileLoaded',config:{service:'pack',asr:'local',mode:'folder',packFrom:'ja',packTo:'en'}}));
    assert.deepEqual(await page.evaluate(()=>[cfg.mode,cfg.from,cfg.to]),['folder','ja','en']);
    await page.evaluate(()=>window.receive({kind:'profileLoaded',config:{service:'local',asr:'local',mode:'tiny',from:'en',to:'zh'}}));
+   await page.locator('[data-section=performance]').click();
    await page.locator('#recommend').click();
    assert.deepEqual(await page.evaluate(()=>[cfg.mode,cfg.accelerator]),['tiny.en','cpu']);
    await page.locator('#upgradeModel').click();
@@ -193,7 +194,7 @@ fs.mkdirSync(out,{recursive:true});
    assert.ok(await page.locator('#start').isEnabled());
    await page.evaluate(()=>{machine.gpu.available=true;machine.gpu.missing=[];refresh()});
    assert.ok(await page.locator('#installGPU').isHidden());
-   await page.locator('#gpuSettings summary').click();
+   assert.ok(await page.locator('#gpuQuant').isVisible());
    await page.locator('#gpuQuant').click();
    assert.equal(await page.evaluate(()=>cfg.gpuInt8),true);
    await page.locator('[data-section=audio]').click();
@@ -236,6 +237,28 @@ fs.mkdirSync(out,{recursive:true});
    assert.equal(await page.evaluate(()=>output.scrollTop),0);
    await page.locator('#followLog').click();
    assert.ok(await page.evaluate(()=>output.scrollTop>0));
+
+   // A long list used to push the footer outside the viewport just above
+   // 530 px, while shorter windows could not toggle the expanded pane.
+   await page.locator('#expandLog').click();
+   for(const [width,height] of [[320,360],[375,480],[760,529],[760,530],[760,531],[810,740],[980,910]]){
+    await page.setViewportSize({width,height});
+    for(const expanded of [false,true]){
+     if(expanded)await page.locator('#expandLog').click();
+     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+     const dimensions=await page.evaluate(()=>{
+      const main=document.querySelector('main'),footer=document.querySelector('footer');
+      return [!!main.offsetHeight,footer.getBoundingClientRect().bottom-innerHeight,
+              output.clientHeight,output.scrollHeight-output.clientHeight-output.scrollTop,
+              document.body.scrollHeight-innerHeight,follow]
+     });
+     assert.equal(dimensions[0],!expanded);
+     assert.ok(Math.abs(dimensions[1])<=1&&dimensions[2]>32&&Math.abs(dimensions[3])<=1&&dimensions[4]<=1&&dimensions[5],
+               JSON.stringify({scale,width,height,expanded,dimensions}));
+     if(expanded)await page.locator('#expandLog').click()
+    }
+   }
+   await page.setViewportSize({width:810,height:740});
    await page.keyboard.press('Escape');
    assert.ok(await page.locator('#logDrawer').isHidden());
    await page.locator('[data-tab=style]').click();
@@ -246,6 +269,26 @@ fs.mkdirSync(out,{recursive:true});
      await page.locator('[data-key=motion]').selectOption(mode);
      assert.equal(await page.evaluate(()=>getComputedStyle(document.querySelector('.lineA')).animationName),name)
    }
+
+   // On small screens the transition from no scrollbar to a classic scrollbar
+   // must not reflow the control, even at the old bottom of the page.
+   await page.setViewportSize({width:360,height:560});
+   await page.evaluate(()=>{
+     chooseTab('engine');section('audio');
+     document.querySelector('#streamOptions').open=false;
+   });
+   const summary=page.locator('#streamOptions summary');
+   const before=await summary.boundingBox();
+   await summary.click();
+   const opened=await summary.boundingBox();
+   assert.ok(Math.abs(before.width-opened.width)<=1&&Math.abs(before.x-opened.x)<=1);
+   await summary.evaluate(el=>el.scrollIntoView({block:'center'}));
+   const anchored=await summary.boundingBox();
+   await summary.click();
+   const closed=await summary.boundingBox();
+   assert.ok(Math.abs(anchored.y-closed.y)<=1);
+   await page.evaluate(()=>document.querySelector('main').scrollTop=0);
+   await page.waitForFunction(()=>!document.querySelector('#settingsContent').style.minHeight);
    await page.close();
   }
  }finally{await browser.close()}

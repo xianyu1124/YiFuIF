@@ -24,3 +24,6 @@ engine/stream_translator_gpt/simul_streaming/simul_whisper/whisper/LICENSE.
 
 Models, runtimes, codecs and dependencies are separately licensed.
 See NOTICE.md for references. No endorsement by upstream projects is implied.
+
+Font metadata parsing uses ttf-parser (MIT OR Apache-2.0).
+https://github.com/harfbuzz/ttf-parser

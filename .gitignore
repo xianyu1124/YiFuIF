@@ -36,6 +36,7 @@
 !/ui/
 !/ui/*.html
 !/ui/*.js
+!/ui/examples.json
 !/ui/*.css
 !/ui/icon.svg
 !/ui/Luma.ico

@@ -1,5 +1,181 @@
 'use strict';
 const labels={
+ "音频输入": [
+  "Audio input",
+  "音声入力"
+ ],
+ "字幕断句": [
+  "Segmentation",
+  "字幕の区切り"
+ ],
+ "聊天推送": [
+  "Chat delivery",
+  "チャット送信"
+ ],
+ "硬件与 GPU": [
+  "Hardware & GPU",
+  "ハードウェアと GPU"
+ ],
+ "模型管理": [
+  "Model library",
+  "モデル管理"
+ ],
+ "管理翻译模型": [
+  "Manage translation models",
+  "翻訳モデルを管理"
+ ],
+ "已启用": [
+  "Enabled",
+  "有効"
+ ],
+ "推送格式": [
+  "Message format",
+  "送信形式"
+ ],
+ "时间戳也用于 TXT。仅显示译文会同步影响悬浮窗和 TXT，双语记录不变。": [
+  "Timestamps also apply to TXT files. Translation only also affects the overlay and TXT files. History retains both languages.",
+  "タイムスタンプは TXT にも反映されます。「訳文のみ」は字幕ウィンドウと TXT にも適用されます。履歴には原文と訳文の両方が残ります。"
+ ],
+ "选择本地识别后，可设置加速方式并测试模型性能。": [
+  "Select local speech recognition to configure acceleration and benchmark a model.",
+  "ローカル音声認識を選ぶと、高速化の設定とモデルの性能テストができます。"
+ ],
+ "模型文件缺失或不完整，请在「设置 → 语音识别」下载或修复": [
+  "Download or repair missing model files in Settings → Speech recognition.",
+  "モデルファイルが不足しています。「設定 → 音声認識」でダウンロードまたは修復してください。"
+ ],
+ "版本回滚": [
+  "Version rollback",
+  "バージョンの復元"
+ ],
+ "保存天数": [
+  "Save",
+  "保存"
+ ],
+ "仅保留上一次切换前的程序文件，可设置 1 至 365 天。到期后自动清理。": [
+  "Only the previous version is saved. Keep it for 1–365 days before automatic removal.",
+  "切り替え前のバージョンを 1 つだけ保存します。保存期間は 1～365 日で、期限を過ぎると自動的に削除されます。"
+ ],
+ "回滚到此版本": [
+  "Roll back",
+  "このバージョンに戻す"
+ ],
+ "正在校验本地备份…": [
+  "Verifying the local backup…",
+  "ローカルバックアップを検証しています…"
+ ],
+ "发布者数字签名缺失或无效，已停止更新。": [
+  "Update stopped. The publisher’s signature is missing or invalid.",
+  "発行元のデジタル署名がないか、無効なため、更新を中止しました。"
+ ],
+ "备份已过期、损坏或不可用，当前版本未更改。": [
+  "The backup has expired, is damaged or is unavailable. The current version is unchanged.",
+  "バックアップが期限切れ、破損、または利用できない状態です。現在のバージョンに変更はありません。"
+ ],
+ "请退出并重新打开程序，以完成上次更新的恢复。": [
+  "Quit and reopen the app to finish recovering the previous update.",
+  "前回の更新の復旧を完了するには、アプリを終了して再度開いてください。"
+ ],
+ "回滚完成，已自动重启。": [
+  "Rollback complete. The app has restarted.",
+  "以前のバージョンに戻し、再起動しました。"
+ ],
+ "无法验证本地备份": [
+  "Could not verify the local backup",
+  "バックアップを検証できません"
+ ],
+ "上一个版本": [
+  "Previous version",
+  "前のバージョン"
+ ],
+ "到期时间": [
+  "Expires",
+  "有効期限"
+ ],
+ "备份已过期": [
+  "Backup expired",
+  "保存期限切れ"
+ ],
+ "回滚后将重启程序，保留当前设置、模型、词典和记录。": [
+  "The app will restart. Your current settings, models, glossaries and history will be kept.",
+  "復元後にアプリを再起動します。現在の設定、モデル、用語集、履歴は保持されます。"
+ ],
+ "缩短保存期限会立即删除现有版本备份。仍要保存吗？": [
+  "This shorter period will delete your existing version backup immediately. Continue?",
+  "保存期間を短くすると、現在のバックアップがすぐに削除されます。続けますか？"
+ ],
+ "确认回滚并重启": [
+  "Roll back and restart",
+  "復元して再起動"
+ ],
+ "保存并清理": [
+  "Save and delete backup",
+  "保存してバックアップを削除"
+ ],
+ "一键更新并重启": [
+  "Update and restart",
+  "更新して再起動"
+ ],
+ "仅下载": [
+  "Download only",
+  "ダウンロードのみ"
+ ],
+ "点击更新后将自动下载、校验并重启。保留设置、模型、词典和记录。启动失败时自动恢复旧版。": [
+  "The app will download, verify and restart. Settings, models, glossaries and history stay in place. If startup fails, the previous version is restored.",
+  "ダウンロードと検証の後、自動で再起動します。設定、モデル、用語集、履歴は保持され、起動に失敗した場合は旧版に戻ります。"
+ ],
+ "启动时及每 6 小时检查 GitHub，只有点击更新才会安装。": [
+  "Checks GitHub at startup and every 6 hours. Installation requires your click.",
+  "起動時と 6 時間ごとに GitHub を確認します。手動で更新を選ぶまでインストールしません。"
+ ],
+ "正在准备更新…": [
+  "Preparing update…",
+  "更新を準備しています…"
+ ],
+ "正在下载更新…": [
+  "Downloading update…",
+  "更新をダウンロードしています…"
+ ],
+ "正在校验更新包…": [
+  "Verifying the package…",
+  "更新パッケージを検証しています…"
+ ],
+ "正在解压更新…": [
+  "Unpacking the update…",
+  "更新ファイルを展開しています…"
+ ],
+ "正在核对程序文件…": [
+  "Checking application files…",
+  "アプリのファイルを確認しています…"
+ ],
+ "已校验，即将自动重启…": [
+  "Verified. Restarting…",
+  "検証が完了しました。再起動します…"
+ ],
+ "正在检查程序能否正常启动…": [
+  "Checking startup…",
+  "アプリの起動を確認しています…"
+ ],
+ "更新成功，已自动重启。": [
+  "Updated and restarted successfully.",
+  "更新と再起動が完了しました。"
+ ],
+ "更新未完成，已恢复旧版。请检查运行日志。": [
+  "Update failed. The previous version was restored. See the log for details.",
+  "更新できなかったため旧版に戻しました。ログをご確認ください。"
+ ],
+ "请先结束翻译或等待模型、备份和导出任务完成，再点击更新。": [
+  "Stop translation or wait for model tasks, backup and export to finish, then try again.",
+  "翻訳を停止し、モデルの処理、バックアップ、書き出しの完了後にもう一度更新してください。"
+ ],
+ "保存路径与程序文件夹重叠，请先将数据移到独立目录。": [
+  "A storage path overlaps an application folder. Move your data to a separate folder first.",
+  "保存先がアプリのフォルダーと重なっています。先にデータを別のフォルダーに移動してください。"
+ ],
+ "更新进度": [
+  "Update progress",
+  "更新の進行状況"
+ ],
  "自动保存译文 SRT":["Auto-save translated SRT","訳文のみの SRT を自動保存"],
  "译文文件名（可选）":["SRT filename (optional)","SRT ファイル名（任意）"],
  "请先启用翻译服务，再保存译文 SRT。":["Enable translation to save translated subtitles.","訳文を保存するには、翻訳を有効にしてください。"],
@@ -151,7 +327,15 @@ const labels={
  "机器人令牌":["Bot token","ボットトークン"],
  "会话 ID":["Chat ID","チャット ID"],
  "多个密钥用英文逗号分隔，每次请求依次切换。":["Separate keys with commas to rotate per request.","複数のキーは半角カンマで区切ると順に使用します。"],
- "直播、下载、模型接口和推送共用代理。支持 HTTP、HTTPS、SOCKS4 与 SOCKS5，请填写端口。":["One proxy for streams, downloads, APIs and messages. Use HTTP, HTTPS, SOCKS4 or SOCKS5 with a port.","配信・ダウンロード・API・送信に共通のプロキシです。HTTP、HTTPS、SOCKS4、SOCKS5 とポートを指定します。"],
+ "代理":["Proxy","プロキシ"],
+ "代理设置":["Proxy settings","プロキシ設定"],
+ "系统":["System","システム"],
+ "手动":["Manual","手動"],
+ "连接方式":["Connection mode","接続方法"],
+ "手动代理地址":["Manual proxy address","手動プロキシのアドレス"],
+ "直播、模型下载、识别与翻译接口、聊天推送和软件更新共用此设置。":["This setting applies to streams, model downloads, speech and translation APIs, chat delivery and software updates.","配信、モデルのダウンロード、音声認識・翻訳 API、チャットへの送信、ソフトウェア更新に共通の設定です。"],
+ "支持 HTTP、HTTPS、SOCKS4 和 SOCKS5。请填写端口，勿包含账号或密码。切换模式会保留地址。":["Use HTTP, HTTPS, SOCKS4 or SOCKS5 with a port and no credentials. Your address is saved when you switch modes.","HTTP、HTTPS、SOCKS4、SOCKS5 に対応しています。ポートは必須です。ユーザー名やパスワードは含めないでください。モードを切り替えてもアドレスは保持されます。"],
+ "点击「应用切换」后，当前翻译才会使用新的代理设置。":["Select “Apply” to use these settings for the current translation.","現在の翻訳に新しい設定を反映するには「適用」を選択してください。"],
  "证书与兼容性":["Certificates and compatibility","証明書と互換性"],
  "跳过模型接口证书校验":["Skip API certificate checks","API 証明書の検証を省略"],
  "仅限可信测试环境，会有内容和密钥泄露风险。重启后恢复校验。":["Trusted test environments only. Data and keys could be exposed. Verification resumes on restart.","信頼できるテスト環境専用です。キーと内容の漏えいに注意してください。再起動で検証に戻ります。"],
@@ -204,7 +388,7 @@ const labels={
  "已找到，待校验":["Detected, not verified","検出済み・未検証"],
  "检测到 NVIDIA 显卡，驱动未安装或不可用":["NVIDIA adapter detected, driver missing or unavailable","NVIDIA GPU を検出しましたが、ドライバーを使用できません"],
  "GPU 组件已找到，首次使用时校验":["GPU files detected. Verified on first use.","GPU ファイルを検出。初回使用時に検証します。"],
- "本地推理组件缺失或损坏，请到「设置 → 识别与 GPU」一键修复":["Repair the inference runtime under Settings → Speech & GPU.","「設定 → 認識と GPU」で推論ランタイムを修復してください。"],
+ "本地推理组件缺失或损坏，请到「设置 → 硬件与 GPU」一键修复":["Repair the inference runtime under Settings → Hardware & GPU.","「設定 → ハードウェアと GPU」で推論ランタイムを修復してください。"],
  "点击穿透":["Click-through","クリック透過"],
  "隐藏图钉，让鼠标操作下方窗口。可在此处或托盘菜单关闭。":["Hide the pin and pass clicks to the window underneath. Turn off here or from the tray.","ピンを隠し、背面を直接操作できます。ここかトレイメニューで解除できます。"],
  "导出字幕与文本":["Export captions and text","字幕・テキストの書き出し"],
@@ -304,7 +488,18 @@ const labels={
  "仅显示译文":["Translation only","訳文のみ"],
  "恢复默认":["Reset","リセット"],
  "悬浮窗":["Overlay","字幕窓"],
- "长句自动换行 · 滚轮回看，右键返回最新":["Scroll to review. Right-click for live subtitles.","ホイールで履歴を表示。右クリックで最新に戻ります。"],
+ "滚轮回看，右键打开菜单。移到右上角可见图钉。":["Scroll for history. Right-click for options. Hover over the top right to pin.","ホイールで履歴を確認し、右クリックでメニューを開けます。右上にポインターを合わせるとピンが表示されます。"],
+ "换个示例":["Next sample","次の例文"],
+ "加粗":["Bold","太字"],
+ "系统字体":["System fonts","システムフォント"],
+ "常用字体":["Common fonts","標準フォント"],
+ "自定义字体":["Custom fonts","カスタムフォント"],
+ "选择字体文件":["Choose a font file","フォントファイルを選択"],
+ "可选系统字体，或点击文件夹按钮载入本地 TTF、OTF 字体。":["Choose a system font or use the folder button to load a local TTF or OTF file.","システムフォントを選ぶか、フォルダーボタンから手元の TTF または OTF ファイルを読み込めます。"],
+ "请选择有效的本地 TTF 或 OTF 字体文件（最多 32 MiB）":["Choose a valid local TTF or OTF file up to 32 MiB.","32 MiB 以下の有効なローカル TTF または OTF ファイルを選んでください。"],
+ "无法加载此字体，请选择其他字体":["Could not load this font. Choose another one.","フォントを読み込めません。別のフォントを選んでください。"],
+ "自定义字体已移动或更改，请重新选择字体文件":["The font was moved or changed. Choose the file again.","フォントが移動または変更されました。ファイルを選び直してください。"],
+ "此字体无法在预览区显示，请查看悬浮窗":["This font is unavailable in the preview. Check the floating window.","プレビューに表示できません。字幕ウィンドウでご確認ください。"],
  "背景颜色":["Background","背景色"],
  "背景预设":["Background presets","背景のプリセット"],
  "自定义背景颜色":["Custom background","背景色を選択"],
@@ -316,6 +511,11 @@ const labels={
  "3 组":["3 pairs","3 組"],
  "4 组":["4 pairs","4 組"],
  "5 组":["5 pairs","5 組"],
+ "6 组":["6 pairs","6 組"],
+ "7 组":["7 pairs","7 組"],
+ "8 组":["8 pairs","8 組"],
+ "9 组":["9 pairs","9 組"],
+ "10 组":["10 pairs","10 組"],
  "字幕动效":["Transition","表示効果"],
  "柔和渐显":["Fade in","フェード"],
  "向右展开":["Reveal","右に展開"],
@@ -341,12 +541,26 @@ const labels={
  "搜索设置":["Find settings","設定を検索"],
  "设置分类":["Settings categories","設定カテゴリ"],
  "常用设置":["General","一般"],
- "音频与断句":["Audio & timing","音声と区切り"],
- "识别与 GPU":["Speech & GPU","認識と GPU"],
  "翻译服务":["Translation","翻訳サービス"],
- "网络与登录":["Network & login","接続とログイン"],
- "保存与备份":["Files & backup","保存・バックアップ"],
- "译浮if　0.10":["译浮if　0.10","译浮if　0.10"],
+ "网站登录":["Website login","サイトログイン"],
+ "导出与备份":["Export & backup","書き出し・バックアップ"],
+ "模型下载":["Download models", "モデルのダウンロード"],
+ "下载位置":["Location", "保存先"],
+ "模型日志":["Model logs", "モデルのログ"],
+ "下载进度":["Download progress", "ダウンロードの進捗"],
+ "选择识别模型":["Choose a speech model", "認識モデルを選ぶ"],
+ "下载完成后不会自动切换识别模型。":["Downloading a model keeps your current speech model selected.", "ダウンロード後も現在の認識モデルを使い続けます。"],
+ "识别模型已就绪":["Speech model ready", "認識モデルの準備ができました"],
+ "操作已取消":["Operation cancelled", "操作をキャンセルしました"],
+ "模型操作超时，请检查网络与代理":["Model task timed out. Check your connection and proxy.", "タイムアウトしました。ネットワークとプロキシを確認してください。"],
+ "不支持此识别模型，请重新选择":["Unsupported speech model. Choose a different model.", "未対応の認識モデルです。別のモデルを選んでください。"],
+ "模型管理进程无法启动，请检查运行库":["Could not start the model manager. Check the runtime.", "モデル管理を起動できません。ランタイムを確認してください。"],
+ "模型目录空间不足，请在模型设置更换缓存目录":["Not enough space. Choose another download folder.", "空き容量が不足しています。別の保存先を選んでください。"],
+ "下载或校验失败，请检查网络、代理与目录权限，再重试":["Download or verification failed. Check the network, proxy and folder permissions, then retry.", "ダウンロードまたは検証に失敗しました。接続、プロキシ、フォルダーの権限を確認して再試行してください。"],
+ "文件校验失败，请重试下载":["File verification failed. Retry the download.", "ファイルの検証に失敗しました。もう一度ダウンロードしてください。"],
+ "已有非托管文件，请更换下载目录":["This folder contains unmanaged files. Choose another folder.", "管理対象外のファイルがあります。別の保存先を選んでください。"],
+ "正在校验":["Verifying", "検証中"],
+ "清理未完成下载":["Clear partial download", "未完了のデータを削除"],
  "运行库下载进度":["Runtime download progress","ライブラリのダウンロード状況"],
  "取消":["Cancel","キャンセル"],
  "界面语言":["Interface language","表示言語"],
@@ -478,7 +692,7 @@ const labels={
  "只备份当前保存目录中由译浮if生成的字幕文件。建议选择另一块磁盘。":["Copies only transcripts created by this app in the current folder. A separate drive is recommended.","現在の保存先にあるアプリ作成の字幕だけをコピーします。別のドライブを推奨します。"],
  "程序数据":["App data","アプリデータ"],
  "程序目录 / Data":["App / Data","アプリ / Data"],
- "设置、会话和日志保存在这里。可选模型的下载目录在「识别与 GPU」中更改。安装目录不可写时使用当前用户的本地目录。":["Settings, sessions and logs are stored here. Set the model folder in Speech & GPU. A local user folder is used if the app folder is read-only.","設定、セッション、ログを保存します。モデルの場所は「認識と GPU」で変更できます。書き込み不可の場合はユーザーフォルダーを使います。"],
+ "设置、会话和日志保存在这里。可选模型的下载目录在「模型管理」中更改。安装目录不可写时使用当前用户的本地目录。":["Settings, sessions and logs are stored here. Set the model folder in Model library. A local user folder is used if the app folder is read-only.","設定、セッション、ログを保存します。モデルの場所は「モデル管理」で変更できます。書き込み不可の場合はユーザーフォルダーを使います。"],
  "运行日志":["Activity log","実行ログ"],
  "自动跟随新日志":["Follow new entries","新しいログを追跡"],
  "跟随最新日志":["Follow newest entries","最新のログを追跡"],
@@ -546,9 +760,10 @@ const labels={
  "删除":["Delete","削除"],
  "· 可用":["· Free","· 空き"],
  "第":["Line","行"],
- "行格式、长度或重复词条有误，最多 120 条":["has an invalid or duplicate term. Limit 120.","に不正または重複した項目があります。上限 120 件。"],
- "已填写":["Entries","入力済み"],
- "/ 120 条 · 原词最多 80 字，译词最多 120 字":["/ 120 · Source up to 80 characters, target up to 120","/ 120 件 · 原語 80 文字、訳語 120 文字まで"],
+ "第 {n} 行格式或长度有误，或原词重复。":["Line {n} has an invalid format, exceeds the character limit or repeats a source term.","{n} 行目の形式、文字数、原語の重複を確認してください。"],
+ "已填写 {n} 条":["{n} entries","{n} 件登録済み"],
+ "每条原词最多 80 字，译词最多 120 字。每个方向的词典最多 8 MiB。":["Up to 80 characters per source term and 120 per translation. Each language direction allows 8 MiB.","原語は 80 文字、訳語は 120 文字までです。用語集の上限は翻訳方向ごとに 8 MiB です。"],
+ "词典超过 8 MiB，已保留原内容。":["The glossary exceeds 8 MiB. The previous text was kept.","用語集が 8 MiB を超えるため、変更前の内容を保持しました。"],
  "已应用":["Applied","適用済み"],
  "多语种":["Multilingual","多言語"],
  "英语专用":["English only","英語専用"],
@@ -622,6 +837,8 @@ const labels={
  "识别":["Speech","認識"],
  "翻译":["Translation","翻訳"],
  "·　有更改待应用":["· Pending changes","· 未適用の変更"],
+ "仿宋":["FangSong","仿宋"],
+ "等线":["DengXian","等線"],
  "微软雅黑":["Microsoft YaHei UI","Microsoft YaHei UI"],
  "黑体":["SimHei","SimHei"],
  "宋体":["SimSun","SimSun"],
@@ -743,6 +960,11 @@ function localized(data){
 }
 // Capture only authored controls. Never translate captions, glossary data,
 // user-provided model IDs, paths or the contents of a diagnostic log.
+// Derive compact navigation from the rail before capturing translatable labels.
+const picker=document.querySelector('#sectionPicker');
+for(const item of document.querySelectorAll('#sections [data-section]')){
+ picker.add(new Option(item.textContent.trim(),item.dataset.section))
+}
 const textLabels=[],attrLabels=[];
 for(const el of document.querySelectorAll('body *:not(script,svg,svg *)')){
  if(el.closest('[data-choice=uiLanguage] button,.brand'))continue;

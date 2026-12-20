@@ -12,6 +12,44 @@ import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"engine"))
 import updates as u
+import base64
+import ctypes as c
+
+
+def checked(status):
+    if status:
+        raise RuntimeError(f"Test CNG operation failed ({status:#x})")
+
+
+class FixtureKey:
+    """Ephemeral test identity. No access to keys on disk or release tooling."""
+    def __init__(self):
+        self.api = c.WinDLL("bcrypt")
+        self.alg, self.key = c.c_void_p(), c.c_void_p()
+        checked(self.api.BCryptOpenAlgorithmProvider(c.byref(self.alg), "ECDSA_P256", None, 0))
+        checked(self.api.BCryptGenerateKeyPair(self.alg, c.byref(self.key), 256, 0))
+        checked(self.api.BCryptFinalizeKeyPair(self.key, 0))
+        count = c.c_uint32()
+        public = c.create_string_buffer(72)
+        checked(self.api.BCryptExportKey(self.key, None, "ECCPUBLICBLOB", public, 72, c.byref(count), 0))
+        self.public = public.raw
+
+    def sign(self, payload):
+        count = c.c_uint32()
+        signature = c.create_string_buffer(64)
+        checked(self.api.BCryptSignHash(self.key, None, hashlib.sha256(payload).digest(),
+                                        32, signature, 64, c.byref(count), 0))
+        return base64.b64encode(signature.raw).decode("ascii")
+
+    def close(self):
+        self.api.BCryptDestroyKey(self.key)
+        self.api.BCryptCloseAlgorithmProvider(self.alg, 0)
+
+
+def setUpModule():
+    global fixture_key
+    fixture_key = FixtureKey()
+    unittest.addModuleCleanup(fixture_key.close)
 
 
 def archive(extra=None):
@@ -25,13 +63,42 @@ def archive(extra=None):
 
 
 def fixture(data, tag="v0.2.0"):
-    return dict(tag_name=tag, draft=False, prerelease=False, body="## zh\n测试\n## en\nTest\n## ja\nテスト",
+    release = dict(tag_name=tag, draft=False, prerelease=False, body="## zh\n测试\n## en\nTest\n## ja\nテスト",
                 assets=[dict(name="YiFuIF-"+tag[1:]+"-windows-x64.zip", id=20, size=len(data),
                 state="uploaded", digest="sha256:"+hashlib.sha256(data).hexdigest())])
 
 
+    asset=release["assets"][0]
+    fields=dict(tag=tag, name=asset["name"], size=asset["size"],digest=asset["digest"][7:],notes=release["body"])
+    sig=fixture_key.sign(u.signed_bytes(fields))
+    release["body"]+="\n\n<!-- yifu-signature-v1:"+sig+" -->"
+    return release
+
+
 class TestUpdates(unittest.TestCase):
+    def test_signature_required_and_bound_to_publisher_and_metadata(self):
+        body=self.release["body"]
+        for value in ["",body[:-5],body.replace("Test","Edited"),body+body]:
+            self.assertEqual(self.run_feed([dict(self.release,body=value)])["state"],"signature")
+        item=u.candidate(self.release,"v0.1.0")
+        for key,value in dict(tag="v0.3.0",size=1,digest="0"*64,name="other.zip",signature="").items():
+            with self.assertRaises(u.SignatureError):
+                u.save_archive(io.BytesIO(self.data),dict(item,**{key:value}),self.root)
+        other = FixtureKey()
+        self.addCleanup(other.close)
+        public = other.public
+        with patch.object(u,"PUBLISHER",base64.b64encode(public)):
+            self.assertEqual(self.run_feed([self.release])["state"],"signature")
+        self.assertFalse(list(self.root.iterdir()))
+
+    def test_signed_latest_over_unsigned_history(self):
+        self.assertEqual(self.run_feed([dict(self.release,body="old"),fixture(self.data,"v1.0.0")])["state"],"available")
+        self.assertEqual(self.run_feed([self.release,dict(fixture(self.data,"v1.0.0"),body="")])["state"],"signature")
+
     def setUp(self):
+        key=patch.object(u,"PUBLISHER",base64.b64encode(fixture_key.public))
+        key.start()
+        self.addCleanup(key.stop)
         self.tmp=tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root=Path(self.tmp.name)
@@ -89,6 +156,57 @@ class TestUpdates(unittest.TestCase):
             with self.assertRaises(u.Invalid):
                 u.save_archive(io.BytesIO(data),u.candidate(fixture(data),"v0.1.0"),self.root)
         self.assertFalse(list(self.root.iterdir()))
+
+    def staged_zip(self, extra=None):
+        out=io.BytesIO()
+        with zipfile.ZipFile(out,"w") as z:
+            for name in sorted(u.REQUIRED):
+                z.writestr("LumaCaption/"+name,b"content")
+            z.writestr("LumaCaption/models/whisper-tiny/config.json",b"bundled")
+            if extra:
+                z.writestr("LumaCaption/"+extra,b"blocked")
+        data=out.getvalue()
+        path=self.root/"download"
+        path.write_bytes(data)
+        return path,u.candidate(fixture(data),"v0.1.0")
+
+    def test_install_verifies_again_and_does_not_stage_models(self):
+        path,item=self.staged_zip()
+        stamp=u.stage_archive(path,item,self.root,lambda *_:None)
+        raw=(self.root/"manifest.json").read_bytes()
+        self.assertEqual(hashlib.sha256(raw).hexdigest(),stamp)
+        manifest=json.loads(raw)
+        self.assertEqual(set(manifest["files"]),u.REQUIRED)
+        self.assertFalse((self.root/"next/models").exists())
+        for name,digest in manifest["files"].items():
+            self.assertEqual(digest,hashlib.sha256((self.root/"next"/name).read_bytes()).hexdigest())
+
+    def test_install_detects_changed_archive_before_extracting(self):
+        path,item=self.staged_zip()
+        path.write_bytes(b"x"*item["size"])
+        with self.assertRaises(u.Invalid):
+            u.stage_archive(path,item,self.root,lambda *_:None)
+        self.assertFalse((self.root/"next").exists())
+
+    def test_no_staging_into_user_folders_or_reserved_paths(self):
+        for idx,bad in enumerate(["Data/records.srt","GPU/library.dll","Extensions/file",
+            "engine/../Data/new","engine/CON.txt","runtime/file:stream","models/extra/file",
+            "docs/test. ","extra.exe","engine/test~1.txt","engine/UPDATES.py"]):
+            path,item=self.staged_zip(bad)
+            folder=self.root/str(idx)
+            folder.mkdir()
+            with self.assertRaises(u.Invalid):
+                u.stage_archive(path,item,folder,lambda *_:None)
+            self.assertFalse((folder/"manifest.json").exists())
+
+    def test_stage_rejects_links_and_case_collisions(self):
+        e=zipfile.ZipInfo("LumaCaption/docs/link")
+        e.external_attr=0o120777<<16
+        path,_=self.staged_zip()
+        with zipfile.ZipFile(path) as z:
+            members=z.infolist()
+        with self.assertRaises(u.Invalid):u.validate_members(members+[e])
+        with self.assertRaises(u.Invalid):u.validate_members(members+[zipfile.ZipInfo("LumaCaption/YIFUIF.exe")])
 
     def test_missing_or_ambiguous_digest(self):
         for change in [dict(size=u.MAX_SIZE+1),dict(digest=None),dict(id=False),dict(state="new")]:
