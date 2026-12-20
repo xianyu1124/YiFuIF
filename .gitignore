@@ -56,6 +56,8 @@
 !/docs/assets/cover-zh.png
 !/docs/assets/cover-en.png
 !/docs/assets/cover-ja.png
+!/docs/assets/readme/
+!/docs/assets/readme/*.svg
 !/GUIDE.en.md
 !/GUIDE.ja.md
 !/docs/guide.html
