@@ -137,6 +137,7 @@ pub fn launch(config: Value, id: u64, bus: Bus) -> io::Result<Job> {
         .current_dir(&dir)
         .args(["-E", "-s", "-B", "-u", "-X", "utf8", "engine/run.py"])
         .env("LUMA_HOME", &home)
+        .env("YIFUIF_VERSION", env!("CARGO_PKG_VERSION"))
         .env("CUDA_CACHE_PATH", home.join("Cache/cuda"))
         .env("CUDA_MODULE_LOADING", "LAZY")
         .env("HF_HOME", home.join("Cache/huggingface"))

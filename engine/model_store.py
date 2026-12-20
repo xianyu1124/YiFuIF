@@ -4,12 +4,16 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import time
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG = json.loads(Path(__file__).with_name('models.json').read_text(encoding='utf8'))
+APP_VERSION = os.environ.get("YIFUIF_VERSION", "")
+USER_AGENT = (f"YiFuIF/{APP_VERSION}" if re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", APP_VERSION)
+              else "YiFuIF") + " (Windows; x64)"
 
 
 class UserError(Exception):
@@ -85,7 +89,7 @@ def download(url, file, size, digest, report, *, block_size=None):
     # contiguous bytes. A server ignoring Range falls back to one stream.
     block = block_size or (4 if size > 500_000_000 else 1) * 1024 * 1024
     def request(start, end):
-        req = urllib.request.Request(url, headers={'Range':f'bytes={start}-{end}','User-Agent':'YiFuIF/0.1.0 (Windows; x64)'})
+        req = urllib.request.Request(url, headers={'Range':f'bytes={start}-{end}','User-Agent':USER_AGENT})
         handlers=[HttpsRedirect]
         # Only catalog-pinned, hash-checked model files can use the explicit test mode.
         if ALLOW_UNVERIFIED_HUB and url.startswith('https://huggingface.co/') and len(digest) in (40,64):

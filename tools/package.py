@@ -6,10 +6,12 @@ import struct
 import sys
 import os
 import subprocess
+import tomllib
 from zipfile import ZipFile, ZIP_DEFLATED
 from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
+APP_VERSION = tomllib.loads((ROOT/'Cargo.toml').read_text('utf8'))['package']['version']
 OUT = ROOT/'dist'/'LumaCaption'
 MODEL = ROOT/'models'
 PROGRAM = 'YiFuIF.exe'
@@ -52,7 +54,7 @@ def fetch(url, target, digest):
     target.parent.mkdir(parents=True, exist_ok=True)
     if not target.exists():
         part = target.with_suffix('.part')
-        with urlopen(Request(url,headers={'User-Agent':'YiFuIF/0.1.0 (Windows; x64)'}),timeout=180) as src, part.open('wb') as dst:
+        with urlopen(Request(url,headers={'User-Agent':f'YiFuIF/{APP_VERSION} (Windows; x64)'}),timeout=180) as src, part.open('wb') as dst:
             shutil.copyfileobj(src,dst)
         if hashlib.sha256(part.read_bytes()).hexdigest()!=digest:
             raise ValueError(f'Incomplete download: {target}')

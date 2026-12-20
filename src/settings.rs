@@ -12,7 +12,7 @@ pub const KEYS: [&str; 9] = [
 ];
 
 pub fn migrate(cfg: &mut Value) {
-    // Version 0.9 loads only the app-private verified CUDA package.
+    // Ignore legacy paths. Only the app's verified CUDA package is loaded.
     if let Some(map) = cfg.as_object_mut() {
         map.remove("gpuDir");
     }

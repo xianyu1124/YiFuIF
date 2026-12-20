@@ -1124,7 +1124,7 @@ fn main() {
     let _ = std::fs::create_dir_all(home.join("Temp"));
     std::env::set_var("TEMP", home.join("Temp"));
     std::env::set_var("TMP", home.join("Temp"));
-    journal::log("INFO", "启动译浮if 0.11.0");
+    journal::log("INFO", concat!("启动译浮if ", env!("CARGO_PKG_VERSION")));
     std::panic::set_hook(Box::new(|info| {
         let place = info
             .location()
