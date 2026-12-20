@@ -1,0 +1,1021 @@
+"""译浮if worker. One invocation per session. UTF-8 JSON Lines over inherited pipes."""
+from __future__ import annotations
+import io
+import json
+import os
+from pathlib import Path
+import queue
+import re
+import sys
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import wave
+
+import model_store
+import translation_store
+import hardware
+from glossary import Glossary
+from model_store import UserError
+
+ROOT = Path(__file__).resolve().parents[1]
+MODELS = ROOT / 'models'
+LANGUAGES = {'zh':'Simplified Chinese','en':'English','ja':'Japanese','ko':'Korean',
+    'fr':'French','de':'German','es':'Spanish','ru':'Russian','it':'Italian',
+    'pt':'Portuguese','th':'Thai','vi':'Vietnamese','id':'Indonesian','yue':'Traditional Chinese'}
+LOCK = threading.Lock()
+OUT = sys.stdout
+
+
+def emit(kind, **event):
+    with LOCK:
+        print(json.dumps(dict(kind=kind, **event), ensure_ascii=False), file=OUT, flush=True)
+
+
+def progress(text):
+    emit('progress', text=text)
+
+
+def single_line(text):
+    return ' '.join((text or '').strip().split())
+
+
+class TemporaryError(UserError):
+    pass
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+def network(cfg):
+    mode=cfg.get('proxyMode','system')
+    if mode=='system':
+        return None
+    proxy=''
+    if mode=='manual':
+        proxy=cfg.get('proxy','').strip()
+        try:
+            addr=urllib.parse.urlsplit(proxy)
+            if (addr.scheme not in ('http','https') or not addr.hostname or not addr.port or
+                addr.path not in ('','/') or addr.query or addr.fragment or '@' in addr.netloc
+                or any(ch.isspace() or ch=='\\' for ch in proxy)):
+                raise ValueError
+        except ValueError:
+            raise UserError('代理地址须包含协议、主机和端口，例如 http://127.0.0.1:7890') from None
+    for key in ('http_proxy','https_proxy','all_proxy','no_proxy'):
+        for name in (key,key.upper()):
+            os.environ.pop(name,None)
+    if proxy:
+        os.environ['http_proxy']=os.environ['https_proxy']=proxy
+    os.environ['no_proxy']='127.0.0.1,localhost,::1' if proxy else '*'
+    return proxy
+
+
+def membership(cfg,addr):
+    host=addr.hostname or ''
+    if (not cfg.get('useSession') or addr.scheme!='https' or
+            not (host in ('youtu.be','youtube.com') or host.endswith('.youtube.com'))):
+        return None
+    if not cfg.get('ytSession') or cfg.get('ytExpiry',0)<=time.time():
+        raise UserError('已启用的 YouTube 会话不存在或已过期，请重新导入或关闭会话开关')
+    return io.StringIO(cfg.pop('ytSession'))
+
+
+def request(url, headers, body, *, timeout=20):
+    if body is not None and not isinstance(body, bytes):
+        body = json.dumps(body).encode()
+        headers['Content-Type'] = 'application/json'
+    req = urllib.request.Request(url, data=body, headers=headers)
+    try:
+        handlers = [NoRedirect]
+        if urllib.parse.urlsplit(url).hostname in ('127.0.0.1','localhost','::1'):
+            handlers.append(urllib.request.ProxyHandler({}))
+        with urllib.request.build_opener(*handlers).open(req, timeout=timeout) as r:
+            payload = r.read(1_048_577)
+            if len(payload)>1_048_576:
+                raise UserError('服务返回内容过长，请检查翻译接口')
+            return json.loads(payload)
+    except urllib.error.HTTPError as exc:
+        error = TemporaryError if exc.code in (408,429,500,502,503,504) else UserError
+        raise error({
+            400:'模型不支持当前参数，请尝试关闭高级参数',
+            401: '密钥无效，请检查引擎设置', 403: '服务拒绝访问，请检查权限',
+            404: '未找到模型或接口，请检查引擎设置', 429:'请求过多或额度不足'
+        }.get(exc.code, f'服务请求失败（HTTP {exc.code}）')) from None
+    except OSError:
+        raise TemporaryError('连接服务失败，请检查地址和网络') from None
+    except ValueError:
+        raise UserError('服务未返回有效 JSON，请检查接口') from None
+
+
+
+def endpoint(value):
+    base = (value or '').strip().rstrip('/')
+    try:
+        u = urllib.parse.urlsplit(base)
+        if (not u.hostname or u.port == 0 or '@' in u.netloc or '?' in base or '#' in base
+                or '\\' in base or any(c.isspace() or ord(c) < 32 for c in base)
+                or (u.scheme != 'https' and not (u.scheme == 'http' and u.hostname in ('127.0.0.1','localhost','::1')))):
+            raise ValueError
+    except ValueError:
+        raise UserError('兼容接口须为 HTTPS 或本机 HTTP 地址，不能包含凭据或查询参数') from None
+    return base
+
+
+def connection(cfg, provider):
+    if provider not in ('gpt','gemini','custom','asr','speech'):
+        raise UserError('请选择服务')
+    key = (cfg.get(provider+'Key') or '').strip()
+    if any(ord(c)<32 or ord(c)>126 for c in key):
+        raise UserError('请检查密钥格式')
+    if not key and provider in ('gpt','gemini','asr'):
+        raise UserError('请先填写当前服务的密钥')
+    if provider == 'gemini':
+        return 'https://generativelanguage.googleapis.com/v1beta', {'x-goog-api-key':key}
+    base = 'https://api.openai.com/v1'
+    if provider in ('custom','speech'):
+        base = endpoint(cfg.get('endpoint' if provider=='custom' else 'speechEndpoint'))
+    return base, {'Authorization':'Bearer '+key} if key else {}
+
+
+def model_id(value):
+    name = (value or '').strip()
+    if not name or len(name.encode()) > 256 or not name.isprintable():
+        raise UserError('请检查模型名称')
+    return name
+
+
+def list_models(cfg, provider):
+    base, headers = connection(cfg, provider)
+    url = base + '/models'
+    if provider == 'gemini':
+        url += '?pageSize=1000'
+    reply = request(url, headers, None, timeout=12)
+    names = set()
+    for row in reply.get('models' if provider=='gemini' else 'data', []):
+        if not isinstance(row,dict):
+            continue
+        if provider == 'gemini':
+            if 'generateContent' not in row.get('supportedGenerationMethods',[]):
+                continue
+            name = row.get('name','')
+            if isinstance(name,str):
+                name = name.removeprefix('models/')
+        else:
+            name = row.get('id')
+        if not isinstance(name,str) or not name.strip() or not name.isprintable() or len(name.encode())>256:
+            continue
+        if provider=='asr' and not re.search('whisper|transcrib',name,re.I):
+            continue
+        if provider=='gpt' and re.search('whisper|transcrib|tts|embed|image|realtime|moderation|dall-e',name,re.I):
+            continue
+        names.add(name.strip())
+    if not names:
+        raise UserError('没有匹配的模型，请手动填写模型 ID')
+    return sorted(names)[:1000]
+
+
+def api_transcribe(cfg, audio, language, prompt=''):
+    buf = io.BytesIO()
+    import numpy as np
+    with wave.open(buf,'wb') as f:
+        f.setparams((1,2,16000,0,'NONE','NONE'))
+        f.writeframes((np.clip(audio,-1,1)*32767).astype('<i2').tobytes())
+    provider = 'speech' if cfg.get('asr')=='speech' else 'asr'
+    base, headers = connection(cfg,provider)
+    boundary = os.urandom(15).hex()
+    fields = {'model':model_id(cfg[provider+'Model'])}
+    if language:
+        fields['language'] = language
+    if prompt:
+        fields['prompt'] = prompt
+    data = ''.join(f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'
+                   for k, v in fields.items()).encode()
+    data += (f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="speech.wav"\r\n'
+             'Content-Type: audio/wav\r\n\r\n').encode() + buf.getvalue() + f'\r\n--{boundary}--\r\n'.encode()
+    headers['Content-Type'] = 'multipart/form-data; boundary='+boundary
+    reply = request(base+'/audio/transcriptions', headers, data)
+    if not isinstance(reply,dict) or not isinstance(reply.get('text'),str):
+        raise UserError('转写接口需要返回含 text 的 JSON，请检查模型和地址')
+    return reply['text']
+
+
+class Online:
+    def __init__(self, cfg):
+        from stream_translator_gpt.llm_translator import GeminiTranslator, GPTTranslator
+        self.service = cfg['service']
+        self.model = model_id(cfg[self.service+'Model'])
+        self.endpoint, self.headers = connection(cfg,self.service)
+        self.timeout = cfg.get('timeout',20)
+        self.glossary = Glossary(cfg)
+        self.retry = cfg.get('retry',False)
+        self.use_json = cfg.get('jsonResult',False)
+        self.params = {}
+        for key in ('temperature','topP','topK'):
+            if key=='topK' and self.service!='gemini':
+                continue
+            if cfg.get(key,-1)>=0:
+                self.params['top_p' if key=='topP' and self.service!='gemini' else key] = cfg[key]
+        translator = GeminiTranslator if self.service == 'gemini' else GPTTranslator
+        instruction = 'Translate the speech into '+LANGUAGES[cfg['to']]+'.'
+        if cfg.get('instruction','').strip():
+            instruction += '\n'+cfg['instruction'].strip()
+        self.prompts = translator(model=self.model, prompt=instruction,
+            history_size=cfg.get('historySize',2), use_json_result=self.use_json,
+            timeout=self.timeout, retry_if_translation_fails=False)
+
+    def translate(self, task):
+        self.prompts._prepare_context(task)
+        system, user = self.prompts._build_messages(task)
+        system += self.glossary.instruction(task.transcript)
+        try:
+            return self._submit(system,user)
+        except TemporaryError:
+            if not self.retry:
+                raise
+            time.sleep(.5)
+            return self._submit(system,user)
+
+    def _submit(self,system,user):
+        if self.service == 'gemini':
+            model = urllib.parse.quote(self.model.removeprefix('models/'), safe='')
+            body = {'system_instruction':{'parts':[{'text':system}]},
+                    'contents':[{'role':'user','parts':[{'text':user}]}]}
+            params = self.params.copy()
+            if self.use_json:
+                params['responseMimeType'] = 'application/json'
+            if params:
+                body['generationConfig'] = params
+            response = request(f'{self.endpoint}/models/{model}:generateContent', self.headers.copy(), body,
+                               timeout=self.timeout)
+            text = response['candidates'][0]['content']['parts'][-1]['text']
+        else:
+            body = {'model':self.model, 'messages':[{'role':'system','content':system},
+                    {'role':'user','content':user}], **self.params}
+            if self.use_json:
+                body['response_format'] = {'type':'json_object'}
+            output = request(self.endpoint+'/chat/completions', self.headers.copy(), body, timeout=self.timeout)
+            text = output['choices'][0]['message']['content']
+        if self.use_json:
+            try:
+                text = json.loads(text)['translation']
+                if not isinstance(text,str):
+                    raise ValueError
+                return single_line(text)
+            except (TypeError,KeyError,ValueError):
+                raise UserError('模型未返回 translation 字段，请关闭 JSON 输出或更换模型') from None
+        return self.prompts._validate_translation(text)
+
+
+class EnglishChinese:
+    multilingual=False
+
+    def __init__(self,folder=None,target='zh'):
+        self.target = target
+        hardware.gpu_runtime.require_core()
+        import ctranslate2
+        import sentencepiece
+        folder = folder or translation_store.require({},'en-zh')
+        # Windows SentencePiece may open Unicode filenames via a narrow path.
+        # Let Python open the small tokenizer. Keep the large weights on disk.
+        self.marian = (folder/'source.spm').is_file()
+        tokenizer = folder/('source.spm' if self.marian else 'sentencepiece.model')
+        self.pieces = sentencepiece.SentencePieceProcessor(model_proto=tokenizer.read_bytes())
+        self.decoder = (sentencepiece.SentencePieceProcessor(model_proto=(folder/'target.spm').read_bytes())
+                        if self.marian else None)
+        # OPUS-TC zh-ja has separate SentencePiece ID spaces. This CT2 export
+        # exposes only the Japanese names for the embedding rows. Feed source
+        # IDs through those names to preserve the Chinese encoder's indices.
+        self.source_ids = None
+        if self.marian and target=='ja':
+            self.source_ids=json.loads((folder/'shared_vocabulary.json').read_text(encoding='utf8'))
+            if len(self.source_ids)!=self.pieces.get_piece_size():
+                raise UserError('中译日模型的分词表不匹配，请校验模型')
+        self.model = ctranslate2.Translator(str(folder if self.marian else folder/'model'),device='cpu',compute_type='int8',
+                                            inter_threads=1,intra_threads=2)
+
+    def __call__(self, line):
+        result = self._translate(line)
+        # Some short, non-repeated inputs produce one token in a comma loop.
+        # Never rewrite the source or suppress an intentionally repeated phrase.
+        if self.target=='zh' and len(line)<=100:
+            loop=re.fullmatch(r'([\u3400-\u9fff]{1,16})(?:\s*[,，、]\s*\1){3,}([。！？!?]?)',result)
+            words=re.findall(r'\w+',line.casefold())
+            if loop and words and len(set(words))==len(words):
+                return loop[1]+loop[2]
+        # Some OPUS checkpoints loop on short ASR fragments without terminal
+        # punctuation. Retry only a repeated suffix, leaving the transcript intact.
+        if (self.target=='zh' and line[-1:].isalnum() and len(line)<=500 and
+            re.search(r'([\u3400-\u9fff]{4,40})(?:\s*\1){2,}$',result) and
+            not re.search(r'(.{4,40})(?:\s*\1){2,}$',line,re.I)):
+            return self._translate(line+'.') or result
+        return result
+
+    def with_terms(self,line,hits):
+        # Only request alignment for glossary hits. Keep the full sentence as
+        # input so that articles, verb order and punctuation retain context.
+        if len(hits)==1 and line.strip()==hits[0][0][0]:
+            return hits[0][1]
+        if self.marian or self.multilingual:
+            # CJK words often share a subword with a particle. Attention
+            # alignment can overwrite neighbouring words or split a name.
+            # Only accept placeholders if each is preserved exactly once.
+            if 'ZX' in line.upper():
+                return None
+            markers={}
+            parts=[]
+            last=0
+            for i,(match,target) in enumerate(hits):
+                marker='ZX'+chr(65+i)
+                parts.extend((line[last:match.start()],marker))
+                markers[marker]=target
+                last=match.end()
+            parts.append(line[last:])
+            translated=self(''.join(parts))
+            if sorted(re.findall('ZX[A-Z]',translated.upper()))!=sorted(markers):
+                return None
+            return re.sub('ZX[A-Z]',lambda m:markers[m[0].upper()],translated,flags=re.I|re.ASCII)
+        pieces=self.pieces.encode(self._source(line),return_type='proto').pieces
+        tokens=[p.piece for p in pieces]
+        try:
+            r=self.model.translate_batch([tokens],beam_size=4,max_decoding_length=200,
+                                         return_attention=True)[0]
+        except (ValueError,RuntimeError):
+            return None
+        output=list(r.hypotheses[0])
+        if not r.attention or len(r.attention[0])!=len(output):
+            return None
+        # SentencePiece offsets are UTF-8 bytes, regex offsets are codepoints.
+        occupied=set()
+        for match,target in hits:
+            start=len(line[:match.start()].encode())
+            end=start+len(match[0].encode())
+            source={i for i,p in enumerate(pieces) if p.end>start and p.begin<end}
+            indices=[i for i,row in enumerate(r.attention[0]) if row and
+                     max(range(len(row)),key=row.__getitem__) in source
+                     and any(c.isalnum() for c in output[i])]
+            if not indices or set(indices)&occupied or indices[-1]-indices[0]>len(indices)+2:
+                return None
+            if indices[0]==0 and indices[-1]==len(output)-1 and len(source)*2<len(pieces):
+                return None
+            occupied.update(indices)
+            prefix='▁' if output[indices[0]].startswith('▁') else ''
+            for i in indices:
+                output[i]=''
+            output[indices[0]]=prefix+target
+        return self._decode(output)
+
+    def _source(self,line):
+        # ASR often omits sentence endings. Normalize complete Japanese
+        # clauses for Marian only, without altering the displayed transcript.
+        if self.marian and self.target=='zh':
+            if line.endswith(('ますか','ですか','でしょうか')):
+                return line+'？'
+            if line.endswith(('ません','です','ます','でした','ました','ましょう','ください')):
+                return line+'。'
+        return line
+
+    def _translate(self, line):
+        if self.source_ids is not None:
+            tokens = [self.source_ids[i] for i in self.pieces.encode(line, out_type=int)]
+        else:
+            tokens = self.pieces.encode(self._source(line), out_type=str)
+        if self.marian:
+            tokens.append('</s>')
+        output = self.model.translate_batch([tokens], beam_size=4, max_decoding_length=200)[0].hypotheses[0]
+        return self._decode(output,original=True)
+
+    def _decode(self,output,original=False):
+        # The target vocabulary can include tokens outside the source sentencepiece model.
+        text = (self.decoder.decode(output) if self.decoder and original else ''.join(output).replace('▁',' ')).strip()
+        if self.marian and self.target=='zh':
+            text = re.sub(r'(?<=[\u3400-\u9fff])[,?!.](?=[\u3400-\u9fff]|$)',
+                          lambda m:m[0].translate(str.maketrans(',?!.','，？！。')),text)
+            if text.startswith('“') and '”' not in text:
+                text=text[1:]
+        if self.target != 'zh':
+            return text
+        return re.sub(r'(?<=[\u3400-\u9fff])([.,!?])(?=\s|$)',
+                      lambda m: m[0].translate(str.maketrans('.,!?','。，！？')), text)
+
+
+
+def session_type(base):
+    class SessionModel(base):
+        """Reuse an identical Whisper encoder result for the second decode of a VAD slice."""
+        shared = False
+        previous_features = None
+        encoded = None
+
+        def encode(self, features):
+            if not self.shared:
+                return super().encode(features)
+            import numpy as np
+            if self.encoded is not None and np.array_equal(self.previous_features,features):
+                return self.encoded
+            self.encoded = super().encode(features)
+            self.previous_features = features
+            return self.encoded
+
+        def release_segment(self):
+            self.previous_features = self.encoded = None
+            self.shared = False
+
+    return SessionModel
+
+
+def whisper(cfg, *, on_loading=None):
+    path = model_store.check_folder(cfg)
+    hardware.gpu_runtime.require_core()
+    threads = cfg.get('threads') or (2 if cfg['mode'].startswith('tiny') else 4)
+    prefer = cfg.get('accelerator','cpu')
+    cuda = prefer=='cuda' or (prefer=='auto' and not cfg['mode'].startswith('tiny'))
+    model = None
+    # Validate the two large app-private DLLs concurrently with Python imports.
+    # No GPU model may be constructed until integrity and loading both succeed.
+    if cuda:
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(1) as pool:
+            loading=pool.submit(hardware.load_cuda,cfg)
+            from faster_whisper import WhisperModel
+            try:
+                loading.result()
+                precision='float16'
+                if cfg.get('gpuInt8'):
+                    import ctranslate2
+                    if 'int8_float16' in ctranslate2.get_supported_compute_types('cuda'):
+                        precision='int8_float16'
+                if on_loading:
+                    on_loading()
+                model = session_type(WhisperModel)(str(path),device='cuda',compute_type=precision,device_index=0,
+                                     cpu_threads=threads,num_workers=1,local_files_only=True)
+            except Exception:
+                emit('diagnostic',text='GPU 初始化失败，请检查驱动与程序内的运行库，已回退 CPU INT8')
+    else:
+        from faster_whisper import WhisperModel
+    try:
+        if model is None:
+            model = session_type(WhisperModel)(str(path),device='cpu',compute_type='int8',cpu_threads=threads,
+                                 num_workers=1,local_files_only=True)
+    except Exception:
+        raise UserError('无法加载识别模型，请校验文件、检查内存或切回 Tiny') from None
+    if model.model.n_mels != model.feature_extractor.mel_filters.shape[0]:
+        raise UserError('特征维数不符，请检查模型的 preprocessor_config.json')
+    if not model.model.is_multilingual and cfg.get('from') not in ('en','auto'):
+        raise UserError('英文专用模型只支持英语，请更换模型或原文语言')
+    emit('diagnostic',text='实际识别后端 · '+backend(model),backend=backend(model))
+    return model
+
+
+def backend(model):
+    if model.model.device!='cuda':
+        return 'CPU INT8'
+    return 'GPU CUDA INT8/FP16' if model.model.compute_type=='int8_float16' else 'GPU CUDA FP16'
+
+
+def recognize(cfg, model, audio, **kwargs):
+    # GPU allocation can fail when the lazy segment iterator is first consumed.
+    def process(m):
+        parts,info=m.transcribe(audio,**kwargs)
+        return ''.join(s.text for s in parts),info.language
+    try:
+        text,language=process(model)
+    except (RuntimeError,MemoryError,OSError):
+        if model.model.device!='cuda':
+            raise
+        emit('diagnostic',text='GPU 推理异常，已回退至 CPU，重试当前语音段')
+        model=whisper(dict(cfg,accelerator='cpu'))
+        text,language=process(model)
+    return model,text,language
+
+
+DIRECT_PAIRS = {tuple(k.split('-')):k for k in translation_store.PACKS if '-' in k}
+TRANSLATION_FIELDS = {'ja-zh':'jaZhModel','zh-ja':'zhJaModel'}
+MULTILINGUAL = {'m2m':{'ja':'__ja__','zh':'__zh__'},
+                'nllb':{'ja':'jpn_Jpan','zh':'zho_Hans'}}
+
+
+def selected_pack(cfg,key):
+    if key not in TRANSLATION_FIELDS:
+        return key
+    choice=cfg.get(TRANSLATION_FIELDS[key],'opus')
+    if choice=='opus':
+        return key
+    if not isinstance(choice,str) or choice not in MULTILINGUAL:
+        raise UserError('不支持的日中直译模型')
+    return choice
+
+
+def numeric_details(line):
+    """Compare common CJK counters and written numbers without editing the text."""
+    digits=str.maketrans('零〇一二两兩三四五六七八九','0012223456789')
+    line=re.sub(r'(?<![零〇一二两兩三四五六七八九十百千万萬])'
+                r'[零〇一二两兩三四五六七八九](?=[人個个枚张張本杯件台冊册歳岁回时時分秒天日月页頁])',
+                lambda m:m[0].translate(digits),line)
+    return sorted(re.findall(r'\d+(?:\.\d+)?',re.sub(r'(?<=\d),(?=\d{3}(?!\d))','',line)))
+
+
+class MultilingualTranslator:
+    """One shared, pinned INT8 download for both directions, no English pivot."""
+    multilingual=True
+    marian=False
+    with_terms=EnglishChinese.with_terms
+
+    def __init__(self,folder,model,key,cuda):
+        hardware.gpu_runtime.require_core()
+        import sentencepiece
+        self.folder=folder
+        self.pieces=sentencepiece.SentencePieceProcessor(
+            model_proto=(folder/'sentencepiece.bpe.model').read_bytes())
+        self.source,self.target=key.split('-')
+        self.nllb=model=='nllb'
+        self.tags=MULTILINGUAL[model]
+        self.model=None
+        if cuda:
+            try:
+                self.load('cuda')
+            except (RuntimeError,ValueError,MemoryError,OSError):
+                emit('diagnostic',text='直译模型无法加载到显存，改用 CPU INT8')
+        if self.model is None:
+            self.load('cpu')
+
+    def load(self,device):
+        import ctranslate2
+        self.model=ctranslate2.Translator(str(self.folder),device=device,
+            compute_type='int8_float16' if device=='cuda' else 'int8',
+            inter_threads=1,intra_threads=1 if device=='cuda' else 4)
+
+    def __call__(self,line):
+        src=[self.tags[self.source],*self.pieces.encode(line,out_type=str),'</s>']
+        dst=self.tags[self.target]
+        def infer():
+            # Force the target language, and strip the prefix before display.
+            return self.model.translate_batch([src],target_prefix=[[dst]],beam_size=5 if self.nllb else 3,
+                num_hypotheses=5 if self.nllb else 1,disable_unk=self.nllb,
+                max_decoding_length=min(256,24+len(src)*3),no_repeat_ngram_size=4)[0].hypotheses
+        try:
+            tokens=infer()
+        except (RuntimeError,MemoryError,OSError):
+            if self.model.device!='cuda':
+                raise
+            self.model=None
+            emit('diagnostic',text='直译显存不足或 GPU 异常，使用 CPU 重试')
+            self.load('cpu')
+            tokens=infer()
+        alternatives=[''.join(row[1:]).replace('▁',' ').strip()
+                      for row in tokens if len(row)>1 and row[0]==dst]
+        if not alternatives:
+            raise UserError('翻译模型目标语言不匹配，请校验模型')
+        text=alternatives[0]
+        if self.nllb:
+            # Prefer the highest-ranked complete numeric match, if present.
+            # Never inject a word or number that the model did not generate.
+            numbers=numeric_details(line)
+            if numbers:
+                text=next((s for s in alternatives if numeric_details(s)==numbers),text)
+            if self.target=='ja':
+                return text
+            text=re.sub(r'(?<=[\u3400-\u9fff])[,?!.](?=[\u3400-\u9fff]|$)',
+                        lambda m:m[0].translate(str.maketrans(',?!.','，？！。')),text)
+        return re.sub(r'(?<=[\u3040-\u30ff\u3400-\u9fff]) +(?=[\u3040-\u30ff\u3400-\u9fff])','',text)
+
+
+def direct_pack(cfg,spoken=None):
+    if cfg.get('service')=='local':
+        return DIRECT_PAIRS.get((spoken or cfg.get('from'),cfg.get('to')))
+
+
+def translator_for(cfg,key):
+    choice=selected_pack(cfg,key)
+    folder=translation_store.require(cfg,choice)
+    if choice in MULTILINGUAL:
+        return MultilingualTranslator(folder,choice,key,cfg.get('_textCuda',False))
+    return EnglishChinese(folder,key.split('-')[1])
+
+
+def preflight(cfg):
+    mode, service = cfg['mode'], cfg['service']
+    if cfg['asr'] not in ('api','local','speech') or service not in ('local','pack','gpt','gemini','custom','off'):
+        raise UserError('请选择识别与翻译服务')
+    if cfg['asr']=='local':
+        model_store.check_folder(cfg)
+        if mode.endswith('.en') and cfg['from'] not in ('en','auto'):
+            raise UserError('英文专用模型只支持英语')
+        if mode=='turbo' and service=='local' and cfg['from']!='en' and not direct_pack(cfg):
+            raise UserError('Turbo 不支持通过英语中转，请改用其他识别模型或翻译服务')
+    else:
+        provider = 'speech' if cfg['asr']=='speech' else 'asr'
+        connection(cfg,provider)
+        model_id(cfg.get(provider+'Model'))
+        if service=='local' and not direct_pack(cfg):
+            raise UserError('接口识别搭配离线翻译时，请指定支持直译的语言对')
+    if direct_pack(cfg):
+        translation_store.require(cfg,selected_pack(cfg,direct_pack(cfg)))
+    elif service=='local' and cfg['to']=='zh' and cfg['from'] not in ('zh','auto'):
+        translation_store.require(cfg,'en-zh')
+    elif service=='local' and cfg['to'] not in ('en','zh') and (cfg['from'],cfg['to'])!=('auto','ja'):
+        raise UserError('当前语言方向没有离线翻译模型')
+    if service=='pack':
+        check_pack(cfg)
+
+
+def check_pack(cfg):
+    path = Path(cfg.get('packDir') or '')
+    try:
+        if not path.is_absolute() or (path/'metadata.json').stat().st_size > 65536:
+            raise ValueError
+        meta = json.loads((path/'metadata.json').read_text(encoding='utf8'))
+        if ((meta['from_code'],meta['to_code']) != (cfg['from'],cfg['to'])
+                or meta.get('target_prefix') or not (path/'sentencepiece.model').is_file()
+                or not (path/'model'/'model.bin').is_file()):
+            raise ValueError
+    except (ValueError,OSError,KeyError,TypeError):
+        raise UserError('请检查本地翻译包及其语言方向，需为单语对 SentencePiece + CTranslate2 目录') from None
+
+
+def filter_text(text, spoken, cfg):
+    from stream_translator_gpt import filters
+    if cfg.get('filterEmoji'):
+        text = filters.emoji_filter(text)
+    if cfg.get('filterRepetition') and len(text) <= 512:
+        text = filters.repetition_filter(text)
+    if cfg.get('languageFilter',True):
+        for fn in filters.get_language_filters(spoken):
+            text = fn(text)
+    return single_line(text)
+
+
+def model_task(cfg):
+    provider = cfg['_task']
+    if provider=='inspect':
+        emit('done',hardware=hardware.inspect(cfg))
+        return
+    if provider=='benchmark':
+        from gpu_metrics import DedicatedMemory
+        with DedicatedMemory() as memory:
+            stats=hardware.benchmark(dict(cfg,**{'from':'en'}),whisper,progress,recognize)
+        if stats['device']=='cuda':
+            stats['vramPeak']=memory.peak
+        emit('done',text='识别性能测试完成',benchmark=stats)
+        return
+    if provider in ('prepareTranslation','removeTranslation'):
+        key=cfg.get('pair')
+        translation_store.spec_for(key)
+        try:
+            if provider=='removeTranslation':
+                translation_store.remove(cfg,key)
+                emit('done',text='已删除翻译模型 · '+key)
+            else:
+                network(cfg)
+                translation_store.install(cfg,key,progress)
+                progress('正在试载模型…')
+                if key in MULTILINGUAL:
+                    test=translator_for(dict(cfg,jaZhModel=key),'ja-zh')
+                    if not test('おはようございます。'):
+                        raise UserError('直译模型试译未返回字幕')
+                else:
+                    translator_for(cfg,key)
+                emit('done',text='翻译模型就绪 · '+key)
+        except OSError as exc:
+            raise UserError('翻译模型操作失败，请检查目录、网络或文件占用') from exc
+        return
+    network(cfg)
+    if provider == 'coreRepair':
+        hardware.gpu_runtime.install(progress,with_cuda=False)
+        import ctranslate2
+        emit('done',text='本地推理组件已修复，使用 CPU')
+    elif provider == 'gpuInstall':
+        if not hardware.driver_info()['driverOK']:
+            if hardware.gpu_runtime.check(with_cuda=False)['missing']:
+                hardware.gpu_runtime.install(progress,with_cuda=False)
+                import ctranslate2
+                emit('done',text='本地推理组件已修复，使用 CPU')
+                return
+            raise UserError('需要兼容的 NVIDIA 显卡与 CUDA 12 驱动，仍可使用 CPU')
+        hardware.gpu_runtime.install(progress)
+        import ctranslate2
+        if 'float16' not in ctranslate2.get_supported_compute_types('cuda'):
+            raise UserError('运行库已安装，但当前显卡或驱动不支持 FP16')
+        progress('用内置 Tiny 验证 GPU 推理并预热驱动缓存…')
+        import numpy as np
+        test={'mode':'tiny','from':'en','accelerator':'cuda'}
+        model=whisper(test)
+        if model.model.device!='cuda':
+            raise UserError('文件已安装，但 GPU 试载失败，请检查驱动和可用显存')
+        model,_,_=recognize(test,model,np.zeros(16000,dtype='float32'),language='en',beam_size=1)
+        if model.model.device!='cuda':
+            raise UserError('文件已安装，但 GPU 推理失败，请检查 NVIDIA 驱动')
+        emit('done',text='独立 GPU 运行库已安装，GPU 推理验证通过')
+    elif provider == 'prepare':
+        model_store.prepare(cfg,progress)
+        progress('正在试载模型…')
+        model = whisper(cfg)
+        label = '多语种' if model.model.is_multilingual else '英语专用'
+        if model.model.device=='cuda':
+            import numpy as np
+            model,_,_=recognize(cfg,model,np.zeros(16000,dtype='float32'),language='en',beam_size=1)
+        emit('done',text='识别模型试载成功 · '+label+' · '+backend(model))
+    elif provider == 'pack':
+        check_pack(cfg)
+        EnglishChinese(Path(cfg['packDir']), cfg['to'])
+        emit('done',text='本地翻译包试载成功')
+    else:
+        names = list_models(cfg,provider)
+        emit('done',text=f'获取到 {len(names)} 个候选模型，请确认接口支持所选任务',models=names)
+
+
+def source(cfg):
+    from stream_translator_gpt.audio_getter import DeviceAudioGetter, LocalFileAudioGetter, StreamAudioGetter
+    name = cfg['source']
+    if name in ('system','mic'):
+        return DeviceAudioGetter(device_index=None,use_mic=name=='mic',interval=0.16,
+                                 selected_device=cfg.get(name+'Device'))
+    import imageio_ffmpeg
+    # Use only the bundled executable, independent of PATH and environment overrides.
+    binary = Path(imageio_ffmpeg.__file__).parent/'binaries'
+    exe = next(binary.glob('ffmpeg-win-x86_64-*.exe'),None)
+    if exe is None:
+        raise UserError('找不到随程序附带的 FFmpeg')
+    os.environ['LUMA_FFMPEG'] = str(exe.resolve())
+    if name == 'file':
+        if not Path(cfg['file']).is_file():
+            raise UserError('找不到文件，请重新选择')
+        return LocalFileAudioGetter(cfg['file'])
+    if name == 'url' and re.match(r'^https?://\S+$',cfg['url'].strip(),re.I):
+        endpoint=urllib.parse.urlsplit(cfg['url'].strip())
+        if not endpoint.hostname or '@' in endpoint.netloc:
+            raise UserError('直播地址须包含主机名，且不能含有登录凭据')
+        cookie=membership(cfg,endpoint)
+        return StreamAudioGetter(cfg['url'].strip(),'ba/wa*',cookie,cfg.get('_proxy'))
+    raise UserError('请检查音频来源')
+
+
+class InputFrames(queue.Queue):
+    """Stamp each decoded audio frame before backpressure or VAD processing."""
+    def put(self, item, *args, **kwargs):
+        if item is not None and not isinstance(item, Exception):
+            item = (time.monotonic_ns(), item)
+        super().put(item, *args, **kwargs)
+
+
+def latency_ms(final_frame_ns):
+    return max(0, (time.monotonic_ns() - final_frame_ns + 500_000) // 1_000_000)
+
+
+def pump(getter, output):
+    try:
+        getter.loop(output)
+    except Exception as exc:
+        output.put(exc)
+
+
+def make_slicer(pace):
+    from stream_translator_gpt.audio_slicer import AudioSlicer
+    maximum, target, pause = {'fast':(3.0,1.25,.21),'normal':(5.0,2.6,.33),'long':(8.,4.,.45)}[pace]
+    return AudioSlicer(.48,maximum,target,pause,True,.16,.45,True)
+
+
+def segment_ready(slicer,pace):
+    """Allow short lead-ins to continue, shorten the tail of sustained speech."""
+    if pace=='long' or not slicer.speech_count:
+        return slicer.should_slice()
+    from stream_translator_gpt.common import FRAME_DURATION
+    length=len(slicer.audio_buffer)*FRAME_DURATION
+    if length>=slicer.max_audio_length:
+        return True
+    if length<slicer.min_audio_length or slicer.speech_count<3:
+        return False
+    # Count voiced frames only. A pause cannot turn a short introductory
+    # phrase into a full sentence. Keep more context for brief clauses.
+    voice=slicer.speech_count*FRAME_DURATION
+    if pace=='fast':
+        frames=8 if voice<.75 else 4
+    else:
+        frames=15 if voice<1.4 else (6 if voice<2.4 else 5)
+    return slicer.continuous_no_speech_count>=frames
+
+
+def split_audio(frames, tasks, pace, slicer=None, on_speech=None):
+    from stream_translator_gpt.common import TranslationTask
+    try:
+        if slicer is None:
+            slicer = make_slicer(pace)
+        first=True
+        last_frame_ns = None
+        def enqueue_segment():
+            task = TranslationTask(*slicer.slice())
+            task.final_frame_ns = last_frame_ns
+            tasks.put(task)
+        while True:
+            audio = frames.get()
+            if first and audio is not None and not isinstance(audio,Exception):
+                emit('inputReady')
+                first=False
+            if isinstance(audio,Exception):
+                raise audio
+            if audio is None:
+                if slicer.speech_count >= 3:
+                    enqueue_segment()
+                tasks.put(None)
+                return
+            last_frame_ns, audio = audio
+            slicer.put(audio)
+            if on_speech and slicer.speech_count>=3:
+                on_speech()
+                on_speech=None
+            if segment_ready(slicer,pace):
+                enqueue_segment()
+            if slicer.counter%9375==0:
+                slicer.vad.reset_states()
+    except Exception as exc:
+        tasks.put(exc)
+
+
+def run(cfg):
+    cfg['_proxy']=network(cfg)
+    preflight(cfg)
+    emit('diagnostic',text='网络模式 · '+{'manual':'手动代理','direct':'直连'}.get(cfg.get('proxyMode'),'系统设置'))
+    language = None if cfg['from']=='auto' else cfg['from']
+    offline = cfg['service']=='local'
+    # Overlap VAD setup with the native CUDA model load. Starting VAD earlier
+    # competes with library verification and Python imports on laptop CPUs.
+    from concurrent.futures import ThreadPoolExecutor
+    slicer=transcriber=None
+    if cfg['asr']=='local' and cfg['mode']!='tiny':
+        with ThreadPoolExecutor(1) as pool:
+            ready=None
+            def begin_vad():
+                nonlocal ready
+                ready=pool.submit(make_slicer,cfg['pace'])
+            transcriber=whisper(cfg,on_loading=begin_vad)
+            if ready:
+                slicer=ready.result()
+    pair=direct_pack(cfg)
+    # Only use CUDA after the isolated runtime has been checked by Whisper.
+    # Small memory mode leaves the shared text model on the host.
+    cfg['_textCuda']=bool(transcriber and transcriber.model.device=='cuda'
+                          and not cfg.get('gpuInt8') and not cfg.get('textCpu'))
+    # For auto detection, wait until the original language is known. Hold
+    # only the active text model, and never substitute English for JA ↔ ZH.
+    warm_key=pair or ('en-zh' if offline and cfg['to']=='zh' and language not in (None,'zh') else None)
+    loaded_key=translator=pending=None
+    def prepare_translation():
+        nonlocal pending
+        pool=ThreadPoolExecutor(1)
+        pending=pool.submit(translator_for,cfg,warm_key)
+        pool.shutdown(wait=False)
+    def translate(key,line):
+        nonlocal translator,loaded_key,pending
+        if loaded_key!=key:
+            translator=None
+            translator=pending.result() if pending and key==warm_key else translator_for(cfg,key)
+            pending=None
+            loaded_key=key
+            choice=selected_pack(cfg,key)
+            device=translator.model.device
+            emit('diagnostic',text=f'离线文本模型 · {key} · {choice} · {device}',
+                 translationModel=choice,translationPair=key,translationDevice=device)
+        return glossary.apply(line,translator,cfg['to'])
+    warmup=object()
+    def on_speech():
+        if warm_key:
+            prepare_translation()
+        # Only after real speech, once per session. Work on the decoder
+        # thread so it can never race a real segment or block audio capture.
+        if warm_cuda:
+            tasks.put(warmup)
+    warm_cuda=bool(pair in TRANSLATION_FIELDS and transcriber and transcriber.model.device=='cuda')
+    pack = EnglishChinese(Path(cfg['packDir']),cfg['to']) if cfg['service']=='pack' else None
+    beam = cfg.get('beam',1)
+    previous = ''
+    online = Online(cfg) if cfg['service'] in ('gpt','gemini','custom') else None
+    glossary=online.glossary if online else Glossary(cfg)
+    progress('正在打开音频…')
+    getter = source(cfg)
+    getter.on_ready=lambda:emit('inputReady')
+    frames, tasks = InputFrames(255), queue.Queue(4)
+    threading.Thread(target=split_audio, args=(frames,tasks,cfg['pace'],slicer,on_speech),daemon=True).start()
+    threading.Thread(target=pump,args=(getter,frames),daemon=True).start()
+    progress('正在识别')
+    count, last = 0, 0
+    while True:
+        task = tasks.get()
+        if task is None:
+            break
+        if task is warmup:
+            if tasks.empty():
+                try:
+                    import numpy as np
+                    pieces,_=transcriber.transcribe(np.zeros(4096,np.float32),
+                        language=language,beam_size=1,temperature=0,
+                        without_timestamps=True,max_new_tokens=1)
+                    next(iter(pieces),None)
+                    emit('diagnostic',text='GPU 识别预热完成')
+                except (RuntimeError,MemoryError,OSError,ValueError):
+                    emit('diagnostic',text='已跳过 GPU 预热')
+            continue
+        if isinstance(task,Exception):
+            raise task
+        spoken = language
+        prompt = single_line(cfg.get('keywords','')+' '+previous)
+        if cfg['asr']=='local' and transcriber is None:
+            transcriber=whisper(cfg)
+        if transcriber:
+            transcriber.release_segment()
+            transcriber.shared=offline and not pair and language not in ('en',cfg['to'])
+            transcriber,text,spoken = recognize(cfg,transcriber,task.audio,language=language,beam_size=beam,temperature=0,
+                initial_prompt=prompt or None,
+                condition_on_previous_text=False,without_timestamps=True)
+        else:
+            text = api_transcribe(cfg,task.audio,language,prompt)
+        if not isinstance(text,str) or len(text)>8192:
+            raise UserError('识别响应格式或长度异常')
+        task.transcript = filter_text(text, spoken, cfg)
+        if not task.transcript:
+            if transcriber:
+                transcriber.release_segment()
+            continue
+        if cfg.get('asrContext'):
+            previous = task.transcript[-240:]
+        warning = ''
+        if pack:
+            task.translation = glossary.apply(task.transcript,pack,cfg['to'])
+        elif offline:
+            direct=pair or direct_pack(cfg,spoken)
+            if direct:
+                task.translation=translate(direct,task.transcript)
+            elif spoken==cfg['to']:
+                task.translation=task.transcript
+            elif cfg['to']=='ja' or (spoken=='ja' and cfg['to']=='zh'):
+                raise UserError('当前语言方向没有离线翻译模型')
+            else:
+                # Only other, non-Japanese languages retain Whisper's optional
+                # translation to English. No fallback for a missing direct pack.
+                if transcriber is None:
+                    raise UserError('当前语言方向没有离线翻译模型')
+                transcriber,english,_=recognize(cfg,transcriber,task.audio,language=spoken,task='translate',
+                                                 beam_size=beam,temperature=0,without_timestamps=True)
+                english=single_line(english)
+                task.translation=translate('en-zh',english) if cfg['to']=='zh' else glossary.apply(english)
+        elif online:
+            try:
+                task.translation = glossary.apply(online.translate(task))
+                if not isinstance(task.translation,str) or len(task.translation)>8192:
+                    raise UserError('翻译服务返回的字幕过长')
+            except UserError as exc:
+                task.translation = ''
+                warning = str(exc)
+            except Exception:
+                warning = '翻译响应异常，请检查模型设置'
+        if transcriber:
+            transcriber.release_segment()
+        if len(task.translation or '')>8192:
+            task.translation=''
+            warning='译文过长，请检查术语词典和模型输出'
+        if cfg['service']!='off' and not task.translation and not warning:
+            warning = '未返回译文，请检查翻译模型'
+        start_ms,end_ms=(max(0,round(t*1000)) for t in task.time_range)
+        emit('caption',a=task.transcript,b=single_line(task.translation),warn=warning,
+             start=start_ms,end=max(start_ms+1,end_ms),latencyMs=latency_ms(task.final_frame_ns))
+        last = time.monotonic()
+        count += 1
+    if cfg['source'] in ('mic','system'):
+        raise UserError('音频设备已断开，请检查默认设备并重新开始')
+    if count:
+        time.sleep(max(0,last+3-time.monotonic()))
+    emit('done',text=f'已完成，共 {count} 句' if count else '未检测到语音，请检查音频和原文语言')
+
+
+if __name__=='__main__':
+    sys.stdout = sys.stderr
+    config = json.load(sys.stdin)
+    try:
+        if config.get('_task'):
+            model_task(config)
+        else:
+            run(config)
+    except Exception as exc:
+        if os.getenv('LUMA_TEST'):
+            import traceback
+            traceback.print_exc()
+        hint = {'system':'请检查系统默认播放设备','mic':'请检查麦克风权限和默认输入设备',
+                'url':'请检查直播链接或网络','file':'请检查文件能否解码'}.get(config.get('source'),'请检查音频来源')
+        if isinstance(exc,UserError):
+            hint = str(exc)
+        elif isinstance(exc,(ImportError,ModuleNotFoundError)):
+            hint = '运行库加载失败，请检查 runtime 文件夹'
+        elif config.get('_task'):
+            hint = '模型操作失败，请检查文件或服务格式'
+        elif config.get('mode')!='tiny' and ('huggingface' in type(exc).__module__ or 'model' in str(exc).lower()):
+            hint = '识别模型加载失败，请检查网络或切回轻量模式'
+        else:
+            hint = f'{hint}（{type(exc).__name__}）'
+        emit('diagnostic',text='引擎异常类型 · '+type(exc).__name__)
+        if config.get('source')=='url' and config.get('useSession') and not isinstance(exc,UserError):
+            hint='无法打开直播，检查会员权限、会话有效性、代理或网站限制'
+        emit('error',text=hint)
+        sys.exit(1)

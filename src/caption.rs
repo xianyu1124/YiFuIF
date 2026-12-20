@@ -1,0 +1,373 @@
+//! Native line breaking and a short-lived cached subtitle transition.
+use super::*;
+use std::time::Instant;
+use unicode_segmentation::UnicodeSegmentation;
+
+// Locate the longest typographic run fitting the actual GDI font. The Win32
+// result counts UTF-16 code units, not Rust byte offsets or graphemes.
+fn break_at(s: &str, units: usize) -> usize {
+    let mut end = 0;
+    let mut count = 0;
+    for (index, g) in s.grapheme_indices(true) {
+        count += g.encode_utf16().count();
+        if count > units && end != 0 {
+            break;
+        }
+        end = index + g.len();
+    }
+    if end == s.len() {
+        return end;
+    }
+    let prefix = &s[..end];
+    let next = s[end..].chars().next().unwrap();
+    if next.is_whitespace() {
+        return end;
+    }
+    // Avoid an isolated CJK character with closing punctuation on the last line.
+    if next as u32 >= 0x2e80 && s[end..].graphemes(true).take(4).count() <= 3 {
+        let len = s.graphemes(true).count();
+        if len >= 7 {
+            if let Some((i, g)) = s.grapheme_indices(true).nth(len.div_ceil(2)) {
+                if i > 0
+                    && i <= end
+                    && !g.starts_with(|c: char| "，、。！？：；”…》）】".contains(c))
+                {
+                    return i;
+                }
+            }
+        }
+    }
+    if "，、。！？：；”…》）】,.!?:;)".contains(next) {
+        if let Some((i, _)) = prefix.grapheme_indices(true).next_back() {
+            if i > 0 {
+                return i;
+            }
+        }
+    }
+    // Prefer word boundaries. Allow a hard wrap only for a single long token.
+    prefix
+        .split_word_bound_indices()
+        .next_back()
+        .map(|(i, last)| {
+            if i != 0
+                && !last.trim().is_empty()
+                && next.is_ascii_alphanumeric()
+                && last.ends_with(|c: char| c.is_ascii_alphanumeric())
+            {
+                i
+            } else {
+                end
+            }
+        })
+        .unwrap_or(end)
+}
+
+pub(super) unsafe fn wrap<'a>(
+    dc: HDC,
+    source: &'a str,
+    width: i32,
+    face: &str,
+    size: i32,
+    weight: i32,
+) -> Vec<&'a str> {
+    let mut rows = Vec::new();
+    if source.is_empty() {
+        return rows;
+    }
+    let f = font(face, size, weight);
+    let old = SelectObject(dc, f);
+    for paragraph in source.lines() {
+        let mut s = paragraph.trim();
+        let units: Vec<_> = s.encode_utf16().collect();
+        let mut start = 0;
+        while !s.is_empty() {
+            let mut fit = 0;
+            let mut bounds = SIZE::default();
+            let count = (units.len() - start).min(16384);
+            let ok = GetTextExtentExPointW(
+                dc,
+                units[start..].as_ptr(),
+                count as _,
+                width,
+                &mut fit,
+                null_mut(),
+                &mut bounds,
+            );
+            let end = if ok != 0 && fit as usize == units.len() - start {
+                s.len()
+            } else {
+                break_at(s, fit.max(1) as usize)
+            };
+            rows.push(s[..end].trim_end());
+            let rest = s[end..].trim_start();
+            start += s[..s.len() - rest.len()].encode_utf16().count();
+            s = rest;
+        }
+    }
+    SelectObject(dc, old);
+    DeleteObject(f);
+    rows
+}
+
+pub(super) struct Pair<'a>(pub Vec<&'a str>, pub Vec<&'a str>);
+impl Pair<'_> {
+    pub fn height(&self, a: i32, b: i32, gap: i32) -> i32 {
+        if self.0.is_empty() && self.1.is_empty() {
+            return a;
+        }
+        a * self.0.len() as i32
+            + b * self.1.len() as i32
+            + if self.0.is_empty() || self.1.is_empty() {
+                0
+            } else {
+                gap
+            }
+    }
+    pub fn pages(&self, a: i32, b: i32, gap: i32, cap: i32) -> usize {
+        let fits = |n| {
+            a * self.0.len().div_ceil(n) as i32
+                + b * self.1.len().div_ceil(n) as i32
+                + (if self.0.is_empty() || self.1.is_empty() {
+                    0
+                } else {
+                    gap
+                })
+                <= cap
+        };
+        let (mut lo, mut hi) = (1, self.0.len().max(self.1.len()).max(1));
+        while lo < hi {
+            let mid = (lo + hi) / 2;
+            if fits(mid) {
+                hi = mid
+            } else {
+                lo = mid + 1
+            }
+        }
+        lo
+    }
+    pub fn select(&mut self, page: usize, pages: usize) {
+        for lines in [&mut self.0, &mut self.1] {
+            let n = lines.len();
+            if n == 0 {
+                continue;
+            }
+            let start = n * page / pages;
+            let end = (n * (page + 1) / pages).max(start + 1);
+            lines.truncate(end);
+            lines.drain(..start);
+        }
+    }
+}
+
+pub(super) unsafe fn draw(
+    dc: HDC,
+    lines: &[&str],
+    (face, size, weight): (&str, i32, i32),
+    mut area: RECT,
+    step: i32,
+    align: u32,
+) {
+    if lines.is_empty() {
+        return;
+    }
+    let f = font(face, size, weight);
+    let old = SelectObject(dc, f);
+    for line in lines {
+        let units = wide(line);
+        area.bottom = area.top + step;
+        DrawTextW(
+            dc,
+            units.as_ptr(),
+            -1,
+            &mut area,
+            align | DT_SINGLELINE | DT_NOPREFIX | DT_VCENTER,
+        );
+        area.top += step;
+    }
+    SelectObject(dc, old);
+    DeleteObject(f);
+}
+
+pub(super) unsafe fn motion_enabled() -> bool {
+    let mut enabled: i32 = 1;
+    SystemParametersInfoW(
+        SPI_GETCLIENTAREAANIMATION,
+        0,
+        (&mut enabled as *mut i32).cast(),
+        0,
+    );
+    enabled != 0
+}
+
+pub(super) unsafe fn present(hwnd: HWND, dc: HDC, size: SIZE, dst: *const POINT) {
+    let blend = BLENDFUNCTION {
+        BlendOp: AC_SRC_OVER as _,
+        BlendFlags: 0,
+        SourceConstantAlpha: 255,
+        AlphaFormat: AC_SRC_ALPHA as _,
+    };
+    UpdateLayeredWindow(
+        hwnd,
+        null_mut(),
+        dst,
+        &size,
+        dc,
+        &POINT::default(),
+        0,
+        &blend,
+        ULW_ALPHA,
+    );
+}
+
+// Own the selected DIB until the last frame. Only pixels occupied by incoming
+// glyphs or their shadows change. The background, history and pin stay steady.
+pub(super) struct Surface {
+    pub dc: HDC,
+    pub bitmap: HBITMAP,
+    pub old: HGDIOBJ,
+    pub data: *mut u32,
+    pub size: SIZE,
+}
+impl Drop for Surface {
+    fn drop(&mut self) {
+        unsafe {
+            if self.dc.is_null() {
+                return;
+            }
+            SelectObject(self.dc, self.old);
+            DeleteObject(self.bitmap);
+            DeleteDC(self.dc);
+        }
+    }
+}
+
+fn mix(a: u32, b: u32, t: u32) -> u32 {
+    let pair = |x: u32, y: u32| (((x & 0xff00ff) * (256 - t) + (y & 0xff00ff) * t) >> 8) & 0xff00ff;
+    pair(a, b) | (pair(a >> 8, b >> 8) << 8)
+}
+pub(super) struct Transition {
+    pub surface: Surface,
+    pub start: Instant,
+    bg: u32,
+    pixels: Vec<(usize, u32)>,
+    wipe: bool,
+    left: usize,
+    span: usize,
+}
+
+impl Transition {
+    pub unsafe fn new(surface: Surface, bg: u32, top: i32, inset: i32, wipe: bool) -> Self {
+        let width = surface.size.cx as usize;
+        let mut pixels = Vec::new();
+        let mut left = width;
+        let mut right = 0;
+        for y in top..surface.size.cy {
+            for x in inset as usize..width - inset as usize {
+                let i = y as usize * width + x;
+                let color = *surface.data.add(i);
+                if color != bg {
+                    pixels.push((i, color));
+                    left = left.min(x);
+                    right = right.max(x);
+                }
+            }
+        }
+        Self {
+            surface,
+            start: Instant::now(),
+            pixels,
+            bg,
+            wipe,
+            left,
+            span: right.saturating_sub(left).max(1),
+        }
+    }
+    pub unsafe fn frame(&mut self, elapsed: u32) -> bool {
+        let duration = if self.wipe { 240 } else { 108 };
+        let t = elapsed.min(duration) * 256 / duration;
+        // Start at half contrast so a new line is visible on the first paint.
+        let fade = 256 - (256 - t) * (256 - t) / 512;
+        let width = self.surface.size.cx as usize;
+        for &(i, target) in &self.pixels {
+            let alpha = if self.wipe {
+                let x = (i % width - self.left) * 256 / self.span;
+                (t * 320).saturating_sub(x as u32 * 256).min(16384) / 64
+            } else {
+                fade
+            };
+            *self.surface.data.add(i) = mix(self.bg, target, alpha);
+        }
+        elapsed >= duration
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn no_partial_words_or_emoji() {
+        assert_eq!(&"hello world"[..break_at("hello world", 8)], "hello ");
+        assert_eq!(&"e\u{301}x"[..break_at("e\u{301}x", 1)], "e\u{301}");
+        assert_eq!(&"👨‍👩‍👦xyz"[..break_at("👨‍👩‍👦xyz", 3)], "👨‍👩‍👦");
+        assert_eq!(&"你好，朋友"[..break_at("你好，朋友", 2)], "你");
+        assert_eq!(break_at("abcdef", 3), 3);
+    }
+    #[test]
+    fn translation_has_no_empty_original_gap() {
+        let p = Pair(vec![], vec!["译文"; 3]);
+        assert_eq!(p.height(30, 42, 4), 126);
+        assert_eq!(p.pages(30, 42, 4, 126), 1);
+        assert_eq!(p.pages(30, 42, 4, 84), 2);
+    }
+    #[test]
+    fn page_height_retains_every_line() {
+        let p = Pair(vec!["a"; 17], vec!["b"; 11]);
+        let pages = p.pages(30, 42, 4, 280);
+        let mut counts = (0, 0);
+        for i in 0..pages {
+            let mut part = Pair(p.0.clone(), p.1.clone());
+            part.select(i, pages);
+            assert!(part.height(30, 42, 4) <= 280);
+            counts.0 += part.0.len();
+            counts.1 += part.1.len();
+        }
+        assert_eq!(counts, (17, 11));
+    }
+    #[test]
+    fn transition_preserves_history_and_reaches_final_pixels() {
+        for wipe in [false, true] {
+            let mut data = vec![0xff333333u32; 64];
+            let expected = data.clone();
+            let bg = 0x88666666;
+            let surface = Surface {
+                dc: null_mut(),
+                bitmap: null_mut(),
+                old: null_mut(),
+                data: data.as_mut_ptr(),
+                size: SIZE { cx: 8, cy: 8 },
+            };
+            unsafe {
+                let mut fx = Transition::new(surface, bg, 4, 1, wipe);
+                assert!(!fx.frame(0));
+                assert_eq!(data[33], if wipe { bg } else { mix(bg, expected[33], 128) });
+                assert_eq!(data[..32], expected[..32]);
+                assert!(!fx.frame(90));
+                assert_ne!(data[33], bg);
+                if wipe {
+                    assert_eq!(data[38], bg)
+                } else {
+                    assert_eq!(data[38], data[33])
+                }
+                assert_eq!(data[39], expected[39]);
+                assert!(fx.frame(320));
+                assert_eq!(data, expected);
+            }
+        }
+    }
+    #[test]
+    fn fade_is_premultiplied() {
+        assert_eq!(mix(0x80403020, 0xff203060, 0), 0x80403020);
+        assert_eq!(mix(0x80403020, 0xff203060, 256), 0xff203060);
+        assert_eq!(mix(0x80403020, 0xff203060, 128), 0xbf303040);
+    }
+}

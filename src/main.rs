@@ -1,0 +1,1094 @@
+#![windows_subsystem = "windows"]
+#[cfg(test)]
+mod integration;
+mod journal;
+mod models;
+mod overlay;
+mod session;
+mod settings;
+mod tray;
+mod worker;
+
+use overlay::{bounds, Overlay};
+use raw_window_handle::{
+    HandleError, HasWindowHandle, RawWindowHandle, Win32WindowHandle, WindowHandle,
+};
+use serde_json::{json, Value};
+use std::{
+    num::NonZeroIsize,
+    path::PathBuf,
+    ptr::null_mut,
+    sync::mpsc::{self, Sender},
+};
+use windows_sys::{
+    core::w,
+    Win32::{
+        Foundation::*,
+        Graphics::{Dwm::*, Gdi::*},
+        System::LibraryLoader::*,
+        UI::{HiDpi::*, Input::KeyboardAndMouse::ReleaseCapture, WindowsAndMessaging::*},
+    },
+};
+use wry::{MemoryUsageLevel, WebView, WebViewBuilder, WebViewExtWindows};
+
+const WAKE: u32 = WM_APP + 27;
+const PIN: usize = 1;
+const MOVED: usize = 2;
+const VIEW: usize = 3;
+const QUIT: usize = 4;
+const SAVE: usize = 61;
+const NEXT_PAGE: usize = 62;
+const MEMORY: usize = 20;
+const RESTORE: usize = 21;
+const SCROLL: usize = 22;
+const STARTUP: usize = 63;
+const EXPIRY: usize = 64;
+const GUARD: usize = 65;
+const EXPORT_ID: u64 = u64::MAX - 2;
+const WEBVIEW_URL: &str = "https://developer.microsoft.com/en-us/microsoft-edge/webview2/";
+fn official_page(page: &str) -> Option<&'static str> {
+    match page{
+        "driver"=>Some("https://www.nvidia.com/en-us/drivers/"),
+        "cuda"=>Some("https://developer.nvidia.com/cuda-12-8-1-download-archive"),
+        "vc"=>Some("https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist?view=msvc-170"),
+        _=>None,
+    }
+}
+// Group 101 is the sole icon resource in build.rs. Load it from our module.
+const APP_ICON: *const u16 = 101usize as *const u16;
+static PANEL_READY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+unsafe fn panel_opacity(h: HWND, fade: i64) {
+    let style = GetWindowLongW(h, GWL_EXSTYLE) as u32;
+    let alpha = ((100 - fade.clamp(0, 40)) * 255 / 100) as u8;
+    if alpha < 255 {
+        if style & WS_EX_LAYERED == 0 {
+            SetWindowLongW(h, GWL_EXSTYLE, (style | WS_EX_LAYERED) as _);
+        }
+        SetLayeredWindowAttributes(h, 0, alpha, LWA_ALPHA);
+    } else if style & WS_EX_LAYERED != 0 {
+        SetLayeredWindowAttributes(h, 0, 255, LWA_ALPHA);
+        SetWindowLongW(h, GWL_EXSTYLE, (style & !WS_EX_LAYERED) as _);
+        RedrawWindow(
+            h,
+            null_mut(),
+            null_mut(),
+            RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_FRAME | RDW_ERASE,
+        );
+    }
+}
+unsafe fn restore(h: HWND) {
+    if IsIconic(h) != 0 {
+        ShowWindow(h, SW_RESTORE);
+    } else if IsWindowVisible(h) == 0 {
+        ShowWindow(h, SW_SHOW);
+    }
+    SetForegroundWindow(h);
+    PostMessageW(h, WAKE, VIEW, 0);
+}
+
+fn wide(s: &str) -> Vec<u16> {
+    s.encode_utf16().chain([0]).collect()
+}
+fn data_dir() -> PathBuf {
+    static ROOT: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    ROOT.get_or_init(|| {
+        let mut path = std::env::current_exe()
+            .unwrap()
+            .parent()
+            .unwrap()
+            .join("Data");
+        if cfg!(test) {
+            path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".checks/profile-v3");
+        }
+        if std::fs::create_dir_all(&path).is_err()
+            || std::fs::File::create_new(path.join(format!(".write-{}", std::process::id())))
+                .is_err()
+        {
+            path = PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default())
+                .join("LumaCaption");
+            let _ = std::fs::create_dir_all(&path);
+        } else {
+            let _ = std::fs::remove_file(path.join(format!(".write-{}", std::process::id())));
+        }
+        path
+    })
+    .clone()
+}
+struct Host(HWND);
+impl HasWindowHandle for Host {
+    fn window_handle(&self) -> Result<WindowHandle<'_>, HandleError> {
+        let raw =
+            Win32WindowHandle::new(NonZeroIsize::new(self.0 as _).ok_or(HandleError::Unavailable)?);
+        Ok(unsafe { WindowHandle::borrow_raw(RawWindowHandle::Win32(raw)) })
+    }
+}
+#[derive(Clone)]
+struct Bus {
+    hwnd: usize,
+    tx: Sender<(u64, Value)>,
+}
+impl Bus {
+    fn send(&self, id: u64, data: Value) -> bool {
+        self.tx.send((id, data)).is_ok()
+            && unsafe { PostMessageW(self.hwnd as HWND, WAKE, 0, 0) != 0 }
+    }
+}
+
+fn panel(h: HWND, bus: Bus) -> wry::Result<WebView> {
+    let mut context = wry::WebContext::new(Some(data_dir().join("WebView")));
+    WebViewBuilder::new_with_web_context(&mut context)
+        .with_html(
+            include_str!("../ui/index.html")
+                .replace("/*STYLE*/", include_str!("../ui/style.css"))
+                .replace("<!--ICON-->", include_str!("../ui/icon.svg"))
+                .replace("/*LANGUAGE*/", include_str!("../ui/locale.js"))
+                .replace("/*APP*/", include_str!("../ui/app.js")),
+        )
+        .with_background_color((242, 247, 255, 255))
+        .with_incognito(true)
+        .with_navigation_handler({
+            // WebView2's NavigateToString can report a data URL for the initial navigation.
+            let first = std::cell::Cell::new(true);
+            move |url| {
+                first.replace(false) && (url == "about:blank" || url.starts_with("data:text/html"))
+            }
+        })
+        .with_new_window_req_handler(|_, _| wry::NewWindowResponse::Deny)
+        .with_download_started_handler(|_, _| false)
+        .with_ipc_handler(move |request| {
+            if request.uri() != "about:blank" || request.body().len() > 96 * 1024 {
+                return;
+            }
+            if let Ok(data) = serde_json::from_str::<Value>(request.body()) {
+                if matches!(
+                    data["kind"].as_str(),
+                    Some(
+                        "ready"
+                            | "toggle"
+                            | "config"
+                            | "file"
+                            | "start"
+                            | "stop"
+                            | "switch"
+                            | "center"
+                            | "minimize"
+                            | "tab"
+                            | "paths"
+                            | "showDir"
+                            | "chooseDir"
+                            | "backup"
+                            | "history"
+                            | "scroll"
+                            | "importSession"
+                            | "clearSession"
+                            | "youtube"
+                            | "browserPlay"
+                            | "logs"
+                            | "inspect"
+                            | "setupHelp"
+                            | "export"
+                            | "removeModel"
+                            | "modelTask"
+                            | "modelCancel"
+                            | "modelScan"
+                            | "profile"
+                    )
+                ) {
+                    bus.send(0, data);
+                }
+            }
+        })
+        .build(&Host(h))
+}
+
+unsafe fn window_icons(h: HWND, dpi: u32) {
+    for (kind, cx, cy) in [
+        (ICON_BIG, SM_CXICON, SM_CYICON),
+        (ICON_SMALL, SM_CXSMICON, SM_CYSMICON),
+    ] {
+        let icon = if dpi == 0 {
+            null_mut()
+        } else {
+            LoadImageW(
+                GetModuleHandleW(null_mut()),
+                APP_ICON,
+                IMAGE_ICON,
+                GetSystemMetricsForDpi(cx, dpi),
+                GetSystemMetricsForDpi(cy, dpi),
+                LR_DEFAULTCOLOR,
+            )
+        };
+        if dpi == 0 || !icon.is_null() {
+            let old = SendMessageW(h, WM_SETICON, kind as usize, icon as isize) as HICON;
+            if !old.is_null() && old != icon {
+                DestroyIcon(old);
+            }
+        }
+    }
+}
+
+unsafe extern "system" fn proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    if tray::dispatch(h, msg, l) {
+        return 0;
+    }
+    match msg {
+        WM_NCDESTROY => {
+            window_icons(h, 0);
+            DefWindowProcW(h, msg, w, l)
+        }
+        WM_ACTIVATE => {
+            PostMessageW(h, WAKE, if w as u16 == 0 { MEMORY } else { RESTORE }, 0);
+            DefWindowProcW(h, msg, w, l)
+        }
+        WM_CLOSE => {
+            PostMessageW(h, WAKE, QUIT, 0);
+            0
+        }
+        WM_SIZE => {
+            PostMessageW(h, WAKE, VIEW, 0);
+            0
+        }
+        WM_EXITSIZEMOVE => {
+            PostMessageW(h, WAKE, VIEW, 0);
+            0
+        }
+        WM_DPICHANGED => {
+            window_icons(h, (w as u16 as u32).max(96));
+            let r = &*(l as *const RECT);
+            SetWindowPos(
+                h,
+                null_mut(),
+                r.left,
+                r.top,
+                r.right - r.left,
+                r.bottom - r.top,
+                SWP_NOACTIVATE | SWP_NOZORDER,
+            );
+            0
+        }
+        WM_GETMINMAXINFO => {
+            let mm = &mut *(l as *mut MINMAXINFO);
+            let dpi = GetDpiForWindow(h).max(96) as i32;
+            mm.ptMinTrackSize = POINT {
+                x: 390 * dpi / 96,
+                y: 406 * dpi / 96,
+            };
+            0
+        }
+        _ => DefWindowProcW(h, msg, w, l),
+    }
+}
+
+unsafe fn window(overlay: bool) -> HWND {
+    let class = if overlay {
+        w!("LumaCaption.Overlay")
+    } else {
+        w!("LumaCaption.Control")
+    };
+    let instance = GetModuleHandleW(null_mut());
+    let wc = WNDCLASSW {
+        lpfnWndProc: Some(if overlay { overlay::proc } else { proc }),
+        hInstance: instance,
+        lpszClassName: class,
+        hCursor: LoadCursorW(null_mut(), IDC_ARROW),
+        hIcon: LoadIconW(instance, APP_ICON),
+        hbrBackground: GetStockObject(WHITE_BRUSH) as _,
+        ..Default::default()
+    };
+    RegisterClassW(&wc);
+    let monitor = overlay::work(&RECT::default());
+    let dpi = GetDpiForSystem() as i32;
+    let width = (776 * dpi / 96).min(monitor.right - monitor.left);
+    let height = (738 * dpi / 96).min(monitor.bottom - monitor.top - 16);
+    let (ex, style) = if overlay {
+        (
+            WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+            WS_POPUP,
+        )
+    } else {
+        (WS_EX_APPWINDOW, WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN)
+    };
+    let title = w!("译浮if");
+    let h = CreateWindowExW(
+        ex,
+        class,
+        title,
+        style,
+        (monitor.right + monitor.left - width) / 2,
+        (monitor.bottom + monitor.top - height) / 2,
+        width,
+        height,
+        null_mut(),
+        null_mut(),
+        instance,
+        null_mut(),
+    );
+    if !overlay && !h.is_null() {
+        window_icons(h, GetDpiForWindow(h).max(96));
+        let color = 0x00fcfbfau32;
+        DwmSetWindowAttribute(
+            h,
+            DWMWA_CAPTION_COLOR as _,
+            (&color as *const u32).cast(),
+            4,
+        );
+    }
+    h
+}
+
+struct App {
+    h: HWND,
+    ui: Option<WebView>,
+    bus: Bus,
+    job: Option<worker::Job>,
+    id: u64,
+    cfg: Value,
+    overlay: Overlay,
+    status: Value,
+    latest: Option<Value>,
+    dirty: bool,
+    active: Value,
+    tray: tray::Tray,
+    tab: String,
+    book: journal::Journal,
+    backing_up: bool,
+    exporting: bool,
+    models: models::State,
+}
+impl App {
+    fn post(&self, msg: Value) {
+        if let Some(ui) = &self.ui {
+            if !matches!(ui.url().as_deref(), Ok("about:blank")) {
+                return;
+            }
+            let _ = ui.evaluate_script(&format!("window.receive?.({msg})"));
+        }
+    }
+    fn log(&self, level: &str, text: &str) {
+        let line = journal::log(level, text);
+        self.post(json!({"kind":"log","line":line}))
+    }
+    fn note(&self, text: &str, error: bool) {
+        self.log(if error { "ERROR" } else { "INFO" }, text);
+        self.post(json!({"kind":"notice","text":text,"error":error}))
+    }
+    fn catalog(&self) {
+        self.post(
+            json!({"kind":"catalog","items":journal::catalog(&self.cfg),"current":self.book.name}),
+        );
+    }
+    unsafe fn scroll(&mut self, step: i32) {
+        self.book.scroll(step);
+        if !self.book.recent.is_empty() {
+            self.show(true);
+        }
+        self.post(json!({"kind":"offset","value":self.book.offset}));
+    }
+    fn status(&mut self, text: &str, error: bool) {
+        self.log(if error { "ERROR" } else { "INFO" }, text);
+        self.status =
+            json!({"kind":"state","running":self.job.is_some(),"text":text,"error":error});
+        self.post(self.status.clone());
+    }
+    unsafe fn save_later(&mut self) {
+        self.dirty = true;
+        SetTimer(self.h, SAVE, 350, None);
+    }
+    unsafe fn flush(&mut self) {
+        KillTimer(self.h, SAVE);
+        if self.dirty {
+            self.cfg["position"] = json!(self.overlay.pos);
+            self.cfg["anchorSize"] = json!(self.overlay.anchor_size);
+            if worker::save(&self.cfg).is_err() {
+                self.note("设置无法写入，请检查当前账户的目录权限", true);
+            } else {
+                self.dirty = false;
+            }
+        }
+    }
+    unsafe fn draw(&mut self) {
+        KillTimer(self.h, NEXT_PAGE);
+        self.overlay.history.clear();
+        let count = self.cfg["pairs"].as_u64().unwrap_or(1).clamp(1, 5) as usize;
+        let only = self.cfg["translationOnly"] == true && self.cfg["service"] != "off";
+        let latency = self.cfg["showLatency"] != false;
+        let mut rows = self.book.visible(count, latency, only);
+        if let Some(line) = rows.pop() {
+            self.overlay.lines = line;
+            self.overlay.history = rows;
+        } else if let Some(msg) = &self.latest {
+            self.overlay.lines = journal::display(msg, latency, only);
+        } else if self.job.is_some() && self.tab != "style" {
+            self.overlay.lines = [String::new(), String::new()];
+        } else {
+            let samples = [
+                [
+                    "A breeze stirs the trees.",
+                    "微风吹动了树梢。",
+                    "そよ風が木々を揺らす。",
+                ],
+                [
+                    "The trail follows the river.",
+                    "小路沿河延伸。",
+                    "川沿いに小道が続く。",
+                ],
+                [
+                    "The sky turns gold.",
+                    "天边泛起了金色。",
+                    "空が金色に染まる。",
+                ],
+                [
+                    "The lake grows quiet.",
+                    "湖面渐渐安静下来。",
+                    "湖が静かになる。",
+                ],
+                [
+                    "The sun is setting behind the mountains.",
+                    "太阳正落向群山背后。",
+                    "山の向こうに日が沈む。",
+                ],
+            ];
+            let column = |language: &Value, default| match language.as_str() {
+                Some("ja") => 2usize,
+                Some("zh") => 1,
+                Some("en") => 0,
+                _ => default,
+            };
+            let from = column(&self.cfg["from"], 0);
+            let to = column(&self.cfg["to"], 1);
+            let pair = |sample: &[&str; 3]| [sample[from].to_string(), sample[to].to_string()];
+            self.overlay.history = samples[5 - count..4].iter().map(pair).collect();
+            self.overlay.lines = pair(&samples[4]);
+        }
+        if self.latest.is_none() && self.cfg["service"] == "off" {
+            self.overlay.lines[1].clear();
+            for row in &mut self.overlay.history {
+                row[1].clear();
+            }
+        }
+        if self.latest.is_none() && only {
+            self.overlay.lines[0].clear();
+            for row in &mut self.overlay.history {
+                row[0].clear();
+            }
+        }
+        self.overlay.page = 0;
+        self.paint();
+    }
+    unsafe fn paint(&mut self) {
+        let auto_preview = self.overlay.temporary;
+        self.overlay.render(&self.cfg);
+        if auto_preview && !self.overlay.visible {
+            self.post(json!({"kind":"visible","show":false}));
+        }
+        if self.overlay.visible && self.overlay.page + 1 < self.overlay.pages {
+            SetTimer(self.h, NEXT_PAGE, 4200, None);
+        }
+    }
+    unsafe fn show(&mut self, visible: bool) {
+        self.overlay.visible = visible;
+        self.draw();
+        self.post(json!({"kind":"visible","show":self.overlay.visible}));
+    }
+    unsafe fn finish(&mut self, text: &str, error: bool) {
+        KillTimer(self.h, STARTUP);
+        self.book.close();
+        self.id += 1;
+        self.job = None;
+        self.overlay.temporary = false;
+        self.active = Value::Null;
+        self.tray.update(false);
+        self.show(false);
+        self.status(text, error);
+        if self.tab == "records" {
+            self.catalog();
+        }
+    }
+    unsafe fn sync_view(&mut self) -> Result<(), String> {
+        if IsIconic(self.h) != 0 {
+            self.flush();
+            if self.cfg["tray"] != false && self.tray.added && IsWindowVisible(self.h) != 0 {
+                ShowWindow(self.h, SW_HIDE);
+            }
+            if self.overlay.temporary {
+                self.overlay.temporary = false;
+                self.show(false);
+            }
+            self.ui = None;
+        } else if self.ui.is_none() && IsWindowVisible(self.h) != 0 {
+            self.ui = Some(panel(self.h, self.bus.clone()).map_err(|e| {
+                format!("无法打开控制面板，请检查 Microsoft Edge WebView2 运行时。\n{e}")
+            })?);
+        }
+        Ok(())
+    }
+    unsafe fn receive(&mut self, id: u64, msg: Value) {
+        let kind = msg["kind"].as_str().unwrap_or_default();
+        if id == EXPORT_ID {
+            self.exporting = false;
+            self.post(msg);
+            return;
+        }
+        if id == u64::MAX {
+            self.backing_up = false;
+            self.note(
+                msg["text"].as_str().unwrap_or("备份失败"),
+                msg["error"] == true,
+            );
+            self.post(json!({"kind":"backupDone"}));
+            return;
+        }
+        if id >= models::TASK {
+            self.model_event(id, msg);
+            return;
+        }
+        if id != 0 {
+            if id != self.id {
+                return;
+            }
+            let text = msg["text"].as_str().unwrap_or("");
+            match kind {
+                "caption" => {
+                    KillTimer(self.h, STARTUP);
+                    if let Err(reason) = self.book.push(msg.clone(), &self.active) {
+                        self.note(&reason, true);
+                    }
+                    self.latest = Some(msg.clone());
+                    if self.book.offset == 0 {
+                        self.overlay.animate = true;
+                        self.draw();
+                    }
+                    if let Some(warning) = msg["warn"].as_str().filter(|w| !w.is_empty()) {
+                        self.log("WARN", warning);
+                    }
+                    self.log(
+                        "DEBUG",
+                        &format!("字幕段 {}–{} ms 已处理", msg["start"], msg["end"]),
+                    );
+                    self.post(json!({"kind":"offset","value":self.book.offset}));
+                    self.post(msg)
+                }
+                "inputReady" => {
+                    KillTimer(self.h, STARTUP);
+                    self.log("DEBUG", "音频输入已就绪");
+                }
+                "diagnostic" => {
+                    self.log("DEBUG", text);
+                    if let Some(value) = msg["backend"].as_str() {
+                        self.active["backend"] = json!(value);
+                        self.post(json!({"kind":"actualBackend","value":value}))
+                    }
+                }
+                "progress" => self.status(text, false),
+                "error" => self.finish(text, true),
+                "done" => self.finish(text, false),
+                _ => (),
+            }
+            return;
+        }
+        if let Some(c) = msg.get("config") {
+            let Some(next) = settings::accept(&self.cfg, c) else {
+                self.post(json!({"kind":"notice","text":"输入内容过长或格式错误，请检查设置"}));
+                return;
+            };
+            if next["panelFade"] != self.cfg["panelFade"] {
+                panel_opacity(self.h, next["panelFade"].as_i64().unwrap_or(0));
+            }
+            if self.tab == "style" && kind == "config" && self.cfg["motion"] != next["motion"] {
+                self.overlay.animate = true;
+            }
+            let changed = [
+                "opacity",
+                "width",
+                "sizeA",
+                "sizeB",
+                "colorA",
+                "colorB",
+                "fontA",
+                "fontB",
+                "pin",
+                "snap",
+                "passThrough",
+                "pairs",
+                "service",
+                "from",
+                "to",
+                "uiLanguage",
+                "bg",
+                "motion",
+                "showLatency",
+                "translationOnly",
+                "alignA",
+                "alignB",
+                "autoWidth",
+            ]
+            .iter()
+            .any(|&k| next[k] != self.cfg[k]);
+            if self.cfg["keepDays"] != next["keepDays"] {
+                self.post(session::info(&next));
+            }
+            if next["uiLanguage"] != self.cfg["uiLanguage"] {
+                self.tray
+                    .language(next["uiLanguage"].as_str(), self.job.is_some());
+            }
+            self.cfg = next;
+            self.save_later();
+            if kind == "config" && !changed {
+                return;
+            }
+        }
+        match kind {
+            "ready" => {
+                PANEL_READY.store(true, std::sync::atomic::Ordering::Release);
+                KillTimer(self.h, GUARD);
+                self.post(json!({"kind":"init","config":settings::public(&self.cfg),"books":settings::dictionaries(&self.cfg),"show":self.overlay.visible,"state":self.status,"latest":self.latest,"active":self.active,"tab":self.tab,"recent":self.book.recent,"offset":self.book.offset}));
+                self.profile_names();
+                self.scan_models();
+                self.post(journal::paths(&self.cfg));
+                self.post(session::info(&self.cfg));
+                self.post(json!({"kind":"logs","lines":journal::tail()}));
+                self.log("DEBUG", "控制面板已就绪");
+                if self.tab == "records" {
+                    self.catalog()
+                }
+            }
+            "tab" => {
+                if let Some(t @ ("style" | "main" | "engine" | "records")) = msg["page"].as_str() {
+                    if t != "style" && self.overlay.temporary {
+                        self.overlay.temporary = false;
+                        self.show(false);
+                    }
+                    self.tab = t.into();
+                    if self.job.is_some() && self.latest.is_none() && self.overlay.visible {
+                        self.draw();
+                    }
+                    if t == "records" {
+                        self.catalog()
+                    }
+                }
+            }
+            "modelScan" => self.scan_models(),
+            "inspect" => self.inspect(msg["quick"] == true),
+            "setupHelp" => {
+                let page = msg["page"].as_str().unwrap_or("");
+                let target = if page == "app" {
+                    Some(worker::paths().1.to_string_lossy().into_owned())
+                } else {
+                    official_page(page).map(str::to_owned)
+                };
+                if let Some(url) = target {
+                    if !journal::open(self.h, &url) {
+                        self.note("无法打开帮助页面或程序目录", true)
+                    }
+                }
+            }
+            "removeModel" => self.remove_model(&msg),
+            "modelTask" => self.model_action(&msg),
+            "modelCancel" => self.cancel_model("操作已取消"),
+            "profile" => self.profile(&msg),
+            "paths" => self.post(journal::paths(&self.cfg)),
+            "logs" => self.post(json!({"kind":"logs","lines":journal::tail()})),
+            "history" => {
+                let name = msg["name"].as_str().unwrap_or("");
+                if name.is_empty() {
+                    self.catalog()
+                } else if let Ok(body) = journal::read(&self.cfg, name) {
+                    self.post(json!({"kind":"archive","name":name,"body":body}));
+                } else {
+                    self.note("无法读取该记录，或文件超过 8 MiB，请在保存目录查看", true)
+                }
+            }
+            "export" if !self.exporting => {
+                let selected = msg["name"].as_str().unwrap_or("");
+                let name = if selected.is_empty() {
+                    self.book.name.clone()
+                } else {
+                    selected.to_owned()
+                };
+                let root = if selected.is_empty() {
+                    self.book.root.clone()
+                } else {
+                    None
+                };
+                let settings =
+                    json!({"recordDir":root.unwrap_or_else(||journal::dir(&self.cfg,false))});
+                let format = msg["format"].as_str().unwrap_or("").to_owned();
+                let lines = msg["lines"].as_str().unwrap_or("").to_owned();
+                let bus = self.bus.clone();
+                self.exporting = true;
+                std::thread::spawn(move || {
+                    let file = journal::export(&settings, &name, &format, &lines).ok();
+                    bus.send(
+                        EXPORT_ID,
+                        json!({"kind":"exported","file":file,"dir":settings["recordDir"]}),
+                    );
+                });
+            }
+            "scroll" => self.scroll(msg["step"].as_i64().unwrap_or(0).clamp(-1, 1) as i32),
+            "showDir" => {
+                let dir = match msg["target"].as_str() {
+                    Some("logs") => journal::logs(),
+                    Some("modelCache") => models::cache(&self.cfg),
+                    Some("backup") => journal::dir(&self.cfg, true),
+                    _ => journal::dir(&self.cfg, false),
+                };
+                if std::fs::create_dir_all(&dir).is_err()
+                    || !journal::open(self.h, &dir.to_string_lossy())
+                {
+                    self.note("无法打开目录", true)
+                }
+            }
+            "chooseDir" => {
+                if let Some(path) = journal::choose(self.h) {
+                    if let Some(target @ ("modelDir" | "packDir" | "modelCache")) =
+                        msg["target"].as_str()
+                    {
+                        self.model_dir(target, path);
+                        return;
+                    }
+                    let key = if msg["target"] == "backup" {
+                        "backupDir"
+                    } else {
+                        "recordDir"
+                    };
+                    self.cfg[key] = json!(path);
+                    self.save_later();
+                    self.post(journal::paths(&self.cfg));
+                    self.note(
+                        if self.job.is_some() {
+                            "新目录将在下次开始时生效"
+                        } else {
+                            "保存目录已更新"
+                        },
+                        false,
+                    )
+                }
+            }
+            "backup" if !self.backing_up => {
+                self.backing_up = true;
+                let cfg = journal::paths(&self.cfg);
+                let bus = self.bus.clone();
+                std::thread::spawn(move || {
+                    let chosen = json!({"recordDir":cfg["records"],"backupDir":cfg["backups"]});
+                    let event = match journal::backup(&chosen) {
+                        Ok(n) => json!({"text":format!("已备份 {n} 组字幕记录")}),
+                        Err(_) => json!({"text":"备份失败，请检查目录权限和剩余空间","error":true}),
+                    };
+                    bus.send(u64::MAX, event);
+                });
+            }
+            "browserPlay" => {
+                let url = self.cfg["url"].as_str().unwrap_or("").trim();
+                if !session::eligible(url)
+                    || url.contains(['"', '\\'])
+                    || url.chars().any(char::is_whitespace)
+                {
+                    self.note("请先填写有效的 HTTPS YouTube 网址", true)
+                } else if journal::open(self.h, url) {
+                    self.cfg["source"] = json!("system");
+                    self.save_later();
+                    self.post(json!({"kind":"browserOpened"}));
+                    self.note(
+                        if self.job.is_some() {
+                            "已打开网页，点击应用切换使用电脑声音"
+                        } else {
+                            "请在网页中播放，再点击开始翻译"
+                        },
+                        false,
+                    );
+                } else {
+                    self.note("无法打开默认浏览器", true)
+                }
+            }
+            "youtube" => {
+                if !journal::open(self.h, "https://www.youtube.com/") {
+                    self.note("无法打开默认浏览器", true)
+                }
+            }
+            "importSession" => {
+                if let Some(path) = worker::pick_kind(self.h, true) {
+                    match session::import(std::path::Path::new(&path)) {
+                        Ok(()) => {
+                            self.cfg["useSession"] = json!(true);
+                            self.save_later();
+                            self.post(json!({"kind":"useSession","enabled":true}));
+                            self.note("已加密保存 YouTube 会话，网站仍可能要求重新登录", false)
+                        }
+                        Err(_) => self.note(
+                            "未找到有效 YouTube 会话，请选择本人账号的 Netscape 格式文件",
+                            true,
+                        ),
+                    }
+                    self.post(session::info(&self.cfg))
+                }
+            }
+            "clearSession" => {
+                if session::clear().is_ok() {
+                    self.cfg["useSession"] = json!(false);
+                    self.save_later();
+                    self.post(json!({"kind":"useSession","enabled":false}));
+                    self.note("已清除本地会话，正在运行的任务请停止后重新开始", false);
+                } else {
+                    self.note("会话清除失败", true)
+                }
+                self.post(session::info(&self.cfg))
+            }
+            "config" => {
+                if self.tab == "style" && !self.overlay.visible {
+                    self.overlay.temporary = true;
+                    self.show(true);
+                } else {
+                    self.draw()
+                }
+            }
+            "toggle" => {
+                self.overlay.temporary = false;
+                self.show(!self.overlay.visible)
+            }
+            "center" => {
+                self.overlay.temporary = false;
+                self.overlay.pos = None;
+                self.overlay.anchor_size = None;
+                self.save_later();
+                self.show(true)
+            }
+            "file" => {
+                if let Some(path) = worker::pick(self.h) {
+                    self.post(json!({"kind":"file","path":path}));
+                }
+            }
+            "start" | "switch" if self.benchmarking() => {
+                self.note("安装或测速中，请等待完成或取消后再开始", true)
+            }
+            "start" | "switch" if self.job.is_none() || kind == "switch" => {
+                self.job = None;
+                self.id += 1;
+                self.latest = None;
+                self.overlay.temporary = false;
+                self.book.start();
+                self.post(json!({"kind":"newSession"}));
+                self.log("DEBUG", "创建隔离引擎并初始化音频输入");
+                match worker::start(&self.cfg, self.id, self.bus.clone()) {
+                    Ok(job) => {
+                        self.job = Some(job);
+                        let timeout = if self.cfg["asr"] == "local" && self.cfg["mode"] != "tiny" {
+                            600_000
+                        } else {
+                            60_000
+                        };
+                        SetTimer(self.h, STARTUP, timeout, None);
+                        self.tray.update(true);
+                        self.active = settings::public(&self.cfg);
+                        self.post(json!({"kind":"active","config":self.active}));
+                        self.status("正在加载引擎…", false);
+                        self.show(true);
+                    }
+                    Err(e) => self.finish(
+                        &format!("引擎未启动，请保留 runtime 和 engine 文件夹。{e}"),
+                        true,
+                    ),
+                }
+            }
+            "stop" => self.finish("已停止", false),
+            "minimize" => {
+                ShowWindow(self.h, SW_MINIMIZE);
+            }
+            "drag" => {
+                ReleaseCapture();
+                SendMessageW(self.h, WM_NCLBUTTONDOWN, HTCAPTION as _, 0);
+            }
+            _ => (),
+        }
+    }
+}
+
+unsafe fn run() -> Result<(), String> {
+    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    let prev = FindWindowW(w!("LumaCaption.Control"), std::ptr::null());
+    if !prev.is_null() {
+        restore(prev);
+        return Ok(());
+    }
+    let h = window(false);
+    let sub = window(true);
+    if h.is_null() || sub.is_null() {
+        return Err("Windows 无法创建字幕窗口".into());
+    }
+    let (tx, rx) = mpsc::channel();
+    let bus = Bus { hwnd: h as _, tx };
+    let mut cfg = worker::load();
+    settings::migrate(&mut cfg);
+    let mut overlay = Overlay::new(sub, h);
+    overlay.pos = serde_json::from_value(cfg["position"].clone()).ok();
+    overlay.anchor_size = serde_json::from_value(cfg["anchorSize"].clone()).ok();
+    let mut app = App {
+        h,
+        ui: None,
+        bus,
+        job: None,
+        id: 0,
+        cfg,
+        overlay,
+        dirty: false,
+        latest: None,
+        active: Value::Null,
+        tray: tray::Tray::new(h),
+        tab: "main".to_owned(),
+        book: Default::default(),
+        backing_up: false,
+        exporting: false,
+        models: Default::default(),
+        status: json!({"kind":"state","text":"就绪","error":false,"running":false}),
+    };
+    app.tray.language(app.cfg["uiLanguage"].as_str(), false);
+    SetTimer(h, EXPIRY, 60000, None);
+    SetTimer(h, GUARD, 25000, None);
+    panel_opacity(h, app.cfg["panelFade"].as_i64().unwrap_or(0));
+    ShowWindow(h, SW_SHOW);
+    PostMessageW(h, WAKE, VIEW, 0);
+    let mut msg = MSG::default();
+    while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {
+        if msg.hwnd == h && msg.message == WAKE {
+            match msg.wParam {
+                SCROLL => app.scroll(msg.lParam as i32),
+                PIN => {
+                    app.cfg["pin"] = json!(app.cfg["pin"] == false);
+                    app.draw();
+                    app.save_later();
+                    app.post(json!({"kind":"pin","pin":app.cfg["pin"]}));
+                }
+                MOVED => {
+                    let r = bounds(sub);
+                    app.overlay.pos = Some((r.left, r.top));
+                    app.overlay.anchor_size = Some((r.right - r.left, r.bottom - r.top));
+                    app.save_later();
+                    app.draw();
+                }
+                MEMORY | RESTORE => {
+                    if let Some(ui) = &app.ui {
+                        let _ = ui.set_memory_usage_level(if msg.wParam == MEMORY {
+                            MemoryUsageLevel::Low
+                        } else {
+                            MemoryUsageLevel::Normal
+                        });
+                    }
+                }
+                tray::RECOVER => {
+                    app.tray.added = false;
+                    app.tray.update(app.job.is_some());
+                    if !app.tray.added && IsWindowVisible(h) == 0 {
+                        restore(h);
+                    }
+                }
+                tray::OPEN => restore(h),
+                tray::MENU => app.tray.popup(
+                    app.job.is_some(),
+                    app.overlay.visible,
+                    app.cfg["pin"] != false,
+                    app.cfg["passThrough"] == true,
+                ),
+                tray::PASS => {
+                    let enabled = app.cfg["passThrough"] != true;
+                    app.cfg["passThrough"] = json!(enabled);
+                    app.draw();
+                    app.save_later();
+                    app.post(json!({"kind":"passThrough","enabled":enabled}));
+                }
+                tray::STOP if app.job.is_some() => app.finish("已停止", false),
+                tray::SHOW => {
+                    app.overlay.temporary = false;
+                    app.show(!app.overlay.visible)
+                }
+                VIEW => {
+                    app.sync_view()?;
+                    if app.overlay.temporary && app.overlay.pos.is_none() {
+                        app.draw()
+                    }
+                }
+                QUIT => break,
+                _ => (),
+            }
+            // Native moving / file-picker loops can consume individual posted notifications.
+            while let Ok((id, data)) = rx.try_recv() {
+                app.receive(id, data)
+            }
+        } else if msg.hwnd == h && msg.message == WM_TIMER && msg.wParam == models::PROBE_TIMER {
+            app.probe_done(&Value::Null);
+        } else if msg.hwnd == h && msg.message == WM_TIMER && msg.wParam == models::TIMER {
+            app.cancel_model("模型操作超时，请检查网络与代理")
+        } else if msg.hwnd == h && msg.message == WM_TIMER && msg.wParam == STARTUP {
+            KillTimer(h, STARTUP);
+            if app.job.is_some() {
+                app.finish("音频引擎启动超时，请检查模型、设备或代理连接", true)
+            }
+        } else if msg.hwnd == h && msg.message == WM_TIMER && msg.wParam == GUARD {
+            KillTimer(h, GUARD);
+            if !PANEL_READY.load(std::sync::atomic::Ordering::Acquire) {
+                app.note("控制面板初始化超时，请检查 WebView2 运行时", true);
+            }
+        } else if msg.hwnd == h && msg.message == WM_TIMER && msg.wParam == EXPIRY {
+            if data_dir().join("youtube.dat").is_file() {
+                app.post(session::info(&app.cfg));
+            }
+        } else if msg.hwnd == h && msg.message == WM_TIMER && msg.wParam == SAVE {
+            app.flush();
+        } else if msg.hwnd == h && msg.message == WM_TIMER && msg.wParam == overlay::FRAME {
+            app.overlay.frame();
+        } else if msg.hwnd == h && msg.message == WM_TIMER && msg.wParam == NEXT_PAGE {
+            KillTimer(h, NEXT_PAGE);
+            if app.overlay.page + 1 < app.overlay.pages {
+                app.overlay.page += 1;
+                app.paint();
+            }
+        } else {
+            TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
+    }
+    app.flush();
+    drop(app);
+    DestroyWindow(sub);
+    DestroyWindow(h);
+    Ok(())
+}
+
+fn main() {
+    let home = data_dir();
+    let _ = std::fs::create_dir_all(home.join("Temp"));
+    std::env::set_var("TEMP", home.join("Temp"));
+    std::env::set_var("TMP", home.join("Temp"));
+    journal::log("INFO", "启动译浮if 0.11.0");
+    std::panic::set_hook(Box::new(|info| {
+        let place = info
+            .location()
+            .map(|l| format!("{}:{}", l.file(), l.line()))
+            .unwrap_or_default();
+        journal::log("ERROR", &format!("程序内部错误 {place}"));
+    }));
+    std::thread::spawn(|| {
+        std::thread::sleep(std::time::Duration::from_secs(25));
+        if !PANEL_READY.load(std::sync::atomic::Ordering::Acquire) {
+            journal::log("ERROR", "启动超过 25 秒，WebView2 尚未就绪");
+        }
+    });
+    unsafe {
+        if let Err(e) = run() {
+            journal::log("ERROR", "创建窗口或初始化 WebView2 失败");
+            if e.contains("WebView2") {
+                let help=format!("{e}\n\n是否打开微软官方下载页，安装或修复 WebView2 Evergreen Runtime 后重新启动？");
+                if MessageBoxW(
+                    null_mut(),
+                    wide(&help).as_ptr(),
+                    w!("译浮if"),
+                    MB_ICONWARNING | MB_YESNO,
+                ) == IDYES
+                {
+                    journal::open(null_mut(), WEBVIEW_URL);
+                }
+            } else {
+                MessageBoxW(null_mut(), wide(&e).as_ptr(), w!("译浮if"), MB_ICONERROR);
+            }
+        }
+    }
+}

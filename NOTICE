@@ -1,0 +1,19 @@
+译浮if 0.13.0 (formerly Luma Caption)
+Copyright 2026 Luma Caption contributors
+
+Original contributions to this project are licensed under the Apache License, Version 2.0.
+See LICENSE for the full license and its warranty disclaimer.
+
+Includes code adapted from ionic-bond/stream-translator-gpt
+https://github.com/ionic-bond/stream-translator-gpt
+Revision 4729ff87a3742c657fb122cb11e67ae8f4c0b964
+Based on fortypercnt/stream-translator
+Copyright (c) 2022 fortypercnt
+The original MIT permission and disclaimer are preserved in engine/stream_translator_gpt/LICENSE.
+
+Changes in the desktop adaptation include audio capture and resampling,
+media subprocess handling, speech activity detection, stream processing,
+translation integration, a Windows host and caption rendering.
+
+Models, runtimes, codecs and dependencies are separately licensed.
+See NOTICE.md for references. No endorsement by upstream projects is implied.

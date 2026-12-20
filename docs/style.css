@@ -1,0 +1,67 @@
+*{box-sizing:border-box}
+:root{color-scheme:light;--ink:#192f50;--leaf:#2064bb;--soft:#e4f1ff;--gray:#536982;--border:#d6e3f2;--max:1150px}
+body{margin:0;color:var(--ink);background:#f2f7ff;font:17px/1.65 "Segoe UI","Microsoft YaHei UI","Yu Gothic UI",sans-serif}
+header,main,footer{width:min(var(--max),92%);margin:auto}
+a{color:var(--leaf);text-decoration:none}
+header,nav,footer,.actions,.controls,.brand,.ribbon,.ribbon div{display:flex;align-items:center;gap:24px}
+header{height:90px;border-bottom:1px solid var(--border)}
+.brand{color:var(--ink);font-weight:750;font-size:21px;gap:11px;letter-spacing:-.6px;margin-right:auto;line-height:1.1}
+nav a,footer a{color:var(--gray);font-size:15px;font-weight:550}
+select,button{font:inherit;color:inherit;cursor:pointer;border-radius:10px;background:white;border:1px solid var(--border);font-size:15px;min-height:44px}
+select{padding:0 14px}
+.hero{display:grid;grid-template-columns:44fr 56fr;align-items:center;gap:42px;padding:84px 0 78px}
+small{font-size:13px;font-weight:700;letter-spacing:1.8px;color:var(--leaf);display:flex;align-items:center;gap:12px}
+small i{width:9px;height:9px;border-radius:50%;background:#3b8cde;box-shadow:0 0 0 5px #e1eeff;margin-left:5px}
+h1{font-size:clamp(46px,5.5vw,78px);font-weight:750;line-height:1.2;letter-spacing:-.055em;margin:21px 0}
+h1 em{font-style:normal;color:var(--leaf)}
+:lang(en) h1{font-size:clamp(46px,5.4vw,76px);line-height:1.07}
+:lang(ja) h1{font-size:clamp(37px,4.25vw,62px)}
+p{color:var(--gray);margin:14px 0;overflow-wrap:anywhere}
+.lede p{max-width:455px;font-size:18px}
+.actions{margin-top:30px;gap:13px;flex-wrap:wrap}
+.cta,.alt{border-radius:12px;display:inline-flex;min-height:52px;align-items:center;padding:10px 20px;font-weight:650;gap:18px;line-height:1.3}
+.cta{color:white;background:var(--leaf)}
+.alt{border:1px solid #bdcec6;color:var(--ink)}
+.playground{padding:10px;border:1px solid #d1e3db;background:white;border-radius:30px;box-shadow:0 22px 70px #06352612,0 5px 7px #05443b05;min-width:0}
+.vista{min-height:348px;border-radius:22px;background:#274b83 url('assets/lake.svg') 63% center/cover;position:relative;display:flex;align-items:end;justify-content:center;padding:82px 5% 9%;border:1px solid #0a423b21}
+.pill{color:white;background:#093a40bd;padding:5px 12px;border-radius:50px;position:absolute;top:19px;left:18px;font-size:13px}
+#captions{background:#ecf0f1da;border:1px solid #ffffff5e;border-radius:16px;padding:14px 20px;text-align:center;line-height:1.35;color:#20333a;font-size:clamp(17px,1.67vw,23px);width:100%;text-wrap:pretty}
+#captions strong{font-size:1.34em;font-weight:700;color:#18549c}
+#captions.dark{background:#0a1e29d9;color:white}
+#captions.dark strong{color:#a2f6db}
+#captions.left{text-align:left}
+.controls{padding:12px 4px 2px;gap:6px}
+button{background:transparent;flex:1;border-color:transparent;display:flex;justify-content:center;align-items:center;gap:8px;font-weight:600}
+button[aria-pressed=true],button:hover{background:var(--soft);color:#194f98}
+.controls svg{width:18px;height:18px;stroke:currentColor;stroke-width:2;fill:none}
+.controls i{width:16px;height:16px;background:linear-gradient(90deg,var(--ink) 50%,transparent 50%);border-radius:50%;border:1.5px solid currentColor}
+.controls b{font-size:14px;font-family:Consolas,monospace}
+.ribbon{border-block:1px solid var(--border);padding:28px 0;justify-content:space-around}
+.ribbon div{gap:14px;font-weight:600}
+.ribbon b{color:var(--leaf);font:600 14px Consolas,monospace}
+.split{display:grid;grid-template-columns:42fr 58fr;align-items:center;gap:9%;margin:106px 0}
+.reverse{grid-template-columns:58fr 42fr}
+.reverse figure{order:-1}
+h2{font-size:clamp(31px,3.1vw,46px);margin:18px 0 24px;letter-spacing:-.04em;line-height:1.25;text-wrap:balance}
+figure{margin:0;padding:26px;background:#deedff;border-radius:28px}
+.reverse figure{background:#e2edf1}
+figure img{width:100%;height:auto;display:block;border-radius:14px;box-shadow:0 5px 20px #22493a12}
+#start,#terms{padding:64px clamp(24px,5vw,76px);border-radius:32px;margin:60px auto}
+#start{background:#093e3b;color:white}
+#start small,#start li::before{color:#94e8cf}
+#start .cta{background:#b0f7d6;color:#14396d}
+ol{counter-reset:step;display:grid;grid-template-columns:repeat(3,1fr);gap:5%;list-style:none;padding:0;margin:28px 0 40px}
+li{border-top:1px solid #ffffff45}
+li::before{display:block;counter-increment:step;content:'0' counter(step);font:bold 24px Consolas,monospace;margin:21px 0 14px}
+#terms{background:#eff5ff}
+summary{cursor:pointer;padding:18px 0;font-size:20px;font-weight:650}
+details{border-top:1px solid #c7d7ce}
+details p{font-size:16px}
+details a{text-decoration:underline}
+footer{padding:32px 0;border-top:1px solid var(--border)}
+a:focus-visible,button:focus-visible,summary:focus-visible,select:focus-visible{outline:3px solid #3579da;outline-offset:4px}
+a:hover{text-decoration:underline}
+@media(min-width:961px) and (max-width:1090px){.hero{gap:21px}.controls button{font-size:13px;padding:4px}}
+@media(max-width:960px){.hero,.split,.reverse{grid-template-columns:1fr;gap:35px}.hero{padding:56px 0}.lede p{max-width:620px}.reverse figure{order:0}.split{margin:66px 0}.ribbon{gap:12px;font-size:15px}nav{display:none}.hero .vista{min-height:310px}#captions{max-width:490px;font-size:21px}ol{grid-template-columns:1fr;gap:18px}#start,#terms{margin:36px 0;padding:36px 24px}}
+@media(max-width:580px){.brand{font-size:17px}.brand img{width:33px;height:33px}header{height:74px;gap:12px}select{padding:0 6px;font-size:14px}.hero{padding:44px 0;gap:27px}body,.lede p{font-size:16px}.cta,.alt{gap:10px;font-size:15px;padding:8px 13px}.hero .vista{min-height:265px}.ribbon{flex-direction:column;align-items:start;padding:24px 6px}.playground{padding:6px;border-radius:24px}.controls{gap:0;padding:6px 0 0}.controls button{padding:3px;font-size:13px;gap:4px}.controls b,.controls i,.controls svg{display:none}.controls button span{overflow-wrap:anywhere}#captions{padding:12px;font-size:16px}figure{padding:10px;border-radius:16px}footer{gap:14px;flex-wrap:wrap}.split{gap:22px;margin:52px auto}}
+@media(prefers-reduced-motion:no-preference){#captions,button,.cta{transition:color .19s,background-color .19s}html{scroll-behavior:smooth}}

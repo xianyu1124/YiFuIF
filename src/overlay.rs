@@ -1,0 +1,733 @@
+use crate::{wide, MOVED, PIN, WAKE};
+#[path = "caption.rs"]
+mod caption;
+pub const FRAME: usize = 71;
+use serde_json::Value;
+use std::{
+    cell::{Cell, RefCell},
+    mem::size_of,
+    ptr::null_mut,
+};
+use windows_sys::Win32::{
+    Foundation::*,
+    Graphics::{Dwm::*, Gdi::*},
+    UI::{HiDpi::*, WindowsAndMessaging::*},
+};
+
+thread_local! {
+    // Resolve other windows once, outside the per-pointer-move hot path.
+    static TARGETS: RefCell<Vec<RECT>> = const {RefCell::new(Vec::new())};
+    #[cfg(test)] static ENUMS:Cell<u32> = const{Cell::new(0)};
+    static OWNER: Cell<HWND> = const { Cell::new(null_mut()) };
+    static MAGNET: Cell<bool> = const { Cell::new(true) };
+}
+
+pub unsafe fn bounds(hwnd: HWND) -> RECT {
+    let mut r = RECT::default();
+    GetWindowRect(hwnd, &mut r);
+    r
+}
+pub unsafe fn work(r: &RECT) -> RECT {
+    let mut mi = MONITORINFO {
+        cbSize: size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
+    GetMonitorInfoW(MonitorFromRect(r, MONITOR_DEFAULTTONEAREST), &mut mi);
+    mi.rcWork
+}
+#[derive(Default)]
+struct Candidates {
+    skip: HWND,
+    windows: Vec<RECT>,
+}
+
+unsafe extern "system" fn collect(h: HWND, data: LPARAM) -> i32 {
+    let c = &mut *(data as *mut Candidates);
+    if h == c.skip
+        || IsWindowVisible(h) == 0
+        || IsIconic(h) != 0
+        || h == GetShellWindow()
+        || GetWindowLongW(h, GWL_EXSTYLE) as u32 & WS_EX_TOOLWINDOW != 0
+    {
+        return 1;
+    }
+    let mut cloaked = 0u32;
+    DwmGetWindowAttribute(h, DWMWA_CLOAKED as _, (&mut cloaked as *mut u32).cast(), 4);
+    if cloaked != 0 {
+        return 1;
+    }
+    let mut r = bounds(h);
+    DwmGetWindowAttribute(
+        h,
+        DWMWA_EXTENDED_FRAME_BOUNDS as _,
+        (&mut r as *mut RECT).cast(),
+        size_of::<RECT>() as _,
+    );
+    if r.right - r.left >= 160 && r.bottom - r.top >= 90 {
+        c.windows.push(r);
+    }
+    1
+}
+
+fn snap(r: &mut RECT, monitor: RECT, targets: &[RECT], d: i32) {
+    let w = r.right - r.left;
+    let h = r.bottom - r.top;
+    let mut x = None;
+    let mut y = None;
+    let closest = |slot: &mut Option<i32>, delta: i32| {
+        if delta.abs() <= d && delta.abs() < slot.unwrap_or(d + 1).abs() {
+            *slot = Some(delta)
+        }
+    };
+    closest(&mut x, monitor.left - r.left);
+    closest(&mut x, monitor.right - r.right);
+    closest(&mut y, monitor.top - r.top);
+    closest(&mut y, monitor.bottom - r.bottom);
+    for t in targets {
+        if t.top <= r.bottom + d && t.bottom >= r.top - d {
+            for delta in [
+                t.left - r.right,
+                t.right - r.left,
+                t.left - r.left,
+                t.right - r.right,
+            ] {
+                closest(&mut x, delta);
+            }
+        }
+        if t.left <= r.right + d && t.right >= r.left - d {
+            for delta in [
+                t.top - r.bottom,
+                t.bottom - r.top,
+                t.top - r.top,
+                t.bottom - r.bottom,
+            ] {
+                closest(&mut y, delta);
+            }
+        }
+    }
+    r.left += x.unwrap_or(0);
+    r.top += y.unwrap_or(0);
+    r.right = r.left + w;
+    r.bottom = r.top + h;
+}
+
+pub unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    match msg {
+        WM_MOUSEWHEEL => {
+            let step = (wp >> 16) as i16;
+            if step != 0 {
+                PostMessageW(OWNER.get(), WAKE, crate::SCROLL, step.signum() as isize);
+            }
+            0
+        }
+        WM_NCRBUTTONUP | WM_RBUTTONUP => {
+            PostMessageW(OWNER.get(), WAKE, crate::SCROLL, 0);
+            0
+        }
+        WM_NCHITTEST => {
+            if GetWindowLongW(hwnd, GWL_EXSTYLE) as u32 & WS_EX_TRANSPARENT != 0 {
+                return HTTRANSPARENT as _;
+            }
+            let r = bounds(hwnd);
+            let s = (GetDpiForWindow(hwnd) * 42 / 96) as i32;
+            let x = lp as i16 as i32;
+            let y = (lp >> 16) as i16 as i32;
+            if x >= r.right - s && y < r.top + s {
+                HTCLIENT as _
+            } else {
+                HTCAPTION as _
+            }
+        }
+        WM_SETCURSOR if lp as u16 as u32 == HTCLIENT => {
+            SetCursor(LoadCursorW(null_mut(), IDC_HAND));
+            1
+        }
+        WM_ENTERSIZEMOVE if MAGNET.get() => {
+            let mut c = Candidates {
+                skip: hwnd,
+                windows: Vec::with_capacity(24),
+            };
+            EnumWindows(Some(collect), (&mut c as *mut Candidates) as _);
+            TARGETS.replace(c.windows);
+            #[cfg(test)]
+            ENUMS.set(ENUMS.get() + 1);
+            0
+        }
+        WM_LBUTTONUP => {
+            PostMessageW(OWNER.get(), WAKE, PIN, 0);
+            0
+        }
+        WM_EXITSIZEMOVE => {
+            TARGETS.replace(Vec::new());
+            PostMessageW(OWNER.get(), WAKE, MOVED, 0);
+            0
+        }
+        WM_MOVING if MAGNET.get() && lp != 0 => {
+            let r = &mut *(lp as *mut RECT);
+            let d = (GetDpiForWindow(hwnd) * 12 / 96) as i32;
+            let m = work(r);
+            TARGETS.with_borrow(|windows| snap(r, m, windows, d));
+            1
+        }
+        WM_DPICHANGED | WM_DISPLAYCHANGE => {
+            PostMessageW(OWNER.get(), WAKE, MOVED, 0);
+            0
+        }
+        WM_MOUSEACTIVATE => MA_NOACTIVATE as _,
+        WM_CLOSE => 0,
+        _ => DefWindowProcW(hwnd, msg, wp, lp),
+    }
+}
+
+pub struct Overlay {
+    pub hwnd: HWND,
+    pub visible: bool,
+    pub temporary: bool,
+    pub animate: bool,
+    effect: Option<caption::Transition>,
+    pub anchor_size: Option<(i32, i32)>,
+    pub lines: [String; 2],
+    pub history: Vec<[String; 2]>,
+    pub page: usize,
+    pub pages: usize,
+    pub pos: Option<(i32, i32)>,
+}
+
+fn rgb(s: &Value, fallback: u32) -> u32 {
+    s.as_str()
+        .and_then(|s| s.strip_prefix('#'))
+        .filter(|s| s.len() == 6)
+        .and_then(|s| u32::from_str_radix(s, 16).ok())
+        .unwrap_or(fallback)
+}
+
+// A grayscale GDI mask keeps glyphs opaque while the surface itself is translucent.
+fn over(bg: u32, fg: u32, alpha: u32) -> u32 {
+    let inv = 255 - alpha;
+    let chan = |n: u32| ((((bg >> n) & 255) * inv + ((fg >> n) & 255) * alpha + 127) / 255) << n;
+    chan(0) | chan(8) | chan(16) | ((alpha + (bg >> 24) * inv / 255) << 24)
+}
+
+fn alignment(c: &Value) -> u32 {
+    match c.as_str() {
+        Some("left") => DT_LEFT,
+        Some("right") => DT_RIGHT,
+        _ => DT_CENTER,
+    }
+}
+
+unsafe fn font(face: &str, px: i32, weight: i32) -> HFONT {
+    CreateFontW(
+        -px,
+        0,
+        0,
+        0,
+        weight,
+        0,
+        0,
+        0,
+        DEFAULT_CHARSET as _,
+        0,
+        0,
+        ANTIALIASED_QUALITY as _,
+        0,
+        wide(face).as_ptr(),
+    )
+}
+unsafe fn longest<'a>(
+    dc: HDC,
+    lines: impl Iterator<Item = &'a String>,
+    face: &str,
+    size: i32,
+    weight: i32,
+) -> i32 {
+    let f = font(face, size, weight);
+    let prev = SelectObject(dc, f);
+    let mut width = 0;
+    for line in lines.filter(|s| !s.is_empty()) {
+        let chars = wide(line);
+        let mut measured = SIZE::default();
+        GetTextExtentPoint32W(dc, chars.as_ptr(), (chars.len() - 1) as _, &mut measured);
+        width = width.max(measured.cx);
+    }
+    SelectObject(dc, prev);
+    DeleteObject(f);
+    width
+}
+// Vector pushpin, anti-aliased at the current display scale.
+fn pin(pixels: &mut [u32], stride: i32, scale: f32, pinned: bool, light: bool) {
+    let side = (42.0 * scale) as i32;
+    for row in 0..side {
+        for col in 0..side {
+            let mut cov = 0;
+            for dx in 0..3 {
+                for dy in 0..3 {
+                    let u = (col as f32 + (dx as f32 + 0.5) / 3.) / scale - 20.;
+                    let v = (row as f32 + (dy as f32 + 0.5) / 3.) / scale - 21.;
+                    let (x, y) = if pinned {
+                        (u, v)
+                    } else {
+                        ((u + v) * 0.707, (v - u) * 0.707)
+                    };
+                    let body = |a: f32, b: f32| {
+                        (-7.0..=2.).contains(&b)
+                            && a.abs() <= 3.8 - 0.08 * b + 1.05 * (b + 1.).max(0.)
+                    };
+                    if (body(x, y) && (pinned || !body(x * 1.48, (y + 2.5) * 1.55 - 2.5)))
+                        || (x.abs() < 0.88 && (1.0..8.).contains(&y))
+                        || (x.abs() < 5.6 && (-8.0..-6.3).contains(&y))
+                    {
+                        cov += 1
+                    }
+                }
+            }
+            let i = (row * stride + stride - side + col) as usize;
+            pixels[i] = over(
+                pixels[i],
+                if light {
+                    if pinned {
+                        0x036355
+                    } else {
+                        0x46525c
+                    }
+                } else if pinned {
+                    0x73f1d5
+                } else {
+                    0xf2f7fa
+                },
+                cov * 255 / 9,
+            );
+        }
+    }
+}
+
+// Only auto-open a temporary preview when it leaves the controls fully accessible.
+// The panel's scaled live preview remains available on a maximized or compact desktop.
+fn preview_slot(m: RECT, host: RECT, w: i32, h: i32, gap: i32) -> Option<(i32, i32)> {
+    let x = (m.left + m.right - w) / 2;
+    let y = ((host.top + host.bottom - h) / 2).clamp(m.top, (m.bottom - h).max(m.top));
+    if host.bottom + gap + h <= m.bottom {
+        Some((x, host.bottom + gap))
+    } else if host.top - gap - h >= m.top {
+        Some((x, host.top - h - gap))
+    } else if host.right + w + gap <= m.right {
+        Some((host.right + gap, y))
+    } else if host.left - w - gap >= m.left {
+        Some((host.left - w - gap, y))
+    } else {
+        None
+    }
+}
+
+impl Overlay {
+    pub unsafe fn new(hwnd: HWND, owner: HWND) -> Self {
+        OWNER.set(owner);
+        Self {
+            hwnd,
+            visible: false,
+            temporary: false,
+            animate: false,
+            effect: None,
+            anchor_size: None,
+            lines: Default::default(),
+            history: Vec::new(),
+            pos: None,
+            page: 0,
+            pages: 1,
+        }
+    }
+    pub unsafe fn frame(&mut self) {
+        if let Some(effect) = self.effect.as_mut() {
+            let done = effect.frame(effect.start.elapsed().as_millis().min(1000) as u32);
+            caption::present(
+                self.hwnd,
+                effect.surface.dc,
+                effect.surface.size,
+                std::ptr::null(),
+            );
+            if done {
+                self.effect = None;
+                KillTimer(OWNER.get(), FRAME);
+            }
+        }
+    }
+    pub unsafe fn render(&mut self, c: &Value) {
+        if self.effect.take().is_some() {
+            KillTimer(OWNER.get(), FRAME);
+        }
+        let animate =
+            std::mem::take(&mut self.animate) && c["motion"] != "off" && caption::motion_enabled();
+        MAGNET.set(c["snap"] != false);
+        let pass = c["passThrough"] == true;
+        let style = GetWindowLongW(self.hwnd, GWL_EXSTYLE) as u32;
+        let changed = if pass {
+            style | WS_EX_TRANSPARENT
+        } else {
+            style & !WS_EX_TRANSPARENT
+        };
+        if style != changed {
+            SetWindowLongW(self.hwnd, GWL_EXSTYLE, changed as i32);
+        }
+        if !self.visible {
+            ShowWindow(self.hwnd, SW_HIDE);
+            return;
+        }
+        let scale = GetDpiForWindow(self.hwnd).max(96) as f32 / 96.;
+        let px = |n: i32| (n as f32 * scale).round() as i32;
+        let val = |name: &str, def: i64, min: i64, max: i64| {
+            c[name].as_i64().unwrap_or(def).clamp(min, max) as i32
+        };
+        let (a, b) = (px(val("sizeA", 21, 12, 52)), px(val("sizeB", 29, 12, 52)));
+        let mut target = bounds(OWNER.get());
+        if let Some((x, y)) = self.pos {
+            target = RECT {
+                left: x,
+                top: y,
+                right: x + 1,
+                bottom: y + 1,
+            }
+        }
+        let m = work(&target);
+
+        let gap = px(12);
+        let screen = m.right - m.left;
+        if screen < px(160) || m.bottom - m.top < px(100) {
+            return;
+        }
+        let dc = CreateCompatibleDC(null_mut());
+        if dc.is_null() {
+            return;
+        }
+        let face = |key: &str| c[key].as_str().unwrap_or("Microsoft YaHei UI");
+        let w = if c["autoWidth"] != false {
+            let pairs = || self.history.iter().chain(std::iter::once(&self.lines));
+            let wa = longest(dc, pairs().map(|p| &p[0]), face("fontA"), a, 500);
+            let wb = longest(dc, pairs().map(|p| &p[1]), face("fontB"), b, 700);
+            // Quantize in small increments to avoid jitter between similar phrases.
+            let step = px(12).max(1);
+            let natural = (wa.max(wb) + px(100) + step - 1) / step * step;
+            natural
+                .max(px(320))
+                .min((screen - px(24)).min(screen * 9 / 10).max(px(160)))
+        } else {
+            px(val("width", 820, 360, 1800)).min(screen)
+        };
+        let inset = px(44);
+        let available = w - 2 * inset - px(3);
+        let (sa, sb, between) = (a * 3 / 2, b * 3 / 2, px(3));
+        let cap = m.bottom - m.top - px(48);
+        let mut rows = Vec::new();
+        let mut h = px(28);
+        self.pages = 1;
+        for pair in std::iter::once(&self.lines).chain(self.history.iter().rev()) {
+            let mut row = caption::Pair(
+                caption::wrap(dc, &pair[0], available, face("fontA"), a, 500),
+                caption::wrap(dc, &pair[1], available, face("fontB"), b, 700),
+            );
+            if rows.is_empty() {
+                self.pages = row.pages(sa, sb, between, cap);
+                if self.pages > 1 {
+                    row.select(self.page.min(self.pages - 1), self.pages);
+                }
+            } else if h + gap + row.height(sa, sb, between) > m.bottom - m.top - px(20) {
+                break;
+            }
+            if !rows.is_empty() {
+                h += gap;
+            }
+            h += row.height(sa, sb, between);
+            rows.push(row);
+            if self.pages > 1 {
+                break;
+            }
+        }
+        if h > m.bottom - m.top {
+            DeleteDC(dc);
+            return;
+        }
+        let (mut x, mut y) = self
+            .pos
+            .unwrap_or(((m.left + m.right - w) / 2, m.bottom - h - px(52)));
+        if self.pos.is_some() {
+            if let Some((ow, oh)) = self.anchor_size {
+                if (x + ow - m.right).abs() <= px(2) {
+                    x = m.right - w
+                }
+                if (y + oh - m.bottom).abs() <= px(2) {
+                    y = m.bottom - h
+                }
+            }
+        } else if self.temporary && IsWindowVisible(OWNER.get()) != 0 {
+            if let Some(slot) = preview_slot(m, bounds(OWNER.get()), w, h, px(12)) {
+                (x, y) = slot;
+            } else {
+                DeleteDC(dc);
+                self.visible = false;
+                self.temporary = false;
+                ShowWindow(self.hwnd, SW_HIDE);
+                return;
+            }
+        }
+        let dst = POINT {
+            x: x.clamp(m.left, (m.right - w).max(m.left)),
+            y: y.clamp(m.top, (m.bottom - h).max(m.top)),
+        };
+        let info = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER {
+                biWidth: w,
+                biHeight: -h,
+                biSize: size_of::<BITMAPINFOHEADER>() as _,
+                biPlanes: 1,
+                biBitCount: 32,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let mut ptr = null_mut();
+        let bmp = CreateDIBSection(dc, &info, DIB_RGB_COLORS, &mut ptr, null_mut(), 0);
+        if bmp.is_null() {
+            DeleteDC(dc);
+            return;
+        }
+        let old = SelectObject(dc, bmp);
+        std::ptr::write_bytes(ptr.cast::<u32>(), 0, (w * h) as usize);
+        SetBkMode(dc, TRANSPARENT as _);
+        SetTextColor(dc, 0xffffff);
+        let rect = |top, bottom| RECT {
+            left: px(44),
+            right: w - px(44),
+            top,
+            bottom,
+        };
+
+        let mut top = px(14);
+        let mut split = Vec::new();
+        let mut newest = top;
+        for row in rows.iter().rev() {
+            newest = top;
+            let mid = top + sa * row.0.len() as i32;
+            let bottom = top + row.height(sa, sb, between);
+            caption::draw(
+                dc,
+                &row.0,
+                (face("fontA"), a, 500),
+                rect(top, mid),
+                sa,
+                alignment(&c["alignA"]),
+            );
+            caption::draw(
+                dc,
+                &row.1,
+                (face("fontB"), b, 700),
+                rect(if row.0.is_empty() { mid } else { mid + between }, bottom),
+                sb,
+                alignment(&c["alignB"]),
+            );
+            split.push((mid, bottom));
+            top = bottom + gap;
+        }
+        GdiFlush();
+        let buf = std::slice::from_raw_parts_mut(ptr.cast::<u32>(), (w * h) as usize);
+        // Alpha=1 keeps hit-testing available on visually clear areas of a layered HWND.
+        let alpha = (val("opacity", 76, 0, 100) * 255 / 100).max(1) as u32;
+        let (color_a, color_b) = (rgb(&c["colorA"], 0x25313c), rgb(&c["colorB"], 0x18549c));
+        let radius = px(16);
+        let surface = rgb(&c["bg"], 0xe5e7eb);
+        let light =
+            ((surface >> 16) * 299 + ((surface >> 8) & 255) * 587 + (surface & 255) * 114) > 140000;
+        let bg = over(0, surface, alpha);
+        for j in 0..h {
+            let dy = (radius - j.min(h - j - 1)).max(0);
+            let color = if split.iter().any(|(start, end)| j >= *start && j < *end) {
+                color_b
+            } else {
+                color_a
+            };
+            for i in 0..w {
+                let p = &mut buf[(j * w + i) as usize];
+                let dx = (radius - i.min(w - i - 1)).max(0);
+                let background = if dx > 0 && dy > 0 {
+                    let coverage =
+                        (radius as f32 + 0.5 - ((dx * dx + dy * dy) as f32).sqrt()).clamp(0., 1.);
+                    over(0, surface, (alpha as f32 * coverage) as u32)
+                } else {
+                    bg
+                };
+                let mask = *p & 255;
+                *p = if mask == 0 {
+                    background
+                } else {
+                    over(background, color, mask)
+                };
+            }
+        }
+        if alpha < 150 {
+            // Composite a short dark shadow beneath the glyphs for bright video frames.
+            let step = (w * px(1)) as usize;
+            for i in (step..buf.len()).rev() {
+                let below = (buf[i - step] >> 24).saturating_sub(alpha);
+                if below > 0 {
+                    let coverage = below * 210 / (255 - alpha);
+                    let added = (255 - (buf[i] >> 24)) * coverage / 255;
+                    buf[i] += added << 24;
+                }
+            }
+        }
+        let pinned = c["pin"] != false;
+        if !pass {
+            pin(buf, w, scale, pinned, light);
+        }
+        #[cfg(test)]
+        if std::path::Path::new(".checks").is_dir() && !self.lines[1].is_empty() {
+            let mut bytes = vec![66, 77];
+            for n in [
+                54u32 + buf.len() as u32 * 4,
+                0,
+                54,
+                40,
+                w as u32,
+                (-h) as u32,
+                0x200001,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+            ] {
+                bytes.extend(n.to_le_bytes())
+            }
+            for color in buf.iter() {
+                // Flatten the test capture onto white for BMP viewers without alpha support.
+                let white = 255 - (color >> 24);
+                bytes.extend((color + white * 0x01010101).to_le_bytes())
+            }
+            let _ = std::fs::write(".checks/overlay.bmp", bytes);
+        }
+        let size = SIZE { cx: w, cy: h };
+        let surface = caption::Surface {
+            dc,
+            bitmap: bmp,
+            old,
+            data: ptr.cast(),
+            size,
+        };
+        if animate && SetTimer(OWNER.get(), FRAME, 16, None) != 0 {
+            let mut fx =
+                caption::Transition::new(surface, bg, newest, inset, c["motion"] == "wipe");
+            fx.frame(0);
+            self.effect = Some(fx);
+        } else {
+            caption::present(self.hwnd, dc, size, &dst);
+            drop(surface);
+        }
+        if self.effect.is_some() {
+            caption::present(self.hwnd, dc, size, &dst);
+        }
+        let is_top = GetWindowLongW(self.hwnd, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST != 0;
+        if is_top != pinned {
+            SetWindowPos(
+                self.hwnd,
+                if pinned { HWND_TOPMOST } else { HWND_NOTOPMOST },
+                0,
+                0,
+                0,
+                0,
+                SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE,
+            );
+        }
+        if IsWindowVisible(self.hwnd) == 0 {
+            ShowWindow(self.hwnd, SW_SHOWNOACTIVATE);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    #[ignore = "Requires an interactive Windows desktop"]
+    fn drag_cache() {
+        unsafe {
+            let h = crate::window(true);
+            let before = ENUMS.get();
+            let mut r = RECT {
+                left: 120,
+                top: 100,
+                right: 800,
+                bottom: 200,
+            };
+            proc(h, WM_ENTERSIZEMOVE, 0, 0);
+            let start = std::time::Instant::now();
+            for n in 0..1000 {
+                r.left = 100 + n % 200;
+                r.right = r.left + 640;
+                proc(h, WM_MOVING, 0, (&mut r as *mut RECT) as _);
+                assert_eq!(r.right - r.left, 640);
+            }
+            println!(
+                "1000 moving calculations with {} targets: {:?}",
+                TARGETS.with_borrow(|v| v.len()),
+                start.elapsed()
+            );
+            assert_eq!(ENUMS.get() - before, 1);
+            TARGETS.replace(Vec::new());
+            DestroyWindow(h);
+        }
+    }
+    #[test]
+    fn snap_negative_monitor_and_window() {
+        let screen = RECT {
+            left: -1920,
+            top: 0,
+            right: 0,
+            bottom: 1080,
+        };
+        let target = RECT {
+            left: -1280,
+            top: 40,
+            right: -200,
+            bottom: 740,
+        };
+        let mut r = RECT {
+            left: -1906,
+            top: 744,
+            right: -1306,
+            bottom: 844,
+        };
+        snap(&mut r, screen, &[target], 16);
+        assert_eq!((r.left, r.top, r.right, r.bottom), (-1920, 744, -1320, 844));
+        let mut r = RECT {
+            left: -800,
+            top: 754,
+            right: -190,
+            bottom: 854,
+        };
+        snap(&mut r, screen, &[target], 16);
+        assert_eq!((r.right, r.top), (-200, 740));
+    }
+    #[test]
+    fn preview_respects_control_bounds() {
+        let screen = RECT {
+            left: 0,
+            top: 0,
+            right: 1600,
+            bottom: 900,
+        };
+        let host = RECT {
+            left: 200,
+            top: 100,
+            right: 1000,
+            bottom: 800,
+        };
+        assert_eq!(preview_slot(screen, host, 430, 350, 12), Some((1012, 275)));
+        assert!(preview_slot(screen, host, 700, 350, 12).is_none());
+        assert!(preview_slot(screen, screen, 350, 100, 12).is_none());
+    }
+    #[test]
+    fn separate_alpha() {
+        let bg = over(0, 0x101010, 128);
+        assert_eq!(bg, 0x80080808);
+        assert_eq!(over(bg, 0xabcdef, 255), 0xffabcdef);
+    }
+}

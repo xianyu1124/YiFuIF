@@ -1,0 +1,268 @@
+use serde_json::{json, Value};
+pub const KEYS: [&str; 5] = ["gptKey", "geminiKey", "customKey", "asrKey", "speechKey"];
+
+pub fn migrate(cfg: &mut Value) {
+    // Version 0.9 loads only the app-private verified CUDA package.
+    if let Some(map) = cfg.as_object_mut() {
+        map.remove("gpuDir");
+    }
+    if cfg["colorB"] == "#00594e" && cfg["uiLanguage"].is_null() {
+        cfg["colorB"] = json!("#18549c");
+    }
+    if cfg.get("bg").is_none() {
+        // Older releases used white/mint on ink. Keep deliberate font colors.
+        let old = cfg["colorA"]
+            .as_str()
+            .unwrap_or("#ffffff")
+            .eq_ignore_ascii_case("#ffffff")
+            && cfg["colorB"]
+                .as_str()
+                .unwrap_or("#99f6e4")
+                .eq_ignore_ascii_case("#99f6e4");
+        if old {
+            cfg["colorA"] = json!("#25313c");
+            cfg["colorB"] = json!("#18549c");
+        }
+        cfg["bg"] = json!(if old { "#e5e7eb" } else { "#09151e" });
+    }
+    if cfg["autoWidth"].is_null() {
+        cfg["autoWidth"] = json!(cfg["width"].as_i64().unwrap_or(820) == 820);
+    }
+}
+
+// Only the currently selected dictionary crosses the worker boundary. Earlier
+// releases saved one global glossary, which we keep under its last direction.
+pub fn dictionaries(cfg: &Value) -> Value {
+    let mut books = cfg["_books"].as_object().cloned().unwrap_or_default();
+    let from = cfg["from"].as_str().unwrap_or("en");
+    let to = cfg["to"].as_str().unwrap_or("zh");
+    let languages = [
+        "en", "ja", "zh", "ko", "fr", "de", "es", "ru", "it", "pt", "th", "vi", "id",
+    ];
+    if (from == "auto" || languages.contains(&from)) && (to == "yue" || languages.contains(&to)) {
+        let pair = format!("{from}-{to}");
+        let terms = cfg["terms"].as_str().unwrap_or("");
+        let enabled = cfg["useTerms"] != false;
+        if !terms.is_empty() || !enabled {
+            books.insert(pair, json!({"terms":terms,"useTerms":enabled}));
+        } else {
+            books.remove(&pair);
+        }
+    }
+    Value::Object(books)
+}
+
+pub fn public(cfg: &Value) -> Value {
+    if !cfg.is_object() {
+        return Value::Null;
+    }
+    let mut result = cfg.clone();
+    result.as_object_mut().unwrap().remove("_profiles");
+    result.as_object_mut().unwrap().remove("_books");
+    for k in KEYS {
+        // null means that the host holds a key. The WebView cannot read it back.
+        result[k] = if cfg[k].as_str().is_some_and(|s| !s.is_empty()) {
+            Value::Null
+        } else {
+            json!("")
+        };
+    }
+    result
+}
+
+pub fn accept(prev: &Value, raw: &Value) -> Option<Value> {
+    let mut cfg = json!({});
+    for field in [
+        "recordDir",
+        "backupDir",
+        "modelDir",
+        "lastBenchmark",
+        "benchmarks",
+        "modelCache",
+        "packDir",
+        "packFrom",
+        "packTo",
+        "_profiles",
+    ] {
+        if !prev[field].is_null() {
+            cfg[field] = prev[field].clone();
+        }
+    }
+    cfg["_books"] = dictionaries(prev);
+    for (k, v) in raw.as_object()? {
+        let key = k.as_str();
+        if KEYS.contains(&key) && v.is_null() {
+            if (key == "customKey" && prev["endpoint"] != raw["endpoint"])
+                || (key == "speechKey" && prev["speechEndpoint"] != raw["speechEndpoint"])
+            {
+                cfg[key] = json!("");
+            } else {
+                cfg[key] = prev[key].as_str().unwrap_or("").into()
+            }
+            continue;
+        }
+        let valid = match key {
+            "uiLanguage" => matches!(v.as_str(), Some("zh" | "en" | "ja")),
+            "accelerator" => matches!(v.as_str(), Some("auto" | "cpu" | "cuda")),
+            "systemDevice" | "micDevice" => v.as_str().is_some_and(|v| {
+                v.is_empty() || (v.len() == 64 && v.bytes().all(|b| b.is_ascii_hexdigit()))
+            }),
+            "terms" => v.as_str().is_some_and(|v| {
+                v.len() <= 24000 && !v.chars().any(|c| c.is_control() && c != '\n')
+            }),
+            "useTerms" | "translationOnly" | "gpuInt8" | "passThrough" => v.is_boolean(),
+            "mode" => v
+                .as_str()
+                .is_some_and(|m| m == "folder" || crate::models::catalog().get(m).is_some()),
+            "asr" => matches!(v.as_str(), Some("local" | "api" | "speech")),
+            "service" => matches!(
+                v.as_str(),
+                Some("local" | "pack" | "gpt" | "custom" | "gemini" | "off")
+            ),
+            "jaZhModel" | "zhJaModel" => matches!(v.as_str(), Some("opus" | "m2m" | "nllb")),
+            "threads" => v.as_u64().is_some_and(|n| n <= 16),
+            "beam" => v.as_u64().is_some_and(|n| (1..=5).contains(&n)),
+            "historySize" => v.as_u64().is_some_and(|n| n <= 10),
+            "timeout" => v.as_u64().is_some_and(|n| (3..=120).contains(&n)),
+            "temperature" => v
+                .as_f64()
+                .is_some_and(|n| n == -1. || (0.0..=2.).contains(&n)),
+            "topP" => v.as_f64().is_some_and(|n| n == -1. || (n > 0. && n <= 1.)),
+            "topK" => v
+                .as_i64()
+                .is_some_and(|n| n == -1 || (1..=100).contains(&n)),
+            "asrContext" | "filterEmoji" | "filterRepetition" | "languageFilter" | "retry"
+            | "jsonResult" | "textCpu" => v.is_boolean(),
+            "motion" => matches!(v.as_str(), Some("fade" | "wipe" | "off")),
+            "alignA" | "alignB" => matches!(v.as_str(), Some("left" | "center" | "right")),
+            "bg" | "colorA" | "colorB" => v.as_str().is_some_and(|s| {
+                s.len() == 7 && s.starts_with('#') && s[1..].bytes().all(|b| b.is_ascii_hexdigit())
+            }),
+            "showLatency" | "autoWidth" | "useSession" | "autoBackup" | "pin" | "snap" | "tray" => {
+                v.is_boolean()
+            }
+            "pairs" => v.as_u64().is_some_and(|n| (1..=5).contains(&n)),
+            "keepDays" => v.as_u64().is_some_and(|n| (1..=365).contains(&n)),
+            "opacity" | "panelFade" | "width" | "sizeA" | "sizeB" => {
+                v.as_i64().is_some_and(|n| (0..=1800).contains(&n))
+            }
+            "proxy" | "proxyMode" | "source" | "keywords" | "instruction" | "pace" | "from"
+            | "to" | "speechKey" | "speechEndpoint" | "speechModel" | "fontA" | "fontB"
+            | "gptModel" | "geminiModel" | "customModel" | "asrModel" | "file" | "url"
+            | "endpoint" | "gptKey" | "geminiKey" | "customKey" | "asrKey" => {
+                v.as_str().is_some_and(|s| {
+                    s.len()
+                        <= match key {
+                            "file" => 32768,
+                            "url" => 16384,
+                            "endpoint" | "speechEndpoint" => 2048,
+                            "keywords" => 1200,
+                            "instruction" => 4000,
+                            k if KEYS.contains(&k) => 4096,
+                            _ => 256,
+                        }
+                        && !s.chars().any(char::is_control)
+                })
+            }
+            _ => continue,
+        };
+        if !valid {
+            return None;
+        }
+        cfg[key] = v.clone();
+    }
+    Some(cfg)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn direct_model_selection() {
+        let choice = json!({"jaZhModel":"m2m","zhJaModel":"nllb"});
+        let cfg = accept(&json!({}), &choice).unwrap();
+        assert_eq!(cfg["jaZhModel"], "m2m");
+        assert_eq!(cfg["zhJaModel"], "nllb");
+        assert!(accept(&cfg, &json!({"jaZhModel":"../file"})).is_none());
+    }
+    #[test]
+    fn separate_dictionaries() {
+        let old = json!({"from":"en","to":"ja","terms":"cat=猫","useTerms":false});
+        let next=accept(&old,&json!({"from":"ja","to":"en","uiLanguage":"ja","terms":"猫=kitty","_books":{"fake":1}})).unwrap();
+        let books = dictionaries(&next);
+        assert_eq!(books["en-ja"]["terms"], "cat=猫");
+        assert_eq!(books["en-ja"]["useTerms"], false);
+        assert_eq!(books["ja-en"]["terms"], "猫=kitty");
+        assert!(books.get("fake").is_none());
+        assert!(!public(&next).to_string().contains("cat=猫"));
+        assert!(accept(&next, &json!({"uiLanguage":"xx"})).is_none());
+        let cleared = accept(&next, &json!({"from":"ja","to":"en","terms":""})).unwrap();
+        assert!(dictionaries(&cleared).get("ja-en").is_none());
+    }
+    #[test]
+    fn adapt_legacy_appearance() {
+        let mut old = json!({"colorA":"#ffffff","colorB":"#99f6e4","width":820});
+        migrate(&mut old);
+        assert_eq!(old["bg"], "#e5e7eb");
+        assert_eq!(old["autoWidth"], true);
+        let mut custom = json!({"colorA":"#443322","width":600});
+        migrate(&mut custom);
+        assert_eq!(custom["colorA"], "#443322");
+        assert_eq!(custom["bg"], "#09151e");
+        assert_eq!(custom["autoWidth"], false);
+        assert!(accept(&custom, &json!({"alignA":"start","bg":"#zzz"})).is_none());
+    }
+    #[test]
+    fn credentials_are_write_only() {
+        let cfg = json!({"gptKey":"secret","asrKey":"api","customKey":"custom","endpoint":"https://example.org/v1"});
+        let mut ui = public(&cfg);
+        assert!(!ui.to_string().contains("secret"));
+        assert_eq!(accept(&cfg, &ui).unwrap()["customKey"], "custom");
+        ui["endpoint"] = json!("https://example.net/v1");
+        ui["asrKey"] = json!("");
+        let saved = accept(&cfg, &ui).unwrap();
+        assert_eq!(saved["customKey"], "");
+        assert_eq!(saved["asrKey"], "");
+        assert_eq!(saved["gptKey"], "secret");
+    }
+    #[test]
+    fn speech_key_bound_to_address() {
+        let prev = json!({"speechKey":"private","speechEndpoint":"http://127.0.0.1:8000/v1","modelDir":"chosen","_profiles":{"test":{"mode":"base"}}});
+        let mut ui = public(&prev);
+        assert_eq!(ui["speechKey"], Value::Null);
+        assert_eq!(accept(&prev, &ui).unwrap()["speechKey"], "private");
+        ui["speechEndpoint"] = json!("https://example.org/v1");
+        ui["modelDir"] = json!("untrusted");
+        let next = accept(&prev, &ui).unwrap();
+        assert_eq!(next["speechKey"], "");
+        assert_eq!(next["modelDir"], "chosen");
+        assert_eq!(next["_profiles"], prev["_profiles"]);
+    }
+    #[test]
+    fn remove_old_gpu_search_paths() {
+        let mut c = json!({"gpuDir":"external","mode":"small"});
+        migrate(&mut c);
+        assert!(c.get("gpuDir").is_none());
+        assert_eq!(c["mode"], "small");
+        let v = accept(&c, &json!({"gpuInt8":true,"gpuDir":"new-path"})).unwrap();
+        assert_eq!(v["gpuInt8"], true);
+        assert!(v.get("gpuDir").is_none());
+    }
+    #[test]
+    fn bound_messages() {
+        for bad in [
+            json!({"sizeA":"48"}),
+            json!({"mode":"../test"}),
+            json!({"threads":18}),
+            json!({"timeout":0}),
+            json!({"temperature":3.0}),
+            json!({"keywords":"a\rb"}),
+            json!({"historySize":-1}),
+            json!({"motion":"unrecognized"}),
+            json!({"gptKey":"a\nb"}),
+            json!({"url":"x".repeat(16385)}),
+        ] {
+            assert!(accept(&json!({}), &bad).is_none())
+        }
+    }
+}

@@ -1,0 +1,811 @@
+use crate::{data_dir, worker, App};
+use serde_json::{json, Value};
+use std::{
+    path::{Path, PathBuf},
+    sync::OnceLock,
+};
+use windows_sys::Win32::UI::WindowsAndMessaging::{KillTimer, SetTimer};
+
+pub const TIMER: usize = 66;
+pub const TASK: u64 = 1 << 63;
+
+pub fn catalog() -> &'static Value {
+    static SPEC: OnceLock<Value> = OnceLock::new();
+    SPEC.get_or_init(|| serde_json::from_str(include_str!("../engine/models.json")).unwrap())
+}
+
+pub fn cache(cfg: &Value) -> PathBuf {
+    cfg["modelCache"]
+        .as_str()
+        .map(PathBuf::from)
+        .unwrap_or_else(|| data_dir().join("models"))
+}
+
+fn folder(root: &Path, spec: &Value) -> PathBuf {
+    root.join(format!(
+        "models--{}",
+        spec["repo"].as_str().unwrap().replace('/', "--")
+    ))
+    .join("snapshots")
+    .join(spec["revision"].as_str().unwrap())
+}
+
+fn regular(path: &Path, dir: bool) -> bool {
+    use std::os::windows::fs::MetadataExt;
+    path.symlink_metadata()
+        .is_ok_and(|m| m.is_dir() == dir && m.file_attributes() & 0x400 == 0)
+}
+
+// Only paths from the compiled model manifest are eligible. Never traverse
+// external snapshots, junctions or arbitrary names provided by the WebView.
+fn owned(root: &Path, dir: &Path) -> bool {
+    let mark = dir.join(".luma-managed");
+    dir.starts_with(root)
+        && dir
+            .ancestors()
+            .filter(|p| p.starts_with(root))
+            .all(|p| regular(p, true))
+        && regular(&mark, false)
+        && mark.metadata().is_ok_and(|m| m.len() == 14)
+        && std::fs::read(mark).is_ok_and(|v| v == b"LumaCaption-v1")
+}
+
+fn entries(dir: &Path, spec: &Value, partial: bool) -> Vec<PathBuf> {
+    spec["files"]
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(|k| {
+            dir.join(if partial {
+                format!("{k}.luma-part")
+            } else {
+                k.clone()
+            })
+        })
+        .collect()
+}
+
+fn usage(dir: &Path, spec: &Value, partial: bool) -> u64 {
+    entries(dir, spec, partial)
+        .iter()
+        .filter_map(|p| p.symlink_metadata().ok())
+        .filter(|m| m.is_file())
+        .map(|m| m.len())
+        .sum()
+}
+
+fn clean(root: &Path, mode: &str, partial: bool) -> std::io::Result<()> {
+    let spec = &catalog()[mode];
+    if mode == "tiny" || spec.is_null() {
+        return Err(std::io::ErrorKind::PermissionDenied.into());
+    }
+    let dir = folder(root, spec);
+    if !owned(root, &dir) {
+        return Err(std::io::ErrorKind::PermissionDenied.into());
+    }
+    let targets = entries(&dir, spec, partial);
+    for p in &targets {
+        if p.symlink_metadata().is_ok() && !regular(p, false) {
+            return Err(std::io::ErrorKind::PermissionDenied.into());
+        }
+    }
+    for p in targets {
+        if !owned(root, &dir) {
+            return Err(std::io::ErrorKind::PermissionDenied.into());
+        }
+        if regular(&p, false) {
+            std::fs::remove_file(p)?
+        }
+    }
+    Ok(())
+}
+
+fn translations() -> &'static Value {
+    static SPEC: OnceLock<Value> = OnceLock::new();
+    SPEC.get_or_init(|| serde_json::from_str(include_str!("../engine/translations.json")).unwrap())
+}
+
+fn translation_dir(root: &Path, app: &Path, spec: &Value) -> (PathBuf, bool) {
+    let name = spec["folder"].as_str().unwrap();
+    let old = app.join("models").join(name);
+    if spec["archive"].is_array()
+        && spec["files"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .any(|n| old.join(n).exists())
+    {
+        return (old, true);
+    }
+    (root.join("translations").join(name), false)
+}
+
+fn translation_inventory(root: &Path, app: &Path) -> Value {
+    let mut list = json!({});
+    for (key, spec) in translations().as_object().unwrap() {
+        let (dir, old) = translation_dir(root, app, spec);
+        let base = if old { app } else { root };
+        let safe = dir
+            .ancestors()
+            .take_while(|p| p.starts_with(base))
+            .all(|p| regular(p, true));
+        let mark = dir.join(".yifu-translation");
+        let managed = safe
+            && (old
+                || (regular(&mark, false)
+                    && mark.metadata().is_ok_and(|m| m.len() == 21)
+                    && std::fs::read(&mark).is_ok_and(|v| v == b"YiFuIF-translation-v1")));
+        let file_size = |path: &Path| {
+            if safe && regular(path, false) && path.parent().is_some_and(|p| regular(p, true)) {
+                path.metadata().map_or(0, |m| m.len())
+            } else {
+                0
+            }
+        };
+        let mut installed = 0;
+        let mut total = 0;
+        let mut partial = 0;
+        let mut ready = managed;
+        for (name, record) in spec["files"].as_object().unwrap() {
+            let size = record[0].as_u64().unwrap();
+            total += size;
+            let current = file_size(&dir.join(name));
+            ready &= current == size;
+            installed += current;
+            if !old {
+                for suffix in [".luma-part", ".installing"] {
+                    partial += file_size(&dir.join(format!("{name}{suffix}")));
+                }
+            }
+        }
+        if !old && spec["archive"].is_array() {
+            partial += file_size(&dir.join("weights.argosmodel"))
+                + file_size(&dir.join("weights.argosmodel.luma-part"));
+        }
+        let download = spec["archive"]
+            .get(0)
+            .and_then(Value::as_u64)
+            .unwrap_or(total);
+        list[key] = json!({"ready":ready,"managed":managed,"legacy":old,"bytes":installed+partial,"partial":partial,
+            "size":total,"download":download});
+    }
+    list
+}
+
+fn scan(cfg: &Value) -> Value {
+    let root = cache(cfg);
+    let mut items = json!({});
+    let mut free = 0u64;
+    if let Some(parent) = root.ancestors().find(|p| p.is_dir()) {
+        unsafe {
+            windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW(
+                crate::wide(&parent.to_string_lossy()).as_ptr(),
+                &mut free,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+            );
+        }
+    }
+    for (id, spec) in catalog().as_object().unwrap() {
+        let dir = if id == "tiny" {
+            worker::paths().1.join("models/whisper-tiny")
+        } else {
+            folder(&root, spec)
+        };
+        let mut size = 0;
+        let mut ready = true;
+        for (name, record) in spec["files"].as_object().unwrap() {
+            let bytes = record[0].as_u64().unwrap();
+            size += bytes;
+            ready &= dir
+                .join(name)
+                .metadata()
+                .is_ok_and(|m| m.is_file() && m.len() == bytes);
+        }
+        let bytes = usage(&dir, spec, false);
+        let partial = usage(&dir, spec, true);
+        let managed = id != "tiny" && owned(&root, &dir);
+        items[id] =
+            json!({"size":size,"ready":ready,"bytes":bytes,"partial":partial,"managed":managed});
+    }
+    let pairs = translation_inventory(&root, &worker::paths().1);
+    json!({"kind":"modelScan","items":items,"translations":pairs,"cache":root,"free":free})
+}
+
+const PROBE: u64 = u64::MAX - 1;
+pub const PROBE_TIMER: usize = 67;
+impl App {
+    pub unsafe fn inspect(&mut self, quick: bool) {
+        if self.models.probe.is_some() {
+            return;
+        }
+        let (python, app) = worker::paths();
+        if let Some(name) = worker::missing_bootstrap(&app, &python) {
+            self.log("ERROR", &format!("缺少启动组件 · {name}"));
+            self.post(json!({"kind":"hardware","error":true,"missingFile":name}));
+            return;
+        }
+        if quick && !self.models.last_probe.is_null() {
+            self.post(json!({"kind":"hardware","info":self.models.last_probe}));
+            return;
+        }
+        let spec = json!({"_task":"inspect","quick":quick});
+        match worker::launch(spec, PROBE, self.bus.clone()) {
+            Ok(job) => {
+                self.models.probe = Some(job);
+                SetTimer(self.h, PROBE_TIMER, 25000, None);
+            }
+            Err(_) => self.probe_done(&Value::Null),
+        }
+    }
+    pub unsafe fn probe_done(&mut self, info: &Value) {
+        KillTimer(self.h, PROBE_TIMER);
+        self.models.probe = None;
+        self.models.last_probe = info.clone();
+        if !info.is_object() {
+            self.log("WARN", "环境检测未完成，请检查运行库或重新解压完整程序");
+        } else if let Some(reason) = info["gpu"]["reason"].as_str() {
+            self.log("DEBUG", &format!("运行环境 · {reason}"));
+        }
+        self.post(json!({"kind":"hardware","info":info,"error":!info.is_object()}));
+    }
+    pub unsafe fn remove_model(&mut self, msg: &Value) {
+        let mode = msg["mode"].as_str().unwrap_or("");
+        let spec = &catalog()[mode];
+        let partial = msg["partial"] == true;
+        if spec.is_null() || mode == "tiny" {
+            return;
+        }
+        if self.models.job.is_some()
+            || (self.job.is_some()
+                && self.active["asr"] == "local"
+                && (self.active["mode"] == mode || self.active["mode"] == "folder"))
+        {
+            self.note("请先停止使用该模型的任务或等待模型操作结束", true);
+            return;
+        }
+        let root = cache(&self.cfg);
+        let dir = folder(&root, spec);
+        let size = usage(&dir, spec, partial);
+        if size == 0 || !owned(&root, &dir) {
+            self.note("该模型不属于译浮if管理的缓存，未执行删除", true);
+            return;
+        }
+        use windows_sys::Win32::UI::WindowsAndMessaging::*;
+        let mb = size as f64 / 1e6;
+        let path = dir.display();
+        let (text, title) = match self.cfg["uiLanguage"].as_str() {
+            Some("en") => {
+                let what = if partial {
+                    "incomplete download"
+                } else {
+                    "speech model"
+                };
+                (format!("Delete the {mode} {what} ({mb:.1} MB)?\n\n{path}\n\nThis cannot be undone. You can download it again."),"译浮if · Confirm removal")
+            }
+            Some("ja") => {
+                let what = if partial {
+                    "未完了のダウンロード"
+                } else {
+                    "認識モデル"
+                };
+                (format!("{mode} の{what}（約 {mb:.1} MB）を削除しますか？\n\n{path}\n\n元に戻せません。再ダウンロードは可能です。"),"译浮if · 削除の確認")
+            }
+            _ => {
+                let what = if partial {
+                    "未完成的下载"
+                } else {
+                    "识别模型文件"
+                };
+                (format!("删除 {mode} 的{what}（约 {mb:.1} MB）？\n\n{path}\n\n此操作不可撤销。需要时可重新下载。"),"译浮if · 确认清理")
+            }
+        };
+        if MessageBoxW(
+            self.h,
+            crate::wide(&text).as_ptr(),
+            crate::wide(title).as_ptr(),
+            MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2,
+        ) != IDYES
+        {
+            return;
+        }
+        match clean(&root, mode, partial) {
+            Ok(()) => self.note("已清理所选缓存文件", false),
+            Err(_) => self.note("未能完整清理，请检查路径、权限或文件占用", true),
+        }
+        self.post(scan(&self.cfg));
+    }
+}
+
+// Isolate model maintenance from the caption worker. No audio, source URL,
+// session, prompt, inactive keys or profile data are needed for these jobs.
+pub(super) fn config(c: &Value, task: &str) -> Option<Value> {
+    let keys: &[&str] = match task {
+        "gpuInstall" | "coreRepair" => &[],
+        "prepareTranslation" | "removeTranslation" => &["modelCache"],
+        "prepare" | "benchmark" if c["asr"] == "local" => &[
+            "mode",
+            "modelDir",
+            "modelCache",
+            "threads",
+            "from",
+            "accelerator",
+            "gpuInt8",
+            "beam",
+        ],
+        "pack" if c["service"] == "pack" => &["packDir", "from", "to", "mode", "asr", "service"],
+        "speech" if c["asr"] == "speech" => &["speechKey", "speechEndpoint"],
+        "asr" if c["asr"] == "api" => &["asrKey"],
+        "custom" if c["service"] == "custom" => &["customKey", "endpoint"],
+        "gpt" if c["service"] == "gpt" => &["gptKey"],
+        "gemini" if c["service"] == "gemini" => &["geminiKey"],
+        _ => return None,
+    };
+    let mut cfg = json!({"_task":task});
+    for k in keys.iter().copied().chain(
+        ["proxyMode", "proxy"]
+            .into_iter()
+            .filter(|_| !matches!(task, "benchmark" | "removeTranslation")),
+    ) {
+        if !c[k].is_null() {
+            cfg[k] = c[k].clone()
+        }
+    }
+    Some(cfg)
+}
+
+#[derive(Default)]
+pub struct State {
+    probe: Option<worker::Job>,
+    last_probe: Value,
+    job: Option<worker::Job>,
+    id: u64,
+    latest: Value,
+}
+
+fn language_pair(dir: &Path) -> Option<(String, String)> {
+    let file = dir.join("metadata.json");
+    if file.metadata().ok()?.len() > 65536
+        || !dir.join("sentencepiece.model").is_file()
+        || !dir.join("model/model.bin").is_file()
+    {
+        return None;
+    }
+    let meta: Value = serde_json::from_slice(&std::fs::read(file).ok()?).ok()?;
+    if meta["target_prefix"]
+        .as_str()
+        .is_some_and(|s| !s.is_empty())
+    {
+        return None;
+    }
+    let code = |k: &str| {
+        meta[k]
+            .as_str()
+            .filter(|s| {
+                matches!(
+                    *s,
+                    "en" | "zh"
+                        | "ja"
+                        | "ko"
+                        | "fr"
+                        | "de"
+                        | "es"
+                        | "ru"
+                        | "it"
+                        | "pt"
+                        | "th"
+                        | "vi"
+                        | "id"
+                )
+            })
+            .map(str::to_owned)
+    };
+    Some((code("from_code")?, code("to_code")?))
+}
+
+impl App {
+    pub fn scan_models(&self) {
+        self.post(scan(&self.cfg));
+        if self.models.job.is_some() {
+            self.post(self.models.latest.clone())
+        }
+    }
+
+    pub unsafe fn model_event(&mut self, id: u64, msg: Value) {
+        if id == PROBE {
+            if matches!(msg["kind"].as_str(), Some("error" | "done")) {
+                self.probe_done(&msg["hardware"])
+            }
+            return;
+        }
+        if id != self.models.id || self.models.job.is_none() {
+            return;
+        }
+        if msg["kind"] == "diagnostic" {
+            self.log("DEBUG", msg["text"].as_str().unwrap_or(""));
+            return;
+        }
+        let busy = msg["kind"] == "progress";
+        let error = msg["kind"] == "error";
+        if busy {
+            SetTimer(self.h, TIMER, 600_000, None);
+        } else {
+            KillTimer(self.h, TIMER);
+            self.models.job = None;
+            if matches!(
+                self.models.latest["task"].as_str(),
+                Some("gpuInstall" | "coreRepair")
+            ) {
+                self.models.last_probe = Value::Null;
+            }
+            self.log(
+                if error { "ERROR" } else { "INFO" },
+                msg["text"].as_str().unwrap_or("模型操作结束"),
+            );
+            self.post(scan(&self.cfg));
+        }
+        let mut status = self.models.latest.clone();
+        status["busy"] = json!(busy);
+        status["error"] = json!(error);
+        status["text"] = msg["text"].clone();
+        if let Some(stats) = msg.get("benchmark") {
+            status["benchmark"] = stats.clone();
+            self.cfg["lastBenchmark"] = stats.clone();
+            let mut recent = vec![stats.clone()];
+            if let Some(prev) = self.cfg["benchmarks"].as_array() {
+                recent.extend(
+                    prev.iter()
+                        .filter(|v| {
+                            v["device"] != stats["device"]
+                                || v["mode"] != stats["mode"]
+                                || v["precision"] != stats["precision"]
+                                || v["beam"] != stats["beam"]
+                                || v["threads"] != stats["threads"]
+                        })
+                        .take(3)
+                        .cloned(),
+                );
+            }
+            self.cfg["benchmarks"] = json!(recent);
+            status["benchmarks"] = self.cfg["benchmarks"].clone();
+            self.save_later();
+        }
+        self.models.latest = status.clone();
+        if let Some(items) = msg.get("models") {
+            status["models"] = items.clone()
+        }
+        self.post(status)
+    }
+
+    pub unsafe fn cancel_model(&mut self, reason: &str) {
+        self.model_event(self.models.id, json!({"kind":"error","text":reason}))
+    }
+
+    pub fn benchmarking(&self) -> bool {
+        self.models.job.is_some()
+            && matches!(
+                self.models.latest["task"].as_str(),
+                Some(
+                    "benchmark"
+                        | "gpuInstall"
+                        | "coreRepair"
+                        | "prepareTranslation"
+                        | "removeTranslation"
+                )
+            )
+    }
+    unsafe fn confirm_translation_removal(&self, key: &str) -> bool {
+        use windows_sys::Win32::UI::WindowsAndMessaging::*;
+        let root = cache(&self.cfg);
+        let app = worker::paths().1;
+        let inventory = translation_inventory(&root, &app);
+        let item = &inventory[key];
+        if item["managed"] != true || item["bytes"] == 0 {
+            return false;
+        }
+        let dir = translation_dir(&root, &app, &translations()[key]).0;
+        let mb = item["bytes"].as_u64().unwrap_or_default() as f64 / 1e6;
+        let path = dir.display();
+        let pair = match key {
+            "m2m" => "M2M100 418M (JA ↔ ZH)".to_owned(),
+            "nllb" => "NLLB 600M (JA ↔ ZH)".to_owned(),
+            _ => key.replace('-', " → ").to_uppercase(),
+        };
+        let question=match self.cfg["uiLanguage"].as_str(){
+            Some("en")=>format!("Delete the {pair} translation model and partial downloads ({mb:.1} MB)?\n\n{path}\n\nYour glossaries and subtitles will be kept."),
+            Some("ja")=>format!("{pair} の翻訳モデルと未完了ファイル（{mb:.1} MB）を削除しますか？\n\n{path}\n\n用語集と字幕は残ります。"),
+            _=>format!("删除 {pair} 翻译模型和下载分片（{mb:.1} MB）？\n\n{path}\n\n词典与字幕记录会保留。")
+        };
+        MessageBoxW(
+            self.h,
+            crate::wide(&question).as_ptr(),
+            crate::wide("译浮if").as_ptr(),
+            MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2,
+        ) == IDYES
+    }
+    pub unsafe fn model_action(&mut self, msg: &Value) {
+        let task = msg["task"].as_str().unwrap_or_default();
+        if matches!(
+            task,
+            "benchmark" | "gpuInstall" | "coreRepair" | "prepareTranslation" | "removeTranslation"
+        ) && self.job.is_some()
+        {
+            self.post(
+                json!({"kind":"modelStatus","busy":false,"error":true,"text":"请先停止翻译再安装或测速"}),
+            );
+            return;
+        }
+        let Some(mut input) = config(&self.cfg, task) else {
+            return;
+        };
+        if self.models.job.is_some() {
+            self.note("请等待当前模型操作完成", true);
+            return;
+        }
+        if matches!(task, "prepareTranslation" | "removeTranslation") {
+            let key = msg["pair"].as_str().unwrap_or("");
+            if translations().get(key).is_none() {
+                self.post(json!({"kind":"modelStatus","busy":false,"error":true,"text":"未知翻译模型","task":task}));
+                return;
+            }
+            if task == "removeTranslation" && !self.confirm_translation_removal(key) {
+                self.post(json!({"kind":"modelStatus","busy":false,"error":false,"text":"已取消","task":task}));
+                return;
+            }
+            input["pair"] = json!(key);
+        }
+        if task == "prepare" && matches!(msg["candidate"].as_str(), Some("base" | "small")) {
+            input["mode"] = msg["candidate"].clone();
+            input["accelerator"] = json!("auto");
+        }
+        self.models.id = (self.models.id + 1) | TASK;
+        self.models.latest = json!({"kind":"modelStatus","busy":true,"task":task,"text":"正在准备…","token":msg["token"]});
+        match worker::launch(input, self.models.id, self.bus.clone()) {
+            Ok(job) => {
+                self.models.job = Some(job);
+                SetTimer(
+                    self.h,
+                    TIMER,
+                    if matches!(
+                        task,
+                        "prepare"
+                            | "benchmark"
+                            | "gpuInstall"
+                            | "coreRepair"
+                            | "prepareTranslation"
+                            | "removeTranslation"
+                    ) {
+                        600_000
+                    } else {
+                        45_000
+                    },
+                    None,
+                );
+            }
+            Err(_) => {
+                self.models.latest["busy"] = json!(false);
+                self.models.latest["error"] = json!(true);
+                self.models.latest["text"] = json!("模型管理进程无法启动，请检查运行库");
+            }
+        }
+        self.post(self.models.latest.clone())
+    }
+
+    pub unsafe fn model_dir(&mut self, target: &str, path: String) {
+        if !matches!(target, "packDir" | "modelDir" | "modelCache") {
+            return;
+        }
+        if target == "packDir" {
+            let Some((from, to)) = language_pair(Path::new(&path)) else {
+                self.note("请选择支持的单语对 Argos 目录，包含 metadata.json、sentencepiece.model 和 model 文件夹",true);
+                return;
+            };
+            self.cfg["packFrom"] = json!(from);
+            self.cfg["packTo"] = json!(to);
+        }
+        self.cfg[target] = json!(path);
+        self.save_later();
+        self.post(json!({"kind":"modelDir","target":target,"path":path,"from":self.cfg["packFrom"],"to":self.cfg["packTo"]}));
+        self.post(scan(&self.cfg));
+    }
+}
+
+// Presets reference the current provider credentials, never copy a secret.
+// Directory selections remain under native control.
+const FIELDS: &[&str] = &[
+    "jaZhModel",
+    "zhJaModel",
+    "textCpu",
+    "asr",
+    "accelerator",
+    "gpuInt8",
+    "mode",
+    "service",
+    "from",
+    "to",
+    "pace",
+    "threads",
+    "beam",
+    "keywords",
+    "asrContext",
+    "filterEmoji",
+    "filterRepetition",
+    "languageFilter",
+    "instruction",
+    "historySize",
+    "timeout",
+    "temperature",
+    "topP",
+    "topK",
+    "retry",
+    "jsonResult",
+];
+
+fn snapshot(c: &Value) -> Value {
+    let mut result = json!({});
+    for &k in FIELDS {
+        if !c[k].is_null() {
+            result[k] = c[k].clone()
+        }
+    }
+    let extra = match c["asr"].as_str() {
+        Some("api") => &["asrModel"][..],
+        Some("speech") => &["speechEndpoint", "speechModel"],
+        Some("local") if c["mode"] == "folder" => &["modelDir"],
+        _ => &[],
+    };
+    let translation = match c["service"].as_str() {
+        Some("pack") => &["packDir", "packFrom", "packTo"][..],
+        Some("custom") => &["endpoint", "customModel"],
+        Some("gpt") => &["gptModel"],
+        Some("gemini") => &["geminiModel"],
+        _ => &[],
+    };
+    for &k in extra.iter().chain(translation) {
+        if !c[k].is_null() {
+            result[k] = c[k].clone();
+        }
+    }
+    result
+}
+
+impl App {
+    pub fn profile_names(&self) {
+        let names: Vec<_> = self.cfg["_profiles"]
+            .as_object()
+            .into_iter()
+            .flat_map(|o| o.keys())
+            .collect();
+        self.post(json!({"kind":"profileNames","names":names}));
+    }
+    pub unsafe fn profile(&mut self, msg: &Value) {
+        let name = msg["name"].as_str().unwrap_or("").trim();
+        if name.is_empty() || name.chars().count() > 24 || name.chars().any(char::is_control) {
+            self.note("请输入 1–24 字的方案名", true);
+            return;
+        }
+        match msg["action"].as_str() {
+            Some("save") => {
+                if self.cfg["_profiles"].get(name).is_some() {
+                    self.note("方案已存在，请换一个名字", true);
+                    return;
+                }
+                if self.cfg["_profiles"]
+                    .as_object()
+                    .is_some_and(|o| o.len() >= 12)
+                {
+                    self.note("最多保存 12 套方案", true);
+                    return;
+                }
+                self.cfg["_profiles"][name] = snapshot(&self.cfg);
+                self.note("已保存模型方案", false)
+            }
+            Some("delete") => {
+                if let Some(o) = self.cfg["_profiles"].as_object_mut() {
+                    o.remove(name);
+                }
+                self.note("方案已移除", false)
+            }
+            Some("load") => {
+                if let Some(p) = self.cfg["_profiles"].get(name) {
+                    let config = snapshot(p);
+                    for field in ["modelDir", "packDir", "packFrom", "packTo"] {
+                        if let Some(v) = config.get(field) {
+                            self.cfg[field] = v.clone()
+                        }
+                    }
+                    self.post(json!({"kind":"profileLoaded","config":config}));
+                }
+                return;
+            }
+            _ => return,
+        }
+        self.save_later();
+        self.profile_names()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn cleanup_is_scoped_to_owned_manifest_files() {
+        let scratch = crate::data_dir().join(format!(
+            "cleanup-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let dir = folder(&scratch, &catalog()["base"]);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("model.bin");
+        let part = dir.join("model.bin.luma-part");
+        let other = dir.join("user-notes.txt");
+        for p in [&file, &part, &other] {
+            std::fs::write(p, b"test").unwrap()
+        }
+        assert!(clean(&scratch, "base", false).is_err());
+        assert!(file.exists());
+        std::fs::write(dir.join(".luma-managed"), b"LumaCaption-v1").unwrap();
+        for rejected in ["tiny", "folder", "../", ""] {
+            assert!(clean(&scratch, rejected, false).is_err())
+        }
+        clean(&scratch, "base", true).unwrap();
+        assert!(!part.exists() && file.exists() && other.exists());
+        clean(&scratch, "base", false).unwrap();
+        assert!(!file.exists() && other.exists());
+        std::fs::remove_file(other).unwrap();
+        std::fs::remove_file(dir.join(".luma-managed")).unwrap();
+        for d in dir.ancestors().take(4) {
+            std::fs::remove_dir(d).unwrap()
+        }
+    }
+    #[test]
+    fn installer_cannot_select_urls_or_receive_secrets() {
+        let c = json!({"file":"private","url":"private","service":"custom","terms":"private","endpoint":"private","gpuDir":"private","ytSession":"private","asrKey":"private","customKey":"private","proxyMode":"direct"});
+        assert_eq!(
+            config(&c, "gpuInstall").unwrap(),
+            json!({"_task":"gpuInstall","proxyMode":"direct"})
+        );
+        assert!(config(&c, "arbitrary").is_none());
+    }
+    #[test]
+    fn translation_task_limits() {
+        let cfg = json!({"modelCache":"E:/models","proxy":"http://localhost:8080","proxyMode":"manual","from":"ja","to":"zh","packDir":"external","customKey":"private","terms":"sensitive","pair":"untrusted"});
+        let dl = config(&cfg, "prepareTranslation").unwrap();
+        assert_eq!(
+            dl,
+            json!({"modelCache":"E:/models","proxy":"http://localhost:8080","proxyMode":"manual","_task":"prepareTranslation"})
+        );
+        assert_eq!(
+            config(&cfg, "removeTranslation").unwrap(),
+            json!({"modelCache":"E:/models","_task":"removeTranslation"})
+        );
+        assert_eq!(translations().as_object().unwrap().len(), 7);
+        assert_eq!(
+            snapshot(&json!({"jaZhModel":"nllb","zhJaModel":"opus"}))["jaZhModel"],
+            "nllb"
+        );
+        assert!(translations().get("../ja-zh").is_none());
+    }
+
+    #[test]
+    fn benchmark_is_private() {
+        let conf = json!({"asr":"local","mode":"tiny","accelerator":"auto","terms":"private","proxy":"private","file":"private","gptKey":"private","asrKey":"private","ytSession":"private"});
+        let cfg = config(&conf, "benchmark").unwrap();
+        assert!(!cfg.to_string().contains("private"));
+        assert_eq!(cfg["accelerator"], "auto");
+    }
+    #[test]
+    fn isolate_tasks_and_snapshots() {
+        let c = json!({"asr":"api","service":"custom","asrKey":"sensitive","customKey":"wanted","url":"private","speechKey":"sensitive","_profiles":{"a":{}}});
+        let t = config(&c, "custom").unwrap();
+        assert_eq!(t["customKey"], "wanted");
+        assert!(!t.to_string().contains("sensitive"));
+        assert!(config(&c, "speech").is_none());
+        assert_eq!(snapshot(&c), json!({"asr":"api","service":"custom"}));
+        assert!(crate::settings::public(&c).get("_profiles").is_none());
+    }
+}
