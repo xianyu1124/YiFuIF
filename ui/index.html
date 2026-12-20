@@ -456,6 +456,11 @@
         <label class="spanAll">文件名（可选）<input data-key="outputName" maxlength="70" placeholder="captions.txt"></label>
       </div>
       <p>TXT 写入记录目录，重名时自动另存。时间戳与仅译文选项同时作用于 TXT 和推送，历史仍保留双语时间轴。</p>
+      <div class="optFields srtOutput">
+       <button class="toggleBtn" data-bool="saveTranslatedSrt">自动保存译文 SRT<span></span></button>
+       <label>译文文件名（可选）<input data-key="translatedName" maxlength="70" placeholder="result.srt"></label>
+      </div>
+      <p id="srtInfo">额外保存带时间轴的纯译文字幕。跳过无译文的句子，保留双语记录。重名时另存。</p>
       <details id="sendSettings"><summary>推送到聊天工具</summary>
        <p>默认关闭。开启后会将字幕发给所选接收方，启动前需确认。</p>
        <div class="optBox"><button class="toggleBtn" data-bool="sendCq">CQHTTP<span></span></button><div id="cqFields" class="optFields"><label class="">发送地址<input data-key="cqUrl" maxlength="2048" placeholder="http://127.0.0.1:5700/send_msg"></label><label class="">令牌（可选）<input data-key="cqToken" type="password" autocomplete="off" maxlength="4096" placeholder="输入后加密保存"></label></div></div>
@@ -508,7 +513,7 @@
  <div class="updateTop"><i data-i="book"></i><h2 id="updateTitle">软件更新</h2><button id="closeUpdates" aria-label="关闭更新窗口" autofocus>×</button></div>
  <div class="updateBody">
   <div class="versionPanel">
-   <div class="versionRow"><b id="installed">译浮if · v0.15.0</b><button id="checkRelease">检查更新</button></div>
+   <div class="versionRow"><b id="installed">译浮if · v0.1.0</b><button id="checkRelease">检查更新</button></div>
    <div id="updateState" role="status"></div><p id="remoteNotes" hidden></p>
    <button id="fetchRelease" hidden>下载更新包</button><button id="openRelease" hidden>打开下载目录</button>
    <label class="updateAuto"><input id="autoUpdates" type="checkbox" checked>自动检查更新</label>

@@ -31,6 +31,9 @@ def version(tag):
 
 
 def candidate(release, current):
+    # Ignore the pre-launch build during renumbering, including stale API caches.
+    if release.get("id") == 489741714:
+        return None
     tag = release.get("tag_name")
     if (release.get("draft") is not False or release.get("prerelease") is not False
             or version(tag) <= version(current)):
@@ -151,6 +154,7 @@ def check(cfg):
     choices = [candidate(release,current) for release in releases
                if isinstance(release,dict) and not release.get("draft") and not release.get("prerelease")
                and version(release.get("tag_name")) > version(current)]
+    choices = [item for item in choices if item is not None]
     if not choices:
         return {"state":"current" if releases else "empty"}
     item = max(choices, key=lambda x:version(x["tag"]))

@@ -99,7 +99,7 @@
 | --- | --- | --- | --- |
 | `--output-timestamps` | 已接入 | 保存与备份 → 附加时间戳，作用于实时 TXT 和推送。原始 SRT 与 Markdown 继续保留时间轴 | `show_timestamps` |
 | `--show-transcribe-result` | 已接入 | 字幕样式 → 仅显示译文。作用于悬浮窗、实时 TXT 和推送，历史仍保留双语 | `hide_transcription` |
-| `--output-file-path` | 部分 | 保存与备份 → 记录目录 + 实时 TXT 文件名。限 TXT，重名自动另存，不允许覆盖原文件或输入目录穿越路径 | `output_file` |
+| `--output-file-path` | 部分 | 保存与备份 → 记录目录 + TXT 文件名或译文 SRT 文件名。SRT 始终保留时间轴，重名自动另存，不允许覆盖原文件或输入目录穿越路径 | `output_file` |
 | `--cqhttp-url` | 已接入 | 推送到聊天工具 → CQHTTP 发送地址。支持 HTTPS 或本机回环 HTTP，可附 group_id、user_id、message_type，自动转义消息 | `cqhttp_url` |
 | `--cqhttp-token` | 已接入 | 选填，使用 Bearer 头。更改接收地址时清除旧令牌 | `cqhttp_token` |
 | `--discord-webhook-url` | 已接入 | Discord 官方 Webhook 地址，加密保存，禁用自动提及 | `discord_hook` |

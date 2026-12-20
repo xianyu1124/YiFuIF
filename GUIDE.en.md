@@ -22,7 +22,7 @@
   <a href="#privacy"><img src="docs/assets/readme/privacy-en.svg" width="244" alt="Data and privacy"></a>
 </p>
 
-<p align="center"><strong>Windows x64　·　v0.15.0</strong></p>
+<p align="center"><strong>Windows x64　·　v0.1.0</strong></p>
 
 <a id="quick"></a>
 
@@ -126,6 +126,14 @@ Under Storage, enable CQHTTP, Discord or Telegram only if you intend to share ca
 
 ![History and export](docs/assets/logs.png)
 
+### Create a translation-only SRT
+
+Choose a local audio or video file, set the source and target languages and enable translation. In Settings → Files & backup, turn on Auto-save translated SRT and optionally enter result.srt. Set the recording folder before you start. Each translated cue is saved with its time range regardless of the overlay or TXT settings. Missing translations are skipped. Bilingual history stays intact. For online translation, enable Retry temporary errors once under Translation.
+
+### Configure chat delivery
+
+Use a webhook URL for Discord, a bot token and chat ID for Telegram, or an endpoint and optional token for CQHTTP. Delivery is off by default and uses the app’s proxy settings. Confirm permission to share before sending.
+
 <a id="privacy"></a>
 
 ## <img src="docs/assets/readme/secure.svg" width="30" align="absmiddle" alt=""> **Data and privacy**
@@ -190,9 +198,9 @@ node tools/docs.cjs
 
 ## <img src="docs/assets/readme/spark.svg" width="30" align="absmiddle" alt=""> **Software updates**
 
-### Upgrading for the first time
+### First installation
 
-If you use v0.14.0 or earlier, install a full portable build with update support once. Open Settings → What’s new to see the installed version and release history.
+Download the Windows x64 ZIP from GitHub Releases, extract it to a writable folder and run YiFuIF.exe. If you used a preview build, close it and install the first stable release manually. Open Settings → What’s new to check your version.
 
 ### Check and download
 

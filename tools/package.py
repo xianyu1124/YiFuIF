@@ -52,7 +52,7 @@ def fetch(url, target, digest):
     target.parent.mkdir(parents=True, exist_ok=True)
     if not target.exists():
         part = target.with_suffix('.part')
-        with urlopen(Request(url,headers={'User-Agent':'YiFuIF/0.15.0 (Windows; x64)'}),timeout=180) as src, part.open('wb') as dst:
+        with urlopen(Request(url,headers={'User-Agent':'YiFuIF/0.1.0 (Windows; x64)'}),timeout=180) as src, part.open('wb') as dst:
             shutil.copyfileobj(src,dst)
         if hashlib.sha256(part.read_bytes()).hexdigest()!=digest:
             raise ValueError(f'Incomplete download: {target}')
@@ -106,14 +106,14 @@ try {
 
 
 DOCUMENTS = ('CHANGELOG.md','CHANGELOG.en.md','CHANGELOG.ja.md','LICENSES.md','README.md','README.en.md','README.ja.md','GUIDE.zh.md','GUIDE.en.md','GUIDE.ja.md',
-             'NOTICE.md','QA.md','UPSTREAM.md','LICENSE','NOTICE','TERMS.md','SECURITY.md')
+             'NOTICE.md','UPSTREAM.md','LICENSE','NOTICE','TERMS.md','SECURITY.md')
 SITE_FILES = ['docs/'+name for name in ('index.html','guide.html','site.js','guide.js','style.css')]
 SITE_FILES += ['docs/assets/'+name for name in ('cat.svg','lake.svg','cover-zh.png','cover-en.png','cover-ja.png','logs.png','style.png','style-en.png','style-ja.png','logs-en.png','logs-ja.png')]
 
 
 # Keep the README navigation available offline. Never glob an unreviewed asset directory.
 README_ICONS = ('brand','start','nav','screen','credits','spark','agreement','secure')
-README_LINKS = ('guide','build','help','qa','home','changes','download','models','input','captions','online','export','privacy')
+README_LINKS = ('guide','build','help','home','changes','download','models','input','captions','online','export','privacy')
 SITE_FILES += [f'docs/assets/readme/{name}.svg' for name in README_ICONS]
 for language in ('zh','en','ja'):
     SITE_FILES += [f'docs/assets/readme/{key}-{language}.svg' for key in README_LINKS]

@@ -22,7 +22,7 @@
   <a href="#privacy"><img src="docs/assets/readme/privacy-ja.svg" width="244" alt="データとプライバシー"></a>
 </p>
 
-<p align="center"><strong>Windows x64　·　v0.15.0</strong></p>
+<p align="center"><strong>Windows x64　·　v0.1.0</strong></p>
 
 <a id="quick"></a>
 
@@ -126,6 +126,14 @@ Whisper、SimulStreaming、HF ASR は約 233 MB の CPU 拡張を共有します
 
 ![履歴と書き出し](docs/assets/logs.png)
 
+### 訳文だけの SRT を自動保存する
+
+ローカルの音声または動画ファイルを選び、原文と訳文の言語を指定して翻訳を有効にします。「設定 → 保存・バックアップ」で「訳文のみの SRT を自動保存」をオンにします。必要に応じて result.srt などのファイル名を指定し、保存先を選んでから翻訳を開始します。画面表示や TXT の設定にかかわらず、訳文を時刻付きで逐次保存します。訳文がない区間は省き、対訳履歴はそのまま残します。オンライン翻訳では「翻訳サービス」の「一時エラー時に 1 回再試行」を利用できます。
+
+### チャット転送の設定
+
+Discord には Webhook URL、Telegram にはボットのトークンとチャット ID、CQHTTP には送信先 URL と必要に応じてトークンを入力します。転送は初期状態ではオフで、アプリのプロキシ設定を使用します。送信前に共有の許可を確認してください。
+
 <a id="privacy"></a>
 
 ## <img src="docs/assets/readme/secure.svg" width="30" align="absmiddle" alt=""> **データとプライバシー**
@@ -190,9 +198,9 @@ node tools/docs.cjs
 
 ## <img src="docs/assets/readme/spark.svg" width="30" align="absmiddle" alt=""> **ソフトウェアの更新**
 
-### 初めて更新する場合
+### 初回インストール
 
-v0.14.0 以前をお使いの場合は、更新機能を備えたポータブル版を一度手動で導入してください。「設定 → 更新履歴」で現在のバージョンと変更点を確認できます。
+GitHub Releases から Windows x64 版の ZIP をダウンロードし、書き込み可能な場所に展開して YiFuIF.exe を起動します。試用版をご利用の場合は終了し、初回正式版を手動で導入してください。「設定 → 更新履歴」でバージョンを確認できます。
 
 ### 更新の確認とダウンロード
 

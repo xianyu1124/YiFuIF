@@ -17,7 +17,7 @@
 
 <p align="center"><a href="GUIDE.zh.md#captions"><img src="docs/assets/cover-zh.png" alt="日语原文与中文字幕预览，点击查看字幕样式" width="886"></a></p>
 
-<p align="center"><strong>Windows x64</strong>　 ·　 v0.15.0</p>
+<p align="center"><strong>Windows x64</strong>　 ·　 v0.1.0</p>
 
 ## <img src="docs/assets/readme/start.svg" width="32" align="absmiddle" alt=""> **三步开始听译**
 
@@ -38,15 +38,14 @@
 
 日语和中文、日语和英语均支持双向离线直译，英语还可离线直译为中文。各方向的术语词典独立保存。日中互译可选 OPUS-MT、M2M100 或 NLLB。NLLB 仅限非商业研究使用。
 
-## <img src="docs/assets/readme/spark.svg" width="32" align="absmiddle" alt=""> **本次更新 · v0.15.0**
+## <img src="docs/assets/readme/spark.svg" width="32" align="absmiddle" alt=""> **首个正式版 · v0.1.0**
 
-- 延迟在字幕左侧单独显示。启用仅译文或回看历史时，两行文字的对齐方式不变。
-- 新增三语更新日志和 GitHub 版本检查。下载更新包后自动校验文件大小和 SHA-256。
-- 统一三语首页、使用指南、许可与鸣谢等页面的导航。
+- 支持实时双语悬浮字幕、离线直译、按方向管理术语和回看历史。
+- 可自动保存带时间轴的纯译文 SRT，导出双语、原文或译文，并按需推送到 Discord、Telegram 和 CQHTTP。
+- 提供简体中文、英语和日语界面，支持从 GitHub 检查和下载更新。
 
 <p align="center">
   <a href="CHANGELOG.md"><img src="docs/assets/readme/changes-zh.svg" width="140" alt="更新日志"></a>
-  <a href="QA.md"><img src="docs/assets/readme/qa-zh.svg" width="140" alt="测试报告"></a>
 </p>
 
 

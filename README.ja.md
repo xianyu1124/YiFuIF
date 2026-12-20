@@ -17,7 +17,7 @@
 
 <p align="center"><a href="GUIDE.ja.md#captions"><img src="docs/assets/cover-ja.png" alt="英語と日本語の字幕サンプル。字幕スタイルを開く" width="886"></a></p>
 
-<p align="center"><strong>Windows x64</strong>　 ·　 v0.15.0</p>
+<p align="center"><strong>Windows x64</strong>　 ·　 v0.1.0</p>
 
 ## <img src="docs/assets/readme/start.svg" width="32" align="absmiddle" alt=""> **3 ステップで始める**
 
@@ -38,15 +38,14 @@
 
 日本語と中国語、日本語と英語は、どちらの方向にもオフラインで直接翻訳できます。英語から中国語への翻訳にも対応しています。用語集は翻訳方向ごとに保存されます。日中翻訳では OPUS-MT、M2M100、NLLB を選べます。NLLB は非商用の研究目的に限り利用できます。
 
-## <img src="docs/assets/readme/spark.svg" width="32" align="absmiddle" alt=""> **今回の更新 · v0.15.0**
+## <img src="docs/assets/readme/spark.svg" width="32" align="absmiddle" alt=""> **初回正式リリース · v0.1.0**
 
-- 字幕の左端に遅延時間を独立して表示します。プレビューや履歴でも、数値が変わっても字幕の位置はずれません。
-- 3 言語の更新履歴と GitHub の更新確認機能を追加しました。ダウンロード後にファイルサイズと SHA-256 を照合します。
-- 紹介ページ、ガイド、ライセンス、謝辞のナビゲーションを統一しました。
+- 対訳字幕の表示、オフライン翻訳、翻訳方向ごとの用語集、履歴の確認ができます。
+- 訳文のみの SRT を時刻付きで自動保存できます。原文・訳文・対訳の書き出しや、Discord、Telegram、CQHTTP への転送にも対応しています。
+- 簡体字中国語、英語、日本語の表示を切り替えられます。GitHub で更新を確認し、ダウンロードできます。
 
 <p align="center">
   <a href="CHANGELOG.ja.md"><img src="docs/assets/readme/changes-ja.svg" width="140" alt="更新履歴"></a>
-  <a href="QA.md"><img src="docs/assets/readme/qa-ja.svg" width="140" alt="テスト結果"></a>
 </p>
 
 

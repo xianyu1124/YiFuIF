@@ -54,7 +54,7 @@ const extensionAsr=asr=>['native','simul','hf'].includes(asr);
 const asrLabel=c=>({local:modelNames[c.mode],native:'Whisper · '+c.whisperModel,simul:'SimulStreaming · '+c.whisperModel,hf:c.hfModel,api:c.asrModel,speech:c.speechModel})[c.asr];
 const modelDefaults={...slicingDefaults,streamFormat:'ba/wa*',deviceInterval:.16,manifestInterval:2,filterSymbols:false,filterChain:'',whisperModel:'tiny',hfModel:'openai/whisper-tiny',simulFaster:false,inheritKey:false,
  geminiEndpoint:'',cacheKey:'',reasoning:'',verbosity:'',serviceTier:'',extraBody:'',debugMode:false,insecureTls:false,
- liveTxt:false,outputTime:true,outputName:'',sendCq:false,cqUrl:'',cqToken:'',sendDiscord:false,discordHook:'',sendTelegram:false,chatId:'',telegramToken:'',gpuInt8:false,accelerator:'auto',jaZhModel:'opus',zhJaModel:'opus',textCpu:false,terms:'',useTerms:true,micDevice:'',systemDevice:'',threads:0,beam:1,keywords:'',asrContext:false,filterEmoji:false,filterRepetition:false,languageFilter:true,
+ liveTxt:false,outputTime:true,outputName:'',saveTranslatedSrt:false,translatedName:'',sendCq:false,cqUrl:'',cqToken:'',sendDiscord:false,discordHook:'',sendTelegram:false,chatId:'',telegramToken:'',gpuInt8:false,accelerator:'auto',jaZhModel:'opus',zhJaModel:'opus',textCpu:false,terms:'',useTerms:true,micDevice:'',systemDevice:'',threads:0,beam:1,keywords:'',asrContext:false,filterEmoji:false,filterRepetition:false,languageFilter:true,
  instruction:'',historySize:2,timeout:20,temperature:-1,topP:-1,topK:-1,jsonResult:false,retry:false,
  speechEndpoint:'http://127.0.0.1:8000/v1',speechModel:'whisper-1',speechKey:''};
 const modelNames=localized({tiny:'Tiny',base:'Base',small:'Small',medium:'Medium',turbo:'Large v3 Turbo','large-v3':'Large v3','large-v2':'Large v2',
@@ -929,6 +929,7 @@ const settingIndex=[
  ['audio','[data-choice=pace]','自定义断句','vad dynamic silence min max target audio prefix 前缀 静音 阈值'],
  ['services','#advancedTranslation','推理强度','reasoning effort verbosity top p top k temperature tier cache extra body json debug 调试 缓存 用量 详略'],
  ['models','#recognition','扩展识别','simulstreaming whisper hugging face hf asr'],
+ ['storage','[data-bool=saveTranslatedSrt]','自动保存译文 SRT','srt result subtitles 字幕 导出 仅译文 时间轴 字幕文件'],
  ['storage','#sendSettings','推送到聊天工具','cqhttp discord telegram webhook 机器人 令牌 消息 推送'],
  ['storage','#liveOutput','实时输出','txt output timestamps 时间戳 文件名'],
  ['network','#tlsOptions','证书与兼容性','ssl tls verify 证书'],
@@ -1041,6 +1042,11 @@ function refresh(){
  $('#sliceIssue').hidden=cfg.minAudio<=cfg.targetAudio&&cfg.targetAudio<=cfg.maxAudio;
  $('#cqFields').hidden=!cfg.sendCq;$('#discordFields').hidden=!cfg.sendDiscord;$('#telegramFields').hidden=!cfg.sendTelegram;
  modelInput('outputName').parentElement.hidden=!cfg.liveTxt;
+ const srtOn=cfg.service!=='off'&&cfg.saveTranslatedSrt;
+ const srtButton=$('[data-bool=saveTranslatedSrt]');
+ srtButton.disabled=cfg.service==='off';
+ modelInput('translatedName').parentElement.hidden=!srtOn;
+ $('#srtInfo').textContent=tr(cfg.service==='off'?'请先启用翻译服务，再保存译文 SRT。':'额外保存带时间轴的纯译文字幕。跳过无译文的句子，保留双语记录。重名时另存。');
  $('#installAsr').disabled=running||busy;
  $('#proxyRow').hidden=cfg.proxyMode!=='manual';
  const offline=cfg.service==='local', api=cfg.asr!=='local';
@@ -1054,7 +1060,7 @@ function refresh(){
  all('[data-key]').forEach(el=>{const k=el.dataset.key,v=k==='opacity'?100-cfg.opacity:cfg[k];if(el.value!==String(v??''))el.value=v??''});
  keys();
  all('[data-choice]').forEach(group=>group.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',cfg[group.dataset.choice]===b.dataset.val)));
- all('[data-bool]').forEach(b=>b.setAttribute('aria-pressed',cfg[b.dataset.bool]));
+ all('[data-bool]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.bool==='saveTranslatedSrt'?srtOn:cfg[b.dataset.bool]));
  $('#browserPlay').hidden=cfg.source!=='url';
  $('#fileRow').hidden=cfg.source!=='file';$('#urlRow').hidden=cfg.source!=='url';
  $('#swap').disabled=cfg.from==='auto'||cfg.to==='yue'||(!targets[cfg.from]&&!directPair())||cfg.service==='off';
@@ -1417,100 +1423,25 @@ function sessionInfo(expires){
 // Shared with tools/release_notes.py; newest first.
 const releaseHistory=[
  [
-  "0.15.0",
+  "0.1.0",
   [
-   "延迟在字幕左侧单独显示。启用仅译文或回看历史时，两行文字的对齐方式不变。",
-   "新增三语更新日志和 GitHub 版本检查。下载更新包后自动校验文件大小和 SHA-256。",
-   "统一三语首页、使用指南、许可与鸣谢等页面的导航。"
+   "首个正式版，支持本地音视频、电脑声音、麦克风和直播链接。",
+   "支持实时双语悬浮字幕、离线直译、按方向管理术语和回看历史。",
+   "可自动保存带时间轴的纯译文 SRT，导出双语、原文或译文，并按需推送到 Discord、Telegram 和 CQHTTP。",
+   "提供简体中文、英语和日语界面，支持从 GitHub 检查和下载更新。"
   ],
   [
-   "Latency now has its own column on the left in the overlay, preview and history. Changing the delay no longer shifts the text.",
-   "Read release notes in three languages and check GitHub for updates. Downloads are checked against the published size and SHA-256 digest.",
-   "The overview, guides, licenses and credits now share the same navigation."
+   "First stable release. Use local audio or video, system audio, a microphone, or a stream URL.",
+   "Display bilingual captions, translate offline, maintain glossaries for each direction and review earlier captions.",
+   "Save a timed translation-only SRT automatically or export either language or both. Optional delivery to Discord, Telegram and CQHTTP is available.",
+   "Switch between Simplified Chinese, English and Japanese. Check for updates and download them from GitHub."
   ],
   [
-   "字幕の左端に遅延時間を独立して表示します。プレビューや履歴でも、数値が変わっても字幕の位置はずれません。",
-   "3 言語の更新履歴と GitHub の更新確認機能を追加しました。ダウンロード後にファイルサイズと SHA-256 を照合します。",
-   "紹介ページ、ガイド、ライセンス、謝辞のナビゲーションを統一しました。"
+   "初回正式リリースです。ローカルの音声・動画ファイル、PC の再生音声、マイク、配信 URL に対応しています。",
+   "対訳字幕の表示、オフライン翻訳、翻訳方向ごとの用語集、履歴の確認ができます。",
+   "訳文のみの SRT を時刻付きで自動保存できます。原文・訳文・対訳の書き出しや、Discord、Telegram、CQHTTP への転送にも対応しています。",
+   "簡体字中国語、英語、日本語の表示を切り替えられます。GitHub で更新を確認し、ダウンロードできます。"
   ]
- ],
- [
-  "0.14.0",
-  "增加直播格式查询、断句参数、可选识别引擎、密钥轮换及 TXT 和聊天推送。",
-  "Added stream format discovery, speech segmentation controls, optional recognition engines, key rotation, live TXT output and chat delivery.",
-  "配信形式の確認、発話区間の調整、認識エンジンの追加、API キーの切り替え、TXT 出力とチャット転送に対応しました。"
- ],
- [
-  "0.13.0",
-  "增加运行环境检查、修复引导和字幕导出。",
-  "Added environment checks, repair guidance and subtitle export controls.",
-  "動作環境の確認、修復手順の案内、字幕の書き出し機能を追加しました。"
- ],
- [
-  "0.12.1",
-  "改进下拉菜单，统一程序与安装包图标。",
-  "Refined menus and unified the app and package icons.",
-  "メニューの表示を改善し、アイコンを統一しました。"
- ],
- [
-  "0.12.0",
-  "增加日中直译模型选项，优化断句与显示延迟。",
-  "Added Japanese–Chinese model choices and tuned segmentation and caption timing.",
-  "日中翻訳のモデルを追加し、文の区切りと字幕の表示タイミングを調整しました。"
- ],
- [
-  "0.11.0",
-  "支持日中双向离线直译，翻译模型可按需安装和删除。",
-  "Added direct offline translation between Japanese and Chinese and on-demand model management.",
-  "日本語と中国語の双方向オフライン翻訳に対応し、モデルを個別に管理できるようにしました。"
- ],
- [
-  "0.10.0",
-  "增加三语界面、设置搜索和日英双向直译。",
-  "Added three interface languages, settings search and direct Japanese–English translation in both directions.",
-  "3 言語の画面表示、設定の検索、日英双方向の直接翻訳に対応しました。"
- ],
- [
-  "0.9.0",
-  "支持独立安装 GPU 运行库。",
-  "Added a separate GPU runtime installation.",
-  "GPU ランタイムを個別に導入できるようにしました。"
- ],
- [
-  "0.8.0",
-  "增加硬件检测、音频设备选择和仅译文模式。",
-  "Added hardware detection, audio device selection and translation-only mode.",
-  "ハードウェアの検出、音声デバイスの選択、訳文のみの表示に対応しました。"
- ],
- [
-  "0.7.0",
-  "完善识别模型和翻译服务配置。",
-  "Expanded speech model and translation service settings.",
-  "音声認識モデルと翻訳サービスの設定を拡充しました。"
- ],
- [
-  "0.6.0",
-  "支持按句显示处理延迟。",
-  "Added processing time per caption.",
-  "字幕ごとの処理時間を表示できるようにしました。"
- ],
- [
-  "0.5.0",
-  "改进长句换行、字幕动画与日志筛选。",
-  "Improved wrapping, caption transitions and log filters.",
-  "長文の折り返し、字幕アニメーション、ログの絞り込みを改善しました。"
- ],
- [
-  "0.4.0",
-  "支持字幕窗自动调整大小、独立对齐和实时预览。",
-  "Added automatic sizing, independent alignment and live previews.",
-  "字幕ウィンドウの自動サイズ調整、原文と訳文の個別配置、プレビューに対応しました。"
- ],
- [
-  "0.3.0",
-  "支持多组字幕、滚轮回看、时间轴记录及会话有效期管理。",
-  "Added multiple caption pairs, scrollback, timed transcripts and session expiry controls.",
-  "複数の字幕の表示、履歴のスクロール、時刻付きの記録、セッションの有効期限の管理に対応しました。"
  ]
 ];
 const updateDialog=$('#updateDialog');
