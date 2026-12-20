@@ -208,6 +208,23 @@ class ModelTests(unittest.TestCase):
         if not tested:
             self.skipTest('No optional bilingual models installed in the default folder')
 
+    def test_cold_gpu_file_warmup_never_delays_live_input(self):
+        import os
+        cfg={'asr':'local','source':'file','service':'local','from':'ja','to':'zh','accelerator':'cuda'}
+        with tempfile.TemporaryDirectory() as home:
+            cache=Path(home)/'cuda'
+            with patch.dict(os.environ,CUDA_CACHE_PATH=str(cache)):
+                self.assertTrue(run.needs_file_warmup(cfg))
+                for source in ('system','mic','url'):
+                    self.assertFalse(run.needs_file_warmup(dict(cfg,source=source)))
+                self.assertFalse(run.needs_file_warmup(dict(cfg,accelerator='cpu')))
+                self.assertFalse(run.needs_file_warmup(dict(cfg,service='off')))
+                self.assertFalse(run.needs_file_warmup(dict(cfg,asr='api')))
+                cache.mkdir()
+                self.assertTrue(run.needs_file_warmup(cfg))
+                (cache/'compiled').touch()
+                self.assertFalse(run.needs_file_warmup(cfg))
+
     def test_natural_holds_short_phrases_and_releases_long_speech(self):
         from types import SimpleNamespace
         s=SimpleNamespace(speech_count=30,continuous_no_speech_count=14,

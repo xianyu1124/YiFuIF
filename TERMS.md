@@ -21,7 +21,7 @@
 
 ## <img src="docs/assets/readme/agreement.svg" width="30" align="absmiddle" alt=""> **简体中文**
 
-适用版本为译浮if 0.1.0。以下说明适用于桌面程序及其文档。软件的使用、复制、修改及再分发依照各部分的许可。第三方模型、媒体、接口服务和平台内容的权利归其各自权利人。
+适用版本为译浮if 0.2.0。以下说明适用于桌面程序及其文档。软件的使用、复制、修改及再分发依照各部分的许可。第三方模型、媒体、接口服务和平台内容的权利归其各自权利人。
 
 1. 权限。请仅处理你有权使用的内容。录音、转写、翻译或分享前，按适用法律和平台约定取得必要授权和同意。系统声音可能包含通知及其他应用的音频。
 2. 数据。默认本地英译中由本机处理。接口转写会发送音频片段及所选的术语和上文，接口翻译会发送文字、指令、命中词条和所选上下文。获取模型列表会使用对应服务的地址和密钥。网络音源、模型下载和第三方服务需要联网，可能产生费用。请先核对服务方的数据政策。主动启用消息推送时，字幕会经指定接口发给接收方。请取得相关授权。关闭 TLS 校验可能导致内容和密钥泄露。
@@ -41,7 +41,7 @@
 
 ## <img src="docs/assets/readme/agreement.svg" width="30" align="absmiddle" alt=""> **English**
 
-These notes cover 译浮if 0.1.0 and its documentation. The license of each component governs copying, modification and distribution. Third parties retain the rights to their models, services and media.
+These notes cover 译浮if 0.2.0 and its documentation. The license of each component governs copying, modification and distribution. Third parties retain the rights to their models, services and media.
 
 1. Permission. Only process content you are entitled to use. Obtain the permissions and consent required by law and platform terms before recording, transcribing, translating or sharing. System output can include notifications and other apps.
 2. Data flow. The default offline English-to-Chinese mode processes audio on your PC. Transcription APIs receive audio, selected terms and optional context. Translation APIs receive text, instructions, matching glossary entries and selected context. Model lookup uses the selected endpoint and its key. Streams, downloads and remote providers use a network and may incur fees. Review each provider’s data policy. If you enable chat delivery, captions go to the selected recipients. Obtain permission before sharing. Disabling TLS verification can expose credentials and content.
@@ -61,7 +61,7 @@ These notes cover 译浮if 0.1.0 and its documentation. The license of each comp
 
 ## <img src="docs/assets/readme/agreement.svg" width="30" align="absmiddle" alt=""> **日本語**
 
-译浮if 0.1.0 と関連文書に関する案内です。複製、改変、再配布は各部分のライセンスに従ってください。モデル、サービス、メディアに関する権利は各権利者に帰属します。
+译浮if 0.2.0 と関連文書に関する案内です。複製、改変、再配布は各部分のライセンスに従ってください。モデル、サービス、メディアに関する権利は各権利者に帰属します。
 
 1. 許可。利用権限のあるコンテンツのみを扱い、録音、文字起こし、翻訳、共有の前に、法令やサービス規約で必要とされる許諾と同意を得てください。PC の音声には他のアプリの音や通知も含まれます。
 2. データ。標準のオフライン英中翻訳は PC 内で処理されます。文字起こし API に音声と指定した用語・文脈が、翻訳 API にテキスト、指示、一致した用語・文脈が送信されます。モデル一覧の取得には選択した接続先とそのキーを使います。配信、モデルの取得、外部サービスには通信が必要で、料金が発生する場合があります。各社の規約を確認してください。 チャット送信を有効にすると字幕が指定の宛先に送信されます。共有前に必要な許可を得てください。TLS 検証の無効化には認証情報や内容が漏えいする危険があります。

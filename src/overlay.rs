@@ -10,13 +10,15 @@ use windows_sys::Win32::{
     UI::{
         HiDpi::*,
         Input::KeyboardAndMouse::{
-            GetKeyState, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT, VK_SHIFT,
+            GetAsyncKeyState, GetCapture, GetKeyState, ReleaseCapture, SetCapture, TrackMouseEvent,
+            TME_LEAVE, TRACKMOUSEEVENT, VK_LBUTTON, VK_RBUTTON, VK_SHIFT,
         },
         WindowsAndMessaging::*,
     },
 };
 
 thread_local! {
+    static DRAG: Cell<Option<Drag>> = const { Cell::new(None) };
     static HOT: Cell<bool> = const { Cell::new(false) };
     static PRESS: Cell<bool> = const { Cell::new(false) };
     static WHEEL: Cell<Wheel> = const {Cell::new(Wheel{remainder:0, steps:0, scheduled:false})};
@@ -116,6 +118,7 @@ fn snap(r: &mut RECT, monitor: RECT, targets: &[RECT], d: i32) {
 
 pub(super) const WHEEL_FRAME: usize = 81;
 const WHEEL_RESET: usize = 82;
+const DRAG_CHECK: usize = 83;
 const MOUSE_LEAVE: u32 = 0x02a3;
 
 #[derive(Clone, Copy, Default)]
@@ -185,19 +188,77 @@ unsafe fn snap_on_release(hwnd: HWND) {
     }
 }
 
+// DefWindowProc runs a nested move loop for HTCAPTION. Keep our normal
+// message pump alive so incoming translations and fades continue during a drag.
+#[derive(Clone, Copy)]
+struct Drag {
+    dx: i32,
+    dy: i32,
+    last: (i32, i32),
+    moved: bool,
+}
+impl Drag {
+    fn begin(r: RECT, cursor: POINT) -> Self {
+        Self {
+            dx: cursor.x - r.left,
+            dy: cursor.y - r.top,
+            last: (r.left, r.top),
+            moved: false,
+        }
+    }
+    fn position(&mut self, cursor: POINT) -> Option<(i32, i32)> {
+        let next = (cursor.x - self.dx, cursor.y - self.dy);
+        if self.last == next {
+            return None;
+        }
+        self.last = next;
+        self.moved = true;
+        Some(next)
+    }
+}
+unsafe fn drag_to(hwnd: HWND, cursor: POINT) {
+    if let Some(mut drag) = DRAG.get() {
+        if let Some((x, y)) = drag.position(cursor) {
+            DRAG.set(Some(drag));
+            SetWindowPos(
+                hwnd,
+                null_mut(),
+                x,
+                y,
+                0,
+                0,
+                SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+            );
+        }
+    }
+}
+unsafe fn end_drag(hwnd: HWND, snap: bool) {
+    let Some(drag) = DRAG.take() else { return };
+    KillTimer(hwnd, DRAG_CHECK);
+    if GetCapture() == hwnd {
+        ReleaseCapture();
+    }
+    if drag.moved {
+        if snap {
+            snap_on_release(hwnd);
+        }
+        PostMessageW(OWNER.get(), WAKE, MOVED, 0);
+    }
+}
+
 pub unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     match msg {
         WM_MOUSEWHEEL => {
             let mut wheel = WHEEL.get();
             wheel.push((wp >> 16) as i16 as i32);
-            let start = wheel.steps != 0 && !wheel.scheduled;
-            if start {
-                wheel.scheduled = true
+            // Respond to the first full detent now. Batch only the remaining
+            // events in a burst, instead of adding a timer tick to every step.
+            if wheel.steps != 0 && !wheel.scheduled {
+                let steps = wheel.drain();
+                PostMessageW(OWNER.get(), WAKE, crate::SCROLL, steps as isize);
+                wheel.scheduled = SetTimer(hwnd, WHEEL_FRAME, 16, None) != 0;
             }
             WHEEL.set(wheel);
-            if start && SetTimer(hwnd, WHEEL_FRAME, 16, None) == 0 {
-                flush_wheel(hwnd)
-            }
             SetTimer(hwnd, WHEEL_RESET, 320, None);
             0
         }
@@ -233,6 +294,53 @@ pub unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
             SetCursor(LoadCursorW(null_mut(), IDC_HAND));
             1
         }
+        WM_NCLBUTTONDOWN if wp == HTCAPTION as usize => {
+            let cursor = POINT {
+                x: lp as i16 as i32,
+                y: (lp >> 16) as i16 as i32,
+            };
+            SetCapture(hwnd);
+            if GetCapture() != hwnd {
+                return DefWindowProcW(hwnd, msg, wp, lp);
+            }
+            PRESS.set(false);
+            DRAG.set(Some(Drag::begin(bounds(hwnd), cursor)));
+            // WS_EX_NOACTIVATE can limit capture to the visible part of a
+            // background window. Recover a missed move or button release.
+            SetTimer(hwnd, DRAG_CHECK, 16, None);
+            0
+        }
+        WM_TIMER if wp == DRAG_CHECK && DRAG.get().is_some() => {
+            let button = if GetSystemMetrics(SM_SWAPBUTTON) != 0 {
+                VK_RBUTTON
+            } else {
+                VK_LBUTTON
+            };
+            if GetAsyncKeyState(button as i32) >= 0 {
+                end_drag(hwnd, true);
+            } else {
+                let mut cursor = POINT::default();
+                if GetCursorPos(&mut cursor) != 0 {
+                    drag_to(hwnd, cursor);
+                }
+            }
+            0
+        }
+        WM_MOUSEMOVE if DRAG.get().is_some() => {
+            let mut cursor = POINT::default();
+            if GetCursorPos(&mut cursor) != 0 {
+                drag_to(hwnd, cursor);
+            }
+            0
+        }
+        WM_LBUTTONUP | WM_NCLBUTTONUP if DRAG.get().is_some() => {
+            end_drag(hwnd, true);
+            0
+        }
+        WM_CANCELMODE | WM_CAPTURECHANGED if DRAG.get().is_some() => {
+            end_drag(hwnd, false);
+            0
+        }
         WM_MOUSEMOVE => {
             if !HOT.get() {
                 let mut track = TRACKMOUSEEVENT {
@@ -265,8 +373,7 @@ pub unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
             }
             0
         }
-        // Leave pointer tracking to Windows. No monitor/window queries, drawing
-        // or settings writes on WM_MOVING, even when crossing several edges.
+        // Keep native keyboard moves and the system fallback working too.
         WM_MOVING => 1,
         WM_EXITSIZEMOVE => {
             snap_on_release(hwnd);
@@ -437,6 +544,7 @@ fn preview_slot(m: RECT, host: RECT, w: i32, h: i32, gap: i32) -> Option<(i32, i
 impl Overlay {
     pub unsafe fn new(hwnd: HWND, owner: HWND) -> Self {
         OWNER.set(owner);
+        DRAG.set(None);
         HOT.set(false);
         PRESS.set(false);
         WHEEL.set(Wheel::default());
@@ -488,6 +596,7 @@ impl Overlay {
             SetWindowLongW(self.hwnd, GWL_EXSTYLE, changed as i32);
         }
         if !self.visible || pass {
+            end_drag(self.hwnd, false);
             HOT.set(false);
             PRESS.set(false);
             reset_wheel(self.hwnd);
@@ -503,7 +612,10 @@ impl Overlay {
         };
         let (a, b) = (px(val("sizeA", 21, 12, 52)), px(val("sizeB", 29, 12, 52)));
         let mut target = bounds(OWNER.get());
-        if let Some((x, y)) = self.pos {
+        let dragging = DRAG.get().is_some();
+        if dragging {
+            target = bounds(self.hwnd);
+        } else if let Some((x, y)) = self.pos {
             target = RECT {
                 left: x,
                 top: y,
@@ -534,7 +646,12 @@ impl Overlay {
         } else {
             px(44)
         };
-        let w = if let Some(locked) = self.review_width.filter(|_| c["autoWidth"] != false) {
+        let locked_width = if dragging {
+            Some(target.right - target.left)
+        } else {
+            self.review_width
+        };
+        let w = if let Some(locked) = locked_width.filter(|_| c["autoWidth"] != false) {
             locked.clamp(px(160), screen)
         } else if c["autoWidth"] != false {
             let wa = longest(dc, pairs().map(|p| &p[0]), face("fontA"), a, weight_a);
@@ -604,9 +721,18 @@ impl Overlay {
                 return;
             }
         }
-        let dst = POINT {
-            x: x.clamp(m.left, (m.right - w).max(m.left)),
-            y: y.clamp(m.top, (m.bottom - h).max(m.top)),
+        // A caption can arrive between two mouse messages. Don't restore
+        // the saved position or re-anchor until the pointer is released.
+        let dst = if dragging {
+            POINT {
+                x: target.left,
+                y: target.top,
+            }
+        } else {
+            POINT {
+                x: x.clamp(m.left, (m.right - w).max(m.left)),
+                y: y.clamp(m.top, (m.bottom - h).max(m.top)),
+            }
         };
         let info = BITMAPINFO {
             bmiHeader: BITMAPINFOHEADER {
@@ -690,41 +816,47 @@ impl Overlay {
         let light =
             ((surface >> 16) * 299 + ((surface >> 8) & 255) * 587 + (surface & 255) * 114) > 140000;
         let bg = over(0, surface, alpha);
-        for j in 0..h {
-            let dy = (radius - j.min(h - j - 1)).max(0);
-            let color = if split.iter().any(|(start, end)| j >= *start && j < *end) {
-                color_b
+        // The mask only has 256 possible coverages. Reuse the three
+        // premultiplied palettes across all glyphs, including history rows.
+        let ms_color = if light { 0x365474 } else { 0xc2dcfc };
+        let palette = |fg| -> [u32; 256] { std::array::from_fn(|n| over(bg, fg, n as u32)) };
+        let (original, translation, latency) =
+            (palette(color_a), palette(color_b), palette(ms_color));
+        for (j, line) in buf.chunks_exact_mut(w as usize).enumerate() {
+            let j = j as i32;
+            let is_translation = split.iter().any(|(start, end)| j >= *start && j < *end);
+            let colors = if is_translation {
+                &translation
             } else {
-                color_a
+                &original
             };
-            for i in 0..w {
-                let p = &mut buf[(j * w + i) as usize];
-                let dx = (radius - i.min(w - i - 1)).max(0);
-                let background = if dx > 0 && dy > 0 {
-                    let coverage =
-                        (radius as f32 + 0.5 - ((dx * dx + dy * dy) as f32).sqrt()).clamp(0., 1.);
-                    over(0, surface, (alpha as f32 * coverage) as u32)
-                } else {
-                    bg
-                };
-                let mask = *p & 255;
-                *p = if mask == 0 {
-                    background
-                } else {
-                    over(
-                        background,
-                        if i < inset {
-                            if light {
-                                0x365474
-                            } else {
-                                0xc2dcfc
-                            }
-                        } else {
-                            color
-                        },
-                        mask,
-                    )
-                };
+            let dy = (radius - j.min(h - j - 1)).max(0);
+            // Rounded corners have variable background alpha. Only those
+            // short edge spans require per-pixel blending.
+            let edge = if dy > 0 { radius.min(w / 2) } else { 0 } as usize;
+            for i in 0..edge {
+                let dx = radius - i as i32;
+                let coverage =
+                    (radius as f32 + 0.5 - ((dx * dx + dy * dy) as f32).sqrt()).clamp(0., 1.);
+                let corner = over(0, surface, (alpha as f32 * coverage) as u32);
+                for x in [i, line.len() - 1 - i] {
+                    let fg = if x < inset as usize {
+                        ms_color
+                    } else if is_translation {
+                        color_b
+                    } else {
+                        color_a
+                    };
+                    line[x] = over(corner, fg, line[x] & 255);
+                }
+            }
+            let end = line.len() - edge;
+            let mid = (inset as usize).clamp(edge, end);
+            for pixel in &mut line[edge..mid] {
+                *pixel = latency[(*pixel & 255) as usize];
+            }
+            for pixel in &mut line[mid..end] {
+                *pixel = colors[(*pixel & 255) as usize];
             }
         }
         if alpha < 150 {
@@ -840,6 +972,57 @@ mod tests {
             }
             DestroyWindow(h);
         }
+    }
+    #[test]
+    #[ignore = "Requires an interactive Windows desktop"]
+    fn caption_paint_during_drag_stays_with_pointer() {
+        unsafe {
+            let owner = crate::window(false);
+            let h = crate::window(true);
+            let mut overlay = Overlay::new(h, owner);
+            overlay.visible = true;
+            overlay.pos = Some((80, 70));
+            overlay.lines = ["こんにちは".into(), "你好".into(), "125 ms".into()];
+            let cfg = serde_json::json!({"pin":false,"snap":false,"motion":"off"});
+            overlay.render(&cfg);
+            let r = bounds(h);
+            let pt = ((r.top + 20) << 16) | ((r.left + 15) & 0xffff);
+            proc(h, WM_NCLBUTTONDOWN, HTCAPTION as _, pt as _);
+            assert!(DRAG.get().is_some());
+            assert_eq!(GetCapture(), h);
+            drag_to(h, POINT { x: 225, y: 120 });
+            overlay.lines[0] = "新しい字幕が表示されても、位置が変わりません。".into();
+            overlay.render(&cfg);
+            let moved = bounds(h);
+            assert_eq!((moved.left, moved.top), (210, 100));
+            assert_eq!(moved.right - moved.left, r.right - r.left);
+            proc(h, WM_LBUTTONUP, 0, 0);
+            assert!(DRAG.get().is_none());
+            assert_ne!(GetCapture(), h);
+            proc(h, WM_NCLBUTTONDOWN, HTCAPTION as _, pt as _);
+            proc(h, WM_CANCELMODE, 0, 0);
+            assert!(DRAG.get().is_none());
+            assert_ne!(GetCapture(), h);
+            DestroyWindow(h);
+            DestroyWindow(owner);
+        }
+    }
+    #[test]
+    fn drag_keeps_cursor_offset_across_monitors() {
+        let mut drag = Drag::begin(
+            RECT {
+                left: -600,
+                top: 40,
+                right: 80,
+                bottom: 230,
+            },
+            POINT { x: -500, y: 80 },
+        );
+        assert_eq!(drag.position(POINT { x: -500, y: 80 }), None);
+        assert!(!drag.moved);
+        assert_eq!(drag.position(POINT { x: 120, y: -24 }), Some((20, -64)));
+        assert!(drag.moved);
+        assert_eq!(drag.position(POINT { x: 120, y: -24 }), None);
     }
     #[test]
     fn precise_wheel_accumulates_and_batches() {

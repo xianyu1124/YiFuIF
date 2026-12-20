@@ -22,7 +22,7 @@
   <a href="#privacy"><img src="docs/assets/readme/privacy-ja.svg" width="244" alt="データとプライバシー"></a>
 </p>
 
-<p align="center"><strong>Windows x64　·　v0.1.0</strong></p>
+<p align="center"><strong>Windows x64　·　v0.2.0</strong></p>
 
 <a id="quick"></a>
 
@@ -200,7 +200,7 @@ node tools/docs.cjs
 
 ### 初回インストール
 
-GitHub Releases から Windows x64 版の ZIP をダウンロードし、書き込み可能なフォルダーに展開して YiFuIF.exe を実行します。このガイドは main ブランチ向けです。公開済みの v0.1.0 は従来の画面と手動更新方式を使用します。
+初めて使う場合は、Windows x64 版の ZIP を書き込み可能なフォルダーに展開し、YiFuIF.exe を起動します。v0.1.0 から更新する場合は、通知領域からアプリを終了し、元のフォルダー全体をバックアップします。ZIP を一時フォルダーに展開し、LumaCaption の中身を元のフォルダーに統合します。Data、GPU、ダウンロード済みのモデルは残し、YiFuIF.exe を起動してください。
 
 ### 更新の確認とダウンロード
 
@@ -208,7 +208,7 @@ GitHub Releases から Windows x64 版の ZIP をダウンロードし、書き�
 
 ### 旧版を残す
 
-「ソフトウェア更新」で新版を確認します。main からのビルドはリリース情報の発行者署名、ファイルサイズ、SHA-256 を検証してからプログラムを置き換え、再起動します。ユーザーデータは保持されます。旧版の保存日数を設定し、保存期間中に手動で戻すこともできます。
+v0.2.0 以降は「設定 → ソフトウェア更新」で新しいバージョンを確認できます。翻訳を停止してから更新し、再起動してください。リリース情報の署名、ファイルサイズ、SHA-256 を検証し、設定、モデル、用語集、翻訳履歴を保持します。更新に失敗した場合は自動で復旧します。旧版の保存日数を設定すると、保存期間中は手動で元に戻せます。
 
 <p align="center">
   <a href="README.ja.md"><img src="docs/assets/readme/home-ja.svg" width="140" alt="トップ"></a>

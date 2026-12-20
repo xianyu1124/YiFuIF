@@ -404,7 +404,6 @@ fn tray_and_opacity() {
         for _ in 0..8 {
             overlay::proc(sub, WM_MOUSEWHEEL, 15usize << 16, 0);
         }
-        overlay::proc(sub, WM_TIMER, overlay::WHEEL_FRAME, 0);
         let mut wheel = MSG::default();
         let mut delivered = false;
         while PeekMessageW(&mut wheel, h, WAKE, WAKE, PM_REMOVE) != 0 {
@@ -412,7 +411,15 @@ fn tray_and_opacity() {
                 delivered = true;
             }
         }
-        assert!(delivered);
+        assert!(
+            delivered,
+            "the first complete detent must not wait for a timer"
+        );
+        overlay::proc(sub, WM_MOUSEWHEEL, 120usize << 16, 0);
+        overlay::proc(sub, WM_MOUSEWHEEL, 120usize << 16, 0);
+        overlay::proc(sub, WM_TIMER, overlay::WHEEL_FRAME, 0);
+        assert_ne!(PeekMessageW(&mut wheel, h, WAKE, WAKE, PM_REMOVE), 0);
+        assert_eq!((wheel.wParam, wheel.lParam), (SCROLL, 2));
         ShowWindow(h, SW_MINIMIZE);
         app.sync_view().unwrap();
         assert_eq!(IsWindowVisible(h), 0);

@@ -22,7 +22,7 @@
   <a href="#privacy"><img src="docs/assets/readme/privacy-en.svg" width="244" alt="Data and privacy"></a>
 </p>
 
-<p align="center"><strong>Windows x64　·　v0.1.0</strong></p>
+<p align="center"><strong>Windows x64　·　v0.2.0</strong></p>
 
 <a id="quick"></a>
 
@@ -200,7 +200,7 @@ node tools/docs.cjs
 
 ### First installation
 
-Download the Windows x64 ZIP from GitHub Releases, extract it to a writable folder and run YiFuIF.exe. This guide describes main. The published v0.1.0 ZIP still uses the earlier layout and manual update flow.
+For a new installation, extract the Windows x64 ZIP to a writable folder and run YiFuIF.exe. To upgrade from v0.1.0, quit from the system tray and back up the entire app folder. Extract the ZIP to a temporary folder, then merge the contents of LumaCaption into your existing app folder. Keep Data, GPU and your downloaded models. Launch YiFuIF.exe.
 
 ### Check and download
 
@@ -208,7 +208,7 @@ The app checks GitHub at startup and every six hours while running. No sign-in i
 
 ### Keep the previous version
 
-Check for updates under Software updates. Builds from main verify the publisher signature on the release metadata, file size and SHA-256 before replacing files and restarting. User data stays in place. Set a retention period to allow manual rollback while the previous build is available.
+Starting with v0.2.0, open Settings → Software updates and check for a new release. Stop translation before updating and restarting. The app verifies the signed release metadata, file size and SHA-256, then preserves your settings, models, glossaries and transcripts. It recovers automatically if an update fails. Set how many days to keep the previous version for manual rollback.
 
 <p align="center">
   <a href="README.en.md"><img src="docs/assets/readme/home-en.svg" width="140" alt="Overview"></a>

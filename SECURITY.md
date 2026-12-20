@@ -19,7 +19,7 @@
 
 ## <img src="docs/assets/readme/secure.svg" width="30" align="absmiddle" alt=""> **简体中文**
 
-自动检查更新会连接 GitHub，可在「设置 → 软件更新」中关闭。更新请求不含账号令牌、字幕或用户配置。main 分支校验发布信息签名以及文件大小和 SHA-256。已发布的 v0.1.0 仅核对大小和 SHA-256。仅加载可信来源的本地字体文件。
+自动检查更新会连接 GitHub，可在「设置 → 软件更新」中关闭。更新请求不含账号令牌、字幕或用户配置。从 v0.2.0 起，程序校验发布信息签名以及文件大小和 SHA-256。v0.1.0 仅核对大小和 SHA-256。仅加载可信来源的本地字体文件。
 
 **试用版升级提示**　早期试用包中选装的识别扩展使用旧版 Transformers。更新程序后请重新安装扩展。新版仅加载新清单对应的扩展目录，可复用已有模型权重。请保持证书校验开启。
 
@@ -37,7 +37,7 @@
 
 ## <img src="docs/assets/readme/secure.svg" width="30" align="absmiddle" alt=""> **English**
 
-Automatic checks contact GitHub and can be disabled under Settings → Software updates. Requests exclude account tokens, captions and local settings. Builds from main check the release metadata signature, file size and SHA-256. The published v0.1.0 checks size and SHA-256 only. Load local fonts only from sources you trust.
+Automatic checks contact GitHub and can be disabled under Settings → Software updates. Requests exclude account tokens, captions and local settings. Starting with v0.2.0, the app checks the release metadata signature, file size and SHA-256. Version 0.1.0 checks size and SHA-256 only. Load local fonts only from sources you trust.
 
 **Upgrading from a preview build**　Reinstall optional speech engines after updating. Preview builds included an older Transformers dependency. This build loads only the extension directory matching its new manifest and can reuse cached model weights. Keep TLS verification enabled.
 
@@ -53,7 +53,7 @@ Reproduce with synthetic inputs on the latest version. If enabled, use Security 
 
 ## <img src="docs/assets/readme/secure.svg" width="30" align="absmiddle" alt=""> **日本語**
 
-自動更新チェックは GitHub に接続し、「設定 → ソフトウェア更新」でオフにできます。認証トークン、字幕、設定は送信しません。main 版はリリース情報の署名、ファイルサイズ、SHA-256 を検証します。公開済みの v0.1.0 はサイズと SHA-256 のみを照合します。信頼できる提供元のフォントだけを読み込んでください。
+自動更新チェックは GitHub に接続し、「設定 → ソフトウェア更新」でオフにできます。認証トークン、字幕、設定は送信しません。v0.2.0 以降はリリース情報の署名、ファイルサイズ、SHA-256 を検証します。v0.1.0 はサイズと SHA-256 のみを照合します。信頼できる提供元のフォントだけを読み込んでください。
 
 **試用版からの更新**　試用版の認識拡張は旧版の Transformers を使用していました。更新後に拡張を再導入してください。新しい依存ファイル一覧に対応するディレクトリのみを読み込み、取得済みの重みを再利用できます。TLS 検証は有効にしてください。
 

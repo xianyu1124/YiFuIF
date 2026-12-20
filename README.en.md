@@ -17,9 +17,9 @@
 
 <p align="center"><a href="GUIDE.en.md#captions"><img src="docs/assets/cover-en.png" alt="Japanese and English captions. Open caption settings." width="886"></a></p>
 
-<p align="center"><strong>Windows x64</strong>　 ·　 v0.1.0</p>
+<p align="center"><strong>Windows x64</strong>　 ·　 v0.2.0</p>
 
-**On main · Unreleased**　The source now supports 1–10 caption pairs, independent bold controls, custom fonts, longer samples and an overlay menu. The download still points to the published v0.1.0 build.
+**Upgrading from v0.1.0?**　[Install this release manually](GUIDE.en.md#updates). For future releases, use Settings → Software updates.
 
 ## <img src="docs/assets/readme/start.svg" width="32" align="absmiddle" alt=""> **Start in three steps**
 
@@ -40,11 +40,11 @@
 
 Offline translation works in both directions between Japanese and Chinese and between Japanese and English. You can also translate English into Chinese. Each direction has its own glossary. For Japanese and Chinese, choose OPUS-MT, M2M100 or NLLB. NLLB is restricted to noncommercial research.
 
-## <img src="docs/assets/readme/spark.svg" width="32" align="absmiddle" alt=""> **First stable release · v0.1.0**
+## <img src="docs/assets/readme/spark.svg" width="32" align="absmiddle" alt=""> **What’s new · v0.2.0**
 
-- Display bilingual captions, translate offline, maintain glossaries for each direction and review earlier captions.
-- Save a timed translation-only SRT automatically or export either language or both. Optional delivery to Discord, Telegram and CQHTTP is available.
-- Switch between Simplified Chinese, English and Japanese. Check for updates and download them from GitHub.
+- Show 1–10 caption pairs. Captions keep updating as you drag the overlay. Release near an edge to snap, scroll to review, or right-click to return to live captions or enable click-through.
+- Choose fonts, bold text, colors and alignment separately for each language. Load local TTF or OTF fonts and preview line wrapping with longer examples.
+- Find proxy settings, chat delivery and software updates in the sidebar. Download models from the model manager, track progress and expand the log. Glossaries no longer have a 120-entry limit.
 
 <p align="center">
   <a href="CHANGELOG.en.md"><img src="docs/assets/readme/changes-en.svg" width="140" alt="Changelog"></a>

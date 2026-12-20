@@ -117,11 +117,11 @@ const chapters={
       "title": "软件更新",
       "steps": [
         "首次安装",
-        "从 GitHub Releases 下载 Windows x64 压缩包，完整解压到可写目录，运行 YiFuIF.exe。此指南介绍 main 分支。已发布的 v0.1.0 压缩包仍采用原有布局和手动更新流程。",
+        "首次使用请将 Windows x64 便携包完整解压到可写目录，运行 YiFuIF.exe。从 v0.1.0 升级时，请先从托盘退出并备份整个原目录。将新版解压到临时目录，把其中 LumaCaption 文件夹里的内容合并到原程序目录，保留 Data、GPU 和已下载的模型，再打开 YiFuIF.exe。",
         "检查和下载",
         "启动时及运行期间每 6 小时检查一次 GitHub。无需登录，可关闭自动检查。只有版本号更高、附带 Windows x64 便携包的正式版才会提示更新。",
         "保留旧版",
-        "在「软件更新」检查新版。源码版会验证更新信息的发布者签名、文件大小和 SHA-256，校验成功后才替换程序并重启。更新时保留用户数据。可设定旧版保留天数，并在备份有效期内手动回滚。"
+        "从 v0.2.0 起，在「设置 → 软件更新」中检查新版。结束翻译后选择「一键更新并重启」。程序会验证发布信息的签名、文件大小和 SHA-256，保留设置、模型、词典与翻译记录。更新失败时自动恢复。可设置旧版保留天数，在备份有效期内手动回滚。"
       ]
     }
   ],
@@ -241,11 +241,11 @@ const chapters={
       "title": "Software updates",
       "steps": [
         "First installation",
-        "Download the Windows x64 ZIP from GitHub Releases, extract it to a writable folder and run YiFuIF.exe. This guide describes main. The published v0.1.0 ZIP still uses the earlier layout and manual update flow.",
+        "For a new installation, extract the Windows x64 ZIP to a writable folder and run YiFuIF.exe. To upgrade from v0.1.0, quit from the system tray and back up the entire app folder. Extract the ZIP to a temporary folder, then merge the contents of LumaCaption into your existing app folder. Keep Data, GPU and your downloaded models. Launch YiFuIF.exe.",
         "Check and download",
         "The app checks GitHub at startup and every six hours while running. No sign-in is required. You can turn off automatic checks. Only newer stable releases with a Windows x64 package trigger a notification.",
         "Keep the previous version",
-        "Check for updates under Software updates. Builds from main verify the publisher signature on the release metadata, file size and SHA-256 before replacing files and restarting. User data stays in place. Set a retention period to allow manual rollback while the previous build is available."
+        "Starting with v0.2.0, open Settings → Software updates and check for a new release. Stop translation before updating and restarting. The app verifies the signed release metadata, file size and SHA-256, then preserves your settings, models, glossaries and transcripts. It recovers automatically if an update fails. Set how many days to keep the previous version for manual rollback."
       ]
     }
   ],
@@ -365,11 +365,11 @@ const chapters={
       "title": "ソフトウェアの更新",
       "steps": [
         "初回インストール",
-        "GitHub Releases から Windows x64 版の ZIP をダウンロードし、書き込み可能なフォルダーに展開して YiFuIF.exe を実行します。このガイドは main ブランチ向けです。公開済みの v0.1.0 は従来の画面と手動更新方式を使用します。",
+        "初めて使う場合は、Windows x64 版の ZIP を書き込み可能なフォルダーに展開し、YiFuIF.exe を起動します。v0.1.0 から更新する場合は、通知領域からアプリを終了し、元のフォルダー全体をバックアップします。ZIP を一時フォルダーに展開し、LumaCaption の中身を元のフォルダーに統合します。Data、GPU、ダウンロード済みのモデルは残し、YiFuIF.exe を起動してください。",
         "更新の確認とダウンロード",
         "起動時と起動中は 6 時間ごとに GitHub を確認します。ログインは不要です。自動確認はオフにできます。Windows x64 版の ZIP が付いた新しい正式版があるときに通知します。",
         "旧版を残す",
-        "「ソフトウェア更新」で新版を確認します。main からのビルドはリリース情報の発行者署名、ファイルサイズ、SHA-256 を検証してからプログラムを置き換え、再起動します。ユーザーデータは保持されます。旧版の保存日数を設定し、保存期間中に手動で戻すこともできます。"
+        "v0.2.0 以降は「設定 → ソフトウェア更新」で新しいバージョンを確認できます。翻訳を停止してから更新し、再起動してください。リリース情報の署名、ファイルサイズ、SHA-256 を検証し、設定、モデル、用語集、翻訳履歴を保持します。更新に失敗した場合は自動で復旧します。旧版の保存日数を設定すると、保存期間中は手動で元に戻せます。"
       ]
     }
   ]

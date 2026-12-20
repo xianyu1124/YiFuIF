@@ -1836,6 +1836,30 @@ function sessionInfo(expires){
 // Shared with tools/release_notes.py; newest first.
 const releaseHistory=[
  [
+  "0.2.0",
+  [
+   "字幕悬浮窗可显示 1–10 组对照。拖动时继续刷新字幕，松手吸附。用滚轮回看，右键可返回最新字幕或开启点击穿透。",
+   "原文和译文可分别设置字体、粗体、颜色与对齐方式，支持本地 TTF 和 OTF 字体。长句示例可预览自动换行。",
+   "网络代理、聊天推送和软件更新有了独立入口。模型管理支持直接下载并查看进度，日志可展开。词典取消了 120 条限制。",
+   "首次用 GPU 对本地文件进行日中离线互译时，程序会在读入音频前预热，减少开头几句字幕积压。",
+   "从 v0.1.0 升级需先退出程序，备份原目录，再手动解压并合并新版文件。v0.2.0 起可一键安装后续更新，验证发布者签名和文件摘要，保留用户数据，并支持失败恢复和手动回滚。"
+  ],
+  [
+   "Show 1–10 caption pairs. Captions keep updating as you drag the overlay. Release near an edge to snap, scroll to review, or right-click to return to live captions or enable click-through.",
+   "Choose fonts, bold text, colors and alignment separately for each language. Load local TTF or OTF fonts and preview line wrapping with longer examples.",
+   "Find proxy settings, chat delivery and software updates in the sidebar. Download models from the model manager, track progress and expand the log. Glossaries no longer have a 120-entry limit.",
+   "For offline Japanese–Chinese translation of local files in either direction, the app warms up the GPU before reading audio on first use to reduce delays in the opening lines.",
+   "Upgrading from v0.1.0 requires a manual install. Quit the app, back up its folder and merge the extracted files into it. Starting with v0.2.0, one-click updates verify the publisher’s signature and file digest, preserve user data and support automatic recovery and manual rollback."
+  ],
+  [
+   "字幕を最大 10 組まで表示できます。ドラッグ中も字幕が更新され、画面の端や他のウィンドウの近くで離すと吸着します。ホイールで履歴を確認し、右クリックで最新の字幕に戻ったり、クリック透過を有効にしたりできます。",
+   "原文と訳文でフォント、太字、色、配置を個別に設定できます。手元の TTF や OTF を読み込み、長い例文で折り返しを確認できます。",
+   "プロキシ、チャットへの送信、ソフトウェア更新をサイドバーから開けます。モデル管理画面でダウンロードと進捗確認ができ、ログも展開できます。用語集の 120 件の上限を廃止しました。",
+   "ローカルファイルを日本語と中国語の間でオフライン翻訳する際、初回は音声を読み込む前に GPU を準備し、冒頭の字幕の遅れを抑えます。",
+   "v0.1.0 からは手動で更新してください。アプリを終了し、元のフォルダーをバックアップしてから、展開したファイルを元のフォルダーに統合します。v0.2.0 以降は発行者の署名とファイルのハッシュ値を検証し、ユーザーデータを保持したままワンクリックで更新できます。失敗時の自動復旧と手動でのロールバックにも対応しました。"
+  ]
+ ],
+ [
   "0.1.0",
   [
    "首个正式版，支持本地音视频、电脑声音、麦克风和直播链接。",

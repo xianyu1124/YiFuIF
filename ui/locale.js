@@ -907,6 +907,7 @@ const labels={
  "专用显存峰值 ·":["Peak VRAM ·","最大 VRAM ·"],
  "独立运行库已校验 · CUDA FP16":["Verified runtime · CUDA FP16","検証済み · CUDA FP16"],
  "正在加载引擎…":["Loading engine…","エンジンを読み込み中…"],
+ "首次准备 GPU，正在预热模型…":["Preparing the GPU for first use…","初回起動のため GPU を準備しています…"],
  "正在打开音频…":["Opening audio…","音声を準備中…"],
  "正在试载模型…":["Loading model…","モデルを読み込み中…"],
  "已停止":["Stopped","停止しました"],

@@ -930,9 +930,38 @@ def split_audio(frames, tasks, pace, slicer=None, on_speech=None):
         tasks.put(exc)
 
 
+def needs_file_warmup(cfg):
+    # Inspect before constructing a CUDA model, which populates this directory.
+    # Never delay capture of live sources. A missing cache is only a hint.
+    path=os.environ.get('CUDA_CACHE_PATH')
+    if (not path or cfg.get('source')!='file' or cfg.get('asr')!='local'
+            or cfg.get('accelerator','cpu') not in ('auto','cuda')
+            or direct_pack(cfg) not in TRANSLATION_FIELDS):
+        return False
+    try:
+        return not any(Path(path).iterdir())
+    except FileNotFoundError:
+        return True
+    except OSError:
+        return False
+
+
+def warm_recognizer(transcriber,language):
+    try:
+        import numpy as np
+        pieces,_=transcriber.transcribe(np.zeros(4096,np.float32),
+            language=language,beam_size=1,temperature=0,
+            without_timestamps=True,max_new_tokens=1)
+        next(iter(pieces),None)
+        emit('diagnostic',text='GPU 识别预热完成')
+    except (RuntimeError,MemoryError,OSError,ValueError):
+        emit('diagnostic',text='已跳过 GPU 预热')
+
+
 def run(cfg):
     cfg['_proxy']=network(cfg)
     preflight(cfg)
+    cold_file=needs_file_warmup(cfg)
     emit('diagnostic',text='网络模式 · '+{'manual':'手动代理','direct':'直连'}.get(cfg.get('proxyMode'),'系统设置'))
     language = None if cfg['from']=='auto' else cfg['from']
     offline = cfg['service']=='local'
@@ -986,9 +1015,9 @@ def run(cfg):
         return glossary.apply(line,translator,cfg['to'])
     warmup=object()
     def on_speech():
-        if warm_key:
+        if warm_key and pending is None:
             prepare_translation()
-        # Only after real speech, once per session. Work on the decoder
+        # Once per session. Work on the decoder
         # thread so it can never race a real segment or block audio capture.
         if warm_cuda:
             tasks.put(warmup)
@@ -1000,6 +1029,13 @@ def run(cfg):
     glossary=online.glossary if online else Glossary(cfg)
     progress('正在打开音频…')
     getter = source(cfg)
+    if warm_cuda and cold_file:
+        # First-use driver compilation can take longer than several phrases.
+        # Start the file clock only after this one-off preparation.
+        progress('首次准备 GPU，正在预热模型…')
+        prepare_translation()
+        warm_recognizer(transcriber,language)
+        warm_cuda=False
     getter.on_ready=lambda:emit('inputReady')
     frames, tasks = InputFrames(255), queue.Queue(4)
     threading.Thread(target=split_audio, args=(frames,tasks,cfg['pace'],slicer,on_speech),daemon=True).start()
@@ -1012,15 +1048,7 @@ def run(cfg):
             break
         if task is warmup:
             if tasks.empty():
-                try:
-                    import numpy as np
-                    pieces,_=transcriber.transcribe(np.zeros(4096,np.float32),
-                        language=language,beam_size=1,temperature=0,
-                        without_timestamps=True,max_new_tokens=1)
-                    next(iter(pieces),None)
-                    emit('diagnostic',text='GPU 识别预热完成')
-                except (RuntimeError,MemoryError,OSError,ValueError):
-                    emit('diagnostic',text='已跳过 GPU 预热')
+                warm_recognizer(transcriber,language)
             continue
         if isinstance(task,Exception):
             raise task

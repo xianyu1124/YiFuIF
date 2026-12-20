@@ -17,9 +17,9 @@
 
 <p align="center"><a href="GUIDE.ja.md#captions"><img src="docs/assets/cover-ja.png" alt="英語と日本語の字幕サンプル。字幕スタイルを開く" width="886"></a></p>
 
-<p align="center"><strong>Windows x64</strong>　 ·　 v0.1.0</p>
+<p align="center"><strong>Windows x64</strong>　 ·　 v0.2.0</p>
 
-**main ブランチ・未リリース**　字幕 1〜10 組、原文と訳文別の太字、カスタムフォント、長文プレビュー、字幕の右クリックメニューに対応しました。ダウンロード先は引き続き公開済みの v0.1.0 です。
+**v0.1.0 をお使いの方へ**　[今回は手動で更新してください](GUIDE.ja.md#updates)。次回からは「設定 → ソフトウェア更新」で更新できます。
 
 ## <img src="docs/assets/readme/start.svg" width="32" align="absmiddle" alt=""> **3 ステップで始める**
 
@@ -40,11 +40,11 @@
 
 日本語と中国語、日本語と英語は、どちらの方向にもオフラインで直接翻訳できます。英語から中国語への翻訳にも対応しています。用語集は翻訳方向ごとに保存されます。日中翻訳では OPUS-MT、M2M100、NLLB を選べます。NLLB は非商用の研究目的に限り利用できます。
 
-## <img src="docs/assets/readme/spark.svg" width="32" align="absmiddle" alt=""> **初回正式リリース · v0.1.0**
+## <img src="docs/assets/readme/spark.svg" width="32" align="absmiddle" alt=""> **主な変更点 · v0.2.0**
 
-- 対訳字幕の表示、オフライン翻訳、翻訳方向ごとの用語集、履歴の確認ができます。
-- 訳文のみの SRT を時刻付きで自動保存できます。原文・訳文・対訳の書き出しや、Discord、Telegram、CQHTTP への転送にも対応しています。
-- 簡体字中国語、英語、日本語の表示を切り替えられます。GitHub で更新を確認し、ダウンロードできます。
+- 字幕を最大 10 組まで表示できます。ドラッグ中も字幕が更新され、画面の端や他のウィンドウの近くで離すと吸着します。ホイールで履歴を確認し、右クリックで最新の字幕に戻ったり、クリック透過を有効にしたりできます。
+- 原文と訳文でフォント、太字、色、配置を個別に設定できます。手元の TTF や OTF を読み込み、長い例文で折り返しを確認できます。
+- プロキシ、チャットへの送信、ソフトウェア更新をサイドバーから開けます。モデル管理画面でダウンロードと進捗確認ができ、ログも展開できます。用語集の 120 件の上限を廃止しました。
 
 <p align="center">
   <a href="CHANGELOG.ja.md"><img src="docs/assets/readme/changes-ja.svg" width="140" alt="更新履歴"></a>

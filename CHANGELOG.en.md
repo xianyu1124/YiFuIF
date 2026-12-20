@@ -14,9 +14,13 @@
 
 The first stable release is v0.1.0.
 
-**On main · Unreleased**　The source now supports 1–10 caption pairs, independent bold controls, custom fonts, longer samples and an overlay menu. The download still points to the published v0.1.0 build.
+## <img src="docs/assets/readme/spark.svg" width="30" align="absmiddle" alt=""> **v0.2.0**
 
-Snapping now happens on release. Trackpad input is accumulated and the pin appears on hover. Settings include a proxy switch, model downloads with logs, bulk glossary editing, export and backup, signed updates and rollback.
+- Show 1–10 caption pairs. Captions keep updating as you drag the overlay. Release near an edge to snap, scroll to review, or right-click to return to live captions or enable click-through.
+- Choose fonts, bold text, colors and alignment separately for each language. Load local TTF or OTF fonts and preview line wrapping with longer examples.
+- Find proxy settings, chat delivery and software updates in the sidebar. Download models from the model manager, track progress and expand the log. Glossaries no longer have a 120-entry limit.
+- For offline Japanese–Chinese translation of local files in either direction, the app warms up the GPU before reading audio on first use to reduce delays in the opening lines.
+- Upgrading from v0.1.0 requires a manual install. Quit the app, back up its folder and merge the extracted files into it. Starting with v0.2.0, one-click updates verify the publisher’s signature and file digest, preserve user data and support automatic recovery and manual rollback.
 
 ## <img src="docs/assets/readme/spark.svg" width="30" align="absmiddle" alt=""> **v0.1.0**
 
