@@ -1,5 +1,10 @@
 'use strict';
 const labels={
+ "自动保存译文 SRT":["Auto-save translated SRT","訳文のみの SRT を自動保存"],
+ "译文文件名（可选）":["SRT filename (optional)","SRT ファイル名（任意）"],
+ "请先启用翻译服务，再保存译文 SRT。":["Enable translation to save translated subtitles.","訳文を保存するには、翻訳を有効にしてください。"],
+ "译文 SRT 保存失败，请检查文件名、目录与剩余空间":["Could not save the translated SRT. Check the filename, folder and free space.","訳文の SRT を保存できません。ファイル名、保存先、空き容量をご確認ください。"],
+ "额外保存带时间轴的纯译文字幕。跳过无译文的句子，保留双语记录。重名时另存。":["Save a separate timed SRT with translations only. Untranslated lines are skipped. Bilingual history and existing files are kept.","訳文だけの時刻付き SRT を別途保存します。訳文がない箇所は省き、対訳履歴と同名の既存ファイルは残します。"],
  "正在加载本地引擎":["Loading the local engine","ローカルエンジンを読み込み中"],
  "更新日志": [
   "What’s new",

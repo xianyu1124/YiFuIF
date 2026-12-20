@@ -73,7 +73,11 @@ const chapters={
         "剪辑、网页或纯文本",
         "「记录 → 导出字幕与文本」可选原文、译文或双语。剪辑用 SRT，网页用 VTT，纯正文用 TXT。「实时输出」可在采集时同步写 TXT，同名文件另存。",
         "发送给接收方",
-        "在「保存与备份 → 推送到聊天工具」选择 CQHTTP、Discord 或 Telegram。默认关闭。启动前核对接收方和分享权限。请以本地记录为准，退出时未发完的消息可能丢失。"
+        "在「保存与备份 → 推送到聊天工具」选择 CQHTTP、Discord 或 Telegram。默认关闭。启动前核对接收方和分享权限。请以本地记录为准，退出时未发完的消息可能丢失。",
+        "自动生成纯译文 SRT",
+        "先在「实时翻译 → 本地文件」选择音频或视频，设置原文语言、目标语言和翻译服务。打开「设置 → 保存与备份 → 自动保存译文 SRT」，可填写 result.srt。在开始翻译前选好记录目录。每句译文生成后写入文件，时间轴始终保留，不受浮窗或 TXT 选项影响。缺少译文的句子会跳过，双语历史仍然保留。在线翻译可在「翻译服务」中开启「临时失败重试一次」。",
+        "配置聊天推送",
+        "Discord 填写 Webhook 地址。Telegram 填写机器人令牌与会话 ID。CQHTTP 填写发送地址和可选令牌。所有推送默认关闭，共用程序代理。请先确认发送权限。"
       ]
     },
     {
@@ -112,8 +116,8 @@ const chapters={
       "id": "updates",
       "title": "软件更新",
       "steps": [
-        "第一次升级",
-        "从 v0.14.0 或更早版本升级时，先手动安装一次带更新功能的完整便携包。打开「设置 → 更新日志」，可查看当前版本和历史改动。",
+        "首次安装",
+        "从 GitHub Releases 下载 Windows x64 便携包，完整解压到可写目录，运行 YiFuIF.exe。以前装过测试版时，请先退出旧版，手动安装这次发布的正式版。打开「设置 → 更新日志」查看版本。",
         "检查和下载",
         "启动时及运行期间每 6 小时检查一次 GitHub。无需登录，可关闭自动检查。只有版本号更高、附带 Windows x64 便携包的正式版才会提示更新。",
         "保留旧版",
@@ -193,7 +197,11 @@ const chapters={
         "Editing, web or plain text",
         "Open History and choose source, translation or both. Export SRT for editing, VTT for the web or TXT for plain text. Live TXT can also be written during capture without overwriting files.",
         "Optional delivery",
-        "Under Storage, enable CQHTTP, Discord or Telegram only if you intend to share captions. Verify recipients and consent before starting. Keep the local copy because queued messages may be lost on exit."
+        "Under Storage, enable CQHTTP, Discord or Telegram only if you intend to share captions. Verify recipients and consent before starting. Keep the local copy because queued messages may be lost on exit.",
+        "Create a translation-only SRT",
+        "Choose a local audio or video file, set the source and target languages and enable translation. In Settings → Files & backup, turn on Auto-save translated SRT and optionally enter result.srt. Set the recording folder before you start. Each translated cue is saved with its time range regardless of the overlay or TXT settings. Missing translations are skipped. Bilingual history stays intact. For online translation, enable Retry temporary errors once under Translation.",
+        "Configure chat delivery",
+        "Use a webhook URL for Discord, a bot token and chat ID for Telegram, or an endpoint and optional token for CQHTTP. Delivery is off by default and uses the app’s proxy settings. Confirm permission to share before sending."
       ]
     },
     {
@@ -232,8 +240,8 @@ const chapters={
       "id": "updates",
       "title": "Software updates",
       "steps": [
-        "Upgrading for the first time",
-        "If you use v0.14.0 or earlier, install a full portable build with update support once. Open Settings → What’s new to see the installed version and release history.",
+        "First installation",
+        "Download the Windows x64 ZIP from GitHub Releases, extract it to a writable folder and run YiFuIF.exe. If you used a preview build, close it and install the first stable release manually. Open Settings → What’s new to check your version.",
         "Check and download",
         "The app checks GitHub at startup and every six hours while running. No sign-in is required. You can turn off automatic checks. Only newer stable releases with a Windows x64 package trigger a notification.",
         "Keep the previous version",
@@ -313,7 +321,11 @@ const chapters={
         "編集・Web・テキスト",
         "「履歴」の書き出しで原文、訳文、両方から選べます。編集には SRT、Web には VTT、テキストには TXT を使います。リアルタイム TXT は既存のファイルを上書きしません。",
         "外部送信",
-        "保存設定から CQHTTP、Discord、Telegram を選べます。既定はオフです。宛先と共有の許可を確認してください。終了時に未送信分が残る場合があるため、ローカルの履歴を保管します。"
+        "保存設定から CQHTTP、Discord、Telegram を選べます。既定はオフです。宛先と共有の許可を確認してください。終了時に未送信分が残る場合があるため、ローカルの履歴を保管します。",
+        "訳文だけの SRT を自動保存する",
+        "ローカルの音声または動画ファイルを選び、原文と訳文の言語を指定して翻訳を有効にします。「設定 → 保存・バックアップ」で「訳文のみの SRT を自動保存」をオンにします。必要に応じて result.srt などのファイル名を指定し、保存先を選んでから翻訳を開始します。画面表示や TXT の設定にかかわらず、訳文を時刻付きで逐次保存します。訳文がない区間は省き、対訳履歴はそのまま残します。オンライン翻訳では「翻訳サービス」の「一時エラー時に 1 回再試行」を利用できます。",
+        "チャット転送の設定",
+        "Discord には Webhook URL、Telegram にはボットのトークンとチャット ID、CQHTTP には送信先 URL と必要に応じてトークンを入力します。転送は初期状態ではオフで、アプリのプロキシ設定を使用します。送信前に共有の許可を確認してください。"
       ]
     },
     {
@@ -352,8 +364,8 @@ const chapters={
       "id": "updates",
       "title": "ソフトウェアの更新",
       "steps": [
-        "初めて更新する場合",
-        "v0.14.0 以前をお使いの場合は、更新機能を備えたポータブル版を一度手動で導入してください。「設定 → 更新履歴」で現在のバージョンと変更点を確認できます。",
+        "初回インストール",
+        "GitHub Releases から Windows x64 版の ZIP をダウンロードし、書き込み可能な場所に展開して YiFuIF.exe を起動します。試用版をご利用の場合は終了し、初回正式版を手動で導入してください。「設定 → 更新履歴」でバージョンを確認できます。",
         "更新の確認とダウンロード",
         "起動時と起動中は 6 時間ごとに GitHub を確認します。ログインは不要です。自動確認はオフにできます。Windows x64 版の ZIP が付いた新しい正式版があるときに通知します。",
         "旧版を残す",

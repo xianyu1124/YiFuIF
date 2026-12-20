@@ -141,10 +141,10 @@ pub fn accept(prev: &Value, raw: &Value) -> Option<Value> {
                 v.as_f64().is_some_and(|x| (0.0..=60.0).contains(&x))
             }
             "dynamicSilence" | "dynamicVad" | "sendTelegram" | "sendDiscord" | "sendCq"
-            | "outputTime" | "liveTxt" | "inheritKey" | "simulFaster" | "insecureTls"
-            | "debugMode" => v.is_boolean(),
+            | "outputTime" | "liveTxt" | "saveTranslatedSrt" | "inheritKey" | "simulFaster"
+            | "insecureTls" | "debugMode" => v.is_boolean(),
             "extraBody" => v.as_str().is_some_and(|s| s.len() <= 8192),
-            "filterChain" | "outputName" => v
+            "filterChain" | "outputName" | "translatedName" => v
                 .as_str()
                 .is_some_and(|s| s.len() <= 240 && !s.chars().any(char::is_control)),
             "threads" => v.as_u64().is_some_and(|n| n <= 16),

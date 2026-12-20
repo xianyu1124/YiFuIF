@@ -11,7 +11,6 @@
 !/SECURITY.md
 !/TERMS.md
 !/GUIDE.zh.md
-!/QA.md
 !/UPSTREAM.md
 !/README.md
 !/README.en.md
@@ -87,3 +86,7 @@
 !/tools/test_updates.py
 
 !/engine/updates.py
+
+# Local verification reports do not ship with the application.
+/QA.md
+/docs/assets/readme/qa-*.svg

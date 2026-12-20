@@ -100,7 +100,7 @@ fn desktop_pipeline() {
                         assert_eq!(ui.as_ref().unwrap().url().unwrap(), "about:blank");
                         let file = std::env::current_dir().unwrap().join(".checks/speech.wav");
                         assert!(file.exists());
-                        let script=format!("cfg.source='file';cfg.file={};refresh();document.querySelector('#modeHint').click();document.querySelector('#prepareModel').click()",json!(file));
+                        let script=format!("cfg.source='file';cfg.file={};cfg.saveTranslatedSrt=true;refresh();document.querySelector('#modeHint').click();document.querySelector('#prepareModel').click()",json!(file));
                         ui.as_ref().unwrap().evaluate_script(&script).unwrap();
                     }
                     (0, "modelTask") => {
@@ -120,7 +120,8 @@ fn desktop_pipeline() {
                             .unwrap();
                     }
                     (0, "start") => {
-                        cfg = event["config"].clone();
+                        cfg = settings::accept(&json!({}), &event["config"]).unwrap();
+                        assert_eq!(cfg["saveTranslatedSrt"], true);
                         assert_eq!(cfg["service"], "local");
                         assert_eq!(cfg["asr"], "local");
                         job = Some(worker::start(&cfg, 1, bus.clone()).unwrap());
@@ -170,6 +171,28 @@ fn desktop_pipeline() {
                         book.close();
                         let contents = journal::read(&cfg, &book.name).unwrap();
                         assert!(contents.contains(" --> "));
+                        let translated = std::fs::read_to_string(
+                            book.root
+                                .as_ref()
+                                .unwrap()
+                                .join(format!("{}-translated.srt", book.name)),
+                        )
+                        .unwrap();
+                        assert_eq!(translated.matches(" --> ").count(), seen);
+                        assert_eq!(
+                            translated
+                                .lines()
+                                .filter(|s| s.contains(" --> "))
+                                .collect::<Vec<_>>(),
+                            contents
+                                .lines()
+                                .filter(|s| s.contains(" --> "))
+                                .collect::<Vec<_>>()
+                        );
+                        for row in &book.recent {
+                            assert!(translated.contains(row["b"].as_str().unwrap()));
+                            assert!(!translated.contains(row["a"].as_str().unwrap()));
+                        }
                         println!("{}: {}", book.name, contents);
                         ui.take();
                         restored = true;

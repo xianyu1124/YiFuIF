@@ -22,7 +22,7 @@
   <a href="#privacy"><img src="docs/assets/readme/privacy-zh.svg" width="244" alt="数据与隐私"></a>
 </p>
 
-<p align="center"><strong>Windows x64　·　v0.15.0</strong></p>
+<p align="center"><strong>Windows x64　·　v0.1.0</strong></p>
 
 <a id="quick"></a>
 
@@ -126,6 +126,14 @@
 
 ![回看与导出](docs/assets/logs.png)
 
+### 自动生成纯译文 SRT
+
+先在「实时翻译 → 本地文件」选择音频或视频，设置原文语言、目标语言和翻译服务。打开「设置 → 保存与备份 → 自动保存译文 SRT」，可填写 result.srt。在开始翻译前选好记录目录。每句译文生成后写入文件，时间轴始终保留，不受浮窗或 TXT 选项影响。缺少译文的句子会跳过，双语历史仍然保留。在线翻译可在「翻译服务」中开启「临时失败重试一次」。
+
+### 配置聊天推送
+
+Discord 填写 Webhook 地址。Telegram 填写机器人令牌与会话 ID。CQHTTP 填写发送地址和可选令牌。所有推送默认关闭，共用程序代理。请先确认发送权限。
+
 <a id="privacy"></a>
 
 ## <img src="docs/assets/readme/secure.svg" width="30" align="absmiddle" alt=""> **数据与隐私**
@@ -190,9 +198,9 @@ node tools/docs.cjs
 
 ## <img src="docs/assets/readme/spark.svg" width="30" align="absmiddle" alt=""> **软件更新**
 
-### 第一次升级
+### 首次安装
 
-从 v0.14.0 或更早版本升级时，先手动安装一次带更新功能的完整便携包。打开「设置 → 更新日志」，可查看当前版本和历史改动。
+从 GitHub Releases 下载 Windows x64 便携包，完整解压到可写目录，运行 YiFuIF.exe。以前装过测试版时，请先退出旧版，手动安装这次发布的正式版。打开「设置 → 更新日志」查看版本。
 
 ### 检查和下载
 

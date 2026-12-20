@@ -24,7 +24,7 @@ def archive(extra=None):
     return b.getvalue()
 
 
-def fixture(data, tag="v0.16.0"):
+def fixture(data, tag="v0.2.0"):
     return dict(tag_name=tag, draft=False, prerelease=False, body="## zh\n测试\n## en\nTest\n## ja\nテスト",
                 assets=[dict(name="YiFuIF-"+tag[1:]+"-windows-x64.zip", id=20, size=len(data),
                 state="uploaded", digest="sha256:"+hashlib.sha256(data).hexdigest())])
@@ -37,7 +37,7 @@ class TestUpdates(unittest.TestCase):
         self.root=Path(self.tmp.name)
         self.data=archive()
         self.release=fixture(self.data)
-        self.config=dict(current="v0.15.0", folder=str(self.root), proxyMode="direct")
+        self.config=dict(current="v0.1.0", folder=str(self.root), proxyMode="direct")
 
     def run_feed(self, releases, download=None):
         streams=[io.BytesIO(json.dumps(releases).encode())]
@@ -50,11 +50,17 @@ class TestUpdates(unittest.TestCase):
 
     def test_stable_versions(self):
         self.assertGreater(u.version("v1.10.0"),u.version("v1.9.9"))
-        for tag in ["v0.15.0","v0.9.0","v0.16.0-beta.1","v../new","v01.99.9"]:
-            self.assertIsNone(u.candidate(fixture(self.data,tag),"v0.15.0"))
+        for tag in ["v0.1.0","v0.0.9","v0.2.0-beta.1","v../new","v01.99.9"]:
+            self.assertIsNone(u.candidate(fixture(self.data,tag),"v0.1.0"))
         for key in ("draft","prerelease"):
-            self.assertIsNone(u.candidate(dict(self.release,**{key:True}),"v0.15.0"))
+            self.assertIsNone(u.candidate(dict(self.release,**{key:True}),"v0.1.0"))
         self.assertEqual(self.run_feed([])["state"],"empty")
+
+    def test_ignore_prelaunch_release_by_id_not_version(self):
+        stale = dict(fixture(self.data,"v0.9.0"), id=489741714)
+        self.assertEqual(self.run_feed([stale])["state"], "current")
+        self.assertEqual(self.run_feed([stale,self.release])["tag"], "v0.2.0")
+        self.assertEqual(self.run_feed([dict(stale,id=600000000)])["tag"], "v0.9.0")
 
     def test_fresh_confirmation_then_download(self):
         item=self.run_feed([self.release,fixture(self.data,"v1.0.0")])
@@ -67,7 +73,7 @@ class TestUpdates(unittest.TestCase):
         self.assertEqual((self.root/saved["name"]).read_bytes(),self.data)
 
     def test_bad_bytes_do_not_replace_known_file(self):
-        item=u.candidate(self.release, "v0.15.0")
+        item=u.candidate(self.release, "v0.1.0")
         path=self.root/item["name"]
         path.write_bytes(b"known")
         for data in [self.data[:-1],self.data+b"x",b"x"*len(self.data)]:
@@ -81,7 +87,7 @@ class TestUpdates(unittest.TestCase):
                        "LumaCaption/GPU/foo", "LumaCaption/YiFuIF.exe:x", "LumaCaption/name\\x"]:
             data=archive(member).replace(b"name/x", b"name\\x")
             with self.assertRaises(u.Invalid):
-                u.save_archive(io.BytesIO(data),u.candidate(fixture(data),"v0.15.0"),self.root)
+                u.save_archive(io.BytesIO(data),u.candidate(fixture(data),"v0.1.0"),self.root)
         self.assertFalse(list(self.root.iterdir()))
 
     def test_missing_or_ambiguous_digest(self):

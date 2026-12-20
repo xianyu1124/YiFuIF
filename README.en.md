@@ -17,7 +17,7 @@
 
 <p align="center"><a href="GUIDE.en.md#captions"><img src="docs/assets/cover-en.png" alt="Japanese and English captions. Open caption settings." width="886"></a></p>
 
-<p align="center"><strong>Windows x64</strong>　 ·　 v0.15.0</p>
+<p align="center"><strong>Windows x64</strong>　 ·　 v0.1.0</p>
 
 ## <img src="docs/assets/readme/start.svg" width="32" align="absmiddle" alt=""> **Start in three steps**
 
@@ -38,15 +38,14 @@
 
 Offline translation works in both directions between Japanese and Chinese and between Japanese and English. You can also translate English into Chinese. Each direction has its own glossary. For Japanese and Chinese, choose OPUS-MT, M2M100 or NLLB. NLLB is restricted to noncommercial research.
 
-## <img src="docs/assets/readme/spark.svg" width="32" align="absmiddle" alt=""> **What’s new · v0.15.0**
+## <img src="docs/assets/readme/spark.svg" width="32" align="absmiddle" alt=""> **First stable release · v0.1.0**
 
-- Latency now has its own column on the left in the overlay, preview and history. Changing the delay no longer shifts the text.
-- Read release notes in three languages and check GitHub for updates. Downloads are checked against the published size and SHA-256 digest.
-- The overview, guides, licenses and credits now share the same navigation.
+- Display bilingual captions, translate offline, maintain glossaries for each direction and review earlier captions.
+- Save a timed translation-only SRT automatically or export either language or both. Optional delivery to Discord, Telegram and CQHTTP is available.
+- Switch between Simplified Chinese, English and Japanese. Check for updates and download them from GitHub.
 
 <p align="center">
   <a href="CHANGELOG.en.md"><img src="docs/assets/readme/changes-en.svg" width="140" alt="Changelog"></a>
-  <a href="QA.md"><img src="docs/assets/readme/qa-en.svg" width="140" alt="QA report"></a>
 </p>
 
 

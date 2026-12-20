@@ -143,6 +143,9 @@ pub struct Journal {
     files: Option<Pair>,
     mirror: Option<Pair>,
     live_txt: Option<File>,
+    translated_srt: Option<File>,
+    translated_seq: usize,
+    translated_failed: bool,
     pub name: String,
     pub root: Option<PathBuf>,
     seq: usize,
@@ -212,10 +215,16 @@ impl Pair {
         Ok(())
     }
 }
-fn live_file(dir: &Path, name: &str, session: &str) -> io::Result<File> {
-    let base = name.trim().strip_suffix(".txt").unwrap_or(name.trim());
+fn live_file(dir: &Path, name: &str, session: &str, ext: &str) -> io::Result<File> {
+    let name = name.trim();
+    let base = match name.rsplit_once('.') {
+        Some((stem, suffix)) if suffix.eq_ignore_ascii_case(ext) => stem,
+        _ => name,
+    };
     let base = if base.is_empty() { session } else { base };
-    if base.len() > 240
+    if !matches!(ext, "txt" | "srt")
+        || (ext == "srt" && valid(base))
+        || base.len() > 240
         || base.starts_with('.')
         || base.ends_with([' ', '.'])
         || base.contains(['/', '\\', ':', '*', '?', '"', '<', '>', '|'])
@@ -235,9 +244,9 @@ fn live_file(dir: &Path, name: &str, session: &str) -> io::Result<File> {
     {
         return Err(io::ErrorKind::InvalidInput.into());
     }
-    match File::create_new(dir.join(format!("{base}.txt"))) {
+    match File::create_new(dir.join(format!("{base}.{ext}"))) {
         Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
-            File::create_new(dir.join(format!("{base}-{session}.txt")))
+            File::create_new(dir.join(format!("{base}-{session}.{ext}")))
         }
         result => result,
     }
@@ -250,6 +259,7 @@ impl Journal {
     pub fn close(&mut self) {
         self.files = None;
         self.live_txt = None;
+        self.translated_srt = None;
         self.mirror = None
     }
     pub fn push(&mut self, item: Value, cfg: &Value) -> Result<(), String> {
@@ -279,6 +289,7 @@ impl Journal {
                     &primary,
                     cfg["outputName"].as_str().unwrap_or(""),
                     &self.name,
+                    "txt",
                 )
                 .ok();
                 if self.live_txt.is_none() {
@@ -294,6 +305,45 @@ impl Journal {
             }
         }
         let row = self.recent.back().unwrap();
+        // Keep the bilingual archive intact. Only successful translations receive a cue number.
+        if cfg["saveTranslatedSrt"] == true && cfg["service"] != "off" && !self.translated_failed {
+            if let Some(text) = row["b"].as_str().map(str::trim).filter(|s| !s.is_empty()) {
+                let written = (|| -> io::Result<()> {
+                    if self.translated_srt.is_none() {
+                        let name = cfg["translatedName"].as_str().unwrap_or("");
+                        self.translated_srt = Some(live_file(
+                            self.root.as_deref().unwrap(),
+                            name,
+                            &format!("{}-translated", self.name),
+                            "srt",
+                        )?);
+                    }
+                    let start = row["start"].as_u64().unwrap_or(0);
+                    let end = row["end"]
+                        .as_u64()
+                        .unwrap_or(0)
+                        .max(start.saturating_add(1));
+                    let cue = format!(
+                        "{}\r\n{} --> {}\r\n{}\r\n\r\n",
+                        self.translated_seq + 1,
+                        stamp(start),
+                        stamp(end),
+                        text.replace(['\n', '\r', '\0'], " ")
+                    );
+                    self.translated_srt
+                        .as_mut()
+                        .unwrap()
+                        .write_all(cue.as_bytes())
+                })();
+                if written.is_err() {
+                    self.translated_srt = None;
+                    self.translated_failed = true;
+                    warning = Some("译文 SRT 保存失败，请检查文件名、目录与剩余空间");
+                } else {
+                    self.translated_seq += 1;
+                }
+            }
+        }
         if let Some(file) = &mut self.live_txt {
             let only = cfg["translationOnly"] == true && cfg["service"] != "off";
             let mut lines = Vec::new();
@@ -536,7 +586,7 @@ mod tests {
         journal.close();
         let original = fs::read_to_string(path.join("caption.txt")).unwrap();
         assert_eq!(original.trim(), "你好");
-        assert!(live_file(&path, "../escape", "tmp").is_err());
+        assert!(live_file(&path, "../escape", "tmp", "txt").is_err());
         let mut second = Journal::default();
         second.push(item, &cfg).unwrap();
         second.close();
@@ -545,6 +595,42 @@ mod tests {
             fs::read_to_string(path.join("caption.txt")).unwrap()
         );
         assert!(path.join(format!("caption-{}.txt", second.name)).exists());
+    }
+    #[test]
+    fn translated_srt_is_independent_and_keeps_the_source_timeline() {
+        let path = data_dir().join("translated").join(stem());
+        let cfg = json!({"recordDir":path,"saveTranslatedSrt":true,"translatedName":"result.SRT",
+            "service":"local","translationOnly":false,"outputTime":false,"liveTxt":true});
+        let mut log = Journal::default();
+        log.push(json!({"a":"omitted","b":"","start":500,"end":700}), &cfg)
+            .unwrap();
+        assert!(!path.join("result.srt").exists());
+        log.push(
+            json!({"a":"A","b":"你好","start":1250,"end":2100,"latencyMs":100}),
+            &cfg,
+        )
+        .unwrap();
+        log.push(json!({"a":"B","b":"再见","start":4000,"end":4100}), &cfg)
+            .unwrap();
+        log.close();
+        let expected="1\r\n00:00:01,250 --> 00:00:02,100\r\n你好\r\n\r\n2\r\n00:00:04,000 --> 00:00:04,100\r\n再见\r\n\r\n";
+        assert_eq!(
+            fs::read_to_string(path.join("result.srt")).unwrap(),
+            expected
+        );
+        assert!(fs::read_to_string(path.join(format!("{}.srt", log.name)))
+            .unwrap()
+            .contains("A\r\n你好"));
+        assert_eq!(catalog(&cfg), vec![log.name.clone()]);
+        assert!(live_file(&path, "../escape.srt", "sample", "srt").is_err());
+        assert!(live_file(&path, "CON.srt", "sample", "srt").is_err());
+        assert!(live_file(&path, &log.name, "sample", "srt").is_err());
+        live_file(&path, "result.srt", "copy", "srt").unwrap();
+        assert!(path.join("result-copy.srt").exists());
+        assert_eq!(
+            fs::read_to_string(path.join("result.srt")).unwrap(),
+            expected
+        );
     }
     #[test]
     fn derived_subtitles_keep_times_and_scope() {

@@ -261,7 +261,7 @@ const html=read('index.html').replace('<!--ICON-->',read('icon.svg')).replace('/
    for(const page of ['audio','simul','hf','services','network','storage']){
     const bad=await p.evaluate(([language,page])=>{
       Object.assign(cfg,{uiLanguage:language,service:'custom',pace:'manual',source:'url',asr:['hf','simul'].includes(page)?page:'local',
-       liveTxt:true,sendTelegram:true,sendDiscord:true,sendCq:true,proxyMode:'manual'});
+       liveTxt:true,saveTranslatedSrt:true,sendTelegram:true,sendDiscord:true,sendCq:true,proxyMode:'manual'});
       $('#gpuNotice').hidden=true;chooseTab('engine');
       section(['hf','simul'].includes(page)?'models':page);
       refresh();

@@ -848,3 +848,7 @@ input.hasSuggestions:not([type=range],[type=color]){
 #autoUpdates{appearance:auto;width:18px;height:18px;accent-color:var(--teal)}
 #updateToast{position:fixed;inset:auto 14px 80px auto;max-width:calc(100vw - 28px);padding:12px 15px;z-index:60;border:1px solid #c5defc;background:white;color:#164575;box-shadow:0 8px 26px #0e356529;border-radius:16px}
 @media(max-width:510px){.updateBody{padding:10px}.versionPanel{padding:12px}#showUpdates i{display:none}#sectionTitle{flex-wrap:wrap}nav .unread:before{position:absolute;top:0;right:2px}}
+
+.srtOutput{margin-top:12px;align-items:end}
+.srtOutput .toggleBtn{min-height:44px;white-space:normal;text-align:left}
+@media(max-width:720px){.srtOutput.optFields{grid-template-columns:minmax(0,1fr)}}
