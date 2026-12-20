@@ -59,7 +59,7 @@ const url=(page,lang)=>pathToFileURL(path.join(docs,page+'.html')).href+'?lang='
      await p.locator('#search').fill('xxx-not-present-xxx');
      assert.equal(await p.locator('#chapters section:visible').count(),0);
      await p.keyboard.press('Escape');
-     assert.equal(await p.locator('#chapters section:visible').count(),9);
+     assert.equal(await p.locator('#chapters section:visible').count(),10);
      await p.locator('#link-build').click();
      assert.ok((await p.locator('#build pre').innerText()).includes('cargo build --release --locked'));
      await p.locator('#lang').selectOption(lang==='zh'?'ja':'zh');

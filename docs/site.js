@@ -16,7 +16,7 @@ const messages={
     "f3": "保留时间轴",
     "s1": "字幕，放在你想看的地方。",
     "p1": "拖动字幕窗，靠近屏幕或窗口边缘就能吸附。选择 1 至 5 组字幕，分别调整原文和译文的颜色、字号与对齐方式。窗口变窄时，长句会自动换行。",
-    "p2": "每句开头的毫秒数表示从最后一帧音频进入程序到生成字幕的处理时间。它可以隐藏，也不会写进字幕文件。页面中的数值仅作排版演示。",
+    "p2": "左侧独立显示的毫秒数表示从最后一帧音频进入程序到生成字幕的处理时间。它可以隐藏，也不会写进字幕文件。页面中的数值仅作排版演示。",
     "s2": "回看一句，留下一份字幕。",
     "p3": "向上滚动回看，右键返回最新。每次会话自动生成带时间码的 SRT 和 Markdown。按需导出原文、译文或双语，也可保存为 VTT 或 TXT。",
     "p4": "日志可按信息、调试、警告或错误筛选。控制面板收进托盘后，字幕依然显示。界面支持简体中文、英语和日语。",
@@ -60,7 +60,7 @@ const messages={
     "samples": [
       [
         "山の向こうに日が沈む。",
-        "太阳正落向群山背后。"
+        "太阳缓缓落到山后。"
       ],
       [
         "湖の上を風が渡ります。",
@@ -88,7 +88,7 @@ const messages={
     "f3": "Timed transcripts",
     "s1": "Put captions where you need them.",
     "p1": "Drag to a window or screen edge to snap. Show one to five pairs and set the font, color and alignment of each language separately. Longer sentences wrap as you narrow the window.",
-    "p2": "The optional time in milliseconds measures processing from the last incoming audio frame to the generated caption. It stays out of exported files. The preview value is illustrative.",
+    "p2": "The time shown on the left measures processing from the last incoming audio frame to the generated caption. It stays out of exported files. The preview value is illustrative.",
     "s2": "Find a line. Keep a transcript.",
     "p3": "Scroll back, then right-click to go live. Search either language. Each session produces a timed SRT and Markdown transcript. Export either language or both as SRT, VTT or TXT.",
     "p4": "Filter the log by severity and minimize to the system tray while captions stay visible. Switch between Simplified Chinese, English and Japanese in Settings.",
@@ -160,7 +160,7 @@ const messages={
     "f3": "時刻付きの履歴",
     "s1": "見やすい位置に字幕を。",
     "p1": "画面やウィンドウの端にドラッグすると吸着します。1〜5 組の字幕を表示でき、原文と訳文の書体、色、配置を個別に調整できます。長文は幅に合わせて折り返します。",
-    "p2": "冒頭のミリ秒は、その区間の最後の音声フレームがアプリに届いてから字幕が生成されるまでの時間です。非表示にでき、出力ファイルには入りません。上の数値は表示例です。",
+    "p2": "左端のミリ秒表示は、その区間の最後の音声フレームがアプリに届いてから字幕が生成されるまでの時間です。非表示にでき、出力ファイルには入りません。上の数値は表示例です。",
     "s2": "聞き逃した言葉を、後から検索。",
     "p3": "スクロールで戻り、右クリックで最新の字幕へ。原文と訳文を検索でき、時間情報付きの SRT と Markdown が自動で保存されます。原文、訳文、両方を選び、SRT、VTT、TXT で書き出せます。",
     "p4": "ログは種類別に絞り込めます。トレイに最小化しても字幕は残ります。表示言語は簡体字中国語、英語、日本語から選べます。",
@@ -235,7 +235,7 @@ function sample(){
  const [a,b]=messages[lang].samples[example];
  $('#line').parentElement.lang=lang==='ja'?'en':'ja';
  $('#line').textContent=a; $('#translation').textContent=b;
- $('#ms').textContent='['+[281,193,244][example]+' ms] '
+ $('#ms').textContent=[281,193,244][example]+' ms'
 }
 function filter(){
  const term=$('#search').value.trim().toLocaleLowerCase();
@@ -272,6 +272,10 @@ function documentation(){
   const h=node('h2',title);h.prepend(node('span',n));section.append(h);
   for(let k=0;k<steps.length;k+=2){
    section.append(node('h3',steps[k]),node('p',steps[k+1]))
+  }
+  if(id==='updates'){
+   const link=node('a',({zh:'更新日志',en:'Changelog',ja:'更新履歴'})[lang]+' ↗');
+   link.href=base+'CHANGELOG'+(lang==='zh'?'':'.'+lang)+'.md';section.append(link)
   }
   if(id==='build'){
    const pre=node('pre'),code=node('code',commands),copy=node('button',m.copy);

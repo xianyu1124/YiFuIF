@@ -4,26 +4,26 @@
   <a href="README.ja.md"><img src="docs/assets/readme/lang-ja-active.svg" width="91" alt="日本語"></a>
 </p>
 
-<h1 align="center"><img src="docs/assets/readme/brand.svg" alt="译浮if" width="354"><br><strong>二言語の同時字幕</strong></h1>
+<h1 align="center"><img src="docs/assets/readme/brand.svg" alt="译浮if" width="354"><br><strong>リアルタイム対訳字幕</strong></h1>
 
-<p align="center">動画や配信の原文と訳文を上下に表示。モデルを取得するとオフラインでも使えます。</p>
+<p align="center">配信や講義を見ながら、原文と訳文を上下に並べて読めます。必要なモデルをダウンロードすれば、オフラインでも使えます。</p>
 
 <p align="center">
+  <a href="https://github.com/xianyu1124/YiFuIF/releases/latest"><img src="docs/assets/readme/download-ja.svg" width="140" alt="ダウンロード"></a>
   <a href="GUIDE.ja.md"><img src="docs/assets/readme/guide-ja.svg" width="140" alt="使い方"></a>
   <a href="GUIDE.ja.md#build"><img src="docs/assets/readme/build-ja.svg" width="140" alt="ビルド"></a>
   <a href="GUIDE.ja.md#help"><img src="docs/assets/readme/help-ja.svg" width="140" alt="よくある質問"></a>
-  <a href="QA.md"><img src="docs/assets/readme/qa-ja.svg" width="140" alt="テスト結果"></a>
 </p>
 
 <p align="center"><a href="GUIDE.ja.md#captions"><img src="docs/assets/cover-ja.png" alt="英語と日本語の字幕サンプル。字幕スタイルを開く" width="886"></a></p>
 
-<p align="center"><strong>Windows x64</strong>　 ·　 v0.14.0</p>
+<p align="center"><strong>Windows x64</strong>　 ·　 v0.15.0</p>
 
 ## <img src="docs/assets/readme/start.svg" width="32" align="absmiddle" alt=""> **3 ステップで始める**
 
-1. **アプリを起動**　ポータブル版をすべて展開し、**YiFuIF.exe** を起動します。ソースから作成する場合は上の「ビルド」を開きます。
-2. **音源と言語を選択**　PC の音声と「英語 → 日本語」を選びます。内蔵の Tiny のまま直訳モデルを取得します。
-3. **字幕を表示**　翻訳を開始して字幕ウィンドウを表示します。上にスクロールすると履歴へ、右クリックで最新へ戻ります。
+1. **アプリを起動する**　ポータブル版の ZIP を書き込み可能なフォルダーに展開し、**YiFuIF.exe** を起動します。ソースからビルドする場合は上の「ビルド」をご覧ください。
+2. **音声と言語を選ぶ**　PC で再生中の音声を入力に選び、翻訳方向を「英語 → 日本語」にします。音声認識には付属の Tiny を使い、案内に従って英日翻訳モデルをダウンロードします。
+3. **字幕を表示する**　翻訳を開始し、字幕ウィンドウを開きます。上にスクロールすると過去の字幕を確認でき、右クリックで最新の字幕に戻れます。
 
 ## <img src="docs/assets/readme/nav.svg" width="32" align="absmiddle" alt=""> **機能から探す**
 
@@ -36,21 +36,27 @@
   <a href="GUIDE.ja.md#privacy"><img src="docs/assets/readme/privacy-ja.svg" width="244" alt="データと保護 · セッション・保存・ログ"></a>
 </p>
 
-日中と日英の双方向、英語から中国語へのオフライン翻訳に対応します。用語集は方向ごとに保存します。日中では OPUS-MT、M2M100、NLLB を選択でき、NLLB は非商用研究に限ります。
+日本語と中国語、日本語と英語は、どちらの方向にもオフラインで直接翻訳できます。英語から中国語への翻訳にも対応しています。用語集は翻訳方向ごとに保存されます。日中翻訳では OPUS-MT、M2M100、NLLB を選べます。NLLB は非商用の研究目的に限り利用できます。
 
-## <img src="docs/assets/readme/spark.svg" width="32" align="absmiddle" alt=""> **今回の更新 · v0.14.0**
+## <img src="docs/assets/readme/spark.svg" width="32" align="absmiddle" alt=""> **今回の更新 · v0.15.0**
 
-- **音声入力**　無音の長さと音声検出のしきい値を調整し、配信で利用できる音声形式を確認できます。
-- **認識と翻訳**　Whisper、SimulStreaming、HF ASR を追加できます。API キーの切り替えや使用量の確認にも対応します。
-- **出力と共有**　リアルタイムの TXT 保存と時刻付き SRT・VTT 出力に対応します。外部送信は既定でオフです。
+- 字幕の左端に遅延時間を独立して表示します。プレビューや履歴でも、数値が変わっても字幕の位置はずれません。
+- 3 言語の更新履歴と GitHub の更新確認機能を追加しました。ダウンロード後にファイルサイズと SHA-256 を照合します。
+- 紹介ページ、ガイド、ライセンス、謝辞のナビゲーションを統一しました。
+
+<p align="center">
+  <a href="CHANGELOG.ja.md"><img src="docs/assets/readme/changes-ja.svg" width="140" alt="更新履歴"></a>
+  <a href="QA.md"><img src="docs/assets/readme/qa-ja.svg" width="140" alt="テスト結果"></a>
+</p>
+
 
 ## <img src="docs/assets/readme/screen.svg" width="32" align="absmiddle" alt=""> **字幕と履歴**
 
 | 字幕スタイル | 履歴と出力 |
 | :---: | :---: |
-| [![字幕スタイル](docs/assets/style.png)](GUIDE.ja.md#captions) | [![履歴と出力](docs/assets/logs.png)](GUIDE.ja.md#export) |
+| [![字幕スタイル](docs/assets/style-ja.png)](GUIDE.ja.md#captions) | [![履歴と出力](docs/assets/logs-ja.png)](GUIDE.ja.md#export) |
 
-字幕の書体、配色、配置をプレビューできます。訳文のみを表示しても、履歴には原文と時刻が残ります。クラウドや外部送信の利用前に送信先と許可をご確認ください。
+左端の数値は字幕の処理時間です。訳文のみを表示しても、履歴には原文、訳文、時刻が残ります。クラウドサービスやチャット転送を使う前に、送信先と共有の可否を確認してください。
 
 ソースの取得後、[製品紹介](docs/index.html) と [検索できるガイド](docs/guide.html) をローカルで開けます。GitHub 上では「使い方」からご覧ください。
 
@@ -60,10 +66,10 @@
 
 Rust / WebView2 / Python
 
-[Apache-2.0](LICENSE)　·　[MIT](engine/stream_translator_gpt/LICENSE)
+[Apache-2.0](LICENSES.md#apache)　·　[MIT](LICENSES.md#mit)
 
 <p align="center">
-  <a href="TERMS.md"><img src="docs/assets/readme/agreement.svg" width="22" align="absmiddle" alt=""> <strong>利用規約</strong></a>
-  <a href="SECURITY.md"><img src="docs/assets/readme/secure.svg" width="22" align="absmiddle" alt=""> <strong>セキュリティ</strong></a>
-  <a href="NOTICE.md"><img src="docs/assets/readme/credits.svg" width="22" align="absmiddle" alt=""> <strong>謝辞</strong></a>
+  <a href="TERMS.md#ja"><img src="docs/assets/readme/agreement.svg" width="22" align="absmiddle" alt=""> <strong>利用規約</strong></a>
+  <a href="SECURITY.md#ja"><img src="docs/assets/readme/secure.svg" width="22" align="absmiddle" alt=""> <strong>セキュリティ</strong></a>
+  <a href="NOTICE.md#ja"><img src="docs/assets/readme/credits.svg" width="22" align="absmiddle" alt=""> <strong>謝辞</strong></a>
 </p>

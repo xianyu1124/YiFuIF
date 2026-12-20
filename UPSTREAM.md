@@ -1,4 +1,11 @@
-# 译浮if 0.14.0 与 stream-translator-gpt 参数核对
+
+<h1 align="center"><img src="docs/assets/readme/brand.svg" alt="译浮if" width="255"><br><strong>上游参数对照表</strong></h1>
+
+<p align="center">
+  <a href="README.md"><img src="docs/assets/readme/home-zh.svg" width="140" alt="项目首页"></a>
+  <a href="GUIDE.zh.md"><img src="docs/assets/readme/guide-zh.svg" width="140" alt="使用指南"></a>
+  <a href="CHANGELOG.md"><img src="docs/assets/readme/changes-zh.svg" width="140" alt="更新日志"></a>
+</p>
 
 本次逐项对照的上游提交为 [4729ff8](https://github.com/ionic-bond/stream-translator-gpt/blob/4729ff87a3742c657fb122cb11e67ae8f4c0b964/stream_translator_gpt/main.py)。按 Config 的 63 个用户输入项统计，含 URL 位置参数，不计内部派生字段 parsed_extra_body，不对别名和布尔反向开关重复计数。另将 [WebUI 的 52 个 INPUT_KEYS](https://github.com/ionic-bond/stream-translator-gpt/blob/4729ff87a3742c657fb122cb11e67ae8f4c0b964/webui/webui.py) 映射至相应功能。表中最后一列为上游名称，非桌面版的配置文件格式。
 
@@ -12,7 +19,7 @@
 
 检查从 UI 事件、设置校验、工作进程配置到 engine/run.py 实际调用，另核对 [音源](https://github.com/ionic-bond/stream-translator-gpt/blob/4729ff87a3742c657fb122cb11e67ae8f4c0b964/stream_translator_gpt/audio_getter.py)、[转写](https://github.com/ionic-bond/stream-translator-gpt/blob/4729ff87a3742c657fb122cb11e67ae8f4c0b964/stream_translator_gpt/audio_transcriber.py)、[翻译](https://github.com/ionic-bond/stream-translator-gpt/blob/4729ff87a3742c657fb122cb11e67ae8f4c0b964/stream_translator_gpt/llm_translator.py) 和 [输出](https://github.com/ionic-bond/stream-translator-gpt/blob/4729ff87a3742c657fb122cb11e67ae8f4c0b964/stream_translator_gpt/result_exporter.py)。属于源码对照，未逐一实测外部付费服务和第三方推送。
 
-## 音源和设备
+## <img src="docs/assets/readme/nav.svg" width="30" align="absmiddle" alt=""> **音源和设备**
 
 | 上游参数 | 状态 | 桌面版行为 | 上游 WebUI 输入 |
 | --- | --- | --- | --- |
@@ -29,7 +36,7 @@
 | `--list-devices` | 已接入 | 音频设备面板列出 WASAPI 回录与输入设备并支持刷新 | — |
 | `--mic` | 已接入 | 电脑声音或麦克风可切换 | `audio_source` |
 
-## 分段和语音活动检测
+## <img src="docs/assets/readme/nav.svg" width="30" align="absmiddle" alt=""> **分段和语音活动检测**
 
 | 上游参数 | 状态 | 桌面版行为 | 上游 WebUI 输入 |
 | --- | --- | --- | --- |
@@ -42,7 +49,7 @@
 | `--vad-threshold` | 已接入 | 自定义断句 → 语音阈值，范围 0–1，默认 0.35 | `vad_threshold` |
 | `--dynamic-vad-threshold` | 已接入 | 自定义断句 → 动态 VAD 阈值，默认开，可关闭 | `dynamic_vad_threshold` |
 
-## 语音转写
+## <img src="docs/assets/readme/nav.svg" width="30" align="absmiddle" alt=""> **语音转写**
 
 | 上游参数 | 状态 | 桌面版行为 | 上游 WebUI 输入 |
 | --- | --- | --- | --- |
@@ -60,7 +67,7 @@
 | `--transcription-keywords` | 已接入 | 识别术语用于初始提示或 API prompt，gpt-transcribe 传 keywords。HF 由模型管线决定，桌面端不向其传入提示 | `transcription_keywords` |
 | `--transcription-context` | 已接入 | 可携带上句有效原文末尾最多 240 字。SimulStreaming 维护内部上下文，HF 不使用上文 | `transcription_context` |
 
-## 翻译和网络
+## <img src="docs/assets/readme/nav.svg" width="30" align="absmiddle" alt=""> **翻译和网络**
 
 | 上游参数 | 状态 | 桌面版行为 | 上游 WebUI 输入 |
 | --- | --- | --- | --- |
@@ -86,7 +93,7 @@
 | `--debug-mode` | 已接入 | 调试请求与用量。界面内存记录最近 32 条提示，重启关闭。用量仅记录已知数字字段，不记录授权头或密钥 | — |
 | `--processing-proxy` | 共用 | 转写、翻译、模型列表、下载共用网络代理。本机 API 直连 | `processing_proxy` |
 
-## 输出
+## <img src="docs/assets/readme/nav.svg" width="30" align="absmiddle" alt=""> **输出**
 
 | 上游参数 | 状态 | 桌面版行为 | 上游 WebUI 输入 |
 | --- | --- | --- | --- |
@@ -100,7 +107,7 @@
 | `--telegram-chat-id` | 已接入 | Telegram 数字会话 ID 或 @频道名，加密保存 | `telegram_chat_id` |
 | `--output-proxy` | 共用 | CQHTTP、Discord、Telegram 共用网络代理，本机回环地址直连 | `output_proxy` |
 
-## WebUI 及命令行的其他差异
+## <img src="docs/assets/readme/nav.svg" width="30" align="absmiddle" alt=""> **WebUI 及命令行的其他差异**
 
 - 最后一个 WebUI 输入 `extra_cli_args` 用于追加命令行参数，桌面版没有通用命令行透传。
 - 桌面版可保存、加载及删除最多 12 套模型方案。每套包含语言、识别与翻译模型、参数和节奏。音源、密钥、缓存目录与外观独立管理。界面支持简体中文、英文和日文。没有对外共享的 Gradio 页面或 `--share`、`--ui-language` 启动项。
@@ -108,6 +115,12 @@
 - 桌面端支持按方向切换日中离线翻译模型，调整了短语停顿判断和渐显时间。另提供日中、日英双向直译及本地英译中、窗口吸附、渐显、回看、托盘、加密会话、SRT 与 Markdown 同步保存和备份。这些能力独立于上表。
 - 扩展引擎从固定下载清单按需安装，依赖约 233 MB，模型另计。消息推送默认关闭，启动前单独确认，停止时若直接终止引擎，尚在队列中的消息可能不会送达。
 
-## 复核方式
+## <img src="docs/assets/readme/nav.svg" width="30" align="absmiddle" alt=""> **复核方式**
 
 工作区内运行 `python -X utf8 tools/check_upstream.py upstream`。脚本静态解析 Config 与 WebUI 列表，检查本表是否漏项、重项或版本漂移。切换上游版本后仍须人工检查字段语义与执行路径。
+
+<p align="center">
+  <a href="README.md"><img src="docs/assets/readme/home-zh.svg" width="140" alt="项目首页"></a>
+  <a href="README.en.md"><img src="docs/assets/readme/home-en.svg" width="140" alt="Overview"></a>
+  <a href="README.ja.md"><img src="docs/assets/readme/home-ja.svg" width="140" alt="トップ"></a>
+</p>

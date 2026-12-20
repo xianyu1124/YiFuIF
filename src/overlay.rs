@@ -186,8 +186,8 @@ pub struct Overlay {
     pub animate: bool,
     effect: Option<caption::Transition>,
     pub anchor_size: Option<(i32, i32)>,
-    pub lines: [String; 2],
-    pub history: Vec<[String; 2]>,
+    pub lines: [String; 3],
+    pub history: Vec<[String; 3]>,
     pub page: usize,
     pub pages: usize,
     pub pos: Option<(i32, i32)>,
@@ -399,20 +399,28 @@ impl Overlay {
             return;
         }
         let face = |key: &str| c[key].as_str().unwrap_or("Microsoft YaHei UI");
+        let pairs = || self.history.iter().chain(std::iter::once(&self.lines));
+        // A symmetric gutter keeps the visual centre fixed as the latency changes.
+        let ms_size = px(13);
+        let ms_width = longest(dc, pairs().map(|p| &p[2]), "Segoe UI", ms_size, 500);
+        let gutter = if ms_width > 0 {
+            px(82).max(ms_width + px(24))
+        } else {
+            px(44)
+        };
         let w = if c["autoWidth"] != false {
-            let pairs = || self.history.iter().chain(std::iter::once(&self.lines));
             let wa = longest(dc, pairs().map(|p| &p[0]), face("fontA"), a, 500);
             let wb = longest(dc, pairs().map(|p| &p[1]), face("fontB"), b, 700);
             // Quantize in small increments to avoid jitter between similar phrases.
             let step = px(12).max(1);
-            let natural = (wa.max(wb) + px(100) + step - 1) / step * step;
+            let natural = (wa.max(wb) + 2 * gutter + px(12) + step - 1) / step * step;
             natural
                 .max(px(320))
                 .min((screen - px(24)).min(screen * 9 / 10).max(px(160)))
         } else {
             px(val("width", 820, 360, 1800)).min(screen)
         };
-        let inset = px(44);
+        let inset = gutter.min((w - px(60)) / 2);
         let available = w - 2 * inset - px(3);
         let (sa, sb, between) = (a * 3 / 2, b * 3 / 2, px(3));
         let cap = m.bottom - m.top - px(48);
@@ -436,7 +444,7 @@ impl Overlay {
                 h += gap;
             }
             h += row.height(sa, sb, between);
-            rows.push(row);
+            rows.push((row, pair[2].as_str()));
             if self.pages > 1 {
                 break;
             }
@@ -494,8 +502,8 @@ impl Overlay {
         SetBkMode(dc, TRANSPARENT as _);
         SetTextColor(dc, 0xffffff);
         let rect = |top, bottom| RECT {
-            left: px(44),
-            right: w - px(44),
+            left: inset,
+            right: w - inset,
             top,
             bottom,
         };
@@ -503,7 +511,7 @@ impl Overlay {
         let mut top = px(14);
         let mut split = Vec::new();
         let mut newest = top;
-        for row in rows.iter().rev() {
+        for (row, ms) in rows.iter().rev() {
             newest = top;
             let mid = top + sa * row.0.len() as i32;
             let bottom = top + row.height(sa, sb, between);
@@ -523,6 +531,24 @@ impl Overlay {
                 sb,
                 alignment(&c["alignB"]),
             );
+            if !ms.is_empty() {
+                let size = ms_size
+                    .min(ms_size * (inset - px(18)) / ms_width.max(1))
+                    .max(1);
+                caption::draw(
+                    dc,
+                    &[*ms],
+                    ("Segoe UI", size, 500),
+                    RECT {
+                        left: px(12),
+                        right: inset - px(4),
+                        top,
+                        bottom,
+                    },
+                    bottom - top,
+                    DT_LEFT,
+                );
+            }
             split.push((mid, bottom));
             top = bottom + gap;
         }
@@ -557,7 +583,19 @@ impl Overlay {
                 *p = if mask == 0 {
                     background
                 } else {
-                    over(background, color, mask)
+                    over(
+                        background,
+                        if i < inset {
+                            if light {
+                                0x365474
+                            } else {
+                                0xc2dcfc
+                            }
+                        } else {
+                            color
+                        },
+                        mask,
+                    )
                 };
             }
         }

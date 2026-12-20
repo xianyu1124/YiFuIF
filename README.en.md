@@ -4,26 +4,26 @@
   <a href="README.ja.md"><img src="docs/assets/readme/lang-ja.svg" width="91" alt="日本語"></a>
 </p>
 
-<h1 align="center"><img src="docs/assets/readme/brand.svg" alt="译浮if" width="354"><br><strong>Bilingual captions</strong></h1>
+<h1 align="center"><img src="docs/assets/readme/brand.svg" alt="译浮if" width="354"><br><strong>Live bilingual captions</strong></h1>
 
-<p align="center">Follow live speech alongside its translation. Install a language pair once and use it offline.</p>
+<p align="center">Read the original speech and its translation together in a floating window. Download the models you need once, then use them offline.</p>
 
 <p align="center">
+  <a href="https://github.com/xianyu1124/YiFuIF/releases/latest"><img src="docs/assets/readme/download-en.svg" width="140" alt="Download"></a>
   <a href="GUIDE.en.md"><img src="docs/assets/readme/guide-en.svg" width="140" alt="User guide"></a>
   <a href="GUIDE.en.md#build"><img src="docs/assets/readme/build-en.svg" width="140" alt="Build"></a>
   <a href="GUIDE.en.md#help"><img src="docs/assets/readme/help-en.svg" width="140" alt="Help"></a>
-  <a href="QA.md"><img src="docs/assets/readme/qa-en.svg" width="140" alt="QA report"></a>
 </p>
 
 <p align="center"><a href="GUIDE.en.md#captions"><img src="docs/assets/cover-en.png" alt="Japanese and English captions. Open caption settings." width="886"></a></p>
 
-<p align="center"><strong>Windows x64</strong>　 ·　 v0.14.0</p>
+<p align="center"><strong>Windows x64</strong>　 ·　 v0.15.0</p>
 
 ## <img src="docs/assets/readme/start.svg" width="32" align="absmiddle" alt=""> **Start in three steps**
 
-1. **Launch the app**　Extract the portable folder and run **YiFuIF.exe**. If you have the source, use **Build** above.
-2. **Choose audio and languages**　Select computer audio and Japanese → English. Keep Tiny and download the suggested translation model.
-3. **Show captions**　Start translation and show the overlay. Scroll up to review a line and right-click to return to live captions.
+1. **Open the app.** Extract the entire portable ZIP to a writable folder and run **YiFuIF.exe**. To compile it yourself, select **Build** above.
+2. **Choose the audio and languages.** Select computer audio and Japanese → English. Use the bundled Tiny speech recognition model and download the Japanese-to-English translation model when prompted.
+3. **Show the overlay.** Start translation and open the caption window. Scroll up to review earlier captions. Right-click to return to the latest line.
 
 ## <img src="docs/assets/readme/nav.svg" width="32" align="absmiddle" alt=""> **Explore the guide**
 
@@ -36,21 +36,27 @@
   <a href="GUIDE.en.md#privacy"><img src="docs/assets/readme/privacy-en.svg" width="244" alt="Data &amp; privacy · Sessions, storage and logs"></a>
 </p>
 
-Translate Japanese ↔ Chinese, Japanese ↔ English and English → Chinese offline. Each direction has its own glossary. For Japanese ↔ Chinese, choose OPUS-MT, M2M100 or NLLB. NLLB is for noncommercial research only.
+Offline translation works in both directions between Japanese and Chinese and between Japanese and English. You can also translate English into Chinese. Each direction has its own glossary. For Japanese and Chinese, choose OPUS-MT, M2M100 or NLLB. NLLB is restricted to noncommercial research.
 
-## <img src="docs/assets/readme/spark.svg" width="32" align="absmiddle" alt=""> **What’s new · v0.14.0**
+## <img src="docs/assets/readme/spark.svg" width="32" align="absmiddle" alt=""> **What’s new · v0.15.0**
 
-- **Audio**　Adjust pause length and voice detection, or list audio formats available for a stream.
-- **Recognition**　Add Whisper, SimulStreaming or HF ASR on demand. Rotate API keys and view token usage.
-- **Export**　Write live TXT or export SRT and VTT with timestamps. Chat delivery is off by default.
+- Latency now has its own column on the left in the overlay, preview and history. Changing the delay no longer shifts the text.
+- Read release notes in three languages and check GitHub for updates. Downloads are checked against the published size and SHA-256 digest.
+- The overview, guides, licenses and credits now share the same navigation.
+
+<p align="center">
+  <a href="CHANGELOG.en.md"><img src="docs/assets/readme/changes-en.svg" width="140" alt="Changelog"></a>
+  <a href="QA.md"><img src="docs/assets/readme/qa-en.svg" width="140" alt="QA report"></a>
+</p>
+
 
 ## <img src="docs/assets/readme/screen.svg" width="32" align="absmiddle" alt=""> **Captions and history**
 
 | Caption style | History & export |
 | :---: | :---: |
-| [![Caption style](docs/assets/style.png)](GUIDE.en.md#captions) | [![History & export](docs/assets/logs.png)](GUIDE.en.md#export) |
+| [![Caption style](docs/assets/style-en.png)](GUIDE.en.md#captions) | [![History & export](docs/assets/logs-en.png)](GUIDE.en.md#export) |
 
-Preview fonts, color and alignment in Caption style. Translation-only mode preserves timed bilingual history. Check permissions and where your data goes before enabling cloud services or chat delivery.
+Processing time appears in a separate column on the left. Translation-only mode hides the original in the overlay while keeping both lines and their timestamps in history. Check the destination and sharing permissions before using cloud services or chat delivery.
 
 Open the [interactive overview](docs/index.html) or [searchable guide](docs/guide.html) locally after downloading the source. On GitHub, use the **User guide** button above.
 
@@ -60,10 +66,10 @@ Based on [ionic-bond/stream-translator-gpt](https://github.com/ionic-bond/stream
 
 Rust / WebView2 / Python
 
-[Apache-2.0](LICENSE)　·　[MIT](engine/stream_translator_gpt/LICENSE)
+[Apache-2.0](LICENSES.md#apache)　·　[MIT](LICENSES.md#mit)
 
 <p align="center">
-  <a href="TERMS.md"><img src="docs/assets/readme/agreement.svg" width="22" align="absmiddle" alt=""> <strong>Terms</strong></a>
-  <a href="SECURITY.md"><img src="docs/assets/readme/secure.svg" width="22" align="absmiddle" alt=""> <strong>Security</strong></a>
-  <a href="NOTICE.md"><img src="docs/assets/readme/credits.svg" width="22" align="absmiddle" alt=""> <strong>Credits</strong></a>
+  <a href="TERMS.md#en"><img src="docs/assets/readme/agreement.svg" width="22" align="absmiddle" alt=""> <strong>Terms</strong></a>
+  <a href="SECURITY.md#en"><img src="docs/assets/readme/secure.svg" width="22" align="absmiddle" alt=""> <strong>Security</strong></a>
+  <a href="NOTICE.md#en"><img src="docs/assets/readme/credits.svg" width="22" align="absmiddle" alt=""> <strong>Credits</strong></a>
 </p>

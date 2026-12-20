@@ -668,7 +668,7 @@ const examples=[
  {a:'The trail follows the river.',b:'小路沿河延伸。'},
  {a:'The sky turns gold.',b:'天边泛起了金色。'},
  {a:'The lake grows quiet.',b:'湖面渐渐安静下来。'},
- {a:'The sun is setting behind the mountains.',b:'太阳正落向群山背后。'}
+ {a:'The sun is setting behind the mountains.',b:'太阳缓缓落到山后。'}
 ];
 function setBackground(value){
  const [r,g,b]=value.slice(1).match(/../g).map(x=>parseInt(x,16));
@@ -698,8 +698,8 @@ function chooseTab(id){
  $('#scene').hidden=id==='engine'||id==='records';$('main').scrollTop=0;
  if(id==='records'){renderRecords();command('history')}else preview()
 }
-function originalText(row){
- return cfg.showLatency&&Number.isSafeInteger(row.latencyMs)&&row.latencyMs>=0?'['+row.latencyMs+' ms] '+row.a:row.a
+function latencyText(row){
+ return cfg.showLatency&&Number.isSafeInteger(row.latencyMs)&&row.latencyMs>=0&&row.latencyMs<=4294967295?row.latencyMs+' ms':''
 }
 function preview(animate=false){
  const sample=$('#sample'),scene=$('#scene');
@@ -710,10 +710,19 @@ function preview(animate=false){
  const bottom=sample.scrollHeight-sample.clientHeight-sample.scrollTop<=2;
  const pos=sample.scrollTop;
  const nodes=[];
- for(const row of lines)for(const k of ['A','B']){
-   const only=cfg.translationOnly&&cfg.service!=='off'&&(demo||recent.length||latest);
-   const prefix=cfg.showLatency&&Number.isSafeInteger(row.latencyMs)&&row.latencyMs>=0?'['+row.latencyMs+' ms] ':'';
-   const value=only?(k==='A'?'':prefix+(row.b||tr('译文暂不可用'))):k==='A'?originalText(row):demo&&cfg.service==='off'?'':row.b;
+ let height=20;
+ const withMs=lines.some(latencyText);
+ sample.classList.toggle('withMs',withMs);
+ for(const row of lines){
+  const pair=document.createElement('section');
+  pair.className='captionPair';
+  if(withMs){
+   const ms=document.createElement('small');
+   ms.style.color=cfg.colorA;ms.className='latencyValue';ms.textContent=latencyText(row);pair.append(ms)
+  }
+  const only=cfg.translationOnly&&cfg.service!=='off'&&(demo||recent.length||latest);
+  for(const k of ['A','B']){
+   const value=only?(k==='A'?'':row.b||tr('译文暂不可用')):k==='A'?row.a:demo&&cfg.service==='off'?'':row.b;
    if(!value)continue;
    const el=document.createElement('div');
    el.className='line'+k;
@@ -721,14 +730,17 @@ function preview(animate=false){
    el.title=el.textContent=value;
    el.style.color=cfg['color'+k];el.style.textAlign=cfg['align'+k];
    el.style.fontFamily=cfg['font'+k];el.style.fontSize=cfg['size'+k]+'px';
-   nodes.push(el);
+   height+=cfg['size'+k]*1.36;
+   pair.append(el);
+  }
+  nodes.push(pair);
  }
  sample.replaceChildren(...nodes);
  sample.style.background=cfg.bg+Math.round(cfg.opacity*2.55).toString(16).padStart(2,'0');
  sample.style.width=cfg.autoWidth?'max-content':Math.min(100,cfg.width/8.2)+'%';
  sample.style.minWidth=cfg.autoWidth?'':'min(180px,100%)';
  const space=Math.max(48,scene.clientHeight-76);
- const height=nodes.reduce((a,el)=>a+parseFloat(el.style.fontSize)*1.36,0)+20;
+
  const scale=Math.max(.56,Math.min(.81,space/height));
  sample.style.zoom=scale;
  sample.style.maxHeight=Math.floor(space/scale)+'px';
@@ -902,7 +914,7 @@ function pairExamples(){
  const jp=['そよ風が木々を揺らす。','川沿いに小道が続く。','空が金色に染まる。','湖が静かになる。','山の向こうに日が沈む。'];
  return examples.map((e,i)=>{
   const options={en:e.a,zh:e.b,ja:jp[i]};
-  return {a:options[cfg.from]||e.a,b:options[cfg.to]||e.b}
+  return {a:options[cfg.from]||e.a,b:options[cfg.to]||e.b,latencyMs:281}
  })
 }
 function localTargets(){
@@ -985,6 +997,7 @@ document.addEventListener('keydown',e=>{
 },true);
 function updateLanguage(){
  if(!setLocale(cfg.uiLanguage))return;
+ renderUpdates();
  if(!busy)$('#modelFeedback').hidden=true;
  for(const [i,row] of all('#types .type').entries()){
    const name=tr(i?'译文':'原文');
@@ -1322,7 +1335,7 @@ function timeLabel(n){
 }
 function rowNode(item){
  const row=document.createElement('article');
- for(const [tag,cls,content] of [['time','clock',item.timing||timeLabel(item.start)+' → '+timeLabel(item.end)],['div','original',originalText(item)],['div','translated',item.b]]){
+ for(const [tag,cls,content] of [['time','clock',item.timing||timeLabel(item.start)+' → '+timeLabel(item.end)],['small','latencyValue',latencyText(item)],['div','original',item.a],['div','translated',item.b]]){
   if(!content)continue;
   const node=document.createElement(tag);node.className=cls;node.textContent=content;row.append(node)
  }
@@ -1401,8 +1414,156 @@ function sessionInfo(expires){
  $('#clearSession').disabled=!expires;
 }
 
+// Shared with tools/release_notes.py; newest first.
+const releaseHistory=[
+ [
+  "0.15.0",
+  [
+   "延迟在字幕左侧单独显示。启用仅译文或回看历史时，两行文字的对齐方式不变。",
+   "新增三语更新日志和 GitHub 版本检查。下载更新包后自动校验文件大小和 SHA-256。",
+   "统一三语首页、使用指南、许可与鸣谢等页面的导航。"
+  ],
+  [
+   "Latency now has its own column on the left in the overlay, preview and history. Changing the delay no longer shifts the text.",
+   "Read release notes in three languages and check GitHub for updates. Downloads are checked against the published size and SHA-256 digest.",
+   "The overview, guides, licenses and credits now share the same navigation."
+  ],
+  [
+   "字幕の左端に遅延時間を独立して表示します。プレビューや履歴でも、数値が変わっても字幕の位置はずれません。",
+   "3 言語の更新履歴と GitHub の更新確認機能を追加しました。ダウンロード後にファイルサイズと SHA-256 を照合します。",
+   "紹介ページ、ガイド、ライセンス、謝辞のナビゲーションを統一しました。"
+  ]
+ ],
+ [
+  "0.14.0",
+  "增加直播格式查询、断句参数、可选识别引擎、密钥轮换及 TXT 和聊天推送。",
+  "Added stream format discovery, speech segmentation controls, optional recognition engines, key rotation, live TXT output and chat delivery.",
+  "配信形式の確認、発話区間の調整、認識エンジンの追加、API キーの切り替え、TXT 出力とチャット転送に対応しました。"
+ ],
+ [
+  "0.13.0",
+  "增加运行环境检查、修复引导和字幕导出。",
+  "Added environment checks, repair guidance and subtitle export controls.",
+  "動作環境の確認、修復手順の案内、字幕の書き出し機能を追加しました。"
+ ],
+ [
+  "0.12.1",
+  "改进下拉菜单，统一程序与安装包图标。",
+  "Refined menus and unified the app and package icons.",
+  "メニューの表示を改善し、アイコンを統一しました。"
+ ],
+ [
+  "0.12.0",
+  "增加日中直译模型选项，优化断句与显示延迟。",
+  "Added Japanese–Chinese model choices and tuned segmentation and caption timing.",
+  "日中翻訳のモデルを追加し、文の区切りと字幕の表示タイミングを調整しました。"
+ ],
+ [
+  "0.11.0",
+  "支持日中双向离线直译，翻译模型可按需安装和删除。",
+  "Added direct offline translation between Japanese and Chinese and on-demand model management.",
+  "日本語と中国語の双方向オフライン翻訳に対応し、モデルを個別に管理できるようにしました。"
+ ],
+ [
+  "0.10.0",
+  "增加三语界面、设置搜索和日英双向直译。",
+  "Added three interface languages, settings search and direct Japanese–English translation in both directions.",
+  "3 言語の画面表示、設定の検索、日英双方向の直接翻訳に対応しました。"
+ ],
+ [
+  "0.9.0",
+  "支持独立安装 GPU 运行库。",
+  "Added a separate GPU runtime installation.",
+  "GPU ランタイムを個別に導入できるようにしました。"
+ ],
+ [
+  "0.8.0",
+  "增加硬件检测、音频设备选择和仅译文模式。",
+  "Added hardware detection, audio device selection and translation-only mode.",
+  "ハードウェアの検出、音声デバイスの選択、訳文のみの表示に対応しました。"
+ ],
+ [
+  "0.7.0",
+  "完善识别模型和翻译服务配置。",
+  "Expanded speech model and translation service settings.",
+  "音声認識モデルと翻訳サービスの設定を拡充しました。"
+ ],
+ [
+  "0.6.0",
+  "支持按句显示处理延迟。",
+  "Added processing time per caption.",
+  "字幕ごとの処理時間を表示できるようにしました。"
+ ],
+ [
+  "0.5.0",
+  "改进长句换行、字幕动画与日志筛选。",
+  "Improved wrapping, caption transitions and log filters.",
+  "長文の折り返し、字幕アニメーション、ログの絞り込みを改善しました。"
+ ],
+ [
+  "0.4.0",
+  "支持字幕窗自动调整大小、独立对齐和实时预览。",
+  "Added automatic sizing, independent alignment and live previews.",
+  "字幕ウィンドウの自動サイズ調整、原文と訳文の個別配置、プレビューに対応しました。"
+ ],
+ [
+  "0.3.0",
+  "支持多组字幕、滚轮回看、时间轴记录及会话有效期管理。",
+  "Added multiple caption pairs, scrollback, timed transcripts and session expiry controls.",
+  "複数の字幕の表示、履歴のスクロール、時刻付きの記録、セッションの有効期限の管理に対応しました。"
+ ]
+];
+const updateDialog=$('#updateDialog');
+const updateCommand=(action,extra={})=>command('updates',{action,...extra});
+let updates={auto:true},downloadRequested=false,renderedLanguage;
+const updateMessages={current:'你正在使用最新版本。',empty:'暂无正式发布的版本。',access:'暂时无法读取 GitHub 发布信息，请稍后重试。',offline:'请检查网络和代理，稍后重试。',invalid:'更新信息或文件校验失败，未安装。',changed:'发布内容已变化，请重新检查。',saved:'已校验。请退出程序，将压缩包解压到新目录。保留旧版，确认运行正常后再迁移数据。',storage:'请检查保存目录权限和剩余空间。',runtime:'更新组件不可用，请检查便携包是否完整。'};
+function renderUpdates(){
+ const {result,busy,auto,dismissed,current}=updates;
+ const {tag,state,notes,size}=result||{};
+ const available=state==='available';
+ const label=available?tr('发现新版本')+' · '+tag:'';
+ $('#installed').textContent='译浮if · '+(current||'v'+releaseHistory[0][0]);
+ $('#releaseLabel').textContent=label;
+ $('#updateToast').hidden=!available||updateDialog.open||dismissed===tag||busy;
+ $('#showUpdates').classList.toggle('unread',available&&dismissed!==tag);
+ $('[data-tab=engine]').classList.toggle('unread',available&&dismissed!==tag);
+ $('#updateState').textContent=busy?tr(downloadRequested?'正在下载并校验…':'正在检查 GitHub…'):available?label+' · '+sizeText(size):tr(updateMessages[state]||'');
+ $('#autoUpdates').checked=auto;
+ $('#fetchRelease').hidden=!available;
+ $('#openRelease').hidden=state!=='saved';
+ for(const id of ['checkRelease','fetchRelease','autoUpdates'])$('#'+id).disabled=!!busy;
+ const localNotes=notes?.split(/^## (zh|en|ja)\s*$/m);
+ const segment=localNotes?.indexOf(locale);
+ $('#remoteNotes').textContent=available&&notes?(segment>0?localNotes[segment+1]:notes).trim():'';
+ $('#remoteNotes').hidden=!$('#remoteNotes').textContent;
+ if(renderedLanguage===locale)return;
+ renderedLanguage=locale;
+ const changes=$('#changes');changes.replaceChildren();
+ for(const [version,...languages] of releaseHistory){
+  const item=document.createElement('article'),head=document.createElement('h4');
+  head.textContent='v'+version;item.append(head);
+  for(const text of [languages[{zh:0,en:1,ja:2}[locale]||0]].flat()){
+   const p=document.createElement('p');p.textContent=text;item.append(p)
+  }
+  changes.append(item)
+ }
+}
+function openUpdates(){
+ updateDialog.showModal();renderUpdates();$('.updateBody').scrollTop=0;
+}
+$('#showUpdates').onclick=$('#seeUpdate').onclick=openUpdates;
+$('#closeUpdates').onclick=()=>updateDialog.close();
+updateDialog.onclose=()=>{
+ if(updates.result?.state==='available'&&!updates.busy)updateCommand('dismiss');
+};
+$('#laterUpdate').onclick=()=>updateCommand('dismiss');
+$('#autoUpdates').onchange=e=>updateCommand('auto',{enabled:e.target.checked});
+$('#checkRelease').onclick=()=>updateCommand('check');
+$('#fetchRelease').onclick=()=>{downloadRequested=true;updateCommand('download')};
+$('#openRelease').onclick=()=>updateCommand('folder');
 window.receive=msg=>{
  switch(msg.kind){
+  case 'updates':updates=msg;if(!msg.busy)downloadRequested=false;renderUpdates();break;
   case 'hardware':hardwareResult(msg);break;
   case 'modelScan':inventory=msg.items;translationModels=msg.translations||null;freeSpace=msg.free;storage();$('#cachePath').textContent=msg.cache;populateModels();describeModel();break;
   case 'modelStatus':taskState(msg);break;

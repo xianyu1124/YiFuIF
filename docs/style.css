@@ -48,11 +48,11 @@ p{margin:12px 0;color:var(--muted)}
 .dots i:nth-child(2){opacity:.7}.dots i:last-child{opacity:.48}
 .route{margin-left:auto;font-size:13px;color:var(--blue);text-align:end}
 .vista{min-height:clamp(280px,26vw,348px);background:#345883 url('assets/lake.svg') 58% center/cover;border-radius:15px;display:flex;align-items:end;justify-content:center;padding:54px 6% 7%}
-#captions{background:#f2f6f9df;border:1px solid #ffffff82;border-radius:14px;text-align:center;line-height:1.46;color:#17324e;font-size:clamp(16px,1.45vw,22px);width:100%;padding:16px;overflow-wrap:anywhere}
-#captions strong{display:block;font-size:1.27em;font-weight:700;color:#0d519c}
-#captions.dark{background:#081e36e0;color:white}
-#captions.dark strong{color:#9bd6ff}
-#captions.left{text-align:left}
+.vista #captions{background:#f2f6f9df;border:1px solid #ffffff82;border-radius:14px;text-align:center;line-height:1.46;color:#17324e;font-size:clamp(16px,1.45vw,22px);width:100%;padding:16px;overflow-wrap:anywhere}
+.vista #captions strong{display:block;font-size:1.27em;font-weight:700;color:#0d519c}
+.vista #captions.dark{background:#081e36e0;color:white}
+.vista #captions.dark strong{color:#9bd6ff}
+.vista #captions.left{text-align:left}
 .controls{padding:10px 1px 0;gap:5px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
 button{justify-content:center;gap:8px;font-weight:620;background:none;border:1px solid transparent;border-radius:11px;padding:7px;font-size:14px;line-height:1.35;overflow-wrap:anywhere}
 button[aria-pressed=true],button:hover,.manual button{background:var(--pale);color:#14529a}
@@ -131,9 +131,15 @@ pre{background:#112b4d;color:#f3f8ff;border-radius:14px;white-space:pre-wrap;ove
  .hero{padding-block:34px}h1,:lang(en) h1{font-size:clamp(35px,9vw,51px)}:lang(ja) h1{font-size:clamp(31px,8.3vw,43px)}
  .lede p{font-size:16px}.actions{gap:9px;margin-top:19px}.cta,.alt{font-size:14px;gap:9px;padding-inline:14px}
  .controls{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}.controls button{gap:8px}
- .vista{min-height:232px;padding:25px 4% 7%}#captions{font-size:15px;padding:12px 10px}
+ .vista{min-height:232px;padding:25px 4% 7%}.vista #captions{font-size:15px;padding:12px 10px}
  .demoHead{gap:6px;padding-inline:5px}.dots{display:none}.route,.demoHead{font-size:12px}
  .guideHero{padding-top:32px}.searchBox kbd{display:none}.searchBox input{font-size:14px}
  #contents a{font-size:14px;padding:10px;gap:8px;overflow-wrap:anywhere}.manual section{padding:19px}
 }
 @media(max-width:420px){#contents{grid-template-columns:1fr}.language{padding:0 6px}.brand{gap:5px}.actions a{min-height:46px}header nav a{font-size:12px}.playground{padding:0 7px 8px}.alt,.cta{padding-inline:10px}.alt b{display:none}}
+
+.vista #captions{display:grid;grid-template-columns:clamp(56px,12%,92px) minmax(0,1fr) clamp(56px,12%,92px);align-items:center}
+.vista #captions>div,.vista #captions>strong{grid-column:2;min-width:0}
+#ms{grid-area:1/1/3/2;text-align:left;font:600 clamp(12px,1vw,14px)/1.4 "Segoe UI",sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+.vista #captions:has(#ms[hidden]){grid-template-columns:0 minmax(0,1fr) 0}
+#chapters h2{font-weight:750}

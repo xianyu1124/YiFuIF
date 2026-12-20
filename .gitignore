@@ -74,3 +74,16 @@
 !/engine/stream_translator_gpt/simul_streaming/simul_whisper/whisper/assets/gpt2.tiktoken
 !/engine/stream_translator_gpt/simul_streaming/simul_whisper/whisper/assets/multilingual.tiktoken
 !/engine/stream_translator_gpt/simul_streaming/simul_whisper/whisper/assets/mel_filters.npz
+
+!/CHANGELOG.md
+!/CHANGELOG.en.md
+!/CHANGELOG.ja.md
+!/LICENSES.md
+!/docs/assets/style-en.png
+!/docs/assets/style-ja.png
+!/docs/assets/logs-en.png
+!/docs/assets/logs-ja.png
+!/tools/release_notes.py
+!/tools/test_updates.py
+
+!/engine/updates.py

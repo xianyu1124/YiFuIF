@@ -1,6 +1,25 @@
-# 安全反馈 · Security · セキュリティ
+<p align="center">
+  <a href="#zh"><img src="docs/assets/readme/lang-zh.svg" width="91" alt="简体中文"></a>
+  <a href="#en"><img src="docs/assets/readme/lang-en.svg" width="91" alt="English"></a>
+  <a href="#ja"><img src="docs/assets/readme/lang-ja.svg" width="91" alt="日本語"></a>
+</p>
 
-## 简体中文
+<h1 align="center"><img src="docs/assets/readme/brand.svg" alt="译浮if" width="255"><br><strong>安全反馈</strong></h1>
+
+<p align="center"><strong>Security　·　セキュリティ</strong></p>
+
+<p align="center">
+  <a href="README.md"><img src="docs/assets/readme/home-zh.svg" width="140" alt="项目首页"></a>
+  <a href="README.en.md"><img src="docs/assets/readme/home-en.svg" width="140" alt="Overview"></a>
+  <a href="README.ja.md"><img src="docs/assets/readme/home-ja.svg" width="140" alt="トップ"></a>
+</p>
+
+
+<a id="zh"></a>
+
+## <img src="docs/assets/readme/secure.svg" width="30" align="absmiddle" alt=""> **简体中文**
+
+自动检查更新会连接 GitHub，可在「设置 → 更新日志」中关闭。更新请求不包含账号令牌、字幕或本地配置。文件大小和 SHA-256 均与 GitHub Release 核对。此校验不能替代开发者数字签名。
 
 **0.14.0 升级提示**　早期试用包中选装的识别扩展使用旧版 Transformers。更新程序后请重新安装扩展。新版仅加载新清单对应的扩展目录，可复用已有模型权重。请保持证书校验开启。
 
@@ -8,14 +27,40 @@
 
 如果误发凭据，请尽快在对应服务撤销并更换。删除一条消息或一个文件可能仍会留下历史副本。普通问题请使用虚构示例。参阅 [使用条款](TERMS.md)。
 
-## English
+<p align="center">
+  <a href="README.md"><img src="docs/assets/readme/home-zh.svg" width="140" alt="项目首页"></a>
+  <a href="GUIDE.zh.md"><img src="docs/assets/readme/guide-zh.svg" width="140" alt="使用指南"></a>
+  <a href="CHANGELOG.md"><img src="docs/assets/readme/changes-zh.svg" width="140" alt="更新日志"></a>
+</p>
+
+<a id="en"></a>
+
+## <img src="docs/assets/readme/secure.svg" width="30" align="absmiddle" alt=""> **English**
+
+Automatic checks contact GitHub. Turn them off under Settings → What’s new. Update requests contain no account tokens, captions or local settings. The size and SHA-256 digest are checked against the release on GitHub. This is not a publisher signature.
 
 **Upgrading a 0.14.0 preview**　Reinstall optional speech engines after updating. Preview builds included an older Transformers dependency. This build loads only the extension directory matching its new manifest and can reuse cached model weights. Keep TLS verification enabled.
 
 Reproduce with synthetic inputs on the latest version. If enabled, use Security → Report a vulnerability. Otherwise request a private contact in Issues without posting exploit details. Send the version, impact and a minimal redacted reproduction privately. Never attach Data, credentials, session files, raw logs, private URLs, recordings, transcripts or personal information. Revoke and replace exposed credentials with the provider. Removing a file or comment may leave prior copies.
 
-## 日本語
+<p align="center">
+  <a href="README.en.md"><img src="docs/assets/readme/home-en.svg" width="140" alt="Overview"></a>
+  <a href="GUIDE.en.md"><img src="docs/assets/readme/guide-en.svg" width="140" alt="User guide"></a>
+  <a href="CHANGELOG.en.md"><img src="docs/assets/readme/changes-en.svg" width="140" alt="Changelog"></a>
+</p>
+
+<a id="ja"></a>
+
+## <img src="docs/assets/readme/secure.svg" width="30" align="absmiddle" alt=""> **日本語**
+
+自動更新チェックでは GitHub に接続します。「設定 → 更新履歴」でオフにできます。認証トークン、字幕、端末の設定は更新リクエストに含まれません。サイズと SHA-256 の照合は発行者の電子署名とは異なります。
 
 **0.14.0 試用版からの更新**　試用版の認識拡張は旧版の Transformers を使用していました。更新後に拡張を再導入してください。新しい依存ファイル一覧に対応するディレクトリのみを読み込み、取得済みの重みを再利用できます。TLS 検証は有効にしてください。
 
 最新バージョンとテスト用データで確認してください。利用可能な場合は Security → Report a vulnerability を使用してください。無効の場合は詳細を公開せずに Issues で非公開の連絡方法を確認します。バージョン、影響と匿名化した再現手順のみを共有してください。Data、認証情報、セッション、未加工ログ、非公開 URL、録音、字幕、個人情報は添付しないでください。漏えいした認証情報は提供元で失効・再発行してください。
+
+<p align="center">
+  <a href="README.ja.md"><img src="docs/assets/readme/home-ja.svg" width="140" alt="トップ"></a>
+  <a href="GUIDE.ja.md"><img src="docs/assets/readme/guide-ja.svg" width="140" alt="使い方"></a>
+  <a href="CHANGELOG.ja.md"><img src="docs/assets/readme/changes-ja.svg" width="140" alt="更新履歴"></a>
+</p>

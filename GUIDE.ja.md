@@ -1,22 +1,32 @@
-# 译浮if · 使い方
+<p align="center">
+  <a href="GUIDE.zh.md"><img src="docs/assets/readme/lang-zh.svg" width="91" alt="简体中文"></a>
+  <a href="GUIDE.en.md"><img src="docs/assets/readme/lang-en.svg" width="91" alt="English"></a>
+  <a href="GUIDE.ja.md"><img src="docs/assets/readme/lang-ja-active.svg" width="91" alt="日本語"></a>
+</p>
 
-[← 製品紹介](README.ja.md)　·　[简体中文](GUIDE.zh.md)　·　[English](GUIDE.en.md)　·　[日本語](GUIDE.ja.md)
+<h1 align="center"><img src="docs/assets/readme/brand.svg" alt="译浮if" width="255"><br><strong>使い方ガイド</strong></h1>
 
-**Windows x64　/　v0.14.0**　最初の字幕から書き出しまで、目的や設定名で手順を探せます。
+<p align="center">
+  <a href="README.ja.md"><img src="docs/assets/readme/home-ja.svg" width="140" alt="トップ"></a>
+  <a href="CHANGELOG.ja.md"><img src="docs/assets/readme/changes-ja.svg" width="140" alt="更新履歴"></a>
+  <a href="#build"><img src="docs/assets/readme/build-ja.svg" width="140" alt="ビルド"></a>
+  <a href="#help"><img src="docs/assets/readme/help-ja.svg" width="140" alt="よくある質問"></a>
+</p>
 
-1. [最初の字幕を表示する](#quick)
-2. [モデルと GPU](#models)
-3. [音源と区切り](#input)
-4. [字幕の見た目](#captions)
-5. [オンラインサービス](#online)
-6. [履歴と書き出し](#export)
-7. [データとプライバシー](#privacy)
-8. [困ったとき](#help)
-9. [ソースからビルド](#build)
+<p align="center">
+  <a href="#models"><img src="docs/assets/readme/models-ja.svg" width="244" alt="モデルと GPU"></a>
+  <a href="#input"><img src="docs/assets/readme/input-ja.svg" width="244" alt="音源と区切り"></a>
+  <a href="#captions"><img src="docs/assets/readme/captions-ja.svg" width="244" alt="字幕の見た目"></a>
+  <a href="#online"><img src="docs/assets/readme/online-ja.svg" width="244" alt="オンラインサービス"></a>
+  <a href="#export"><img src="docs/assets/readme/export-ja.svg" width="244" alt="履歴と書き出し"></a>
+  <a href="#privacy"><img src="docs/assets/readme/privacy-ja.svg" width="244" alt="データとプライバシー"></a>
+</p>
+
+<p align="center"><strong>Windows x64　·　v0.15.0</strong></p>
 
 <a id="quick"></a>
 
-## 01　最初の字幕を表示する
+## <img src="docs/assets/readme/start.svg" width="30" align="absmiddle" alt=""> **最初の字幕を表示する**
 
 ### ポータブル版から起動
 
@@ -32,7 +42,7 @@
 
 <a id="models"></a>
 
-## 02　モデルと GPU
+## <img src="docs/assets/readme/nav.svg" width="30" align="absmiddle" alt=""> **モデルと GPU**
 
 ### 認識と翻訳を個別に設定
 
@@ -52,7 +62,7 @@ Whisper、SimulStreaming、HF ASR は約 233 MB の CPU 拡張を共有します
 
 <a id="input"></a>
 
-## 03　音源と区切り
+## <img src="docs/assets/readme/start.svg" width="30" align="absmiddle" alt=""> **音源と区切り**
 
 ### PC・マイク・ファイル
 
@@ -68,7 +78,7 @@ Whisper、SimulStreaming、HF ASR は約 233 MB の CPU 拡張を共有します
 
 <a id="captions"></a>
 
-## 04　字幕の見た目
+## <img src="docs/assets/readme/screen.svg" width="30" align="absmiddle" alt=""> **字幕の見た目**
 
 ### 位置・色・行数
 
@@ -80,13 +90,11 @@ Whisper、SimulStreaming、HF ASR は約 233 MB の CPU 拡張を共有します
 
 ### ミリ秒表示の意味
 
-最後の音声フレームを受け取ってから字幕を生成するまでの待ち時間と推論時間です。プレーヤーのバッファーと画面の更新は含みません。プレビューの数値は例です。
-
-![字幕の見た目](docs/assets/style.png)
+左端の数値は、各発話の最後の音声フレームを受け取ってから字幕を生成するまでの時間です。処理待ちと推論の時間を含み、プレーヤーのバッファリングや画面の更新時間は含みません。字幕の設定で非表示にできます。プレビューの値は一例です。
 
 <a id="online"></a>
 
-## 05　オンラインサービス
+## <img src="docs/assets/readme/nav.svg" width="30" align="absmiddle" alt=""> **オンラインサービス**
 
 ### サービスを選択
 
@@ -102,7 +110,7 @@ Whisper、SimulStreaming、HF ASR は約 233 MB の CPU 拡張を共有します
 
 <a id="export"></a>
 
-## 06　履歴と書き出し
+## <img src="docs/assets/readme/credits.svg" width="30" align="absmiddle" alt=""> **履歴と書き出し**
 
 ### 編集用のタイムライン
 
@@ -120,7 +128,7 @@ Whisper、SimulStreaming、HF ASR は約 233 MB の CPU 拡張を共有します
 
 <a id="privacy"></a>
 
-## 07　データとプライバシー
+## <img src="docs/assets/readme/secure.svg" width="30" align="absmiddle" alt=""> **データとプライバシー**
 
 ### 外部へ送る内容
 
@@ -136,7 +144,7 @@ Whisper、SimulStreaming、HF ASR は約 233 MB の CPU 拡張を共有します
 
 <a id="help"></a>
 
-## 08　困ったとき
+## <img src="docs/assets/readme/agreement.svg" width="30" align="absmiddle" alt=""> **困ったとき**
 
 ### 字幕が出ない
 
@@ -152,7 +160,7 @@ Whisper、SimulStreaming、HF ASR は約 233 MB の CPU 拡張を共有します
 
 <a id="build"></a>
 
-## 09　ソースからビルド
+## <img src="docs/assets/readme/screen.svg" width="30" align="absmiddle" alt=""> **ソースからビルド**
 
 ### Windows x64 の準備
 
@@ -178,4 +186,25 @@ node tools/docs.cjs
 
 [上流オプション対応表（中国語）](UPSTREAM.md)
 
-[テスト結果](QA.md)　·　[セキュリティ](SECURITY.md)　·　[利用規約](TERMS.md)　·　[出典と謝辞](NOTICE.md)
+<a id="updates"></a>
+
+## <img src="docs/assets/readme/spark.svg" width="30" align="absmiddle" alt=""> **ソフトウェアの更新**
+
+### 初めて更新する場合
+
+v0.14.0 以前をお使いの場合は、更新機能を備えたポータブル版を一度手動で導入してください。「設定 → 更新履歴」で現在のバージョンと変更点を確認できます。
+
+### 更新の確認とダウンロード
+
+起動時と起動中は 6 時間ごとに GitHub を確認します。ログインは不要です。自動確認はオフにできます。Windows x64 版の ZIP が付いた新しい正式版があるときに通知します。
+
+### 旧版を残す
+
+通知から「更新版をダウンロード」を選びます。サイズと SHA-256 の照合後、保存先を開きます。アプリを終了し、別のフォルダーに展開してください。Data をバックアップしてから、必要な設定とモデルを移行します。旧版のフォルダーを残しておくと、問題が発生したときに元に戻せます。
+
+<p align="center">
+  <a href="README.ja.md"><img src="docs/assets/readme/home-ja.svg" width="140" alt="トップ"></a>
+  <a href="CHANGELOG.ja.md"><img src="docs/assets/readme/changes-ja.svg" width="140" alt="更新履歴"></a>
+</p>
+
+[利用規約](TERMS.md#ja)　·　[セキュリティ](SECURITY.md#ja)　·　[謝辞](NOTICE.md#ja)

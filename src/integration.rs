@@ -27,7 +27,7 @@ fn click_through_can_be_reversed() {
         let sub = window(true);
         let mut overlay = Overlay::new(sub, h);
         overlay.visible = true;
-        overlay.lines = ["Example".into(), "示例".into()];
+        overlay.lines = ["Example".into(), "示例".into(), String::new()];
         for pass in [false, true, false] {
             overlay.render(&json!({"passThrough":pass}));
             let style = GetWindowLongW(sub, GWL_EXSTYLE) as u32;
@@ -141,7 +141,8 @@ fn desktop_pipeline() {
                         println!("Frame to caption: {ms} ms");
                         let mut pairs = book.visible(3, true, false);
                         overlay.lines = pairs.pop().unwrap();
-                        assert!(overlay.lines[0].starts_with(&format!("[{ms} ms] ")));
+                        assert_eq!(overlay.lines[2], format!("{ms} ms"));
+                        assert_eq!(overlay.lines[0], event["a"]);
                         overlay.history = pairs;
                         overlay.visible = true;
                         overlay.render(&cfg);
@@ -210,6 +211,7 @@ fn tray_and_opacity() {
             book: Default::default(),
             backing_up: false,
             exporting: false,
+            updates: updates::State::default(),
             models: Default::default(),
         };
         assert!(app.tray.added);
@@ -285,7 +287,7 @@ fn tray_and_opacity() {
         assert!(only.bottom - only.top < single.bottom - single.top);
         std::fs::copy(".checks/overlay.bmp", ".checks/translation-only.bmp").unwrap();
         app.cfg["translationOnly"] = json!(false);
-        app.overlay.lines = ["Hi".into(), "你好".into()];
+        app.overlay.lines = ["Hi".into(), "你好".into(), "12 ms".into()];
         app.paint();
         let short = bounds(sub);
         assert!(short.right - short.left < single.right - single.left);
@@ -298,6 +300,7 @@ fn tray_and_opacity() {
         app.overlay.lines = [
             "The trail follows the river, past the old stone bridge.".into(),
             "沿着河边的小路走，就能看到那座老石桥。".into(),
+            "1245 ms".into(),
         ];
         app.cfg["motion"] = json!("fade");
         app.overlay.animate = true;
@@ -308,7 +311,7 @@ fn tray_and_opacity() {
         std::fs::copy(".checks/overlay.bmp", ".checks/wrapped.bmp").unwrap();
         std::thread::sleep(Duration::from_millis(210));
         app.overlay.frame();
-        app.overlay.lines = ["x".repeat(400), "走".repeat(200)];
+        app.overlay.lines = ["x".repeat(400), "走".repeat(200), "120 ms".into()];
         app.cfg["sizeB"] = json!(52);
         app.paint();
         assert!(app.overlay.pages > 1);

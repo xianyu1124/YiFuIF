@@ -7,6 +7,7 @@ mod overlay;
 mod session;
 mod settings;
 mod tray;
+mod updates;
 mod worker;
 
 use overlay::{bounds, Overlay};
@@ -165,6 +166,7 @@ fn panel(h: HWND, bus: Bus) -> wry::Result<WebView> {
                     data["kind"].as_str(),
                     Some(
                         "ready"
+                            | "updates"
                             | "toggle"
                             | "config"
                             | "file"
@@ -354,6 +356,7 @@ struct App {
     book: journal::Journal,
     backing_up: bool,
     exporting: bool,
+    updates: updates::State,
     models: models::State,
 }
 impl App {
@@ -420,7 +423,7 @@ impl App {
         } else if let Some(msg) = &self.latest {
             self.overlay.lines = journal::display(msg, latency, only);
         } else if self.job.is_some() && self.tab != "style" {
-            self.overlay.lines = [String::new(), String::new()];
+            self.overlay.lines = Default::default();
         } else {
             let samples = [
                 [
@@ -445,7 +448,7 @@ impl App {
                 ],
                 [
                     "The sun is setting behind the mountains.",
-                    "太阳正落向群山背后。",
+                    "太阳缓缓落到山后。",
                     "山の向こうに日が沈む。",
                 ],
             ];
@@ -457,7 +460,17 @@ impl App {
             };
             let from = column(&self.cfg["from"], 0);
             let to = column(&self.cfg["to"], 1);
-            let pair = |sample: &[&str; 3]| [sample[from].to_string(), sample[to].to_string()];
+            let pair = |sample: &[&str; 3]| {
+                [
+                    sample[from].to_string(),
+                    sample[to].to_string(),
+                    if latency {
+                        "281 ms".into()
+                    } else {
+                        String::new()
+                    },
+                ]
+            };
             self.overlay.history = samples[5 - count..4].iter().map(pair).collect();
             self.overlay.lines = pair(&samples[4]);
         }
@@ -525,6 +538,10 @@ impl App {
     }
     unsafe fn receive(&mut self, id: u64, msg: Value) {
         let kind = msg["kind"].as_str().unwrap_or_default();
+        if id == updates::EVENT {
+            self.update_result(msg);
+            return;
+        }
         if id == EXPORT_ID {
             self.exporting = false;
             self.post(msg);
@@ -642,10 +659,13 @@ impl App {
             }
         }
         match kind {
+            "updates" => self.update_action(&msg),
             "ready" => {
                 PANEL_READY.store(true, std::sync::atomic::Ordering::Release);
                 KillTimer(self.h, GUARD);
                 self.post(json!({"kind":"init","config":settings::public(&self.cfg),"books":settings::dictionaries(&self.cfg),"show":self.overlay.visible,"state":self.status,"latest":self.latest,"active":self.active,"tab":self.tab,"recent":self.book.recent,"offset":self.book.offset}));
+                self.update_action(&json!({"action":"view"}));
+                self.poll_updates();
                 self.profile_names();
                 self.scan_models();
                 self.post(journal::paths(&self.cfg));
@@ -982,6 +1002,7 @@ unsafe fn run() -> Result<(), String> {
         book: Default::default(),
         backing_up: false,
         exporting: false,
+        updates: updates::State::load(),
         models: Default::default(),
         status: json!({"kind":"state","text":"就绪","error":false,"running":false}),
     };
@@ -1072,6 +1093,7 @@ unsafe fn run() -> Result<(), String> {
                 app.note("控制面板初始化超时，请检查 WebView2 运行时", true);
             }
         } else if msg.hwnd == h && msg.message == WM_TIMER && msg.wParam == EXPIRY {
+            app.poll_updates();
             if data_dir().join("youtube.dat").is_file() {
                 app.post(session::info(&app.cfg));
             }
