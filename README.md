@@ -1,48 +1,69 @@
-<p align="center"><img src="docs/assets/cat.svg" width="60" height="60" alt="译浮if"></p>
+<p align="center">
+  <a href="README.md"><img src="docs/assets/readme/lang-zh-active.svg" width="91" alt="简体中文"></a>
+  <a href="README.en.md"><img src="docs/assets/readme/lang-en.svg" width="91" alt="English"></a>
+  <a href="README.ja.md"><img src="docs/assets/readme/lang-ja.svg" width="91" alt="日本語"></a>
+</p>
 
-<h1 align="center">译浮if · Windows 双语悬浮字幕</h1>
+<h1 align="center"><img src="docs/assets/readme/brand.svg" alt="译浮if" width="354"><br><strong>实时双语悬浮字幕</strong></h1>
 
-[简体中文](README.md)　·　[English](README.en.md)　·　[日本語](README.ja.md)
+<p align="center">看日语直播、听英语课程，原文和译文上下对照。下载对应模型后，断网也能用。</p>
 
-**v0.14.0　·　Windows x64　·　Rust / WebView2 / Python**
+<p align="center">
+  <a href="GUIDE.zh.md"><img src="docs/assets/readme/guide-zh.svg" width="140" alt="使用指南"></a>
+  <a href="GUIDE.zh.md#build"><img src="docs/assets/readme/build-zh.svg" width="140" alt="源码构建"></a>
+  <a href="GUIDE.zh.md#help"><img src="docs/assets/readme/help-zh.svg" width="140" alt="常见问题"></a>
+  <a href="QA.md"><img src="docs/assets/readme/qa-zh.svg" width="140" alt="测试报告"></a>
+</p>
 
-把直播、会议和视频里的对话，变成始终浮在窗口上方的双语字幕。按需下载语言模型，断网也能听译。
+<p align="center"><a href="GUIDE.zh.md#captions"><img src="docs/assets/cover-zh.png" alt="日语原文与中文字幕预览，点击查看字幕样式" width="886"></a></p>
 
-**[使用指南](GUIDE.zh.md)**　·　[从源码构建](GUIDE.zh.md#build)　·　[常见问题](GUIDE.zh.md#help)　·　[测试报告](QA.md)
+<p align="center"><strong>Windows x64</strong>　 ·　 v0.14.0</p>
 
-[![译浮if · Windows 双语悬浮字幕](docs/assets/cover-zh.png)](GUIDE.zh.md)
+## <img src="docs/assets/readme/start.svg" width="32" align="absmiddle" alt=""> **三步开始听译**
 
-## 快速开始
+1. **打开程序**　完整解压便携包，启动 **YiFuIF.exe**。仓库提供源码，需要自行构建时，点上方的「源码构建」。
+2. **选择音源和语言**　选「电脑声音」和「日语 → 简体中文」。保留内置 Tiny，按提示下载直译模型。
+3. **显示双语字幕**　点「开始翻译」，打开悬浮窗。滚轮向上回看，右键回到最新一句。
 
-此仓库提供源码。在 Windows x64 上按构建说明生成程序。已有便携包时，完整解压即可使用。
+## <img src="docs/assets/readme/nav.svg" width="32" align="absmiddle" alt=""> **按功能查找**
 
-1. **打开程序**　完整解压便携包，启动 YiFuIF.exe。使用源码时，请先按指南构建。
-2. **选择语言**　选择音源、原文和译文。保留内置 Tiny，按提示下载对应的直译模型。
-3. **显示字幕**　点「开始翻译」，打开悬浮窗。想调整字号或颜色，进入「字幕样式」。
+<p align="center">
+  <a href="GUIDE.zh.md#models"><img src="docs/assets/readme/models-zh.svg" width="244" alt="模型与 GPU · 离线模型与加速"></a>
+  <a href="GUIDE.zh.md#input"><img src="docs/assets/readme/input-zh.svg" width="244" alt="音源与断句 · 设备、直播与 VAD"></a>
+  <a href="GUIDE.zh.md#captions"><img src="docs/assets/readme/captions-zh.svg" width="244" alt="悬浮字幕 · 字体、配色与位置"></a>
+  <a href="GUIDE.zh.md#online"><img src="docs/assets/readme/online-zh.svg" width="244" alt="在线服务 · 接口、密钥与代理"></a>
+  <a href="GUIDE.zh.md#export"><img src="docs/assets/readme/export-zh.svg" width="244" alt="回看与导出 · 时间轴和聊天推送"></a>
+  <a href="GUIDE.zh.md#privacy"><img src="docs/assets/readme/privacy-zh.svg" width="244" alt="数据与隐私 · 会话、存储与日志"></a>
+</p>
 
-## 本次更新
+日中、日英支持双向离线直译，也支持英译中。每个方向独立保存词典。日中模型可选 OPUS-MT、M2M100 和 NLLB，其中 NLLB 仅限非商业研究。
 
-自定义语音断句和直播格式，选装原生 Whisper、SimulStreaming 或 HF ASR。在线接口支持密钥轮换和用量调试。实时 TXT 和聊天推送可分别开启。
+## <img src="docs/assets/readme/spark.svg" width="32" align="absmiddle" alt=""> **本次更新 · v0.14.0**
 
-| 快速导航 | 操作建议 |
-| --- | --- |
-| [选模型与 GPU](GUIDE.zh.md#models) | 日中、日英支持双向直译，另有英译中。每个方向有独立词典。日中可选 OPUS-MT、M2M100 或 NLLB。NLLB 仅限非商业研究。首次下载需要网络。 |
-| [音源与断句](GUIDE.zh.md#input) | 「音频与断句」分别记住播放与输入设备。换耳机后先刷新设备。处理文件时在首页选本地文件，录音和系统通知可能包含他人信息，请先确认权限。 |
-| [调整悬浮字幕](GUIDE.zh.md#captions) | 在「字幕样式」预览 1–5 组字幕，分别设置原文和译文的字体、颜色及对齐。长句自动换行，可调背景透明度。拖到屏幕或窗口边缘即可吸附。 |
-| [配置在线服务](GUIDE.zh.md#online) | 「识别与 GPU」配置语音转写，「翻译服务」配置文本。选择官方接口或填写兼容服务的 HTTPS 基础地址，本机回环也支持 HTTP。点「获取模型列表」或输入模型 ID。 |
-| [回看与导出](GUIDE.zh.md#export) | 「记录 → 导出字幕与文本」可选原文、译文或双语。剪辑用 SRT，网页用 VTT，纯正文用 TXT。「实时输出」可在采集时同步写 TXT，同名文件另存。 |
-| [数据与隐私](GUIDE.zh.md#privacy) | 本地识别和离线翻译可以在模型备齐后断网使用。在线转写会发送音频，在线翻译会发送文字、提示词和选定上下文。网页上的预览使用固定例句，不访问麦克风。 |
+- **音频与断句**　自定义停顿和语音检测阈值，查询直播可用的音频格式。
+- **识别与翻译**　按需安装 Whisper、SimulStreaming 或 HF ASR。在线服务支持密钥轮换和用量查看。
+- **输出与分享**　实时写入 TXT，或导出带时间轴的 SRT、VTT。聊天推送默认关闭。
 
-## 截图与文档
+## <img src="docs/assets/readme/screen.svg" width="32" align="absmiddle" alt=""> **字幕样式与记录**
 
-| 调整悬浮字幕 | 回看与导出 |
-| --- | --- |
-| ![调整悬浮字幕](docs/assets/style.png) | ![回看与导出](docs/assets/logs.png) |
+| 悬浮字幕 | 回看与导出 |
+| :---: | :---: |
+| [![悬浮字幕](docs/assets/style.png)](GUIDE.zh.md#captions) | [![回看与导出](docs/assets/logs.png)](GUIDE.zh.md#export) |
 
-将仓库下载到本机后，打开 [交互介绍页](docs/index.html) 或 [可搜索指南](docs/guide.html)。在 GitHub 内直接阅读 [文字版指南](GUIDE.zh.md)。
+在「字幕样式」预览字体、颜色和位置。选择「仅显示译文」后，记录仍保留双语和时间轴。使用云端服务或推送前，请核对数据去向与分享权限。
 
-## 来源与鸣谢
+下载源码后，在本机打开 [交互介绍页](docs/index.html) 或 [可搜索指南](docs/guide.html)。在线阅读请点页首的「使用指南」。
 
-基于 [ionic-bond/stream-translator-gpt](https://github.com/ionic-bond/stream-translator-gpt/tree/4729ff87a3742c657fb122cb11e67ae8f4c0b964)　·　[Apache-2.0](LICENSE)　·　[MIT](engine/stream_translator_gpt/LICENSE)
+## <img src="docs/assets/readme/credits.svg" width="32" align="absmiddle" alt=""> **许可与鸣谢**
 
-[测试报告](QA.md)　·　[安全反馈](SECURITY.md)　·　[使用协议](TERMS.md)　·　[来源与鸣谢](NOTICE.md)
+基于 [ionic-bond/stream-translator-gpt](https://github.com/ionic-bond/stream-translator-gpt/tree/4729ff87a3742c657fb122cb11e67ae8f4c0b964)
+
+Rust / WebView2 / Python
+
+[Apache-2.0](LICENSE)　·　[MIT](engine/stream_translator_gpt/LICENSE)
+
+<p align="center">
+  <a href="TERMS.md"><img src="docs/assets/readme/agreement.svg" width="22" align="absmiddle" alt=""> <strong>使用协议</strong></a>
+  <a href="SECURITY.md"><img src="docs/assets/readme/secure.svg" width="22" align="absmiddle" alt=""> <strong>安全反馈</strong></a>
+  <a href="NOTICE.md"><img src="docs/assets/readme/credits.svg" width="22" align="absmiddle" alt=""> <strong>项目鸣谢</strong></a>
+</p>

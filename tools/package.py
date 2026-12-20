@@ -111,6 +111,15 @@ SITE_FILES = ['docs/'+name for name in ('index.html','guide.html','site.js','gui
 SITE_FILES += ['docs/assets/'+name for name in ('cat.svg','lake.svg','cover-zh.png','cover-en.png','cover-ja.png','logs.png','style.png')]
 
 
+# Keep the README navigation available offline. Never glob an unreviewed asset directory.
+README_ICONS = ('brand','start','nav','screen','credits','spark','agreement','secure')
+README_LINKS = ('guide','build','help','qa','models','input','captions','online','export','privacy')
+SITE_FILES += [f'docs/assets/readme/{name}.svg' for name in README_ICONS]
+for language in ('zh','en','ja'):
+    SITE_FILES += [f'docs/assets/readme/{key}-{language}.svg' for key in README_LINKS]
+    SITE_FILES += [f'docs/assets/readme/lang-{language}{state}.svg' for state in ('','-active')]
+
+
 def archive():
     target=OUT.with_suffix('.zip')
     icon=icon_path()

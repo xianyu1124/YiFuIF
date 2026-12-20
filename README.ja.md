@@ -1,48 +1,69 @@
-<p align="center"><img src="docs/assets/cat.svg" width="60" height="60" alt="译浮if"></p>
+<p align="center">
+  <a href="README.md"><img src="docs/assets/readme/lang-zh.svg" width="91" alt="简体中文"></a>
+  <a href="README.en.md"><img src="docs/assets/readme/lang-en.svg" width="91" alt="English"></a>
+  <a href="README.ja.md"><img src="docs/assets/readme/lang-ja-active.svg" width="91" alt="日本語"></a>
+</p>
 
-<h1 align="center">译浮if · Windows の二言語字幕</h1>
+<h1 align="center"><img src="docs/assets/readme/brand.svg" alt="译浮if" width="354"><br><strong>二言語の同時字幕</strong></h1>
 
-[简体中文](README.md)　·　[English](README.en.md)　·　[日本語](README.ja.md)
+<p align="center">動画や配信の原文と訳文を上下に表示。モデルを取得するとオフラインでも使えます。</p>
 
-**v0.14.0　·　Windows x64　·　Rust / WebView2 / Python**
+<p align="center">
+  <a href="GUIDE.ja.md"><img src="docs/assets/readme/guide-ja.svg" width="140" alt="使い方"></a>
+  <a href="GUIDE.ja.md#build"><img src="docs/assets/readme/build-ja.svg" width="140" alt="ビルド"></a>
+  <a href="GUIDE.ja.md#help"><img src="docs/assets/readme/help-ja.svg" width="140" alt="よくある質問"></a>
+  <a href="QA.md"><img src="docs/assets/readme/qa-ja.svg" width="140" alt="テスト結果"></a>
+</p>
 
-動画や配信、通話の音声を、原文と訳文の二段字幕で表示。必要なモデルを取得すれば、オフラインでも使えます。
+<p align="center"><a href="GUIDE.ja.md#captions"><img src="docs/assets/cover-ja.png" alt="英語と日本語の字幕サンプル。字幕スタイルを開く" width="886"></a></p>
 
-**[使い方](GUIDE.ja.md)**　·　[ソースからビルド](GUIDE.ja.md#build)　·　[困ったとき](GUIDE.ja.md#help)　·　[テスト結果](QA.md)
+<p align="center"><strong>Windows x64</strong>　 ·　 v0.14.0</p>
 
-[![译浮if · Windows の二言語字幕](docs/assets/cover-ja.png)](GUIDE.ja.md)
+## <img src="docs/assets/readme/start.svg" width="32" align="absmiddle" alt=""> **3 ステップで始める**
 
-## 使い始める
+1. **アプリを起動**　ポータブル版をすべて展開し、**YiFuIF.exe** を起動します。ソースから作成する場合は上の「ビルド」を開きます。
+2. **音源と言語を選択**　PC の音声と「英語 → 日本語」を選びます。内蔵の Tiny のまま直訳モデルを取得します。
+3. **字幕を表示**　翻訳を開始して字幕ウィンドウを表示します。上にスクロールすると履歴へ、右クリックで最新へ戻ります。
 
-このリポジトリはソース版です。Windows x64 のビルド手順からアプリを作成できます。ポータブル版をお持ちの場合はすべて展開してください。
+## <img src="docs/assets/readme/nav.svg" width="32" align="absmiddle" alt=""> **機能から探す**
 
-1. **アプリを開く**　すべて展開して YiFuIF.exe を起動します。ソース版は先にビルドしてください。
-2. **言語を選ぶ**　音源と言語を選択します。内蔵の Tiny のまま、案内に沿って直訳モデルを取得します。
-3. **字幕を表示**　翻訳を開始し、字幕ウィンドウを表示します。色と文字サイズは字幕スタイルで変更できます。
+<p align="center">
+  <a href="GUIDE.ja.md#models"><img src="docs/assets/readme/models-ja.svg" width="244" alt="モデルと GPU · オフラインと高速化"></a>
+  <a href="GUIDE.ja.md#input"><img src="docs/assets/readme/input-ja.svg" width="244" alt="音源と区切り · 機器・配信・VAD"></a>
+  <a href="GUIDE.ja.md#captions"><img src="docs/assets/readme/captions-ja.svg" width="244" alt="字幕スタイル · 書体・色・位置"></a>
+  <a href="GUIDE.ja.md#online"><img src="docs/assets/readme/online-ja.svg" width="244" alt="オンライン設定 · API・キー・プロキシ"></a>
+  <a href="GUIDE.ja.md#export"><img src="docs/assets/readme/export-ja.svg" width="244" alt="履歴と出力 · 時間軸と外部送信"></a>
+  <a href="GUIDE.ja.md#privacy"><img src="docs/assets/readme/privacy-ja.svg" width="244" alt="データと保護 · セッション・保存・ログ"></a>
+</p>
 
-## 今回の更新
+日中と日英の双方向、英語から中国語へのオフライン翻訳に対応します。用語集は方向ごとに保存します。日中では OPUS-MT、M2M100、NLLB を選択でき、NLLB は非商用研究に限ります。
 
-音声の区切りと配信形式を調整できます。Whisper、SimulStreaming、HF ASR は必要に応じて導入します。API キーの切り替え、使用量の確認、リアルタイム TXT と外部送信にも対応します。
+## <img src="docs/assets/readme/spark.svg" width="32" align="absmiddle" alt=""> **今回の更新 · v0.14.0**
 
-| 目的から探す | 使い方 |
-| --- | --- |
-| [モデルと GPU](GUIDE.ja.md#models) | 日中・日英の双方向と英中に対応します。初回ダウンロード後はオフラインで利用でき、方向ごとに辞書を持てます。日中は OPUS-MT、M2M100、NLLB から選択できます。NLLB は非商用研究に限ります。 |
-| [音源と区切り](GUIDE.ja.md#input) | 再生機器とマイクは個別に記憶します。ヘッドセットを替えたら一覧を更新してください。録音の処理にはローカルファイルを選び、PC 音声を取り込む際は許可を確認し不要な通知を切ってください。 |
-| [字幕の見た目](GUIDE.ja.md#captions) | 1〜5 組の字幕をプレビューし、原文と訳文の書体、色、配置を別々に調整します。長文は折り返します。背景の不透明度を選び、画面やウィンドウの端にドラッグして吸着させます。 |
-| [オンラインサービス](GUIDE.ja.md#online) | 「認識と GPU」で文字起こし、「翻訳サービス」でテキスト翻訳を設定します。公式サービスか HTTPS のベース URL を指定し、一覧からモデルを選ぶか ID を入力します。ローカルループバックは HTTP も使えます。 |
-| [履歴と書き出し](GUIDE.ja.md#export) | 「履歴」の書き出しで原文、訳文、両方から選べます。編集には SRT、Web には VTT、テキストには TXT を使います。リアルタイム TXT は既存のファイルを上書きしません。 |
-| [データとプライバシー](GUIDE.ja.md#privacy) | モデルの取得後はローカル認識と翻訳をオフラインで使えます。クラウド認識は音声を、翻訳は文章・指示・選択した文脈を送信します。紹介ページの例文にマイクは使いません。 |
+- **音声入力**　無音の長さと音声検出のしきい値を調整し、配信で利用できる音声形式を確認できます。
+- **認識と翻訳**　Whisper、SimulStreaming、HF ASR を追加できます。API キーの切り替えや使用量の確認にも対応します。
+- **出力と共有**　リアルタイムの TXT 保存と時刻付き SRT・VTT 出力に対応します。外部送信は既定でオフです。
 
-## 画面とドキュメント
+## <img src="docs/assets/readme/screen.svg" width="32" align="absmiddle" alt=""> **字幕と履歴**
 
-| 字幕の見た目 | 履歴と書き出し |
-| --- | --- |
-| ![字幕の見た目](docs/assets/style.png) | ![履歴と書き出し](docs/assets/logs.png) |
+| 字幕スタイル | 履歴と出力 |
+| :---: | :---: |
+| [![字幕スタイル](docs/assets/style.png)](GUIDE.ja.md#captions) | [![履歴と出力](docs/assets/logs.png)](GUIDE.ja.md#export) |
 
-リポジトリを取得後、[製品紹介](docs/index.html) と [検索できるガイド](docs/guide.html) をローカルで開けます。GitHub 上では [テキスト版](GUIDE.ja.md) をご覧ください。
+字幕の書体、配色、配置をプレビューできます。訳文のみを表示しても、履歴には原文と時刻が残ります。クラウドや外部送信の利用前に送信先と許可をご確認ください。
 
-## 出典と謝辞
+ソースの取得後、[製品紹介](docs/index.html) と [検索できるガイド](docs/guide.html) をローカルで開けます。GitHub 上では「使い方」からご覧ください。
 
-ベースプロジェクト [ionic-bond/stream-translator-gpt](https://github.com/ionic-bond/stream-translator-gpt/tree/4729ff87a3742c657fb122cb11e67ae8f4c0b964)　·　[Apache-2.0](LICENSE)　·　[MIT](engine/stream_translator_gpt/LICENSE)
+## <img src="docs/assets/readme/credits.svg" width="32" align="absmiddle" alt=""> **ライセンスと謝辞**
 
-[テスト結果](QA.md)　·　[セキュリティ](SECURITY.md)　·　[利用規約](TERMS.md)　·　[出典と謝辞](NOTICE.md)
+ベースプロジェクト [ionic-bond/stream-translator-gpt](https://github.com/ionic-bond/stream-translator-gpt/tree/4729ff87a3742c657fb122cb11e67ae8f4c0b964)
+
+Rust / WebView2 / Python
+
+[Apache-2.0](LICENSE)　·　[MIT](engine/stream_translator_gpt/LICENSE)
+
+<p align="center">
+  <a href="TERMS.md"><img src="docs/assets/readme/agreement.svg" width="22" align="absmiddle" alt=""> <strong>利用規約</strong></a>
+  <a href="SECURITY.md"><img src="docs/assets/readme/secure.svg" width="22" align="absmiddle" alt=""> <strong>セキュリティ</strong></a>
+  <a href="NOTICE.md"><img src="docs/assets/readme/credits.svg" width="22" align="absmiddle" alt=""> <strong>謝辞</strong></a>
+</p>

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="258" height="86" viewBox="0 0 258 86" font-family="Segoe UI,Microsoft YaHei UI,Microsoft YaHei,PingFang SC,Hiragino Sans,Yu Gothic UI,Noto Sans CJK SC,sans-serif">
+<style>@media (prefers-color-scheme:dark){rect{fill:#142e4a;stroke:#30577f}rect+rect{fill:#234971;stroke:none}text{fill:#e2f0ff}text+text{fill:#bcd1e8}path{stroke:#85baff}}</style><rect x="1" y="3" width="256" height="80" rx="16" fill="#f6faff" stroke="#c8ddf5" stroke-width="1.3"/>
+<rect x="14" y="22" width="42" height="42" rx="13" fill="#e1eeff"/><path transform="translate(23 31) scale(1.0000)" fill="none" stroke="#145fb9" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M8 7V2m8 5V2m-12 5h16m-14 0v4a6 6 0 0 0 12 0V7m-6 10v5"/>
+<text x="68" y="39" font-size="17" font-weight="750" fill="#172f50">Online services</text><text x="68" y="60" font-size="13" fill="#456183">APIs, keys and proxies</text>
+<path d="M230 30h11m-5-5 5 5-5 5" stroke="#2b69ae" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-width="1.6"/>
+</svg>

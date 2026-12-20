@@ -1,48 +1,69 @@
-<p align="center"><img src="docs/assets/cat.svg" width="60" height="60" alt="译浮if"></p>
+<p align="center">
+  <a href="README.md"><img src="docs/assets/readme/lang-zh.svg" width="91" alt="简体中文"></a>
+  <a href="README.en.md"><img src="docs/assets/readme/lang-en-active.svg" width="91" alt="English"></a>
+  <a href="README.ja.md"><img src="docs/assets/readme/lang-ja.svg" width="91" alt="日本語"></a>
+</p>
 
-<h1 align="center">译浮if · Floating captions for Windows</h1>
+<h1 align="center"><img src="docs/assets/readme/brand.svg" alt="译浮if" width="354"><br><strong>Bilingual captions</strong></h1>
 
-[简体中文](README.md)　·　[English](README.en.md)　·　[日本語](README.ja.md)
+<p align="center">Follow live speech alongside its translation. Install a language pair once and use it offline.</p>
 
-**v0.14.0　·　Windows x64　·　Rust / WebView2 / Python**
+<p align="center">
+  <a href="GUIDE.en.md"><img src="docs/assets/readme/guide-en.svg" width="140" alt="User guide"></a>
+  <a href="GUIDE.en.md#build"><img src="docs/assets/readme/build-en.svg" width="140" alt="Build"></a>
+  <a href="GUIDE.en.md#help"><img src="docs/assets/readme/help-en.svg" width="140" alt="Help"></a>
+  <a href="QA.md"><img src="docs/assets/readme/qa-en.svg" width="140" alt="QA report"></a>
+</p>
 
-Read speech and translation together over videos, streams and calls on Windows. Download a language pair once and use it offline.
+<p align="center"><a href="GUIDE.en.md#captions"><img src="docs/assets/cover-en.png" alt="Japanese and English captions. Open caption settings." width="886"></a></p>
 
-**[User guide](GUIDE.en.md)**　·　[Build from source](GUIDE.en.md#build)　·　[Troubleshooting](GUIDE.en.md#help)　·　[QA report](QA.md)
+<p align="center"><strong>Windows x64</strong>　 ·　 v0.14.0</p>
 
-[![译浮if · Floating captions for Windows](docs/assets/cover-en.png)](GUIDE.en.md)
+## <img src="docs/assets/readme/start.svg" width="32" align="absmiddle" alt=""> **Start in three steps**
 
-## Get started
+1. **Launch the app**　Extract the portable folder and run **YiFuIF.exe**. If you have the source, use **Build** above.
+2. **Choose audio and languages**　Select computer audio and Japanese → English. Keep Tiny and download the suggested translation model.
+3. **Show captions**　Start translation and show the overlay. Scroll up to review a line and right-click to return to live captions.
 
-This repository contains source. Follow the Windows build guide to create the app. If you already have a portable package, extract the entire folder.
+## <img src="docs/assets/readme/nav.svg" width="32" align="absmiddle" alt=""> **Explore the guide**
 
-1. **Open the app**　Extract the portable folder and launch YiFuIF.exe. If using source, follow the build guide first.
-2. **Pick a direction**　Select the audio source and language pair. Keep Tiny and download the suggested translation model.
-3. **Show captions**　Start translation and show the overlay. Adjust color and text size in Caption style.
+<p align="center">
+  <a href="GUIDE.en.md#models"><img src="docs/assets/readme/models-en.svg" width="244" alt="Models &amp; GPU · Offline models and CUDA"></a>
+  <a href="GUIDE.en.md#input"><img src="docs/assets/readme/input-en.svg" width="244" alt="Audio input · Devices, streams and VAD"></a>
+  <a href="GUIDE.en.md#captions"><img src="docs/assets/readme/captions-en.svg" width="244" alt="Caption style · Fonts, color and position"></a>
+  <a href="GUIDE.en.md#online"><img src="docs/assets/readme/online-en.svg" width="244" alt="Online services · APIs, keys and proxies"></a>
+  <a href="GUIDE.en.md#export"><img src="docs/assets/readme/export-en.svg" width="244" alt="History &amp; export · Timed files and chat"></a>
+  <a href="GUIDE.en.md#privacy"><img src="docs/assets/readme/privacy-en.svg" width="244" alt="Data &amp; privacy · Sessions, storage and logs"></a>
+</p>
 
-## What’s new
+Translate Japanese ↔ Chinese, Japanese ↔ English and English → Chinese offline. Each direction has its own glossary. For Japanese ↔ Chinese, choose OPUS-MT, M2M100 or NLLB. NLLB is for noncommercial research only.
 
-Fine-tune speech segmentation and stream formats. Add Whisper, SimulStreaming or HF ASR on demand. Rotate API keys, inspect usage and optionally write live TXT or deliver captions to chat.
+## <img src="docs/assets/readme/spark.svg" width="32" align="absmiddle" alt=""> **What’s new · v0.14.0**
 
-| Jump to a topic | How to use it |
-| --- | --- |
-| [Models and GPU](GUIDE.en.md#models) | Japanese ↔ Chinese, Japanese ↔ English and English → Chinese work offline once installed. Each direction has a glossary. For Japanese ↔ Chinese choose OPUS-MT, M2M100 or NLLB. NLLB is for noncommercial research only. |
-| [Audio and segmentation](GUIDE.en.md#input) | Audio settings remember playback and microphone devices separately. Refresh the list after switching headsets. Choose Local file for recordings. Check permissions and mute unrelated notifications when capturing system audio. |
-| [Style the overlay](GUIDE.en.md#captions) | Preview one to five caption pairs. Set fonts, colors and alignment separately, then adjust background opacity. Long text wraps. Drag near a screen or window edge to snap. |
-| [Online services](GUIDE.en.md#online) | Configure transcription under Speech & GPU and text under Translation. Use the official service or an HTTPS base URL. Loopback services may use HTTP. Fetch the model list or enter its ID. |
-| [History and export](GUIDE.en.md#export) | Open History and choose source, translation or both. Export SRT for editing, VTT for the web or TXT for plain text. Live TXT can also be written during capture without overwriting files. |
-| [Data and privacy](GUIDE.en.md#privacy) | With weights installed, local recognition and translation can run offline. Cloud transcription sends audio. Cloud translation sends text, prompts and selected context. The website preview uses sample sentences and never accesses the microphone. |
+- **Audio**　Adjust pause length and voice detection, or list audio formats available for a stream.
+- **Recognition**　Add Whisper, SimulStreaming or HF ASR on demand. Rotate API keys and view token usage.
+- **Export**　Write live TXT or export SRT and VTT with timestamps. Chat delivery is off by default.
 
-## Screenshots and documentation
+## <img src="docs/assets/readme/screen.svg" width="32" align="absmiddle" alt=""> **Captions and history**
 
-| Style the overlay | History and export |
-| --- | --- |
-| ![Style the overlay](docs/assets/style.png) | ![History and export](docs/assets/logs.png) |
+| Caption style | History & export |
+| :---: | :---: |
+| [![Caption style](docs/assets/style.png)](GUIDE.en.md#captions) | [![History & export](docs/assets/logs.png)](GUIDE.en.md#export) |
 
-After downloading the source, open the [interactive overview](docs/index.html) or [searchable guide](docs/guide.html) locally. On GitHub, read the [text guide](GUIDE.en.md).
+Preview fonts, color and alignment in Caption style. Translation-only mode preserves timed bilingual history. Check permissions and where your data goes before enabling cloud services or chat delivery.
 
-## Credits
+Open the [interactive overview](docs/index.html) or [searchable guide](docs/guide.html) locally after downloading the source. On GitHub, use the **User guide** button above.
 
-Based on [ionic-bond/stream-translator-gpt](https://github.com/ionic-bond/stream-translator-gpt/tree/4729ff87a3742c657fb122cb11e67ae8f4c0b964)　·　[Apache-2.0](LICENSE)　·　[MIT](engine/stream_translator_gpt/LICENSE)
+## <img src="docs/assets/readme/credits.svg" width="32" align="absmiddle" alt=""> **Licenses and credits**
 
-[QA report](QA.md)　·　[Security](SECURITY.md)　·　[Terms](TERMS.md)　·　[Credits](NOTICE.md)
+Based on [ionic-bond/stream-translator-gpt](https://github.com/ionic-bond/stream-translator-gpt/tree/4729ff87a3742c657fb122cb11e67ae8f4c0b964)
+
+Rust / WebView2 / Python
+
+[Apache-2.0](LICENSE)　·　[MIT](engine/stream_translator_gpt/LICENSE)
+
+<p align="center">
+  <a href="TERMS.md"><img src="docs/assets/readme/agreement.svg" width="22" align="absmiddle" alt=""> <strong>Terms</strong></a>
+  <a href="SECURITY.md"><img src="docs/assets/readme/secure.svg" width="22" align="absmiddle" alt=""> <strong>Security</strong></a>
+  <a href="NOTICE.md"><img src="docs/assets/readme/credits.svg" width="22" align="absmiddle" alt=""> <strong>Credits</strong></a>
+</p>
