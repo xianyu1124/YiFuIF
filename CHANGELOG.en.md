@@ -14,6 +14,13 @@
 
 The first stable release is v0.1.0.
 
+## <img src="docs/assets/readme/spark.svg" width="30" align="absmiddle" alt=""> **v0.3.0**
+
+- Live captions show the original first, then the translation. Local Faster-Whisper revises drafts as you speak. Captions scroll at the row limit, with separate recognition and total processing times.
+- Smoother text edges, a redesigned subtitle menu and compact navigation. Minimizing keeps your page open. Closing the window offers a choice between minimizing and quitting.
+- Custom recognition mode, searchable menus and model guidance with ratings and estimated resource needs. Translation keys rotate automatically and fail over when rejected or rate-limited.
+- Changing the download folder moves installed models. For manual installation, extract the Portable archive and open the YiFuIF folder.
+
 ## <img src="docs/assets/readme/spark.svg" width="30" align="absmiddle" alt=""> **v0.2.2**
 
 - Fixed a connection issue with long-running YouTube streams that have large playlists.

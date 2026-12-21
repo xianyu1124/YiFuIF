@@ -567,6 +567,43 @@ const html=read('index.html').replace('<!--ICON-->',read('icon.svg')).replace('/
  assert.equal(await p.evaluate(()=>cfg.pairs),10);
  await click('#reset');
  assert.deepEqual(await p.evaluate(()=>[cfg.pairs,cfg.boldA,cfg.boldB]),[1,false,true]);
+ // Do not commit interim ASR text, even when translations arrive late.
+ await p.evaluate(()=>{
+  chooseTab('main');Object.assign(cfg,{asr:'local',mode:'medium',pairs:2,service:'local',translationOnly:false});
+  receive({kind:'newSession'});receive({kind:'state',text:'',running:true});
+  receive({kind:'partial',a:'draft',seq:0,draft:true});
+  receive({kind:'partial',a:'one',seq:0,draft:false});
+  receive({kind:'partial',a:'two',seq:1,draft:false});
+ });
+ assert.equal(await p.locator('[data-choice=mode] [data-val=custom]').getAttribute('aria-pressed'),'true');
+ assert.deepEqual(await p.locator('.lineA').allTextContents(),['one','two']);
+ assert.equal(await p.evaluate(()=>recent.length),0);
+ await p.evaluate(()=>{
+  receive({kind:'caption',a:'one',b:'I',seq:0});
+  receive({kind:'caption',a:'two',b:'II',seq:1});
+  receive({kind:'partial',a:'three',seq:2,draft:true})
+ });
+ assert.deepEqual(await p.locator('.lineA').allTextContents(),['two','three']);
+ assert.equal(await p.evaluate(()=>recent.length),2);
+ await p.evaluate(()=>receive({kind:'partial',seq:2,discard:true}));
+ assert.deepEqual(await p.locator('.lineB').allTextContents(),['I','II']);
+ await p.setViewportSize({width:375,height:660});
+ assert.equal(await p.locator('nav button i:visible').count(),4);
+ assert.equal(await p.locator('nav button span:visible').count(),0);
+ await p.evaluate(()=>receive({kind:'askClose'}));
+ assert.ok(await p.locator('#closeApp').isVisible());
+ await click('#closeApp [value=minimize]');
+ await p.waitForFunction(()=>actions.at(-1).kind==='minimize');
+ await p.setViewportSize({width:900,height:720});
+ await p.evaluate(()=>{chooseTab('engine');section('models')});
+ await click('select[data-key=mode]');
+ await p.locator('#choiceSearch input').fill('lrgv3');
+ await p.keyboard.press('Enter');
+ assert.equal(await p.evaluate(()=>cfg.mode),'large-v3');
+ await click('select[data-key=mode]');
+ await p.locator('#choiceSearch input').fill('my-ASR-model');
+ await p.keyboard.press('Enter');
+ assert.deepEqual(await p.evaluate(()=>[cfg.asr,cfg.speechModel]),['speech','my-ASR-model']);
  console.log('Layouts',count,'errors',errors.length,JSON.stringify(errors.slice(0,15)),'untranslated',Array.from(leaks).slice(0,20));
  fs.writeFileSync(out+'/issues.json',JSON.stringify(errors,null,2));
  assert.equal(errors.length,0);

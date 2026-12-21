@@ -220,6 +220,7 @@ fn tray_and_opacity() {
         let mut app = App {
             h,
             ui: None,
+            minimized: false,
             bus,
             job: None,
             id: 0,
@@ -229,6 +230,7 @@ fn tray_and_opacity() {
             preview_example: None,
             status: json!({}),
             latest: None,
+            pending_lines: Vec::new(),
             active: Value::Null,
             dirty: false,
             tray: tray::Tray::new(h),
@@ -425,7 +427,7 @@ fn tray_and_opacity() {
         app.sync_view().unwrap();
         assert_eq!(IsWindowVisible(h), 0);
         assert_ne!(IsWindowVisible(sub), 0);
-        assert!(app.ui.is_none());
+        assert!(app.ui.is_some() && app.minimized);
         assert!(tray::dispatch(h, WM_APP + 28, NIN_SELECT_TEST));
         let mut msg = MSG::default();
         let mut opened = false;
@@ -437,12 +439,12 @@ fn tray_and_opacity() {
         }
         assert!(opened);
         app.sync_view().unwrap();
-        assert!(app.ui.is_some() && IsWindowVisible(h) != 0 && IsIconic(h) == 0);
+        assert!(app.ui.is_some() && !app.minimized && IsWindowVisible(h) != 0 && IsIconic(h) == 0);
         app.cfg["tray"] = json!(false);
         ShowWindow(h, SW_MINIMIZE);
         app.sync_view().unwrap();
         assert_ne!(IsWindowVisible(h), 0);
-        assert!(app.ui.is_none());
+        assert!(app.ui.is_some());
         drop(app);
         DestroyWindow(sub);
         DestroyWindow(h);

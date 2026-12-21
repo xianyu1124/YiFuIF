@@ -17,7 +17,7 @@
 
 <p align="center"><a href="GUIDE.en.md#captions"><img src="docs/assets/cover-en.png" alt="Japanese and English captions. Open caption settings." width="886"></a></p>
 
-<p align="center"><strong>Windows x64</strong>　 ·　 v0.2.2</p>
+<p align="center"><strong>Windows x64</strong>　 ·　 v0.3.0</p>
 
 **Upgrading from v0.1.0?**　[Install this release manually](GUIDE.en.md#updates). For future releases, use Settings → Software updates.
 
@@ -40,11 +40,12 @@
 
 Offline translation works in both directions between Japanese and Chinese and between Japanese and English. You can also translate English into Chinese. Each direction has its own glossary. For Japanese and Chinese, choose OPUS-MT, M2M100 or NLLB. NLLB is restricted to noncommercial research.
 
-## <img src="docs/assets/readme/spark.svg" width="32" align="absmiddle" alt=""> **What’s new · v0.2.2**
+## <img src="docs/assets/readme/spark.svg" width="32" align="absmiddle" alt=""> **What’s new · v0.3.0**
 
-- Fixed a connection issue with long-running YouTube streams that have large playlists.
-- After a network interruption or a temporary proxy error, the app reuses the audio URL when it is still valid to speed up reconnection.
-- GPU warmup now overlaps with stream setup to reduce the wait for the first caption. When audio stops, the app finishes processing the last speech segment and keeps caption timestamps aligned across reconnections.
+- Live captions show the original first, then the translation. Local Faster-Whisper revises drafts as you speak. Captions scroll at the row limit, with separate recognition and total processing times.
+- Smoother text edges, a redesigned subtitle menu and compact navigation. Minimizing keeps your page open. Closing the window offers a choice between minimizing and quitting.
+- Custom recognition mode, searchable menus and model guidance with ratings and estimated resource needs. Translation keys rotate automatically and fail over when rejected or rate-limited.
+- Changing the download folder moves installed models. For manual installation, extract the Portable archive and open the YiFuIF folder.
 
 <p align="center">
   <a href="CHANGELOG.en.md"><img src="docs/assets/readme/changes-en.svg" width="140" alt="Changelog"></a>

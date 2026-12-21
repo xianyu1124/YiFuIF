@@ -1133,3 +1133,53 @@ main:has(#style:not([hidden])){scroll-padding-top:clamp(210px,32vh,300px)}
 .moveStatus[hidden],.moveStatus progress[hidden]{display:none}
 .moveStatus progress::-webkit-progress-bar{background:#d4e6fb;border-radius:5px}
 .moveStatus progress::-webkit-progress-value{background:#2674d3;border-radius:5px}
+
+/* Shared navigation, disclosure rows and search surfaces */
+header{border-bottom:1px solid #d9e5f4;background:#f5f9ff;gap:12px}
+header nav{align-self:center;border:1px solid #dae6f6;background:#eaf1fb;border-radius:15px;padding:4px;gap:3px;height:auto}
+header nav button{min-height:36px;border-radius:11px;color:#435e81;gap:6px;padding:5px 10px}
+header nav button i{display:inline-flex;flex:none}
+header nav button[aria-pressed=true]{background:#fff;color:#1456a8;box-shadow:0 1px 5px #25599522}
+#main [data-choice=mode]{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+#main [data-choice=mode] button{min-width:0;grid-column:auto;padding-inline:4px;overflow-wrap:anywhere}
+#main #modeHint{overflow-wrap:anywhere;white-space:normal;max-height:4.6em;line-height:1.4}
+#engine #settingsContent details>summary,#records details>summary,#engine details>summary{
+ font-size:14px;font-weight:650;line-height:1.5;color:#205799;padding:11px 12px;
+ background:#eef5fe;border-radius:11px;min-height:44px;cursor:pointer;overflow-wrap:anywhere
+}
+#engine details>summary:hover,#records details>summary:hover{background:#e4f0ff}
+#engine details[open]>summary,#records details[open]>summary{margin-bottom:10px;color:#174e93}
+#choiceSearch:popover-open{display:flex;flex-direction:column;overflow:hidden;padding:7px;gap:5px}
+#choiceSearch input{width:100%;min-height:38px;flex:none;background:#f5f9ff}
+#choiceOptions{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;min-height:0;line-height:1.5;color:var(--ink)}
+#choiceOptions [role=option]{font-size:14px;outline-offset:-2px}
+#sample.withMs{grid-template-columns:minmax(40px,max-content) minmax(0,1fr) 0;padding-inline:9px}
+#sample .latencyValue{font-size:12px;line-height:1.25;text-align:center;padding-right:8px}
+#sample .latencyValue:before{content:attr(data-stage);display:block;opacity:.85}
+#sample .captionPair div{text-rendering:optimizeLegibility;text-shadow:none}
+#closeApp{color:var(--ink);border:1px solid #d6e5f8;border-radius:19px;width:min(410px,94vw);padding:23px;box-shadow:0 16px 48px #24497833}
+#closeApp::backdrop{background:#10294450}
+#closeApp h2{margin:0;font-size:19px}
+#closeApp p{line-height:1.6;margin:12px 0 20px}
+#closeApp form{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
+#closeApp button[value=minimize]{background:#2464b7;color:white}
+#closeApp button[value=quit]{color:#a53540}
+.advice{line-height:1.6;font-size:13px;color:#254d79;overflow-wrap:anywhere;margin-top:6px}
+.advice .stars{display:inline-block;margin-right:7px;color:transparent;background:linear-gradient(to right,#2363b5 var(--score),#cad9ea var(--score));background-clip:text;font:15px/1.1 'Segoe UI Symbol',sans-serif}
+.advice small,#library .advice small{display:block;color:#496482;font-size:12.5px;line-height:1.6;white-space:normal}
+#asrAdvice,#textAdvice{padding:6px 12px 10px;border-radius:12px;background:#f1f7ff;margin:10px 0}
+.modelTip{font-size:13px;line-height:1.6;color:#486282}
+#library .pairActions{flex-wrap:wrap}
+@media(max-width:890px){
+ header nav button{padding-inline:6px}
+}
+@media(max-width:815px){
+ header nav button span{display:none}
+ header nav button{flex:1 1 42px;min-width:36px;padding:6px}
+ header nav button i,header nav button i svg{display:inline-flex;width:19px;height:19px}
+ header nav{flex:0 1 220px;min-width:166px}
+}
+@media(max-width:610px){
+ #main [data-choice=mode]{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #library .pairRow{flex-wrap:wrap}
+}

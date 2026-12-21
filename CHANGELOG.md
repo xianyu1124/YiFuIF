@@ -14,6 +14,13 @@
 
 从 v0.1.0 起记录正式版本。
 
+## <img src="docs/assets/readme/spark.svg" width="30" align="absmiddle" alt=""> **v0.3.0**
+
+- 直播字幕先显示原文，再补译文。本地 Faster-Whisper 支持边听边修正，满组后滚动接续。延迟栏区分识别和总耗时。
+- 改进字体边缘、悬浮窗菜单和窄窗口导航。最小化后保留页面，关闭窗口时可选择最小化或退出。
+- 识别模式新增「自定义」。下拉框支持搜索，模型管理显示用途、推荐度和资源估算。翻译密钥轮换使用，失效或限流时自动切换。
+- 更改下载位置时同步迁移模型。手动安装请选择 Portable 压缩包，解压后打开 YiFuIF 文件夹。
+
 ## <img src="docs/assets/readme/spark.svg" width="30" align="absmiddle" alt=""> **v0.2.2**
 
 - 修复部分 YouTube 长时间直播因播放列表过大而无法接入的问题。

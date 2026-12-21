@@ -161,6 +161,7 @@ impl Pair<'_> {
 
 pub(super) unsafe fn draw(
     dc: HDC,
+    factor: i32,
     lines: &[&str],
     (face, size, weight): (&str, i32, i32),
     mut area: RECT,
@@ -170,7 +171,11 @@ pub(super) unsafe fn draw(
     if lines.is_empty() {
         return;
     }
-    let f = font(face, size, weight);
+    area.left *= factor;
+    area.right *= factor;
+    area.top *= factor;
+    let step = step * factor;
+    let f = font(face, size * factor, weight);
     let old = SelectObject(dc, f);
     for line in lines {
         let units = wide(line);
@@ -245,7 +250,40 @@ fn mix(a: u32, b: u32, t: u32) -> u32 {
     let pair = |x: u32, y: u32| (((x & 0xff00ff) * (256 - t) + (y & 0xff00ff) * t) >> 8) & 0xff00ff;
     pair(a, b) | (pair(a >> 8, b >> 8) << 8)
 }
+pub(super) fn reduce_mask(src: &[u32], dst: &mut [u32], w: usize) {
+    for (rows, out) in src.chunks_exact(w * 4).zip(dst.chunks_exact_mut(w)) {
+        let (a, b) = rows.split_at(w * 2);
+        for ((a, b), v) in a.chunks_exact(2).zip(b.chunks_exact(2)).zip(out) {
+            *v = ((a[0] & 255) + (a[1] & 255) + (b[0] & 255) + (b[1] & 255) + 2) / 4;
+        }
+    }
+}
+
+// Cache just the outgoing group. The remaining rows already exist in the
+// new frame, so scrolling requires no text shaping or re-rasterisation.
+pub(super) struct Leading {
+    width: usize,
+    data: Vec<u32>,
+    pub rows: usize,
+}
+impl Leading {
+    pub fn capture(frame: &[u32], w: i32, h: i32, pad: i32, end: i32, rows: usize) -> Self {
+        let end = end.clamp(pad, h).min(pad + 512);
+        Self {
+            width: w as usize,
+            data: frame[(w * pad) as usize..(w * end) as usize].to_vec(),
+            rows,
+        }
+    }
+}
+struct Roll {
+    old: Leading,
+    target: Vec<u32>,
+    pad: usize,
+    distance: usize,
+}
 pub(super) struct Transition {
+    roll: Option<Roll>,
     pub surface: Surface,
     pub start: Instant,
     bg: u32,
@@ -274,6 +312,7 @@ impl Transition {
         }
         Self {
             surface,
+            roll: None,
             start: Instant::now(),
             pixels,
             bg,
@@ -282,7 +321,48 @@ impl Transition {
             span: right.saturating_sub(left).max(1),
         }
     }
+    pub unsafe fn roll(&mut self, old: Leading, pad: i32, newest: i32) {
+        let h = self.surface.size.cy;
+        let w = self.surface.size.cx;
+        if h <= 2 * pad || w <= 2 * pad || w as i64 * h as i64 > 2_500_000 {
+            return;
+        }
+        let target = std::slice::from_raw_parts(self.surface.data, (w * h) as usize).to_vec();
+        let distance = (h - pad - newest).clamp(1, h - 2 * pad) as usize;
+        self.roll = Some(Roll {
+            old,
+            target,
+            pad: pad as usize,
+            distance,
+        });
+    }
     pub unsafe fn frame(&mut self, elapsed: u32) -> bool {
+        if let Some(r) = &self.roll {
+            let w = self.surface.size.cx as usize;
+            let dst = std::slice::from_raw_parts_mut(self.surface.data, r.target.len());
+            let h = dst.len() / w;
+            let remaining = 1. - elapsed.min(180) as f32 / 180.;
+            let shift = (r.distance as f32 * remaining * remaining).round() as usize;
+            for y in r.pad..h - r.pad {
+                let x = r.pad.min(6);
+                let line = &mut dst[y * w + x..(y + 1) * w - x];
+                if y >= shift + r.pad {
+                    line.copy_from_slice(&r.target[(y - shift) * w + x..(y + 1 - shift) * w - x]);
+                } else {
+                    line.fill(self.bg);
+                    let ow = r.old.width;
+                    let old_h = r.old.data.len() / ow;
+                    let from = (old_h as isize + (y - r.pad) as isize - shift as isize) as usize;
+                    if from < old_h {
+                        let len = w.min(ow) - 2 * x;
+                        let left = (line.len() - len) / 2;
+                        let start = from * ow + (ow - len) / 2;
+                        line[left..left + len].copy_from_slice(&r.old.data[start..start + len]);
+                    }
+                }
+            }
+            return shift == 0;
+        }
         let duration = if self.wipe { 240 } else { 108 };
         let t = elapsed.min(duration) * 256 / duration;
         // Start at half contrast so a new line is visible on the first paint.

@@ -40,6 +40,7 @@ const PIN: usize = 1;
 const MOVED: usize = 2;
 const VIEW: usize = 3;
 const QUIT: usize = 4;
+const ASK_CLOSE: usize = 26;
 const SAVE: usize = 61;
 const NEXT_PAGE: usize = 62;
 const MEMORY: usize = 20;
@@ -188,6 +189,7 @@ fn panel(h: HWND, bus: Bus) -> wry::Result<WebView> {
                             | "switch"
                             | "center"
                             | "minimize"
+                            | "quit"
                             | "tab"
                             | "paths"
                             | "showDir"
@@ -255,12 +257,13 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESU
             window_icons(h, 0);
             DefWindowProcW(h, msg, w, l)
         }
+        WM_DRAWITEM | WM_MEASUREITEM if w == 0 && tray::draw_menu(h, msg, l) => 1,
         WM_ACTIVATE => {
             PostMessageW(h, WAKE, if w as u16 == 0 { MEMORY } else { RESTORE }, 0);
             DefWindowProcW(h, msg, w, l)
         }
         WM_CLOSE => {
-            PostMessageW(h, WAKE, QUIT, 0);
+            PostMessageW(h, WAKE, ASK_CLOSE, 0);
             0
         }
         WM_SIZE => {
@@ -358,6 +361,7 @@ unsafe fn window(overlay: bool) -> HWND {
 struct App {
     h: HWND,
     ui: Option<WebView>,
+    minimized: bool,
     bus: Bus,
     job: Option<worker::Job>,
     id: u64,
@@ -367,6 +371,7 @@ struct App {
     preview_example: Option<usize>,
     status: Value,
     latest: Option<Value>,
+    pending_lines: Vec<Value>,
     dirty: bool,
     active: Value,
     tray: tray::Tray,
@@ -457,6 +462,16 @@ impl App {
         } else {
             self.book.visible(count, latency, only)
         };
+        if !demo && self.book.offset == 0 && !only {
+            for msg in &self.pending_lines {
+                let mut line = journal::display(msg, latency, false);
+                if self.active["service"] != "off" {
+                    line[1] = "\u{200b}".into();
+                }
+                rows.push(line);
+            }
+            rows.drain(..rows.len().saturating_sub(count));
+        }
         if let Some(line) = rows.pop() {
             self.overlay.lines = line;
             self.overlay.history = rows;
@@ -525,6 +540,7 @@ impl App {
     unsafe fn finish(&mut self, text: &str, error: bool) {
         KillTimer(self.h, STARTUP);
         self.book.close();
+        self.pending_lines.clear();
         self.id += 1;
         self.job = None;
         self.overlay.temporary = false;
@@ -546,8 +562,23 @@ impl App {
                 self.overlay.temporary = false;
                 self.show(false);
             }
-            self.ui = None;
-        } else if self.ui.is_none() && IsWindowVisible(self.h) != 0 {
+            // Keep the document, form state and compositor alive across tray restores.
+            if self.minimized {
+                return Ok(());
+            }
+            self.minimized = true;
+            if let Some(view) = &self.ui {
+                let _ = view.set_visible(false);
+                let _ = view.set_memory_usage_level(MemoryUsageLevel::Low);
+            }
+        } else if let Some(view) = &self.ui {
+            if self.minimized && IsWindowVisible(self.h) != 0 {
+                self.minimized = false;
+                let _ = view.set_memory_usage_level(MemoryUsageLevel::Normal);
+                let _ = view.set_visible(true);
+            }
+        } else if IsWindowVisible(self.h) != 0 {
+            self.minimized = false;
             self.ui = Some(panel(self.h, self.bus.clone()).map_err(|e| {
                 format!("无法打开控制面板，请检查 Microsoft Edge WebView2 运行时。\n{e}")
             })?);
@@ -591,14 +622,33 @@ impl App {
             }
             let text = msg["text"].as_str().unwrap_or("");
             match kind {
+                "partial" if msg["seq"].is_u64() => {
+                    KillTimer(self.h, STARTUP);
+                    let before = self.pending_lines.len();
+                    self.pending_lines.retain(|row| row["seq"] != msg["seq"]);
+                    let fresh = before == self.pending_lines.len() && msg["discard"] != true;
+                    if msg["discard"] != true {
+                        self.pending_lines.push(msg.clone());
+                    }
+                    if self.book.offset == 0 && self.cfg["translationOnly"] != true {
+                        self.overlay.animate = fresh;
+                        self.draw();
+                    }
+                    self.post(msg);
+                }
                 "caption" => {
+                    let before = self.pending_lines.len();
+                    self.pending_lines.retain(|row| row["seq"] != msg["seq"]);
+                    let fresh =
+                        before == self.pending_lines.len() || self.cfg["translationOnly"] == true;
                     KillTimer(self.h, STARTUP);
                     if let Err(reason) = self.book.push(msg.clone(), &self.active) {
                         self.note(&reason, true);
                     }
                     self.latest = Some(msg.clone());
                     if self.book.offset == 0 {
-                        self.overlay.animate = true;
+                        self.overlay.animate = fresh;
+                        self.overlay.complete = !fresh && self.pending_lines.is_empty();
                         self.draw();
                     }
                     if let Some(warning) = msg["warn"].as_str().filter(|w| !w.is_empty()) {
@@ -606,7 +656,10 @@ impl App {
                     }
                     self.log(
                         "DEBUG",
-                        &format!("字幕段 {}–{} ms 已处理", msg["start"], msg["end"]),
+                        &format!(
+                            "字幕段 {}–{} ms · ASR {} ms · total {} ms",
+                            msg["start"], msg["end"], msg["asrMs"], msg["latencyMs"]
+                        ),
                     );
                     self.post(json!({"kind":"offset","value":self.book.offset}));
                     self.post(msg)
@@ -986,6 +1039,7 @@ impl App {
                 self.job = None;
                 self.id += 1;
                 self.latest = None;
+                self.pending_lines.clear();
                 self.overlay.temporary = false;
                 self.book.start();
                 self.post(json!({"kind":"newSession"}));
@@ -1017,6 +1071,9 @@ impl App {
                         true,
                     ),
                 }
+            }
+            "quit" => {
+                PostMessageW(self.h, WAKE, QUIT, 0);
             }
             "stop" => self.finish("已停止", false),
             "minimize" => {
@@ -1053,6 +1110,7 @@ unsafe fn run() -> Result<(), String> {
     let mut app = App {
         h,
         ui: None,
+        minimized: false,
         bus,
         job: None,
         id: 0,
@@ -1062,6 +1120,7 @@ unsafe fn run() -> Result<(), String> {
         preview_example: None,
         dirty: false,
         latest: None,
+        pending_lines: Vec::new(),
         active: Value::Null,
         tray: tray::Tray::new(h),
         tab: "main".to_owned(),
@@ -1143,11 +1202,19 @@ unsafe fn run() -> Result<(), String> {
                         app.draw()
                     }
                 }
-                QUIT if app.migration.is_some() => {
+                ASK_CLOSE
+                    if PANEL_READY.load(std::sync::atomic::Ordering::Acquire)
+                        && app.ui.is_some() =>
+                {
+                    restore(h);
+                    app.sync_view()?;
+                    app.post(json!({"kind":"askClose"}));
+                }
+                ASK_CLOSE | QUIT if app.migration.is_some() => {
                     restore(h);
                     app.note("请等待目录迁移完成", true);
                 }
-                QUIT => break,
+                ASK_CLOSE | QUIT => break,
                 _ => (),
             }
             // Native moving / file-picker loops can consume individual posted notifications.

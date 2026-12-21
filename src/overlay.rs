@@ -395,6 +395,8 @@ pub struct Overlay {
     pub visible: bool,
     pub temporary: bool,
     pub animate: bool,
+    pub complete: bool,
+    leading: Option<caption::Leading>,
     effect: Option<caption::Transition>,
     pub anchor_size: Option<(i32, i32)>,
     pub lines: [String; 3],
@@ -439,7 +441,7 @@ unsafe fn font(face: &str, px: i32, weight: i32) -> HFONT {
         0,
         0,
         DEFAULT_CHARSET as _,
-        0,
+        OUT_TT_ONLY_PRECIS as _,
         0,
         ANTIALIASED_QUALITY as _,
         0,
@@ -553,6 +555,8 @@ impl Overlay {
             visible: false,
             temporary: false,
             animate: false,
+            complete: false,
+            leading: None,
             effect: None,
             anchor_size: None,
             lines: Default::default(),
@@ -584,6 +588,8 @@ impl Overlay {
         }
         let animate =
             std::mem::take(&mut self.animate) && c["motion"] != "off" && caption::motion_enabled();
+        let complete =
+            std::mem::take(&mut self.complete) && c["motion"] != "off" && caption::motion_enabled();
         MAGNET.set(c["snap"] != false);
         let pass = c["passThrough"] == true;
         let style = GetWindowLongW(self.hwnd, GWL_EXSTYLE) as u32;
@@ -602,6 +608,7 @@ impl Overlay {
             reset_wheel(self.hwnd);
         }
         if !self.visible {
+            self.leading = None;
             ShowWindow(self.hwnd, SW_HIDE);
             return;
         }
@@ -638,14 +645,14 @@ impl Overlay {
         let weight_a = if c["boldA"] == true { 700 } else { 400 };
         let weight_b = if c["boldB"] != false { 700 } else { 400 };
         let pairs = || self.history.iter().chain(std::iter::once(&self.lines));
-        // A symmetric gutter keeps the visual centre fixed as the latency changes.
-        let ms_size = px(13);
+        let ms_size = px(12);
         let ms_width = longest(dc, pairs().map(|p| &p[2]), "Segoe UI", ms_size, 500);
         let gutter = if ms_width > 0 {
-            px(82).max(ms_width + px(24))
+            px(52).max(ms_width + px(15))
         } else {
-            px(44)
+            px(24)
         };
+        let right = px(26);
         let locked_width = if dragging {
             Some(target.right - target.left)
         } else {
@@ -658,7 +665,7 @@ impl Overlay {
             let wb = longest(dc, pairs().map(|p| &p[1]), face("fontB"), b, weight_b);
             // Quantize in small increments to avoid jitter between similar phrases.
             let step = px(12).max(1);
-            let natural = (wa.max(wb) + 2 * gutter + px(12) + step - 1) / step * step;
+            let natural = (wa.max(wb) + gutter + right + px(12) + step - 1) / step * step;
             natural
                 .max(px(320))
                 .min((screen - px(24)).min(screen * 9 / 10).max(px(160)))
@@ -666,7 +673,12 @@ impl Overlay {
             px(val("width", 820, 360, 1800)).min(screen)
         };
         let inset = gutter.min((w - px(60)) / 2);
-        let available = w - 2 * inset - px(3);
+        let available = w - inset - right - px(3);
+        let resolution = if i64::from(w) * i64::from(m.bottom - m.top) <= 2_500_000 {
+            2
+        } else {
+            1
+        };
         let (sa, sb, between) = (a * 3 / 2, b * 3 / 2, px(3));
         let cap = m.bottom - m.top - px(48);
         let mut rows = Vec::new();
@@ -674,8 +686,22 @@ impl Overlay {
         self.pages = 1;
         for pair in std::iter::once(&self.lines).chain(self.history.iter().rev()) {
             let mut row = caption::Pair(
-                caption::wrap(dc, &pair[0], available, face("fontA"), a, weight_a),
-                caption::wrap(dc, &pair[1], available, face("fontB"), b, weight_b),
+                caption::wrap(
+                    dc,
+                    &pair[0],
+                    available * resolution,
+                    face("fontA"),
+                    a * resolution,
+                    weight_a,
+                ),
+                caption::wrap(
+                    dc,
+                    &pair[1],
+                    available * resolution,
+                    face("fontB"),
+                    b * resolution,
+                    weight_b,
+                ),
             );
             if rows.is_empty() {
                 self.pages = row.pages(sa, sb, between, cap);
@@ -717,6 +743,7 @@ impl Overlay {
                 DeleteDC(dc);
                 self.visible = false;
                 self.temporary = false;
+                self.leading = None;
                 ShowWindow(self.hwnd, SW_HIDE);
                 return;
             }
@@ -751,13 +778,28 @@ impl Overlay {
             DeleteDC(dc);
             return;
         }
-        let old = SelectObject(dc, bmp);
+        // Rasterise the coverage mask at twice the display resolution. Bound
+        // the temporary bitmap for large multi-monitor / high-DPI windows.
+        let mut hi = info;
+        hi.bmiHeader.biWidth = w * 2;
+        hi.bmiHeader.biHeight = -h * 2;
+        let mut mask = null_mut();
+        let scratch = if resolution == 2 {
+            CreateDIBSection(dc, &hi, DIB_RGB_COLORS, &mut mask, null_mut(), 0)
+        } else {
+            null_mut()
+        };
+        let factor = if scratch.is_null() { 1 } else { 2 };
+        let old = SelectObject(dc, if factor == 1 { bmp } else { scratch });
+        if factor == 2 {
+            std::ptr::write_bytes(mask.cast::<u32>(), 0, (w * h * 4) as usize);
+        }
         std::ptr::write_bytes(ptr.cast::<u32>(), 0, (w * h) as usize);
         SetBkMode(dc, TRANSPARENT as _);
         SetTextColor(dc, 0xffffff);
         let rect = |top, bottom| RECT {
             left: inset,
-            right: w - inset,
+            right: w - right,
             top,
             bottom,
         };
@@ -765,12 +807,17 @@ impl Overlay {
         let mut top = px(14);
         let mut split = Vec::new();
         let mut newest = top;
+        let mut second = top;
         for (row, ms) in rows.iter().rev() {
+            if split.len() == 1 {
+                second = top;
+            }
             newest = top;
             let mid = top + sa * row.0.len() as i32;
             let bottom = top + row.height(sa, sb, between);
             caption::draw(
                 dc,
+                factor,
                 &row.0,
                 (face("fontA"), a, weight_a),
                 rect(top, mid),
@@ -779,6 +826,7 @@ impl Overlay {
             );
             caption::draw(
                 dc,
+                factor,
                 &row.1,
                 (face("fontB"), b, weight_b),
                 rect(if row.0.is_empty() { mid } else { mid + between }, bottom),
@@ -787,26 +835,47 @@ impl Overlay {
             );
             if !ms.is_empty() {
                 let size = ms_size
-                    .min(ms_size * (inset - px(18)) / ms_width.max(1))
+                    .min(ms_size * (inset - px(13)) / ms_width.max(1))
                     .max(1);
+                let label = match (
+                    c["uiLanguage"].as_str(),
+                    row.1.iter().any(|s| *s != "\u{200b}"),
+                ) {
+                    (Some("en"), true) => "Total",
+                    (Some("en"), false) => "ASR",
+                    (Some("ja"), true) => "合計",
+                    (Some("ja"), false) => "認識",
+                    (_, true) => "总计",
+                    (_, false) => "识别",
+                };
+                let step = (size + px(2)).min((bottom - top) / 2);
+                let top = top + (bottom - top) / 2 - step;
                 caption::draw(
                     dc,
-                    &[*ms],
-                    ("Segoe UI", size, 500),
+                    factor,
+                    &[label, *ms],
+                    ("Segoe UI", size.min(step), 500),
                     RECT {
-                        left: px(12),
-                        right: inset - px(4),
+                        left: px(6),
+                        right: inset - px(5),
                         top,
                         bottom,
                     },
-                    bottom - top,
-                    DT_LEFT,
+                    step,
+                    DT_CENTER,
                 );
             }
             split.push((mid, bottom));
             top = bottom + gap;
         }
         GdiFlush();
+        if factor == 2 {
+            SelectObject(dc, bmp);
+            let src = std::slice::from_raw_parts(mask.cast::<u32>(), (w * h * 4) as usize);
+            let dst = std::slice::from_raw_parts_mut(ptr.cast::<u32>(), (w * h) as usize);
+            caption::reduce_mask(src, dst, w as usize);
+            DeleteObject(scratch);
+        }
         let buf = std::slice::from_raw_parts_mut(ptr.cast::<u32>(), (w * h) as usize);
         // Alpha=1 keeps hit-testing available on visually clear areas of a layered HWND.
         let alpha = (val("opacity", 76, 0, 100) * 255 / 100).max(1) as u32;
@@ -910,9 +979,35 @@ impl Overlay {
             data: ptr.cast(),
             size,
         };
-        if animate && SetTimer(OWNER.get(), FRAME, 16, None) != 0 {
-            let mut fx =
-                caption::Transition::new(surface, bg, newest, inset, c["motion"] == "wipe");
+        let outgoing = self
+            .leading
+            .take()
+            .filter(|old| animate && old.rows >= rows.len() && !dragging);
+        if c["motion"] != "off" && !dragging {
+            self.leading = Some(caption::Leading::capture(
+                buf,
+                w,
+                h,
+                px(14),
+                if rows.len() == 1 { h - px(14) } else { second },
+                rows.len(),
+            ));
+        }
+        if (animate || complete) && SetTimer(OWNER.get(), FRAME, 16, None) != 0 {
+            let mut fx = caption::Transition::new(
+                surface,
+                bg,
+                if complete {
+                    split.last().map_or(newest, |p| p.0)
+                } else {
+                    newest
+                },
+                right,
+                c["motion"] == "wipe",
+            );
+            if let Some(old) = outgoing {
+                fx.roll(old, px(14), newest);
+            }
             fx.frame(0);
             self.effect = Some(fx);
         } else {

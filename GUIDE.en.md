@@ -22,7 +22,7 @@
   <a href="#privacy"><img src="docs/assets/readme/privacy-en.svg" width="244" alt="Data and privacy"></a>
 </p>
 
-<p align="center"><strong>Windows x64　·　v0.2.2</strong></p>
+<p align="center"><strong>Windows x64　·　v0.3.0</strong></p>
 
 <a id="quick"></a>
 
@@ -59,6 +59,13 @@ Run a full environment check. Follow the driver link or install the app-local cu
 ### Optional speech engines
 
 Whisper, SimulStreaming and HF ASR share a CPU extension of about 233 MB, plus model weights. Choose a model and install the extension. Reinstall after upgrading from a preview build. HF requires compatible public safetensors weights.
+
+### Live captions and model selection
+
+- Local Faster-Whisper revises drafts for system audio, microphones and live streams. Only final captions enter history, exports and chat. When processing falls behind, final results take priority. Slow draft decoding pauses previews for the session. Translation-only mode hides originals. Remote recognition sends each segment once.
+- ASR measures time from receipt of the last audio frame in a segment to recognition. Total includes translation. Neither includes stream buffering, time before segmentation or screen rendering. Scroll to review and right-click to return to live captions.
+- Choose Custom to open model settings. Menus support fuzzy search. Enter a deployed model ID for compatible endpoints. Devices, languages and fixed controls require supported values. Ratings are recommendations. Memory and optional VRAM budgets are estimates. Windows substitutes missing glyphs.
+- Separate up to 32 translation keys per service with commas. Requests rotate across keys. Authentication failures and rate limits trigger failover within the same deadline. Services have separate key pools.
 
 <a id="input"></a>
 

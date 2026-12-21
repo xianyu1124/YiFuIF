@@ -17,7 +17,7 @@
 
 <p align="center"><a href="GUIDE.ja.md#captions"><img src="docs/assets/cover-ja.png" alt="英語と日本語の字幕サンプル。字幕スタイルを開く" width="886"></a></p>
 
-<p align="center"><strong>Windows x64</strong>　 ·　 v0.2.2</p>
+<p align="center"><strong>Windows x64</strong>　 ·　 v0.3.0</p>
 
 **v0.1.0 をお使いの方へ**　[今回は手動で更新してください](GUIDE.ja.md#updates)。次回からは「設定 → ソフトウェア更新」で更新できます。
 
@@ -40,11 +40,12 @@
 
 日本語と中国語、日本語と英語は、どちらの方向にもオフラインで直接翻訳できます。英語から中国語への翻訳にも対応しています。用語集は翻訳方向ごとに保存されます。日中翻訳では OPUS-MT、M2M100、NLLB を選べます。NLLB は非商用の研究目的に限り利用できます。
 
-## <img src="docs/assets/readme/spark.svg" width="32" align="absmiddle" alt=""> **主な変更点 · v0.2.2**
+## <img src="docs/assets/readme/spark.svg" width="32" align="absmiddle" alt=""> **主な変更点 · v0.3.0**
 
-- 長時間の YouTube 配信で、プレイリストが大きすぎると接続できない問題を修正しました。
-- 通信の切断やプロキシの一時的なエラーが発生したときは、音声の URL が有効なら再利用し、再接続にかかる時間を短縮します。
-- 配信への接続と並行して GPU を準備し、最初の字幕が表示されるまでの待ち時間を短縮します。音声が途切れた場合も直前の発話を字幕にし、再接続後の字幕の時間ずれを防ぎます。
+- 原文を先に表示し、訳文を後から追加します。ローカルの Faster-Whisper では発話中に原文を順次修正します。表示件数の上限で字幕がスクロールし、認識時間と合計時間を区別できます。
+- 文字の輪郭、字幕メニュー、狭い画面でのナビゲーションを改善しました。最小化してもページを保持し、閉じる際に最小化と終了を選べます。
+- 認識モードに「カスタム」を追加しました。選択肢を検索でき、モデルごとに用途、おすすめ度、必要なリソースの目安を確認できます。翻訳用のキーを順番に使い、無効時や利用制限時は次のキーに切り替えます。
+- ダウンロード先の変更時にモデルも移動します。手動で導入する場合は Portable 版を展開し、YiFuIF フォルダーを開いてください。
 
 <p align="center">
   <a href="CHANGELOG.ja.md"><img src="docs/assets/readme/changes-ja.svg" width="140" alt="更新履歴"></a>

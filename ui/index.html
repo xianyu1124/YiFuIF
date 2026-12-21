@@ -21,10 +21,10 @@
     </div>
   </div>
   <nav aria-label="控制面板">
-    <button data-tab="main" aria-pressed="true"><i data-i="audio"></i>实时翻译</button>
-    <button data-tab="style"><i data-i="type"></i>字幕样式</button>
-    <button data-tab="records"><i data-i="history"></i>记录</button>
-    <button data-tab="engine"><i data-i="tune"></i>设置</button>
+    <button data-tab="main" aria-pressed="true"><i data-i="audio"></i><span>实时翻译</span></button>
+    <button data-tab="style"><i data-i="type"></i><span>字幕样式</span></button>
+    <button data-tab="records"><i data-i="history"></i><span>记录</span></button>
+    <button data-tab="engine"><i data-i="tune"></i><span>设置</span></button>
   </nav>
 </header>
 <main>
@@ -92,6 +92,7 @@
     <button data-val="tiny"><i data-i="leaf"></i>轻量</button>
     <button data-val="base"><i data-i="balance"></i>均衡</button>
     <button data-val="small"><i data-i="target"></i>精细</button>
+    <button data-val="custom"><i data-i="tune"></i>自定义</button>
   </div>
   <p id="remoteHint" hidden>当前通过接口识别语音，点击模型名称可切回本地。</p>
 </section>
@@ -100,7 +101,7 @@
   <div id="types"></div>
   <p id="fontHelp">可选系统字体，或点击文件夹按钮载入本地 TTF、OTF 字体。</p>
   <div class="title"><h2>悬浮窗</h2><small>滚轮回看，右键打开菜单。移到右上角可见图钉。</small></div>
-  <div class="palette"><span>背景颜色</span><div id="tones" role="group" aria-label="背景预设"></div><input type="color" data-key="bg" aria-label="自定义背景颜色" title="自定义背景颜色"><button data-bool="showLatency" id="latency" title="从最后一帧音频进入程序到这句字幕生成，含排队、识别和翻译"><i data-i="timer"></i>显示延迟</button></div>
+  <div class="palette"><span>背景颜色</span><div id="tones" role="group" aria-label="背景预设"></div><input type="color" data-key="bg" aria-label="自定义背景颜色" title="自定义背景颜色"><button data-bool="showLatency" id="latency" title="从本段末帧进入程序算起，识别耗时含排队，总计再加翻译耗时。均不含直播平台缓冲。"><i data-i="timer"></i>显示延迟</button></div>
   <div class="pairs">
     <label>显示组数<select data-key="pairs" aria-label="显示组数"><option value="1">1 组</option><option value="2">2 组</option><option value="3">3 组</option><option value="4">4 组</option><option value="5">5 组</option><option value="6">6 组</option><option value="7">7 组</option><option value="8">8 组</option><option value="9">9 组</option><option value="10">10 组</option></select></label>
     <label>字幕动效<select data-key="motion" aria-label="字幕动效"><option value="fade">柔和渐显</option><option value="wipe">向右展开</option><option value="off">直接显示</option></select></label>
@@ -308,6 +309,7 @@
     <p>CPU 扩展约 233 MB，模型另计。保存到程序目录 Extensions。HF 仅加载公开的 safetensors 权重。</p>
   </div>
   <div id="localModel">
+    <p class="modelTip">本地实时识别会先显示草稿，再修正原文并补上翻译。仅保存定稿。</p>
     <div class="modelLinks">
     <button class="pageLink" data-go="performance"><i data-i="activity"></i>硬件与 GPU<i data-i="right"></i></button>
     <button class="pageLink" data-go="library" data-target="modelFiles"><i data-i="download"></i>模型下载<i data-i="right"></i></button>
@@ -331,7 +333,7 @@
     <label>兼容识别模型<input data-key="speechModel" maxlength="256" placeholder="输入模型 ID 或获取列表" list="speechModels"><datalist id="speechModels"></datalist></label>
     <div class="modelPick full"><select id="speechList" aria-label="兼容识别模型候选列表" hidden></select><button data-fetch="speech">获取模型列表</button></div>
   </div>
-  <p id="asrNote"></p>
+  <div id="asrAdvice"></div><p id="asrNote"></p>
   <details id="asrDetails">
     <summary>识别参数与术语</summary>
     <div class="fields" id="compute">
@@ -412,13 +414,13 @@
   <section class="group" id="modelFiles">
     <div class="title"><h2><i data-i="download"></i>模型下载</h2><small id="storageSummary"></small></div>
     <p id="speechNote">下载完成后不会自动切换识别模型。</p>
-    <div id="cacheList"></div>
+    <p class="modelTip">星级综合考虑实时性、资源占用和适用场景。内存为单模型规划估算，非实测下限。识别与翻译同时运行需相加。</p><div id="cacheList"></div>
     <button class="textlink" data-go="models">选择识别模型<i data-i="right"></i></button>
     <p>仅可清理译浮if管理的可选识别模型和未完成下载。内置与外部模型受保护。</p>
   </section>
   <section id="packLibrary" class="group" hidden>
    <div class="title"><h2><i data-i="download"></i>模型下载</h2><small id="pairTotal"></small></div>
-   <div id="pairList"></div>
+   <p class="modelTip">星级综合考虑实时性、资源占用和适用场景。内存为单模型规划估算，非实测下限。识别与翻译同时运行需相加。</p><div id="pairList"></div>
    <p id="pairNote"></p>
   </section>
   </div>
@@ -444,6 +446,7 @@
       <small>默认跟随识别加速。节省显存时用 CPU。</small>
     </div>
   </div>
+  <div id="textAdvice"></div>
   <div id="pack">
     <code id="packPath"></code>
     <div class="modelPick"><button data-folder="packDir">选翻译目录</button><button data-fetch="pack">试载模型</button></div>
@@ -467,7 +470,7 @@
     <div class="modelPick full"><select id="customList" aria-label="兼容翻译模型候选列表" hidden></select><button data-fetch="custom">获取模型列表</button></div>
   </div>
   <p id="serviceNote"></p>
-  <div id="keyHelp">    <p>多个密钥用英文逗号分隔，每次请求依次切换。</p></div>
+  <div id="keyHelp"><p>多个密钥用英文逗号分隔，最多 32 个。按顺序轮换，密钥失效、无权限或限流时自动切换。</p></div>
   <details id="advancedTranslation">
     <summary>翻译指令与高级参数</summary>
     <div class="fields">
@@ -648,6 +651,11 @@
 <aside id="updateToast" hidden aria-live="polite">
  <strong id="releaseLabel"></strong><button id="seeUpdate">查看更新</button><button id="laterUpdate">忽略此版本</button>
 </aside>
+<dialog id="closeApp" aria-labelledby="closeQuestion">
+  <h2 id="closeQuestion">关闭译浮if？</h2>
+  <p>最小化后仍会继续翻译。退出将停止当前任务。</p>
+  <form method="dialog"><button value="cancel">取消</button><button value="quit">退出程序</button><button value="minimize" autofocus>最小化</button></form>
+</dialog>
 <dialog id="updateDialog" aria-labelledby="updateTitle">
  <div class="updateTop"><i data-i="book"></i><h2 id="updateTitle">软件更新</h2><button id="closeUpdates" aria-label="关闭更新窗口" autofocus>×</button></div>
 </dialog>

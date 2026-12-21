@@ -4,7 +4,15 @@ use windows_sys::{
     core::w,
     Win32::{
         Foundation::*,
+        Graphics::Gdi::*,
         System::LibraryLoader::*,
+        UI::{
+            Controls::{
+                DRAWITEMSTRUCT, MEASUREITEMSTRUCT, ODS_CHECKED, ODS_DISABLED, ODS_GRAYED,
+                ODS_SELECTED, ODT_MENU,
+            },
+            HiDpi::GetDpiForWindow,
+        },
         UI::{Shell::*, WindowsAndMessaging::*},
     },
 };
@@ -111,25 +119,18 @@ impl Tray {
         if menu.is_null() {
             return;
         }
-        for (id, labels, state) in [
-            (
-                PIN,
-                ["保持置顶", "Always on top", "最前面に固定"],
-                if pinned { MF_CHECKED } else { 0 },
-            ),
-            (PASS, ["点击穿透", "Click-through", "クリック透過"], 0),
-            (
-                crate::LIVE,
-                ["返回最新字幕", "Return to live", "最新の字幕に戻る"],
-                if reviewing { 0 } else { MF_GRAYED },
-            ),
-        ] {
-            AppendMenuW(
-                menu,
-                MF_STRING | state,
-                id,
-                wide(labels[self.locale]).as_ptr(),
-            );
+        for (i, (id, state)) in [
+            (PIN, if pinned { MF_CHECKED } else { 0 }),
+            (PASS, 0),
+            (crate::LIVE, if reviewing { 0 } else { MF_GRAYED }),
+            (OPEN, 0),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            // Store compact indices, never pointers to temporary strings.
+            let tag = MENU_BASE + i * 3 + self.locale;
+            AppendMenuW(menu, MF_OWNERDRAW | state, id, tag as *const u16);
         }
         self.show_menu(menu, false)
     }
@@ -214,4 +215,100 @@ impl Drop for Tray {
             }
         }
     }
+}
+
+const MENU_BASE: usize = 0x594600;
+const ITEMS: [(&str, [&str; 3]); 4] = [
+    ("\u{e718}", ["保持置顶", "Always on top", "最前面に固定"]),
+    ("\u{e962}", ["点击穿透", "Click-through", "クリック透過"]),
+    (
+        "\u{e74b}",
+        ["返回最新字幕", "Return to live", "最新の字幕に戻る"],
+    ),
+    ("\u{e713}", ["打开译浮if", "Open 译浮if", "译浮if を開く"]),
+];
+pub unsafe fn draw_menu(hwnd: HWND, msg: u32, lp: LPARAM) -> bool {
+    if lp == 0 {
+        return false;
+    }
+    let valid = |data: usize| (MENU_BASE..MENU_BASE + ITEMS.len() * 3).contains(&data);
+    let dpi = GetDpiForWindow(hwnd).max(96) as i32;
+    let px = |n: i32| (n * dpi + 48) / 96;
+    if msg == WM_MEASUREITEM {
+        let m = &mut *(lp as *mut MEASUREITEMSTRUCT);
+        if m.CtlType != ODT_MENU || !valid(m.itemData) {
+            return false;
+        }
+        m.itemWidth = px(192) as u32;
+        m.itemHeight = px(40) as u32;
+        return true;
+    }
+    let d = &*(lp as *const DRAWITEMSTRUCT);
+    if d.CtlType != ODT_MENU || !valid(d.itemData) {
+        return false;
+    }
+    let index = d.itemData - MENU_BASE;
+    let (glyph, labels) = ITEMS[index / 3];
+    let dc = d.hDC;
+    let saved = SaveDC(dc);
+    let off = d.itemState & (ODS_DISABLED | ODS_GRAYED) != 0;
+    let hot = !off && d.itemState & ODS_SELECTED != 0;
+    let checked = d.itemState & ODS_CHECKED != 0;
+    let brush = CreateSolidBrush(if hot { 0xffeddd } else { 0xfffbf7 });
+    FillRect(dc, &d.rcItem, brush);
+    DeleteObject(brush);
+    SetBkMode(dc, TRANSPARENT as _);
+    let draw = |text: &str, left: i32, end: i32, icon: bool| {
+        let face = if icon {
+            "Segoe MDL2 Assets"
+        } else {
+            ["Microsoft YaHei UI", "Segoe UI", "Yu Gothic UI"][index % 3]
+        };
+        let font = CreateFontW(
+            -px(if icon { 16 } else { 14 }),
+            0,
+            0,
+            0,
+            if checked && !icon { 600 } else { 400 },
+            0,
+            0,
+            0,
+            DEFAULT_CHARSET as _,
+            0,
+            0,
+            CLEARTYPE_QUALITY as _,
+            0,
+            wide(face).as_ptr(),
+        );
+        let prev = SelectObject(dc, font);
+        SetTextColor(
+            dc,
+            if off {
+                0xb6a18b
+            } else if icon || hot || checked {
+                0xac591d
+            } else {
+                0x603e20
+            },
+        );
+        let mut r = d.rcItem;
+        r.left += px(left);
+        r.right -= px(end);
+        DrawTextW(
+            dc,
+            wide(text).as_ptr(),
+            -1,
+            &mut r,
+            DT_SINGLELINE | DT_NOPREFIX | DT_VCENTER | DT_END_ELLIPSIS,
+        );
+        SelectObject(dc, prev);
+        DeleteObject(font);
+    };
+    draw(glyph, 14, 0, true);
+    draw(labels[index % 3], 42, 34, false);
+    if checked {
+        draw("\u{e73e}", 174, 2, true)
+    }
+    RestoreDC(dc, saved);
+    true
 }

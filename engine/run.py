@@ -115,11 +115,21 @@ def request(url, headers, body, *, timeout=20, insecure=False):
             return json.loads(payload)
     except urllib.error.HTTPError as exc:
         error = TemporaryError if exc.code in (408,429,500,502,503,504) else UserError
-        raise error({
+        # Fail over only when the service rejects the credential or its quota.
+        # Never relay the error body (it may contain a submitted credential).
+        invalid = False
+        if exc.code == 400 and exc.fp is not None:
+            try:
+                invalid = b'API_KEY_INVALID' in exc.read(16384)
+            except OSError:
+                pass
+        problem = error({
             400:'模型不支持当前参数，请尝试关闭高级参数',
             401: '密钥无效，请检查引擎设置', 403: '服务拒绝访问，请检查权限',
             404: '未找到模型或接口，请检查引擎设置', 429:'请求过多或额度不足'
-        }.get(exc.code, f'服务请求失败（HTTP {exc.code}）')) from None
+        }.get(exc.code, f'服务请求失败（HTTP {exc.code}）'))
+        problem.status = 401 if invalid else exc.code
+        raise problem from None
     except OSError:
         raise TemporaryError('连接服务失败，请检查地址和网络') from None
     except ValueError:
@@ -174,12 +184,52 @@ def model_id(value):
     return name
 
 
+class KeyPool:
+    """Independent round robin per provider. Never transfer keys across endpoints."""
+    def __init__(self,cfg,provider):
+        self.provider=provider
+        self.cfg=cfg
+        self.cursor=0
+        self.cooldown={}
+        raw=cfg.get(provider+'Key') or ''
+        self.keys=list(dict.fromkeys(k.strip() for k in raw.split(',') if k.strip())) or ['']
+
+    def call(self,fn):
+        now=time.monotonic()
+        n=len(self.keys)
+        order=[(self.cursor+i)%n for i in range(n)]
+        available=[i for i in order if self.cooldown.get(i,0)<=now]
+        if not available:
+            available=[min(order,key=self.cooldown.get)]
+        for i in available:
+            self.cursor=(i+1)%n
+            _,headers=connection(dict(self.cfg,_keyCursor={},**{self.provider+'Key':self.keys[i]}),self.provider)
+            try:
+                result=fn(headers)
+                self.cooldown.pop(i,None)
+                return result
+            except UserError as exc:
+                status=getattr(exc,'status',None)
+                if status not in (401,402,403,429):
+                    raise
+                self.cooldown[i]=time.monotonic()+(30 if status==429 else 300)
+                if i==available[-1]:
+                    raise
+                emit('diagnostic',text=f'{self.provider} · HTTP {status} · 切换至下一个密钥')
+
+
 def list_models(cfg, provider):
     base, headers = connection(cfg, provider)
     url = base + '/models'
     if provider == 'gemini':
         url += '?pageSize=1000'
-    reply = request(url, headers, None, timeout=12,**({'insecure':True} if cfg.get('insecureTls') else {}))
+    deadline=time.monotonic()+12
+    def fetch(auth):
+        remaining=deadline-time.monotonic()
+        if remaining<=0:
+            raise UserError('获取模型列表超时')
+        return request(url,auth,None,timeout=remaining,**({'insecure':True} if cfg.get('insecureTls') else {}))
+    reply=KeyPool(cfg,provider).call(fetch)
     names = set()
     for row in reply.get('models' if provider=='gemini' else 'data', []):
         if not isinstance(row,dict):
@@ -236,6 +286,7 @@ class Online:
         self.service = cfg['service']
         self.model = model_id(cfg[self.service+'Model'])
         self.endpoint, self.headers = connection(dict(cfg,_keyCursor={}),self.service)
+        self.pool=KeyPool(cfg,self.service)
         self.timeout = cfg.get('timeout',20)
         self.glossary = Glossary(cfg)
         self.retry = cfg.get('retry',False)
@@ -275,8 +326,13 @@ class Online:
                 time.sleep(min(.5,max(0,deadline-time.monotonic())))
 
     def _submit(self,system,user):
-        _,headers=connection(self.cfg,self.service)
-        args={'timeout':max(.01,self.deadline-time.monotonic())}
+        return self.pool.call(lambda headers:self._send(system,user,headers))
+
+    def _send(self,system,user,headers):
+        remaining=self.deadline-time.monotonic()
+        if remaining<=0:
+            raise UserError('本句翻译超时')
+        args={'timeout':max(.01,remaining)}
         if self.cfg.get('insecureTls'):
             args['insecure']=True
         if self.cfg.get('debugMode'):
@@ -902,15 +958,21 @@ def segment_ready(slicer,pace):
     return slicer.continuous_no_speech_count>=frames
 
 
-def split_audio(frames, tasks, pace, slicer=None, on_speech=None, stream_timeout=None):
+def split_audio(frames, tasks, pace, slicer=None, on_speech=None, stream_timeout=None, previews=False):
     from stream_translator_gpt.common import TranslationTask, FRAME_DURATION, StreamGap
     try:
         if slicer is None:
             slicer = make_slicer(pace)
         first=True
         last_frame_ns = None
+        seq=0
+        next_preview=.8
         def enqueue_segment():
+            nonlocal seq,next_preview
             task = TranslationTask(*slicer.slice())
+            task.seq=seq
+            seq+=1
+            next_preview=.8
             task.final_frame_ns = last_frame_ns
             tasks.put(task)
         while True:
@@ -952,6 +1014,15 @@ def split_audio(frames, tasks, pace, slicer=None, on_speech=None, stream_timeout
                 on_speech=None
             if segment_ready(slicer,pace):
                 enqueue_segment()
+            elif (previews and slicer.speech_count*FRAME_DURATION>=next_preview
+                  and not slicer.continuous_no_speech_count and tasks.empty() and frames.qsize()<4):
+                # Snapshot only. Never mutate VAD, context or the final audio.
+                import numpy as np
+                next_preview=slicer.speech_count*FRAME_DURATION+.9
+                snapshot=np.concatenate(slicer.prefix_audio_buffer+slicer.audio_buffer)
+                preview=TranslationTask(snapshot,(slicer.last_slice_second,slicer.counter*FRAME_DURATION))
+                preview.seq,preview.draft,preview.final_frame_ns=seq,True,last_frame_ns
+                tasks.put_nowait(preview)
             if slicer.counter%9375==0:
                 slicer.vad.reset_states()
     except Exception as exc:
@@ -1077,12 +1148,49 @@ def run(cfg):
     getter.on_ready=lambda:emit('inputReady')
     frames, tasks = InputFrames(255), queue.Queue(4)
     stream_timeout = 1.5 if cfg['source'] == 'url' else None
-    threading.Thread(target=split_audio, args=(frames,tasks,cfg['pace'],slicer,on_speech,stream_timeout),daemon=True).start()
+    previews=cfg['source'] in ('mic','system','url') and cfg['asr']=='local' and (
+        not cfg.get('translationOnly') or cfg['service']=='off')
+    threading.Thread(target=split_audio, args=(frames,tasks,cfg['pace'],slicer,on_speech,stream_timeout,previews),daemon=True).start()
     threading.Thread(target=pump,args=(getter,frames),daemon=True).start()
-    progress('正在识别')
+    if not warm_stream:
+        progress('正在识别')
     if warm_stream:
+        progress('正在预热 GPU，首次使用可能需要十几秒…')
         warm_recognizer(transcriber, language)
+        progress('正在识别')
     count, last = 0, 0
+    def publish(task):
+        nonlocal count,last
+        warning=''
+        if online:
+            try:
+                task.translation = glossary.apply(online.translate(task))
+                if not isinstance(task.translation,str) or len(task.translation)>8192:
+                    raise UserError('翻译服务返回的字幕过长')
+            except UserError as exc:
+                task.translation = ''
+                warning = str(exc)
+            except Exception:
+                warning = '翻译响应异常，请检查模型设置'
+        if len(task.translation or '')>8192:
+            task.translation=''
+            warning='译文过长，请检查术语词典和模型输出'
+        if cfg['service']!='off' and not task.translation and not warning:
+            warning = '未返回译文，请检查翻译模型'
+        start_ms,end_ms=(max(0,round(t*1000)) for t in task.time_range)
+        emit('caption',seq=task.seq,asrMs=task.asr_ms,a=task.transcript,b=single_line(task.translation),warn=warning,
+             start=start_ms,end=max(start_ms+1,end_ms),latencyMs=latency_ms(task.final_frame_ns))
+        publisher.send(task.transcript,single_line(task.translation),start_ms,max(start_ms+1,end_ms))
+        last = time.monotonic()
+        count += 1
+
+    # Keep remote requests ordered for translation context. Bound the backlog,
+    # allow recognition to continue during a slow network response.
+    from collections import deque
+    inflight=deque()
+    network_pool=ThreadPoolExecutor(1) if online else None
+    drafted=None
+    preview_cost=0
     while True:
         task = tasks.get()
         if task is None:
@@ -1093,10 +1201,32 @@ def run(cfg):
             continue
         if isinstance(task,Exception):
             raise task
+        draft=getattr(task,'draft',False)
+        if draft and (not tasks.empty() or latency_ms(task.final_frame_ns)>450 or preview_cost>650):
+            continue
         spoken = language
         prompt = single_line(cfg.get('keywords','')+' '+previous)
         if cfg['asr']=='local' and transcriber is None:
             transcriber=whisper(cfg)
+        if draft:
+            started=time.monotonic_ns()
+            try:
+                transcriber.release_segment()
+                parts,info=transcriber.transcribe(task.audio,language=language,beam_size=1,
+                    temperature=0,initial_prompt=prompt or None,condition_on_previous_text=False,
+                    without_timestamps=True,max_new_tokens=128)
+                text=filter_text(''.join(s.text for s in parts),info.language,cfg)
+                preview_cost=latency_ms(started)
+                if text and len(text)<=8192 and tasks.empty() and drafted!=(task.seq,text):
+                    drafted=(task.seq,text)
+                    emit('partial',seq=task.seq,a=text,draft=True,latencyMs=latency_ms(task.final_frame_ns))
+            except (RuntimeError,ValueError,OSError,MemoryError):
+                preview_cost=651
+            finally:
+                transcriber.release_segment()
+            if preview_cost>650:
+                emit('diagnostic',text='实时预览负载较高，已切换为断句后显示原文')
+            continue
         if transcriber:
             transcriber.release_segment()
             transcriber.shared=offline and not pair and language not in ('en',cfg['to'])
@@ -1111,12 +1241,18 @@ def run(cfg):
             raise UserError('识别响应格式或长度异常')
         task.transcript = filter_text(text, spoken, cfg)
         if not task.transcript:
+            if drafted and drafted[0]==task.seq:
+                emit('partial',seq=task.seq,a='',discard=True)
+                drafted=None
             if transcriber:
                 transcriber.release_segment()
             continue
+        drafted=None
+        task.asr_ms=latency_ms(task.final_frame_ns)
+        if cfg['service']!='off' and not cfg.get('translationOnly'):
+            emit('partial',seq=task.seq,a=task.transcript,draft=False,latencyMs=task.asr_ms)
         if cfg.get('asrContext'):
             previous = task.transcript[-240:]
-        warning = ''
         if pack:
             task.translation = glossary.apply(task.transcript,pack,cfg['to'])
         elif offline:
@@ -1136,29 +1272,19 @@ def run(cfg):
                                                  beam_size=beam,temperature=0,without_timestamps=True)
                 english=single_line(english)
                 task.translation=translate('en-zh',english) if cfg['to']=='zh' else glossary.apply(english)
-        elif online:
-            try:
-                task.translation = glossary.apply(online.translate(task))
-                if not isinstance(task.translation,str) or len(task.translation)>8192:
-                    raise UserError('翻译服务返回的字幕过长')
-            except UserError as exc:
-                task.translation = ''
-                warning = str(exc)
-            except Exception:
-                warning = '翻译响应异常，请检查模型设置'
         if transcriber:
             transcriber.release_segment()
-        if len(task.translation or '')>8192:
-            task.translation=''
-            warning='译文过长，请检查术语词典和模型输出'
-        if cfg['service']!='off' and not task.translation and not warning:
-            warning = '未返回译文，请检查翻译模型'
-        start_ms,end_ms=(max(0,round(t*1000)) for t in task.time_range)
-        emit('caption',a=task.transcript,b=single_line(task.translation),warn=warning,
-             start=start_ms,end=max(start_ms+1,end_ms),latencyMs=latency_ms(task.final_frame_ns))
-        publisher.send(task.transcript,single_line(task.translation),start_ms,max(start_ms+1,end_ms))
-        last = time.monotonic()
-        count += 1
+        if network_pool:
+            task.audio=None
+            inflight.append(network_pool.submit(publish,task))
+            if len(inflight)>=4:
+                inflight.popleft().result()
+        else:
+            publish(task)
+    while inflight:
+        inflight.popleft().result()
+    if network_pool:
+        network_pool.shutdown()
     publisher.close()
     if cfg['source'] in ('mic','system'):
         raise UserError('音频设备已断开，请检查默认设备并重新开始')

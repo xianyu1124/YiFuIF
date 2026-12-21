@@ -816,6 +816,36 @@ class AdvancedTests(unittest.TestCase):
         self.assertEqual(run.connection(cfg,'gemini'),('https://example.org/v1beta',{'x-goog-api-key':'a'}))
         self.assertEqual(run.connection(cfg,'gemini')[1]['x-goog-api-key'],'b')
 
+    def test_key_failover_and_rotation(self):
+        for status in (401,402,403,429):
+            for provider in ('custom','gemini','gpt'):
+                cfg={provider+'Key':'first,second,third,second','endpoint':'http://localhost:8000/v1'}
+                pool=run.KeyPool(cfg,provider)
+                calls=[]
+                def request(headers):
+                    key=next(iter(headers.values())).removeprefix('Bearer ')
+                    calls.append(key)
+                    if key=='first':
+                        error=run.UserError('denied')
+                        error.status=status
+                        raise error
+                    return key
+                with patch.object(run,'emit') as debug:
+                    self.assertEqual([pool.call(request) for _ in range(3)],['second','third','second'])
+                    self.assertEqual(calls,['first','second','third','second'])
+                    self.assertNotIn('first',str(debug.call_args))
+                pool.cooldown[0]=0
+                with patch.object(run,'emit'):
+                    self.assertEqual([pool.call(request) for _ in range(2)],['third','second'])
+                self.assertEqual(calls[-2:],['first','second'])
+
+    def test_key_fallback_stops_on_parameter_error(self):
+        pool=run.KeyPool({'geminiKey':'one,two'},'gemini')
+        with patch.object(run,'request',side_effect=run.UserError('bad input')) as send:
+            with self.assertRaises(run.UserError):
+                pool.call(send)
+            send.assert_called_once()
+
     def test_advanced_completion_and_retry(self):
         cfg=dict(service='gpt',gptKey='a,b',gptModel='m',to='zh',reasoning='medium',verbosity='high',
                  cacheKey='sample',serviceTier='flex',extraBody='{"enable_thinking":false}',retry=True,debugMode=True)

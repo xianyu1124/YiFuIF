@@ -283,6 +283,36 @@ function downloadSpeech(mode){
  taskState({busy:true,text:'正在准备…',target:mode});
  command('modelTask',contextToken)
 }
+// Editorial live-caption recommendations. Budget is free GiB for one
+// model, not a measured hardware gate. Disk sizes come from the catalog.
+const modelAdvice={
+ tiny:[3.5,1,1,0,'轻量试听，适合清晰短句'],
+ base:[4,1,1,0,'日常对话，适合低功耗电脑'],
+ small:[5,2,2,1,'直播和访谈，速度与准确度兼顾'],
+ medium:[4,3,5,2,'复杂对白，建议使用 GPU'],
+ turbo:[4.5,3,6,1,'多语直播，优先快速转写'],
+ 'large-v3':[4,5,10,2,'长篇录音，优先识别质量'],
+ 'large-v2':[3.5,5,10,2,'旧版大模型，适合对比转写'],
+ 'large-v1':[3,5,10,2,'旧版大模型，适合对比转写'],
+ opus:[4,1,0,0,'适合短句，按语言方向下载'],
+ m2m:[4.5,2,2,1,'日中双向直译，适合日常直播'],
+ nllb:[3.5,3,3,2,'日中双向单句对照，仅限非商业研究']
+};
+function advice(id,extension=false){
+ const box=document.createElement('div');box.className='advice';
+ const profile=modelAdvice[directions.includes(id)?'opus':id?.replace(/\.en$/,'')];
+ if(!profile){box.textContent=tr('外部模型请按提供方说明配置资源，未知模型不评分。');return box}
+ const [score,ram,vram,load,usage]=profile;
+ const stars=document.createElement('span'),body=document.createElement('span'),cost=document.createElement('small');
+ stars.className='stars';stars.style.setProperty('--score',score*20+'%');stars.textContent='★★★★★';
+ stars.setAttribute('aria-hidden','true');
+ body.textContent=score+'/5 · '+(id.endsWith('.en')?tr('英语专用')+' · ':'')+tr(usage);
+ body.title=tr('推荐度');
+ const required=extension?Math.max(2,ram*2):ram;
+ cost.textContent=tr(['负载低','负载中等','负载高'][load])+' · '+tr('建议至少预留')+' '+required+' GB RAM · '+
+   (vram&&!extension?tr('可选显存')+' '+vram+' GB':tr('仅用 CPU'));
+ box.append(stars,body,cost);return box
+}
 function storage(){
  const locked=moving||busy||running;
  const current=cfg.asr==='local'?cfg.mode:'';
@@ -321,7 +351,7 @@ function storage(){
     if(m.managed&&m.partial)action('清理未完成下载','remove',()=>command('removeModel',{mode:id,partial:true}))
    }else detail.textContent+=' · '+tr('受保护')
   }
-  info.append(title,detail);row.append(info,actions);nodes.push(row)
+  info.append(title,detail,advice(id));row.append(info,actions);nodes.push(row)
  }
  $('#speechNote').textContent=tr(running?'停止翻译后可管理模型。':'下载完成后不会自动切换识别模型。');
  $('#storageSummary').textContent=tr('已占用')+' '+sizeText(total)+(freeSpace?tr(' · 可用 ')+sizeText(freeSpace):'');
@@ -453,6 +483,11 @@ function describeModel(){
  const asr=asrLabel(cfg);
  const ext=extensionAsr(cfg.asr);
  $('#extension').hidden=!ext;
+ const adviceSlot=$('#asrAdvice');adviceSlot.hidden=!local&&!ext;
+ if(!adviceSlot.hidden)adviceSlot.replaceChildren(advice(local?cfg.mode:cfg.asr==='hf'?null:cfg.whisperModel,ext));
+ const textSlot=$('#textAdvice');
+ textSlot.hidden=!(pack||offline&&directPair());
+ if(!textSlot.hidden)textSlot.replaceChildren(advice(pack?null:selectedTranslation(direction())));
  modelInput('hfModel').parentElement.hidden=cfg.asr!=='hf';
  modelInput('whisperModel').parentElement.hidden=cfg.asr==='hf';
  $('[data-bool=simulFaster]').hidden=cfg.asr!=='simul';
@@ -799,11 +834,138 @@ function fillMenu(input,items){
 if(richMenus)for(const input of all('select'))input.prepend(menuButton());
 // Editable model IDs keep free text and keyboard completion. The native
 // datalist stays available on older engines without a top-layer popover.
+// Search the current option list, including dynamically loaded devices and fonts.
+function fuzzy(value,query){
+ const norm=x=>x.normalize('NFKC').toLowerCase().replace(/[\s._/-]+/g,'');
+ const text=norm(value),needle=norm(query);
+ if(!needle||text.includes(needle))return true;
+ let pos=0;
+ for(const letter of needle){
+  pos=text.indexOf(letter,pos);
+  if(pos===-1)return false;
+  pos++
+ }
+ return true
+}
+function searchableMenus(){
+ if(!('showPopover' in HTMLElement.prototype))return;
+ const popup=document.createElement('div'),query=document.createElement('input'),list=document.createElement('div');
+ popup.id='choiceSearch';popup.className='suggestions';popup.popover='manual';
+ query.type='search';query.autocomplete='off';query.setAttribute('role','combobox');
+ query.setAttribute('aria-controls','choiceOptions');query.setAttribute('aria-autocomplete','list');
+ list.id='choiceOptions';list.setAttribute('role','listbox');popup.append(query,list);document.body.append(popup);
+ let field=null,index=-1,actions=[];
+ function close(focus=false){
+  if(!field)return;
+  const target=field;field=null;popup.hidePopover();query.setAttribute('aria-expanded','false');
+  if(focus)target.focus({preventScroll:true})
+ }
+ function select(value){
+  const target=field;
+  close(true);
+  if(!Array.from(target.options).some(o=>o.value===value)){
+   target.querySelector('option[data-user]')?.remove();
+   const o=new Option(value,value);o.dataset.user='';target.add(o)
+  }
+  target.value=value;
+  for(const name of ['input','change'])target.dispatchEvent(new Event(name,{bubbles:true}))
+ }
+ function focusRow(i){
+  list.children[index]?.classList.remove('active');index=i;
+  const active=list.children[index];
+  if(!active||!actions.length)return;
+  active.classList.add('active');query.setAttribute('aria-activedescendant',active.id);
+  active.scrollIntoView({block:'nearest'})
+ }
+ function render(){
+  if(!field)return;
+  const term=query.value.trim(),key=field.dataset.key;
+  list.replaceChildren();index=-1;actions=[];query.removeAttribute('aria-activedescendant');
+  function add(text,action,selected=false,font=''){
+   const row=document.createElement('div');row.id='pick-'+actions.length;
+   row.setAttribute('role','option');row.setAttribute('aria-selected',selected);
+   row.textContent=text;if(font)row.style.fontFamily=font;
+   row.onclick=action;list.append(row);actions.push(action)
+  }
+  const options=Array.from(field.options).filter(o=>!o.disabled&&!o.hidden&&!o.closest('optgroup:disabled'));
+  const editable=/^(gpt|gemini|custom|speech|asr)List$/.test(field.id)||field.id==='formatList';
+  const exact=document.querySelector('[data-exact="'+key+'"]');
+  const range=({threads:[0,16],beam:[1,5]})[key];
+  const numeric=range||exact;
+  const number=Number(term);
+  const valid=term&&Number.isFinite(number)&&(range?(Number.isInteger(number)&&number>=range[0]&&number<=range[1]):
+    exact&&number>=+exact.min&&number<=+exact.max&&(exact.step==='any'||Number.isInteger(number)));
+  const id=term&&new TextEncoder().encode(term).length<=256&&!/[\u0000-\u001f\u007f]/.test(term);
+  const match=options.some(o=>o.value===term);
+  if(!match&&((editable&&id)||valid)){
+   const v=numeric?String(number):term;
+   add(tr('自定义')+' · '+v,()=>select(v))
+  }
+  let selected=-1;
+  if(term&&!numeric){
+   const score=o=>o.value.toLowerCase()===term.toLowerCase()?0:fuzzy(o.value,term)?1:2;
+   options.sort((a,b)=>score(a)-score(b))
+  }
+  for(const option of options){
+   if(term&&!(numeric?option.value.startsWith(term):fuzzy(option.textContent+' '+(option.dataset.native||''),term)||fuzzy(option.value,term)))continue;
+   if(option.selected)selected=actions.length;
+   add(option.textContent,()=>select(option.value),option.selected,option.style.fontFamily)
+  }
+  if(id&&!match&&['mode','whisperModel'].includes(key)){
+   add(tr('作为兼容接口模型使用')+' · '+term,()=>{
+    close();cfg.asr='speech';cfg.speechModel=term;commit();modelInput('speechEndpoint').focus()
+   });
+   add(tr('选择本机模型目录'),()=>{
+    close();cfg.asr='local';cfg.mode='folder';commit();$('[data-folder=modelDir]').click()
+   })
+  }
+  if(!actions.length)list.textContent=tr('没有匹配项，请选择列表中的有效值');
+  if(term&&actions.length)focusRow(0);else if(selected>=0)focusRow(selected)
+ }
+ function open(target,seed=''){
+  close();field=target;
+  const r=target.getBoundingClientRect(),width=Math.min(innerWidth-24,Math.max(270,r.width));
+  const above=r.top-14,below=innerHeight-r.bottom-14,up=below<260&&above>below;
+  Object.assign(popup.style,{left:Math.max(12,Math.min(r.left,innerWidth-width-12))+'px',width:width+'px',
+    top:up?'auto':r.bottom+6+'px',bottom:up?innerHeight-r.top+6+'px':'auto',
+    maxHeight:Math.min(370,Math.max(114,up?above:below))+'px'});
+  query.placeholder=tr('搜索或输入值');query.setAttribute('aria-label',query.placeholder);
+  query.maxLength=256;query.value=seed;popup.showPopover();query.setAttribute('aria-expanded','true');
+  query.focus({preventScroll:true});render()
+ }
+ query.oninput=render;
+ query.onkeydown=e=>{
+  if(e.isComposing)return;
+  if(e.key==='Tab'){close(true);return}
+  if(!['Escape','Enter','ArrowUp','ArrowDown'].includes(e.key))return;
+  e.preventDefault();e.stopPropagation();
+  if(e.key==='Escape')return close(true);
+  if(e.key==='Enter')return actions[index]?.();
+  const n=actions.length;if(n)focusRow(e.key==='ArrowDown'?(index+1)%n:index<=0?n-1:index-1)
+ };
+ list.onmousedown=e=>e.preventDefault();
+ document.addEventListener('pointerdown',e=>{if(field&&!popup.contains(e.target))close()},true);
+ document.addEventListener('focusin',e=>{if(field&&!popup.contains(e.target))close()},true);
+ document.addEventListener('scroll',e=>{if(field&&!popup.contains(e.target))close()},true);
+ window.addEventListener('resize',()=>close());
+ window.addEventListener('blur',()=>close());
+ for(const target of all('select')){
+  target.addEventListener('mousedown',e=>{
+   if(e.button||target.disabled)return;
+   e.preventDefault();open(target)
+  });
+  target.addEventListener('keydown',e=>{
+   if(e.ctrlKey||e.metaKey||e.isComposing||target.disabled)return;
+   if(!['ArrowDown','ArrowUp','Enter','F4'].includes(e.key)&&e.key.length!==1)return;
+   e.preventDefault();e.stopPropagation();open(target,e.key.length===1?e.key.trim():'')
+  })
+ }
+}
 function modelSuggestions(input){
  const source=input.list;
- if(!source?.options.length||!('showPopover' in HTMLElement.prototype))return;
+ if(!source||!('showPopover' in HTMLElement.prototype))return;
  const menu=document.createElement('div');
- const choices=Array.from(source.options,o=>o.value);
+ const provider=input.dataset.key.replace(/Model$/,'');
  menu.id=source.id+'Menu';menu.className='suggestions';menu.popover='manual';
  menu.setAttribute('role','listbox');
  document.body.append(menu);
@@ -823,7 +985,11 @@ function modelSuggestions(input){
   input.dispatchEvent(new Event('change',{bubbles:true}))
  }
  function show(filter=''){
-  const rows=choices.filter(s=>s.toLowerCase().includes(filter.trim().toLowerCase()));
+  const fetched=$('#'+provider+'List');
+  const choices=[...new Set([...source.options,...(fetched&&!fetched.hidden?fetched.options:[])].map(o=>o.value).filter(Boolean))];
+  const rows=choices.filter(s=>fuzzy(s,filter.trim()));
+  const custom=!rows.length&&filter.trim();
+  if(custom)rows.push(filter.trim());
   if(!rows.length)return close();
   const r=input.getBoundingClientRect(),below=innerHeight-r.bottom-14,above=r.top-14;
   const up=below<rows.length*41+12&&above>below;
@@ -834,7 +1000,7 @@ function modelSuggestions(input){
    const row=document.createElement('div');
    row.id=menu.id+i;row.setAttribute('role','option');
    row.setAttribute('aria-selected',value===input.value);
-   row.textContent=value;row.onclick=()=>choose(value);return row
+   row.dataset.value=value;row.textContent=(custom?tr('自定义')+' · ':'')+value;row.onclick=()=>choose(value);return row
   }));
   index=-1;input.removeAttribute('aria-activedescendant');
   if(!open())menu.showPopover();
@@ -849,6 +1015,7 @@ function modelSuggestions(input){
   if(e.key==='ArrowDown'||e.key==='ArrowUp'){
    e.preventDefault();if(!open())show();
    const children=menu.children,n=children.length;
+   if(!n)return;
    if(index>=0)children[index].classList.remove('active');
    index=e.key==='ArrowDown'?(index+1)%n:(index<=0?n-1:index-1);
    const row=children[index];row.classList.add('active');
@@ -856,7 +1023,7 @@ function modelSuggestions(input){
   }else if(open()&&e.key==='Escape'){
    e.preventDefault();e.stopPropagation();close()
   }else if(open()&&e.key==='Enter'&&index>=0){
-   e.preventDefault();choose(menu.children[index].textContent)
+   e.preventDefault();choose(menu.children[index].dataset.value)
   }
  });
  menu.onmousedown=e=>e.preventDefault();
@@ -895,6 +1062,7 @@ function listFonts(){
     const title=document.createElement('legend');title.textContent=group.label;group.append(title)
    }
    for(const name of items){
+    select.title=tr('当前字体缺少的字形会使用系统替代字体。');
     const opt=new Option(Object.hasOwn(fonts,name)?fonts[name]:name,name);
     opt.style.fontFamily=fontFamily(name);group.append(opt)
    }
@@ -1020,17 +1188,28 @@ function chooseTab(id){
   renderUpdates()
  }
 }
+searchableMenus();
+const drafts=new Map();
+const closeApp=$('#closeApp');
+closeApp.addEventListener('close',()=>{
+ const choice=closeApp.returnValue;closeApp.returnValue='';
+ if(choice==='quit'||choice==='minimize')send(choice)
+});
 function latencyText(row){
  return cfg.showLatency&&Number.isSafeInteger(row.latencyMs)&&row.latencyMs>=0&&row.latencyMs<=4294967295?row.latencyMs+' ms':''
 }
-function preview(animate=false){
+function preview(animate=false,roll=false){
  const sample=$('#sample'),scene=$('#scene');
  if(scene.hidden)return;
  const end=Math.max(1,recent.length-offset);
  const example=tab==='style'&&!running&&demoIndex!==null;
  const demo=example||(!latest&&!recent.length&&(!running||tab==='style'));
  $('#nextExample').hidden=running;
- const lines=demo?pairExamples():recent.length?recent.slice(Math.max(0,end-cfg.pairs),end):latest?[latest]:[{a:tr('等待语音…')}];
+ let lines=demo?pairExamples():recent.length?recent.slice(Math.max(0,end-cfg.pairs),end):latest?[latest]:[{a:tr('等待语音…')}];
+ if(!example&&!offset&&drafts.size&&(!cfg.translationOnly||cfg.service==='off')){
+  lines=[...recent.slice(-cfg.pairs),...drafts.values()].slice(-cfg.pairs)
+ }
+ const entering=roll&&lines.length===cfg.pairs&&sample.children.length===cfg.pairs&&cfg.motion!=='off'&&!offset;
  const bottom=sample.scrollHeight-sample.clientHeight-sample.scrollTop<=2;
  const pos=sample.scrollTop;
  const nodes=[];
@@ -1042,15 +1221,17 @@ function preview(animate=false){
   pair.className='captionPair';
   if(withMs){
    const ms=document.createElement('small');
-   ms.style.color=cfg.colorA;ms.className='latencyValue';ms.textContent=latencyText(row);pair.append(ms)
+   ms.style.color=cfg.colorA;ms.className='latencyValue';ms.textContent=latencyText(row);
+   if(ms.textContent)ms.dataset.stage=tr(row.b?'总计':'识别');
+   ms.title=$('#latency').title;pair.append(ms)
   }
   const only=cfg.translationOnly&&cfg.service!=='off'&&(demo||recent.length||latest);
   for(const k of ['A','B']){
-   const value=only?(k==='A'?'':row.b||tr('译文暂不可用')):k==='A'?row.a:demo&&cfg.service==='off'?'':row.b;
+   const value=only?(k==='A'?'':row.b||tr('译文暂不可用')):k==='A'?row.a:demo&&cfg.service==='off'?'':row.b||(row.kind==='partial'&&cfg.service!=='off'?'\u200b':'');
    if(!value)continue;
    const el=document.createElement('div');
    el.className='line'+k;
-   if(animate&&offset===0&&lines.at(-1)===row)el.dataset.motion=cfg.motion;
+   if(animate&&!entering&&offset===0&&lines.at(-1)===row&&(roll||k==='B'||tab==='style'||demo||only))el.dataset.motion=cfg.motion;
    el.title=el.textContent=value;
    el.style.color=cfg['color'+k];el.style.textAlign=cfg['align'+k];
    el.style.fontFamily=fontFamily(cfg['font'+k]);el.style.fontWeight=cfg['bold'+k]?'700':'400';el.style.fontSize=cfg['size'+k]+'px';
@@ -1077,6 +1258,10 @@ function preview(animate=false){
  }
  sample.style.maxHeight=Math.floor(space/scale)+'px';
  sample.scrollTop=demo&&lines.length===1?0:bottom?sample.scrollHeight:pos;
+ if(entering&&bottom&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+   const distance=nodes.at(-1).offsetHeight+10;
+   for(const n of nodes)n.animate([{transform:'translateY('+distance+'px)'},{transform:'translateY(0)'}],{duration:180,easing:'ease-out'})
+ }
  $('#sceneLabel').textContent=demo?(tab==='style'?tr('实时预览'):tr('字幕预览')):offset?tr('历史字幕'):running?tr('实时字幕'):tr('最近字幕');
  scene.classList.toggle('live',running&&!demo);
 }
@@ -1199,7 +1384,7 @@ function translationLibrary(){
    if(m.ready&&m.legacy)detail.textContent+=' · '+tr('沿用旧版');
    if(id==='nllb')detail.textContent+=' · '+tr('仅限非商业研究');
    if(directFields[id])detail.textContent+=' · OPUS-MT';
-   info.append(title,detail);row.append(info);
+   info.append(title,detail,advice(id));row.append(info);
    const actions=document.createElement('div');actions.className='pairActions';
    function action(label,op,click){
     const btn=document.createElement('button');btn.dataset.op=op;
@@ -1392,6 +1577,10 @@ function refresh(){
   document.fonts.delete(face);previewFaces.delete(name)
  }
  updateLanguage();
+ for(const k of ['threads','beam']){
+  const menu=modelInput(k);
+  if(!Array.from(menu.options).some(o=>o.value===String(cfg[k])))menu.add(new Option(String(cfg[k]),cfg[k]))
+ }
  for(const input of all('[data-exact]')){
   const k=input.dataset.exact,v=cfg[k],menu=modelInput(k);
   input.parentElement.hidden=k==='topK'&&cfg.service!=='gemini';
@@ -1425,7 +1614,7 @@ function refresh(){
  if(targetSelect.dataset.list!==list){selectOptions(targetSelect,targets);targetSelect.dataset.list=list}
  all('[data-key]').forEach(el=>{if(el===proxyAddress&&proxyEditing)return;const k=el.dataset.key,v=k==='opacity'?100-cfg.opacity:cfg[k];if(el.value!==String(v??''))el.value=v??''});
  keys();
- all('[data-choice]').forEach(group=>group.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',cfg[group.dataset.choice]===b.dataset.val)));
+ all('[data-choice]').forEach(group=>group.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',(group.dataset.choice==='mode'&&(api||!['tiny','base','small'].includes(cfg.mode))?'custom':cfg[group.dataset.choice])===b.dataset.val)));
  all('[data-bool]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.bool==='saveTranslatedSrt'?srtOn:cfg[b.dataset.bool]));
  $('#browserPlay').hidden=cfg.source!=='url';
  $('#fileRow').hidden=cfg.source!=='file';$('#urlRow').hidden=cfg.source!=='url';
@@ -1437,7 +1626,11 @@ function refresh(){
  const localTitle=direct&&cfg.from!=='auto'?({m2m:'M2M100',nllb:'NLLB',opus:'OPUS-MT'})[cfg[directFields[direct]]]:'';
  $('#useEngine').innerHTML=(localTitle||serviceNames[cfg.service])+'<i>'+svg('right')+'</i>';
  describeModel();
- $('[data-choice="mode"]').hidden=api;$('#remoteHint').hidden=!api||extensionAsr(cfg.asr);
+ for(const button of all('nav [data-tab]')){
+  button.title=button.querySelector('span').textContent;
+  button.setAttribute('aria-label',button.title)
+ }
+ $('[data-choice="mode"]').hidden=false;$('#remoteHint').hidden=!api||extensionAsr(cfg.asr);
   for(const k of ['sizeA','sizeB'])$('#'+k).textContent=cfg[k];
  termsValid();controls();
  preview();visibility(show);pending();
@@ -1521,6 +1714,10 @@ all('[data-bool]').forEach(b=>b.onclick=()=>{const k=b.dataset.bool;cfg[k]=!cfg[
 all('[data-choice]').forEach(group=>group.querySelectorAll('button').forEach(b=>b.onclick=()=>{
  const key=group.dataset.choice;
  if(key==='proxyMode')return selectProxy(b.dataset.val);
+ if(key==='mode'){
+   if(b.dataset.val==='custom')return $('#modeHint').click();
+   cfg.asr='local'
+ }
  cfg[key]=b.dataset.val;commit();
  if(key==='source'&&cfg.source==='file'&&!cfg.file)send('file');
  if(key==='source'&&cfg.source==='url')$('[data-key=url]').focus()
@@ -1617,7 +1814,7 @@ $('#start').onclick=()=>{
  latest=null;$('#start').disabled=true;send('start',true);
 };
 document.addEventListener('keydown',e=>{
- if(e.defaultPrevented||e.isComposing)return;
+ if(e.defaultPrevented||e.isComposing||closeApp.open||e.target.matches('input.hasSuggestions')&&e.key==='Escape')return;
  if(CSS.supports('selector(select:open)')&&document.querySelector('select:open'))return;
  if(e.ctrlKey&&e.key==='Enter')$('#start').click();
  if(e.key==='Escape'){if(!drawer.hidden)toggleLog(false);else chooseTab('main')}
@@ -1907,6 +2104,27 @@ function sessionInfo(expires){
 // Shared with tools/release_notes.py; newest first.
 const releaseHistory=[
  [
+  "0.3.0",
+  [
+   "直播字幕先显示原文，再补译文。本地 Faster-Whisper 支持边听边修正，满组后滚动接续。延迟栏区分识别和总耗时。",
+   "改进字体边缘、悬浮窗菜单和窄窗口导航。最小化后保留页面，关闭窗口时可选择最小化或退出。",
+   "识别模式新增「自定义」。下拉框支持搜索，模型管理显示用途、推荐度和资源估算。翻译密钥轮换使用，失效或限流时自动切换。",
+   "更改下载位置时同步迁移模型。手动安装请选择 Portable 压缩包，解压后打开 YiFuIF 文件夹。"
+  ],
+  [
+   "Live captions show the original first, then the translation. Local Faster-Whisper revises drafts as you speak. Captions scroll at the row limit, with separate recognition and total processing times.",
+   "Smoother text edges, a redesigned subtitle menu and compact navigation. Minimizing keeps your page open. Closing the window offers a choice between minimizing and quitting.",
+   "Custom recognition mode, searchable menus and model guidance with ratings and estimated resource needs. Translation keys rotate automatically and fail over when rejected or rate-limited.",
+   "Changing the download folder moves installed models. For manual installation, extract the Portable archive and open the YiFuIF folder."
+  ],
+  [
+   "原文を先に表示し、訳文を後から追加します。ローカルの Faster-Whisper では発話中に原文を順次修正します。表示件数の上限で字幕がスクロールし、認識時間と合計時間を区別できます。",
+   "文字の輪郭、字幕メニュー、狭い画面でのナビゲーションを改善しました。最小化してもページを保持し、閉じる際に最小化と終了を選べます。",
+   "認識モードに「カスタム」を追加しました。選択肢を検索でき、モデルごとに用途、おすすめ度、必要なリソースの目安を確認できます。翻訳用のキーを順番に使い、無効時や利用制限時は次のキーに切り替えます。",
+   "ダウンロード先の変更時にモデルも移動します。手動で導入する場合は Portable 版を展開し、YiFuIF フォルダーを開いてください。"
+  ]
+ ],
+ [
   "0.2.2",
   [
    "修复部分 YouTube 长时间直播因播放列表过大而无法接入的问题。",
@@ -2184,7 +2402,7 @@ window.receive=msg=>{
    break;
   case 'passThrough':cfg.passThrough=msg.enabled;refresh();break;
   case 'archive':if(msg.name===sessions.value){archived=archive(msg.body);renderRecords()}break;
-  case 'newSession':clearPromptLogs();recent=[];offset=0;latest=null;sessions.value='';renderRecords();preview();break;
+  case 'newSession':drafts.clear();clearPromptLogs();recent=[];offset=0;latest=null;sessions.value='';renderRecords();preview();break;
   case 'offset':if(offset!==msg.value){offset=msg.value;hint();preview()}break;
   case 'fontList':systemFonts=msg.items;customFonts=new Set(msg.custom);listFonts();break;
   case 'fontData':receiveFont(msg);break;
@@ -2194,12 +2412,21 @@ window.receive=msg=>{
   case 'init':books=new Map(Object.entries(msg.books||{}));bookKey='';recent=msg.recent||[];offset=msg.offset||0;Object.assign(cfg,{terms:'',useTerms:true},msg.config);listFonts();latest=msg.latest;show=msg.show;active=msg.active;state(msg.state);inspectMachine(true);chooseTab(msg.tab||'main');break;
   case 'actualBackend':if(active){active.backend=msg.value;pending();gpuStatus()}break;
   case 'active':active=msg.config;editedKeys.clear();pending();break;
-  case 'state':state(msg);break;
+  case 'askClose':if(!closeApp.open){closeApp.returnValue='';closeApp.showModal()}break;
+  case 'state':if(!msg.running)drafts.clear();state(msg);break;
   case 'notice':if(busy&&msg.text.includes('输入内容过长'))taskState({busy:false,error:true,text:msg.text});notice(msg.text,msg.error??true);break;
   case 'file':cfg.file=msg.path;commit();break;
   case 'visible':visibility(msg.show);break;
   case 'pin':cfg.pin=msg.pin;refresh();break;
-  case 'caption':addCaption(msg);latest=msg;preview(true);$('#message').textContent=tr(msg.warn)||tr('正在识别');$('.status').classList.toggle('error',!!msg.warn);break;
+  case 'partial':{
+   const fresh=!drafts.has(msg.seq);
+   if(msg.discard)drafts.delete(msg.seq);else drafts.set(msg.seq,msg);
+   if(!offset)preview(fresh,fresh);break
+  }
+  case 'caption':{
+   const fresh=!drafts.delete(msg.seq);
+   addCaption(msg);latest=msg;if(!offset)preview(!drafts.size,fresh);
+  }$('#message').textContent=tr(msg.warn)||tr('正在识别');$('.status').classList.toggle('error',!!msg.warn);break;
  }
 };
 refresh();chooseTab('main');send('ready');
