@@ -19,6 +19,88 @@ from yt_dlp.postprocessor import PostProcessor
 from yt_dlp.utils import DownloadError
 
 from .common import SAMPLE_RATE, start_daemon_thread
+from stream_tools import RUNTIMES
+
+HINTS = {
+    'session': '该内容需要登录或访问权限，请检查网站会话',
+    'region': '该内容在当前地区不可用',
+    'proxy': '代理连接失败，请检查网络代理设置',
+    'tools': 'YouTube 解析失败，请安装直播组件并检查 yt-dlp 更新',
+    'format': '音频格式不可用，请重新获取格式或改为自动',
+    'invalid': '链接无效或内容已下架，请检查直播地址',
+    'network': '无法连接直播，请检查网络和代理后重试',
+    'decode': '无法解码音频，请检查链接和音频格式',
+    'offline': '直播已结束或尚未开始',
+}
+
+
+def failure_kind(message):
+    text = str(message).lower()
+    for key, terms in (
+        ('region', ('geo-restricted', 'not available in your country', 'not available in your region')),
+        ('session', ('sign in', 'login required', 'members-only', 'members only', 'private video',
+                     'age-restricted', 'http error 401', 'authentication required')),
+        ('proxy', ('proxyerror', 'proxy error', 'cannot connect to proxy', 'tunnel connection failed', '407 proxy')),
+        ('offline', ('live event will begin', 'not currently live', 'livestream has ended', 'no longer live')),
+        ('invalid', ('unsupported url', 'invalid url', 'has been removed', 'video unavailable', 'video is unavailable', 'http error 404')),
+        ('tools', ('javascript runtime', 'challenge solving', 'nsig extraction', 'signature extraction',
+                   'js challenge', 'challenge solving failed', 'yt-dlp-ejs', 'unable to extract')),
+        ('format', ('requested format is not available', 'no video formats', 'no audio formats')),
+    ):
+        if any(term in text for term in terms):
+            return key
+    return 'network'
+
+
+class StreamMonitor:
+    # Extractor errors can contain signed URLs or cookies.
+    def __init__(self, notify, recovering=False):
+        self.notify = notify
+        self.live = self.ended = self.failed = False
+        self.recovering = recovering
+        self.category = None
+        self.needs_tools = False
+        self.next_sequence = None
+        self.last_notice = {}
+
+    def warn(self, message):
+        now = time.monotonic()
+        if now - self.last_notice.get(message, -60) >= 30:
+            self.last_notice[message] = now
+            self.notify(message)
+
+    def manifest(self, data):
+        if b'#EXT-X-ENDLIST' in data:
+            self.ended = True
+        elif b'#EXTINF:' in data and b'#EXT-X-PLAYLIST-TYPE:VOD' not in data:
+            self.live = True
+        start = re.search(rb'(?m)^#EXT-X-MEDIA-SEQUENCE:\s*(\d{1,18})', data)
+        gap = b'#EXT-X-GAP' in data
+        if start:
+            seq = int(start[1])
+            gap |= self.next_sequence is not None and seq > self.next_sequence
+            self.next_sequence = seq + data.count(b'#EXTINF:')
+        if gap:
+            self.warn('检测到直播缺片，部分字幕可能不完整')
+
+    def debug(self, _message):
+        pass
+
+    def warning(self, message):
+        if re.search(r'(?:skipping|missing|unable to download).*fragment|fragment.*not found', message, re.I):
+            self.warn('检测到直播缺片，部分字幕可能不完整')
+        elif failure_kind(message) == 'tools':
+            self.needs_tools = True
+            self.warn('YouTube 解析受限，请在直播设置中检查组件')
+
+    def error(self, message):
+        self.failed = True
+        kind = failure_kind(message)
+        if self.needs_tools and kind == 'format':
+            kind = 'tools'
+        if not self.category or kind not in ('network', 'format'):
+            self.category = kind
+
 
 
 def _absolute_urls(data, url):
@@ -31,7 +113,7 @@ def _absolute_urls(data, url):
 
 
 @contextmanager
-def _relay(ydl, url, headers, interval):
+def _relay(ydl, url, headers, interval, monitor=None):
     lock = threading.Lock()
     stop_event = threading.Event()
     ready_event = threading.Event()
@@ -49,6 +131,8 @@ def _relay(ydl, url, headers, interval):
                     data = response.read(4194305)
                     if len(data)>4194304:
                         raise ValueError('oversized manifest')
+                    if monitor:
+                        monitor.manifest(data)
                     new_manifest = _absolute_urls(data, response.url)
             except HTTPError as error:
                 error.close()
@@ -125,9 +209,11 @@ def _download_to_pipe(ydl, downloader, info, pipe):
     temp_dir = tempfile.TemporaryDirectory() if downloader is DashSegmentsFD else nullcontext()
     with pipe, temp_dir as directory:
         try:
-            PipeDownloader(ydl, ydl.params).download('-', info)
-        except DownloadError:
-            pass  # yt-dlp already logged the error.
+            ok, _ = PipeDownloader(ydl, ydl.params).download('-', info)
+            if not ok:
+                ydl.params['logger'].error('stream transfer failed')
+        except (DownloadError, OSError, RequestError) as error:
+            ydl.params['logger'].error(error)
 
 
 @contextmanager
@@ -159,7 +245,7 @@ def _open_stream(ydl, info, interval):
         env['http_proxy'] = env['HTTP_PROXY'] = proxy
     relay = nullcontext(url)
     if protocol in ('m3u8', 'm3u8_native') and interval > 0:
-        relay = _relay(ydl, url, headers, interval)
+        relay = _relay(ydl, url, headers, interval, ydl.params.get('logger'))
         env['no_proxy'] = '127.0.0.1,' + env.get('no_proxy', env.get('NO_PROXY', ''))
         env['NO_PROXY'] = env['no_proxy']
     if url.startswith(('http:', 'https:')):
@@ -172,16 +258,22 @@ def _open_stream(ydl, info, interval):
         yield proc
 
 
-def run_yt_dlp(url, cookies, proxy, *, format=None, read_audio=None, manifest_proxy_interval=0):
+def run_yt_dlp(url, cookies, proxy, *, format=None, read_audio=None, manifest_proxy_interval=0, monitor=None):
+    monitor = monitor or StreamMonitor(lambda text: None)
 
     class AudioPP(PostProcessor):
 
         def run(self, info):
+            monitor.live = info.get('is_live') is True or info.get('live_status') == 'is_live'
+            if monitor.recovering and not monitor.live and (info.get('duration') or info.get('live_status') in ('was_live', 'post_live', 'not_live')):
+                monitor.ended = True
+                return [], info
             with _open_stream(self._downloader, info, manifest_proxy_interval) as process:
                 read_audio(process)
             return [], info
 
-    options = {'cookiefile': cookies or None, 'cachedir':False}
+    options = {'cookiefile': cookies or None, 'cachedir':False, 'js_runtimes':dict(RUNTIMES),
+               'ffmpeg_location':os.environ.get('LUMA_FFMPEG'), 'logger':monitor}
     if proxy is not None:
         options['proxy']=proxy
     if read_audio is None:
@@ -197,8 +289,9 @@ def run_yt_dlp(url, cookies, proxy, *, format=None, read_audio=None, manifest_pr
             'outtmpl': '-',
             'quiet': True,
             'noprogress': True,
-            'retries': 10,
-            'fragment_retries': 10,
+            'retries': 1,
+            'extractor_retries': 1,
+            'fragment_retries': 1,
         })
 
     try:
@@ -206,7 +299,8 @@ def run_yt_dlp(url, cookies, proxy, *, format=None, read_audio=None, manifest_pr
             if read_audio:
                 ydl.add_post_processor(AudioPP(), when='before_dl')
             return ydl.download([url])
-    except DownloadError:
+    except DownloadError as error:
+        monitor.error(error)
         return 1
     except KeyboardInterrupt:
         return 130

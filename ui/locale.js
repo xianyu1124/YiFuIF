@@ -1,5 +1,51 @@
 'use strict';
 const labels={
+ "直播与 YouTube":["Live & YouTube", "ライブ・YouTube"],
+ "直播组件":["Stream tools", "ライブ設定"],
+ "直播断线重连":["Reconnect live streams", "ライブの自動再接続"],
+ "断流后最多重试 5 次，恢复时继续使用已加载的模型。":["Retry up to five times and keep the current models loaded.", "切断時はモデルを読み込んだまま、最大5回再接続します。"],
+ "直播格式":["Stream formats", "配信形式"],
+ "内置版":["Bundled", "内蔵版"],
+ "独立版":["Installed separately", "個別導入版"],
+ "检查 yt-dlp 更新":["Check yt-dlp", "更新を確認"],
+ "一键更新":["Update now", "今すぐ更新"],
+ "最新稳定版":["Latest stable", "最新安定版"],
+ "YouTube 组件":["YouTube tools", "YouTube 用ツール"],
+ "部分 YouTube 链接需要 Deno 和 EJS。仅在需要时下载，保存在程序目录的 StreamTools 文件夹。":["Some YouTube links require Deno and EJS. Download them on demand into StreamTools in the app folder.", "一部の YouTube リンクには Deno と EJS が必要です。必要なときだけアプリ内の StreamTools フォルダーにダウンロードします。"],
+ "安装组件":["Install tools", "ツールを導入"],
+ "移除组件":["Remove tools", "ツールを削除"],
+ "未安装（可选）":["Optional · Not installed", "未導入（任意）"],
+ "恢复内置版并移除组件":["Restore bundled version and remove tools", "内蔵版に戻してツールを削除"],
+ "直播组件状态已刷新":["Stream tools checked", "ライブ用ツールの状態を確認しました"],
+ "正在检查直播组件…":["Checking stream tools…", "ライブ用ツールを確認中…"],
+ "正在验证直播组件…":["Verifying stream tools…", "ライブ用ツールを検証中…"],
+ "已移除 YouTube 组件":["YouTube tools removed", "YouTube 用ツールを削除しました"],
+ "已恢复内置版并移除可选组件":["Bundled version restored and optional tools removed", "内蔵版に戻し、オプションのツールを削除しました"],
+ "发现新版 yt-dlp":["A yt-dlp update is available", "yt-dlp の更新があります"],
+ "yt-dlp 已是最新版本":["yt-dlp is up to date", "yt-dlp は最新です"],
+ "yt-dlp 更新完成":["yt-dlp updated", "yt-dlp を更新しました"],
+ "YouTube 组件已就绪":["YouTube tools ready", "YouTube 用ツールの準備完了"],
+ "直播组件校验失败，请重新安装或恢复内置版":["Verification failed. Reinstall the tools or restore the bundled version.", "検証に失敗しました。再インストールするか内蔵版に戻してください"],
+ "直播组件目录包含链接，请检查程序目录":["Links detected in StreamTools. Check the app folder.", "StreamTools 内にリンクがあります。アプリのフォルダーを確認してください"],
+ "没有兼容当前运行库的稳定版，请检查软件更新":["No compatible stable version. Check for an app update.", "互換性のある安定版がありません。アプリの更新を確認してください"],
+ "未找到匹配的 YouTube 组件，请检查软件更新":["No compatible YouTube tools. Check for an app update.", "対応する YouTube 用ツールがありません。アプリの更新を確認してください"],
+ "程序目录空间不足，请清理后重试":["Free up space on the app drive and try again.", "アプリのドライブに空き容量を確保して再試行してください"],
+ "直播组件下载失败，请检查网络和代理后重试":["Download failed. Check your network and proxy and try again.", "取得に失敗しました。ネットワークとプロキシを確認してください"],
+ "无法读写直播组件，请检查程序目录权限、可用空间及文件占用":["Check app folder permissions, free space and files in use.", "アプリのフォルダーの権限、空き容量、ファイルの使用状況を確認してください"],
+ "该内容需要登录或访问权限，请检查网站会话":["Access requires sign-in or permission. Check your session.", "ログインまたは権限が必要です。セッションを確認してください"],
+ "该内容在当前地区不可用":["This content is unavailable in your region.", "この地域では利用できません"],
+ "代理连接失败，请检查网络代理设置":["Connection failed. Check your proxy settings.", "プロキシ設定を確認してください"],
+ "YouTube 解析失败，请安装直播组件并检查 yt-dlp 更新":["YouTube extraction failed. Install the tools and check for yt-dlp updates.", "YouTube の解析に失敗しました。ツールを導入して yt-dlp の更新を確認してください"],
+ "音频格式不可用，请重新获取格式或改为自动":["Audio format unavailable. Refresh formats or use automatic selection.", "音声形式が利用できません。再取得するか自動選択にしてください"],
+ "链接无效或内容已下架，请检查直播地址":["Check the URL. It may be invalid or the content may have been removed.", "URL が無効か、コンテンツが削除されました。リンクを確認してください"],
+ "无法连接直播，请检查网络和代理后重试":["Cannot connect. Check the network and proxy and try again.", "配信に接続できません。ネットワークとプロキシを確認してください"],
+ "无法解码音频，请检查链接和音频格式":["Cannot decode audio. Check the URL and format.", "音声をデコードできません。リンクと形式を確認してください"],
+ "直播已结束或尚未开始":["The stream has ended or has not started yet.", "配信は終了したか、まだ始まっていません"],
+ "检测到直播缺片，部分字幕可能不完整":["Stream segments missing. Some captions may be incomplete.", "配信の一部が欠落しています。字幕が途切れることがあります"],
+ "YouTube 解析受限，请在直播设置中检查组件":["Limited YouTube support. Check tools in Live & YouTube.", "YouTube の解析に制限があります。ライブ設定でツールを確認してください"],
+ "直播已恢复，正在识别":["Reconnected. Transcribing…", "再接続しました。文字起こし中…"],
+ "音频积压超过 3 秒，建议切换轻量模型":["Audio backlog exceeds 3 seconds. Try a smaller model.", "音声処理が3秒以上遅れています。軽量モデルをお試しください"],
+ "停止翻译后可更改组件":["Stop translation to change tools.", "ツールの変更には翻訳を停止してください"],
  "音频输入": [
   "Audio input",
   "音声入力"
@@ -942,7 +988,9 @@ function tr(value){
  if(locale==='zh'||typeof value!=='string')return value;
  const key=value.trim(),ja=locale==='ja';
  if(Object.hasOwn(labels,key))return value.replace(key,()=>labels[key][ja?1:0]);
- let match=key.match(/^已完成，共 (\d+) 句$/);
+ let match=key.match(/^直播连接中断，(\d+) 秒后重试 · (\d+\/\d+)$/);
+ if(match)return ja?'接続が切れました。'+match[1]+' 秒後に再試行 · '+match[2]:'Disconnected. Retrying in '+match[1]+'s · '+match[2];
+ match=key.match(/^已完成，共 (\d+) 句$/);
  if(match)return ja?'完了 · '+match[1]+' 文':'Finished · '+match[1]+' lines';
  match=key.match(/^待安装或修复 · (\d+) 个组件$/);
  if(match)return ja?match[1]+' 件の導入・修復が必要':match[1]+' components to install or repair';

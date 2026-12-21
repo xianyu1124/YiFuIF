@@ -79,7 +79,7 @@ Meta の M2M100 418M（jncraton による INT8 変換）は MIT 表記です。N
 
 上記の各プロジェクトに感謝いたします。英中モデルは Jörg Tiedemann、Santhosh Thottingal 両氏の OPUS-MT（2020、CC BY 4.0）に由来し、パッケージから未使用の Stanza を除外しました。ライブラリ、モデル、ランタイム、コーデックは個別の利用条件に従います。
 
-[Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0) · [OPUS-MT](https://github.com/Helsinki-NLP/OPUS-MT) · [FFmpeg licensing](https://ffmpeg.org/legal.html) · [Rust bindings](https://github.com/microsoft/windows-rs) · [CTranslate2](https://github.com/OpenNMT/CTranslate2) · [Faster-Whisper](https://github.com/SYSTRAN/faster-whisper) · [yt-dlp](https://github.com/yt-dlp/yt-dlp)
+[Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0) · [OPUS-MT](https://github.com/Helsinki-NLP/OPUS-MT) · [FFmpeg licensing](https://ffmpeg.org/legal.html) · [Rust bindings](https://github.com/microsoft/windows-rs) · [CTranslate2](https://github.com/OpenNMT/CTranslate2) · [Faster-Whisper](https://github.com/SYSTRAN/faster-whisper) · [yt-dlp](https://github.com/yt-dlp/yt-dlp) · [yt-dlp-ejs](https://github.com/yt-dlp/ejs) · [Deno](https://github.com/denoland/deno)
 
 <p align="center">
   <a href="README.ja.md"><img src="docs/assets/readme/home-ja.svg" width="140" alt="トップ"></a>

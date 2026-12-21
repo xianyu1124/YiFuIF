@@ -1112,3 +1112,17 @@ main:has(#style:not([hidden])){scroll-padding-top:clamp(210px,32vh,300px)}
  #style .title small{max-width:100%}
  #style .textTools{gap:6px 9px}
 }
+
+#streamShortcut{padding:0;width:40px;min-height:40px;flex:none;color:#125396}
+#urlRow input{min-width:0}
+#streams p{line-height:1.55;margin:8px 0;overflow-wrap:anywhere}
+#streams #ytVersion,#streams #ytTools{color:#21466b;font-weight:600;font-variant-numeric:tabular-nums}
+#streams .streamActions{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:12px}
+#streams .streamActions button{flex:1 1 auto;min-height:40px;max-width:100%;height:auto;padding:8px 12px}
+#streams .streamPrimary{color:#fff;background:#1765ad}
+#streams .streamPrimary:hover:not(:disabled){background:#0f5291}
+#streams [data-stream=streamReset]{margin-top:8px;max-width:100%;height:auto}
+#streams [data-bool=streamReconnect]{width:100%;min-height:42px;height:auto;gap:12px}
+#streams .textlink{color:#155991}
+#streams [data-stream=streamRemove],#streams [data-stream=streamReset]{color:#a53737}
+@media(max-width:520px){#urlRow{flex-wrap:wrap}#urlRow input{flex-basis:100%}#urlRow #member{flex:1}}

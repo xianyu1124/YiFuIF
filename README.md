@@ -17,7 +17,7 @@
 
 <p align="center"><a href="GUIDE.zh.md#captions"><img src="docs/assets/cover-zh.png" alt="日语原文与中文字幕预览，点击查看字幕样式" width="886"></a></p>
 
-<p align="center"><strong>Windows x64</strong>　 ·　 v0.2.0</p>
+<p align="center"><strong>Windows x64</strong>　 ·　 v0.2.1</p>
 
 **从 v0.1.0 升级**　请先[手动安装本版](GUIDE.zh.md#updates)。以后可在「设置 → 软件更新」中一键更新。
 
@@ -40,11 +40,11 @@
 
 日语和中文、日语和英语均支持双向离线直译，英语还可离线直译为中文。各方向的术语词典独立保存。日中互译可选 OPUS-MT、M2M100 或 NLLB。NLLB 仅限非商业研究使用。
 
-## <img src="docs/assets/readme/spark.svg" width="32" align="absmiddle" alt=""> **本次更新 · v0.2.0**
+## <img src="docs/assets/readme/spark.svg" width="32" align="absmiddle" alt=""> **本次更新 · v0.2.1**
 
-- 字幕悬浮窗可显示 1–10 组对照。拖动时继续刷新字幕，松手吸附。用滚轮回看，右键可返回最新字幕或开启点击穿透。
-- 原文和译文可分别设置字体、粗体、颜色与对齐方式，支持本地 TTF 和 OTF 字体。长句示例可预览自动换行。
-- 网络代理、聊天推送和软件更新有了独立入口。模型管理支持直接下载并查看进度，日志可展开。词典取消了 120 条限制。
+- 新增「直播与 YouTube」设置。可以单独检查和一键更新 yt-dlp，也可恢复内置版。
+- Deno 和 EJS 按需下载到程序目录，支持进度显示、校验和移除。
+- 直播中断后最多自动重试 5 次，恢复时保留已加载的模型。新增缺片、音频积压和访问权限提示。
 
 <p align="center">
   <a href="CHANGELOG.md"><img src="docs/assets/readme/changes-zh.svg" width="140" alt="更新日志"></a>

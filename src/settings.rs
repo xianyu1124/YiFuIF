@@ -217,7 +217,7 @@ pub fn accept(prev: &Value, raw: &Value) -> Option<Value> {
             "bg" | "colorA" | "colorB" => v.as_str().is_some_and(|s| {
                 s.len() == 7 && s.starts_with('#') && s[1..].bytes().all(|b| b.is_ascii_hexdigit())
             }),
-            "showLatency" | "autoWidth" | "useSession" | "autoBackup" | "pin" | "snap" | "tray" => {
+            "streamReconnect" | "showLatency" | "autoWidth" | "useSession" | "autoBackup" | "pin" | "snap" | "tray" => {
                 v.is_boolean()
             }
             "pairs" => v.as_u64().is_some_and(|n| (1..=10).contains(&n)),

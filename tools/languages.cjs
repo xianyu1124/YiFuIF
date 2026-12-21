@@ -232,6 +232,24 @@ const html=read('index.html').replace('<!--ICON-->',read('icon.svg')).replace('/
  await p.evaluate(()=>window.receive({kind:'modelStatus',task:'formats',token:contextToken.token,formats:{'140':'140 · AAC'},busy:false,text:'就绪'}));
  await p.locator('#formatList').selectOption('140');
  assert.equal(await p.evaluate(()=>cfg.streamFormat),'140');
+ await click('[data-section=streams]');
+ assert.equal(await p.evaluate(()=>actions.at(-1).task),'streamInfo');
+ await p.evaluate(()=>window.receive({kind:'modelStatus',task:'streamInfo',streamTools:{current:'2026.1.1'},busy:false}));
+ await click('[data-stream=streamCheck]');
+ assert.equal(await p.evaluate(()=>actions.at(-1).task),'streamCheck');
+ await p.evaluate(()=>window.receive({kind:'modelStatus',task:'streamCheck',streamTools:{current:'2026.1.1',latest:'2026.2.1',available:true},busy:false}));
+ await click('[data-stream=streamUpdate]');
+ assert.equal(await p.evaluate(()=>actions.at(-1).task),'streamUpdate');
+ await p.evaluate(()=>window.receive({kind:'modelStatus',task:'streamUpdate',busy:true,received:1,total:2,text:'下载 yt-dlp'}));
+ assert.equal(await p.locator('#modelFeedback progress').evaluate(p=>p.value),50);
+ await p.evaluate(()=>window.receive({kind:'modelStatus',task:'streamUpdate',streamTools:{current:'2026.2.1',external:true},busy:false}));
+ await click('[data-stream=streamInstall]');
+ assert.equal(await p.evaluate(()=>actions.at(-1).task),'streamInstall');
+ await p.evaluate(()=>window.receive({kind:'modelStatus',task:'streamInstall',streamTools:{current:'2026.2.1',external:true,deno:'2.9.9',ejs:'0.9.0',size:104000000},busy:false}));
+ assert.ok(await p.isVisible('[data-stream=streamRemove]'));
+ await click('[data-bool=streamReconnect]');
+ assert.equal(await p.evaluate(()=>cfg.streamReconnect),false);
+ await click('[data-bool=streamReconnect]');
  await p.evaluate(()=>{section('models');document.querySelector('[data-choice=asr] [data-val=simul]').click()});
  assert.ok(await p.locator('#extension').isVisible());
  await click('#installAsr');
@@ -260,7 +278,7 @@ const html=read('index.html').replace('<!--ICON-->',read('icon.svg')).replace('/
  for(const language of ['zh','en','ja']){
   for(const width of [320,390,560,720,940]){
    await p.setViewportSize({width,height:870});
-   for(const page of ['audio','slicing','simul','hf','services','network','accounts','storage','push','performance','library']){
+   for(const page of ['audio','streams','slicing','simul','hf','services','network','accounts','storage','push','performance','library']){
     const bad=await p.evaluate(([language,page])=>{
       Object.assign(cfg,{uiLanguage:language,service:'custom',pace:'manual',source:'url',asr:['hf','simul'].includes(page)?page:'local',
        liveTxt:true,saveTranslatedSrt:true,sendTelegram:true,sendDiscord:true,sendCq:true,proxyMode:'manual'});

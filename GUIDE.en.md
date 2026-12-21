@@ -22,7 +22,7 @@
   <a href="#privacy"><img src="docs/assets/readme/privacy-en.svg" width="244" alt="Data and privacy"></a>
 </p>
 
-<p align="center"><strong>Windows x64　·　v0.2.0</strong></p>
+<p align="center"><strong>Windows x64　·　v0.2.1</strong></p>
 
 <a id="quick"></a>
 
@@ -71,6 +71,8 @@ Audio settings remember playback and microphone devices separately. Refresh the 
 ### Stream formats
 
 Enter an authorized stream URL on Home, then list formats under Audio. Keep ba/wa* or choose a yt-dlp format code. An HLS interval of 0 disables refresh throttling.
+
+Open Settings → Live & YouTube to check or update yt-dlp independently. If a link needs Deno and EJS, stop translation and select Install tools. They are stored in StreamTools in the app folder. Restoring the bundled version also removes these optional tools. Live streams retry after 1, 2, 4, 8 and 16 seconds. The counter resets after 30 seconds of audio. Some content may be lost during an outage. Check sign-in and regional restrictions separately.
 
 ### Balance delay and cut-offs
 

@@ -984,6 +984,8 @@ impl App {
                                 || (self.cfg["asr"] == "local" && self.cfg["mode"] != "tiny")
                             {
                                 600_000
+                            } else if self.cfg["source"] == "url" && self.cfg["streamReconnect"] != false {
+                                240_000
                             } else {
                                 60_000
                             };

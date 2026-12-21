@@ -22,7 +22,7 @@
   <a href="#privacy"><img src="docs/assets/readme/privacy-zh.svg" width="244" alt="数据与隐私"></a>
 </p>
 
-<p align="center"><strong>Windows x64　·　v0.2.0</strong></p>
+<p align="center"><strong>Windows x64　·　v0.2.1</strong></p>
 
 <a id="quick"></a>
 
@@ -71,6 +71,8 @@
 ### 直播链接与格式
 
 首页填入获准使用的链接，再到「直播格式与采集间隔」查询格式。默认 ba/wa*，也可选 yt-dlp 格式代码。HLS 间隔 0 表示不限制刷新频率。
+
+「设置 → 直播与 YouTube」可独立检查、更新 yt-dlp。部分链接需要 Deno 和 EJS，停止翻译后点「安装组件」。组件按需保存到程序目录的 StreamTools 文件夹，可移除。恢复内置版会同时移除可选组件。直播断线后按 1、2、4、8、16 秒重试，连续恢复 30 秒后重置次数。断流期间的内容可能缺失。登录和地区限制需要另行检查。
 
 ### 减少等待或避免截断
 

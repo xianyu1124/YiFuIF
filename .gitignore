@@ -19,6 +19,7 @@
 !/src/*.rs
 !/engine/
 !/engine/run.py
+!/engine/stream_tools.py
 !/engine/hardware.py
 !/engine/gpu_metrics.py
 !/engine/gpu_runtime.py

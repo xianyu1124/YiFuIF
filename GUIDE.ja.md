@@ -22,7 +22,7 @@
   <a href="#privacy"><img src="docs/assets/readme/privacy-ja.svg" width="244" alt="データとプライバシー"></a>
 </p>
 
-<p align="center"><strong>Windows x64　·　v0.2.0</strong></p>
+<p align="center"><strong>Windows x64　·　v0.2.1</strong></p>
 
 <a id="quick"></a>
 
@@ -71,6 +71,8 @@ Whisper、SimulStreaming、HF ASR は約 233 MB の CPU 拡張を共有します
 ### 配信リンクと形式
 
 許可された URL をホームに入力し、音声設定で配信形式を取得します。既定値は ba/wa* です。yt-dlp の形式コードも使えます。HLS 間隔を 0 にすると更新制限を解除します。
+
+「設定 → ライブ・YouTube」で yt-dlp の更新を個別に確認できます。Deno と EJS が必要な場合は、翻訳を停止して「ツールを導入」を選びます。保存先はアプリ内の StreamTools フォルダーです。内蔵版に戻すと追加ツールも削除されます。切断時は1、2、4、8、16秒後に再接続を試み、音声が30秒続くと回数をリセットします。切断中の内容は欠落する場合があります。ログインや地域制限は別途確認してください。
 
 ### 遅延と文の切れ目
 

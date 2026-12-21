@@ -962,5 +962,131 @@ class AdvancedTests(unittest.TestCase):
         self.assertTrue(all(len(item['sha256'])==64 for item in asr_extra.SPEC))
         self.assertGreaterEqual(len(run.LANGUAGES),100)
 
+
+class StreamTests(unittest.TestCase):
+    def simulate(self, scripts, reconnect=True):
+        from stream_translator_gpt.audio_getter import StreamAudioGetter
+        from unittest.mock import Mock
+        getter = StreamAudioGetter('https://example.org/live', 'ba/wa*', io.StringIO('session'), '')
+        getter.reconnect = reconnect
+        out, alerts = queue.Queue(), []
+        getter.notify = alerts.append
+
+        def attempt(url, cookies, proxy, *, monitor, read_audio, **_):
+            self.assertEqual(cookies.read(), 'session')
+            live, count, code, reason = scripts.pop(0)
+            monitor.live = live
+            if reason:
+                monitor.error(reason)
+            if count:
+                process = Mock()
+                process.stdout = io.BytesIO(bytes(2048 * count))
+                process.wait.return_value = code
+                read_audio(process)
+            return code
+
+        with patch('stream_translator_gpt.stream_source.run_yt_dlp', side_effect=attempt), \
+             patch('stream_translator_gpt.audio_getter.time.sleep') as wait:
+            run.pump(getter, out)
+        return list(out.queue), alerts, [call.args[0] for call in wait.call_args_list]
+
+    def test_reconnect_recovers_and_keeps_cookie_input(self):
+        from stream_translator_gpt.common import StreamGap
+        out, alerts, sleep = self.simulate([(True, 2, 1, ''), (True, 2, 0, ''), (True, 0, 1, 'not currently live')])
+        self.assertEqual(sleep, [1, 2])
+        self.assertIsInstance(out[2], StreamGap)
+        self.assertIsNone(out[-1])
+        self.assertIn('直播已恢复，正在识别', alerts)
+
+    def test_backoff_is_bounded_and_disabled_on_request(self):
+        for enabled, expected in [(True, [1, 2, 4, 8, 16]), (False, [])]:
+            out, alerts, sleep = self.simulate([(False, 0, 1, 'network timeout')] * 6, enabled)
+            self.assertEqual(sleep, expected)
+            self.assertIsInstance(out[-1], run.UserError)
+
+    def test_vod_does_not_restart(self):
+        for code in [0, 1]:
+            out, alerts, sleep = self.simulate([(False, 3, code, '')])
+            self.assertEqual(sleep, [])
+            self.assertEqual(len(out), 4)
+            self.assertIsInstance(out[-1], run.UserError if code else type(None))
+
+    def test_terminal_failures_are_redacted(self):
+        for reason in ['Sign in to confirm', 'not available in your country', 'ProxyError', 'unsupported URL',
+                       'requested format is not available', 'JS challenge failed']:
+            out, alerts, sleep = self.simulate([(False, 0, 1, reason + ' ?token=private')])
+            self.assertIsInstance(out[-1], run.UserError)
+            self.assertFalse(sleep)
+            self.assertNotIn('private', str(out) + str(alerts))
+
+    def test_unavailable_video_is_not_a_connection_retry(self):
+        from stream_translator_gpt.stream_source import HINTS
+        with patch('yt_dlp.YoutubeDL') as ydl:
+            ydl.return_value.__enter__.return_value.extract_info.side_effect = RuntimeError('This video is unavailable')
+            with self.assertRaisesRegex(run.UserError, HINTS['invalid']):
+                run.advanced.formats({'url':'https://example.org/media'}, None)
+            self.assertTrue(Path(ydl.call_args.args[0]['ffmpeg_location']).is_file())
+        out, _, sleep = self.simulate([(False, 0, 1, 'This video is unavailable')])
+        self.assertEqual(str(out[-1]), HINTS['invalid'])
+        self.assertEqual(sleep, [])
+
+    def test_gap_warnings_are_throttled(self):
+        from stream_translator_gpt.stream_source import StreamMonitor
+        alerts = []
+        monitor = StreamMonitor(alerts.append)
+        for seq in [1, 2, 7, 20]:
+            monitor.manifest(b'#EXT-X-MEDIA-SEQUENCE:%d\n#EXTINF:1\n' % seq)
+        self.assertTrue(monitor.live)
+        self.assertEqual(len(alerts), 1)
+        monitor.manifest(b'#EXT-X-ENDLIST\n')
+        self.assertTrue(monitor.ended)
+
+    def test_discontinuity_flushes_before_advancing_clock(self):
+        from stream_translator_gpt.common import StreamGap
+        from unittest.mock import Mock
+        s = run.make_slicer('normal')
+        s.vad.get_speech_prob = Mock(return_value=.99)
+        q, tasks = run.InputFrames(), queue.Queue()
+        for item in [np.zeros(512)] * 4 + [StreamGap(3.2)] + [np.ones(512)] * 4 + [None]:
+            q.put(item)
+        with patch.object(run, 'emit'):
+            run.split_audio(q, tasks, 'normal', s)
+        first, second = tasks.get_nowait(), tasks.get_nowait()
+        self.assertAlmostEqual(second.time_range[0] - first.time_range[1], 3.2)
+        self.assertTrue(np.all(second.audio == 1))
+        self.assertIsNone(tasks.get_nowait())
+
+    def test_tool_install_is_atomic_and_removal_scoped(self):
+        import stream_tools as tools
+        from subprocess import TimeoutExpired
+        with tempfile.TemporaryDirectory() as tmp, patch.object(tools, 'HOME', Path(tmp)):
+            other = Path(tmp)/'personal.txt'
+            other.write_bytes(b'keep')
+            tools.commit({})
+            before = (Path(tmp)/'current.json').read_bytes()
+            with patch.object(tools.subprocess, 'run', side_effect=TimeoutExpired('probe', 1)):
+                with self.assertRaises(TimeoutExpired):
+                    tools.commit({'yt': {}})
+            self.assertEqual(before, (Path(tmp)/'current.json').read_bytes())
+            (Path(tmp)/'current.json').write_text('{"yt":{"version":"1.0","sha256":"../personal.txt"}}')
+            self.assertTrue(tools.installed()[1])
+            progress = []
+            tools.task('streamReset', progress.append, self.fail)
+            self.assertEqual(progress, ['正在验证直播组件…'])
+            self.assertEqual(other.read_bytes(), b'keep')
+            self.assertEqual(tools.installed(), ({}, False))
+
+    def test_download_is_fixed_origin_and_fails_closed(self):
+        import stream_tools as tools
+        for url in ['http://pypi.org/', 'https://example.org/', 'https://pypi.org.example.org/']:
+            with self.assertRaises(run.UserError):
+                tools.fetch(url)
+        with tempfile.TemporaryDirectory() as tmp, patch.object(tools, 'HOME', Path(tmp)):
+            row = dict(size=3, url='https://files.pythonhosted.org/test', digests={'sha256':'0'*64})
+            with patch.object(tools, 'fetch', return_value=io.BytesIO(b'bad')):
+                with self.assertRaises(run.UserError):
+                    tools.obtain('yt', ('1.0', row, []), lambda *args: None)
+            self.assertEqual(list(Path(tmp).iterdir()), [])
+
 if __name__=='__main__':
     unittest.main()

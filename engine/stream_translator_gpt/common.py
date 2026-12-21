@@ -1,3 +1,4 @@
+from typing import NamedTuple
 import ipaddress
 import os
 import re
@@ -13,6 +14,10 @@ from . import __version__
 SAMPLE_RATE = 16000
 SAMPLES_PER_FRAME = 512  # Requested by silero-vad >= v5
 FRAME_DURATION = SAMPLES_PER_FRAME / SAMPLE_RATE
+
+class StreamGap(NamedTuple):
+    seconds: float
+
 
 RED = '\033[91m'
 YELLOW = '\033[93m'

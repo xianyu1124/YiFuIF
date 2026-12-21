@@ -25,9 +25,12 @@ def slicing(cfg):
 
 def formats(cfg,cookie):
     from yt_dlp import YoutubeDL
-    options=dict(cookiefile=cookie,cachedir=False,noplaylist=True,playlistend=1,quiet=True,
-                 no_warnings=True,socket_timeout=12,retries=1,enable_file_urls=False,
-                 skip_download=True,ignore_no_formats_error=True)
+    from stream_tools import RUNTIMES, ffmpeg_path
+    from stream_translator_gpt.stream_source import HINTS, StreamMonitor, failure_kind
+    monitor = StreamMonitor(lambda text: None)
+    options=dict(js_runtimes=dict(RUNTIMES),ffmpeg_location=ffmpeg_path(),logger=monitor,cookiefile=cookie,cachedir=False,noplaylist=True,playlistend=1,quiet=True,
+                 socket_timeout=12,retries=1,extractor_retries=1,enable_file_urls=False,
+                 skip_download=True)
     if cfg.get('_proxy') is not None:
         options['proxy']=cfg['_proxy']
     try:
@@ -49,8 +52,11 @@ def formats(cfg,cookie):
         if not result:
             raise ValueError
         return result
-    except Exception:
-        raise UserError('未找到音频格式，请检查链接、访问权限和代理') from None
+    except Exception as exc:
+        kind = monitor.category or failure_kind(exc)
+        if kind in ('network', 'format') and monitor.needs_tools:
+            kind = 'tools'
+        raise UserError(HINTS[kind] if kind != 'network' else '未找到音频格式，请检查链接、访问权限和代理') from None
 
 def extra_params(cfg):
     params={}

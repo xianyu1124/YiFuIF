@@ -1,3 +1,6 @@
+import io
+import threading
+import time
 import platform
 import queue
 import sys
@@ -16,15 +19,14 @@ def _log_abnormal_process_exit(name, process):
         raise RuntimeError(f'{name} exited with code {returncode}.')
 
 
-def _read_ffmpeg_loop(ffmpeg_process, byte_size: int, output_queue):
+def _read_ffmpeg_loop(ffmpeg_process, byte_size: int, put):
     while True:
         in_bytes = ffmpeg_process.stdout.read(byte_size)
         if not in_bytes:
             break
         if len(in_bytes) != byte_size:
             in_bytes = in_bytes.ljust(byte_size, b'\0')
-        audio = np.frombuffer(in_bytes, np.float32)
-        output_queue.put(audio)
+        put(np.frombuffer(in_bytes, np.float32))
 
 
 class StreamAudioGetter(LoopWorkerBase):
@@ -44,23 +46,80 @@ class StreamAudioGetter(LoopWorkerBase):
         sys.exit(0)
 
     def loop(self, output_queue: queue.SimpleQueue[np.ndarray]):
-        from .stream_source import run_yt_dlp
+        from model_store import UserError
+        from .stream_source import HINTS, StreamMonitor, run_yt_dlp
+        from .common import FRAME_DURATION, StreamGap
 
-        def read_audio(process):
-            self.ffmpeg_process = process
-            _read_ffmpeg_loop(process, self.byte_size, output_queue)
-            process.wait()
-            _log_abnormal_process_exit('ffmpeg', process)
+        notify = getattr(self, 'notify', lambda text: None)
+        delays = (1, 2, 4, 8, 16) if getattr(self, 'reconnect', True) else ()
+        attempts = 0
+        last_frame = None
+        while True:
+            monitor = StreamMonitor(notify, recovering=last_frame is not None)
+            frames = 0
+            stalled = False
+            def read_audio(process):
+                nonlocal frames, last_frame, attempts, stalled
+                self.ffmpeg_process = process
+                stop = threading.Event()
+                tick = time.monotonic()
 
-        print(f'{INFO}Opening stream')
-        result = run_yt_dlp(self.url,
-                   self.cookies,
-                   self.proxy,
-                   format=self.format,
-                   read_audio=read_audio,
-                   manifest_proxy_interval=self.manifest_proxy_interval)
-        if result:
-            raise RuntimeError("stream unavailable")
+                def watch():
+                    nonlocal stalled, tick
+                    while not stop.wait(2):
+                        if output_queue.full():
+                            tick = time.monotonic()
+                        elif time.monotonic() - tick > 30:
+                            stalled = True
+                            process.kill()
+                            return
+
+                def put(audio):
+                    nonlocal frames, last_frame, attempts, tick
+                    tick = time.monotonic()
+                    if not frames and attempts:
+                        if last_frame is not None:
+                            output_queue.put(StreamGap(max(0, tick - last_frame - FRAME_DURATION)))
+                        notify('直播已恢复，正在识别')
+                    frames += 1
+                    if frames * FRAME_DURATION >= 30:
+                        attempts = 0
+                    if frames % 32 == 0 and output_queue.qsize() * FRAME_DURATION >= 3:
+                        monitor.warn('音频积压超过 3 秒，建议切换轻量模型')
+                    last_frame = tick
+                    output_queue.put(audio)
+
+                threading.Thread(target=watch, daemon=True).start()
+                try:
+                    _read_ffmpeg_loop(process, self.byte_size, put)
+                    if process.wait():
+                        monitor.failed = True
+                finally:
+                    stop.set()
+                    self.ffmpeg_process = None
+
+            cookies = io.StringIO(self.cookies.getvalue()) if isinstance(self.cookies, io.StringIO) else self.cookies
+            try:
+                code = run_yt_dlp(self.url, cookies, self.proxy, format=self.format, read_audio=read_audio,
+                                  manifest_proxy_interval=self.manifest_proxy_interval, monitor=monitor)
+            except (OSError, ValueError, RuntimeError) as exc:
+                monitor.error(exc)
+                code = 1
+            if monitor.category == 'offline' and last_frame is not None:
+                break
+            if not code and not monitor.failed and not stalled and (monitor.ended or (frames and not monitor.live)):
+                break
+            # Never replay a file or VOD once frames have reached the recognizer.
+            permanent = monitor.category in ('session', 'region', 'proxy', 'invalid', 'offline', 'format')
+            if permanent or (frames and not monitor.live) or monitor.ended or attempts >= len(delays):
+                kind = monitor.category if monitor.failed else None
+                raise UserError(HINTS[kind or ('decode' if frames and not monitor.live else 'network')])
+            if monitor.failed and monitor.category == 'tools' and not frames:
+                raise UserError(HINTS['tools'])
+            delay = delays[attempts]
+            attempts += 1
+            notify(f'直播连接中断，{delay} 秒后重试 · {attempts}/{len(delays)}')
+            time.sleep(delay)
         output_queue.put(None)
 
 
@@ -83,7 +142,7 @@ class LocalFileAudioGetter(LoopWorkerBase):
              "-protocol_whitelist", "file,crypto", "-i", self.file_path, "-vn", "-f", "f32le", "-ac", "1", "-ar", str(SAMPLE_RATE), "pipe:1"],
             stdout=subprocess.PIPE, creationflags=subprocess.CREATE_NO_WINDOW)
 
-        _read_ffmpeg_loop(self.ffmpeg_process, self.byte_size, output_queue)
+        _read_ffmpeg_loop(self.ffmpeg_process, self.byte_size, output_queue.put)
 
         self.ffmpeg_process.wait()
         _log_abnormal_process_exit('ffmpeg', self.ffmpeg_process)

@@ -722,6 +722,16 @@ def transfer_progress(key, received, total):
 
 def model_task(cfg):
     provider = cfg['_task']
+    if provider.startswith('stream') or provider == 'formats':
+        import stream_tools
+        if provider == 'formats':
+            stream_tools.activate(progress)
+        elif provider in stream_tools.TASKS:
+            if provider in ('streamCheck','streamUpdate','streamInstall'):
+                network(cfg)
+            text, state = stream_tools.task(provider, progress, transfer_progress)
+            emit('done', text=text, streamTools=state)
+            return
     model_store.ALLOW_UNVERIFIED_HUB=bool(cfg.get('insecureTls') and provider in ('prepare','downloadModel','prepareTranslation'))
     if provider=='inspect':
         emit('done',hardware=hardware.inspect(cfg))
@@ -824,13 +834,8 @@ def source(cfg):
     if name in ('system','mic'):
         return DeviceAudioGetter(device_index=None,use_mic=name=='mic',interval=advanced.number(cfg,'deviceInterval',.16,.032,1),
                                  selected_device=cfg.get(name+'Device'))
-    import imageio_ffmpeg
-    # Use only the bundled executable, independent of PATH and environment overrides.
-    binary = Path(imageio_ffmpeg.__file__).parent/'binaries'
-    exe = next(binary.glob('ffmpeg-win-x86_64-*.exe'),None)
-    if exe is None:
-        raise UserError('找不到随程序附带的 FFmpeg')
-    os.environ['LUMA_FFMPEG'] = str(exe.resolve())
+    from stream_tools import ffmpeg_path
+    os.environ['LUMA_FFMPEG'] = ffmpeg_path()
     if name == 'file':
         if not Path(cfg['file']).is_file():
             raise UserError('找不到文件，请重新选择')
@@ -843,7 +848,10 @@ def source(cfg):
         fmt=(cfg.get('streamFormat') or 'ba/wa*').strip()
         if len(fmt)>256 or not fmt.isprintable():
             raise UserError('请检查音频格式代码')
-        return StreamAudioGetter(cfg['url'].strip(),fmt,cookie,cfg.get('_proxy'),advanced.number(cfg,'manifestInterval',2,0,60))
+        getter = StreamAudioGetter(cfg['url'].strip(),fmt,cookie,cfg.get('_proxy'),advanced.number(cfg,'manifestInterval',2,0,60))
+        getter.notify = progress
+        getter.reconnect = cfg.get('streamReconnect', True)
+        return getter
     raise UserError('请检查音频来源')
 
 
@@ -895,7 +903,7 @@ def segment_ready(slicer,pace):
 
 
 def split_audio(frames, tasks, pace, slicer=None, on_speech=None):
-    from stream_translator_gpt.common import TranslationTask
+    from stream_translator_gpt.common import TranslationTask, FRAME_DURATION, StreamGap
     try:
         if slicer is None:
             slicer = make_slicer(pace)
@@ -917,7 +925,18 @@ def split_audio(frames, tasks, pace, slicer=None, on_speech=None):
                     enqueue_segment()
                 tasks.put(None)
                 return
-            last_frame_ns, audio = audio
+            timestamp, audio = audio
+            if isinstance(audio, StreamGap):
+                if slicer.speech_count >= 3:
+                    enqueue_segment()
+                elif slicer.audio_buffer:
+                    slicer.slice()
+                slicer.prefix_audio_buffer.clear()
+                slicer.vad.reset_states()
+                slicer.counter += round(audio.seconds / FRAME_DURATION)
+                slicer.last_slice_second = slicer.counter * FRAME_DURATION
+                continue
+            last_frame_ns = timestamp
             slicer.put(audio)
             if on_speech and slicer.speech_count>=3:
                 on_speech()
@@ -959,6 +978,9 @@ def warm_recognizer(transcriber,language):
 
 
 def run(cfg):
+    if cfg.get('source') == 'url':
+        import stream_tools
+        stream_tools.activate(progress)
     cfg['_proxy']=network(cfg)
     preflight(cfg)
     cold_file=needs_file_warmup(cfg)

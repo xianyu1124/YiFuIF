@@ -14,6 +14,12 @@
 
 The first stable release is v0.1.0.
 
+## <img src="docs/assets/readme/spark.svg" width="30" align="absmiddle" alt=""> **v0.2.1**
+
+- Use Live & YouTube to check for yt-dlp updates, install one with a click or restore the bundled version.
+- Deno and EJS are optional downloads stored in the app folder. Track progress, verify downloads and remove the tools when no longer needed.
+- Live streams reconnect up to five times without reloading models. New messages flag missing segments, audio backlogs and access restrictions.
+
 ## <img src="docs/assets/readme/spark.svg" width="30" align="absmiddle" alt=""> **v0.2.0**
 
 - Show 1–10 caption pairs. Captions keep updating as you drag the overlay. Release near an edge to snap, scroll to review, or right-click to return to live captions or enable click-through.

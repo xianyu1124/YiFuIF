@@ -111,6 +111,8 @@ pub fn missing_bootstrap(app: &std::path::Path, python: &std::path::Path) -> Opt
     [
         "engine/run.py",
         "engine/advanced.py",
+        "engine/stream_tools.py",
+        "engine/stream_translator_gpt/stream_source.py",
         "engine/proxy_bridge.py",
         "engine/hardware.py",
         "engine/gpu_runtime.py",

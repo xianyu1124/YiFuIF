@@ -238,6 +238,7 @@ function gpuStatus(){
   missing.length?tr('缺失或校验异常 · ')+missing.join('、'):tr(gpu.reason)):tr('正在检测 NVIDIA 驱动与程序目录…');
 }
 function updateControls(){
+ if(sectionName==='streams')renderStreams();
  const only=cfg.service!=='off'&&cfg.translationOnly;
  for(const b of all('[data-bool=translationOnly]')){
   b.disabled=cfg.service==='off';b.setAttribute('aria-pressed',only);
@@ -503,7 +504,39 @@ function resetEndpoint(k,value){
   cfg[key]='';modelInput(key).value='';editedKeys.add(key);keys();notice(tr('地址已改变，原密钥已清除'))
  }
 }
-const modelJobs=['downloadModel','prepare','prepareTranslation','asrInstall'];
+let streamState=null,streamConfirm='',streamTimer;
+const streamChanges=['streamInstall','streamUpdate','streamReset','streamRemove'];
+function renderStreams(){
+ const data=streamState;
+ $('#streamStop').hidden=!running;
+ $('#ytVersion').textContent=!data?tr('待检测'):data.damaged?tr('直播组件校验失败，请重新安装或恢复内置版'):
+  [tr(data.external?'独立版':'内置版')+' '+data.current,data.latest?tr('最新稳定版')+' '+data.latest:''].filter(Boolean).join(' · ');
+ $('#streamSize').textContent=data?.size?modelSize(data.size):'';
+ $('#ytTools').textContent=!data?tr('待检测'):data.deno?'Deno '+data.deno+' · EJS '+data.ejs:tr('未安装（可选）');
+ for(const button of all('[data-stream]')){
+  const id=button.dataset.stream;
+  button.disabled=busy||(running&&streamChanges.includes(id));
+  if(id==='streamRemove'||id==='streamReset'){
+   button.hidden=id==='streamRemove'?!data?.deno:!(data?.external||data?.damaged);
+   button.textContent=tr(streamConfirm===id?'确认移除':id==='streamRemove'?'移除组件':'恢复内置版并移除组件')
+  }
+  if(id==='streamInstall')button.hidden=!!data?.deno;
+  if(id==='streamUpdate')button.disabled||=!!data?.latest&&!data.available
+ }
+}
+for(const button of all('[data-stream]'))button.onclick=()=>{
+ const id=button.dataset.stream;
+ clearTimeout(streamTimer);
+ if(['streamRemove','streamReset'].includes(id)&&streamConfirm!==id){
+  streamConfirm=id;renderStreams();
+  streamTimer=setTimeout(()=>{streamConfirm='';renderStreams()},5000);
+  return
+ }
+ streamConfirm='';taskStart(id)
+};
+$('#streamShortcut').onclick=()=>{chooseTab('engine');section('streams')};
+
+const modelJobs=['streamInstall','streamUpdate','downloadModel','prepare','prepareTranslation','asrInstall'];
 function renderTask(msg,current){
  const model=modelJobs.includes(current);
  const box=$('#modelFeedback'),meter=box.querySelector('progress');
@@ -518,6 +551,7 @@ function renderTask(msg,current){
   const amount=n=>(n/1e6).toFixed(1);
   text=tr(bytes===total?'正在校验':'正在下载')+' · '+value+'% · '+amount(bytes)+' / '+amount(total)+' MB'
  }
+ if(measured&&busy&&current?.startsWith('stream')&&msg.text?.startsWith('下载 '))text=msg.text.split(' ')[1]+' · '+text;
  if(label&&!text.includes(id))text=label+' · '+text;
  box.hidden=!busy&&msg.text==='已取消';
  box.classList.toggle('failed',!!msg.error);
@@ -533,9 +567,10 @@ function taskState(msg){
  busy=msg.busy;
  const current=msg.task||contextToken?.task;
  lastModelTask=busy?{task:current,target:msg.target||contextToken?.mode||contextToken?.pair,msg}:null;
- renderTask(msg,current);
+ if(msg.streamTools)streamState=msg.streamTools;
+ if(current!=='streamInfo'||msg.error)renderTask(msg,current);
  if(busy&&alreadyBusy)return;
- benchmarking=busy&&['downloadModel','asrInstall','benchmark','gpuInstall','coreRepair','prepareTranslation','removeTranslation'].includes(current);
+ benchmarking=busy&&[...streamChanges,'downloadModel','asrInstall','benchmark','gpuInstall','coreRepair','prepareTranslation','removeTranslation'].includes(current);
  if(!busy&&['gpuInstall','coreRepair','asrInstall'].includes(current))inspectMachine();
  if(!running)$('#start').disabled=benchmarking;
  if(msg.benchmark)cfg.lastBenchmark=msg.benchmark;
@@ -579,7 +614,7 @@ function taskStart(task,candidate=null){
  if(task==='formats')contextToken.url=cfg.url;
  taskState({busy:true,text:tr('正在准备…')});
  command('modelTask',{...contextToken,config:cfg});
- $('#modelFeedback').scrollIntoView({block:'nearest'});
+ if(task!=='streamInfo')$('#modelFeedback').scrollIntoView({block:'nearest'});
 }
 function applyPack(){
  if(cfg.service==='pack'&&cfg.packFrom&&cfg.packTo){cfg.from=cfg.packFrom;cfg.to=cfg.packTo}
@@ -623,7 +658,7 @@ function initModels(){
  $('#profileName').onkeydown=e=>{if(e.key==='Enter'&&!e.ctrlKey)$('#confirmProfile').click()};
 }
 
-const cfg={...modelDefaults,...appearance,uiLanguage:'zh',proxyMode:"system",proxy:"http://127.0.0.1:7890",autoBackup:false,useSession:false,keepDays:7,panelFade:0,tray:true,source:'system',url:'',file:'',mode:'tiny',from:'en',to:'zh',pace:'normal',asr:'local',service:'local',asrKey:'',asrModel:'whisper-1',geminiKey:'',geminiModel:'gemini-2.5-flash-lite',gptKey:'',gptModel:'gpt-4o-mini',customKey:'',endpoint:'http://127.0.0.1:11434/v1',customModel:''};
+const cfg={...modelDefaults,...appearance,uiLanguage:'zh',proxyMode:"system",proxy:"http://127.0.0.1:7890",autoBackup:false,streamReconnect:true,useSession:false,keepDays:7,panelFade:0,tray:true,source:'system',url:'',file:'',mode:'tiny',from:'en',to:'zh',pace:'normal',asr:'local',service:'local',asrKey:'',asrModel:'whisper-1',geminiKey:'',geminiModel:'gemini-2.5-flash-lite',gptKey:'',gptModel:'gpt-4o-mini',customKey:'',endpoint:'http://127.0.0.1:11434/v1',customModel:''};
 const serviceNames=localized({local:'本地离线',pack:'本地模型包',gpt:'OpenAI',gemini:'Gemini',custom:'兼容接口',off:'仅转写'});
 const lang=localized({auto:'自动检测',en:'英语',zh:'简体中文',ja:'日语',ko:'韩语',fr:'法语',de:'德语',es:'西班牙语',ru:'俄语',it:'意大利语',pt:'葡萄牙语',th:'泰语',vi:'越南语',id:'印尼语',yue:'繁体中文'});
 const languageNames={"en":"english","zh":"chinese","de":"german","es":"spanish","ru":"russian","ko":"korean","fr":"french","ja":"japanese","pt":"portuguese","tr":"turkish","pl":"polish","ca":"catalan","nl":"dutch","ar":"arabic","sv":"swedish","it":"italian","id":"indonesian","hi":"hindi","fi":"finnish","vi":"vietnamese","he":"hebrew","uk":"ukrainian","el":"greek","ms":"malay","cs":"czech","ro":"romanian","da":"danish","hu":"hungarian","ta":"tamil","no":"norwegian","th":"thai","ur":"urdu","hr":"croatian","bg":"bulgarian","lt":"lithuanian","la":"latin","mi":"maori","ml":"malayalam","cy":"welsh","sk":"slovak","te":"telugu","fa":"persian","lv":"latvian","bn":"bengali","sr":"serbian","az":"azerbaijani","sl":"slovenian","kn":"kannada","et":"estonian","mk":"macedonian","br":"breton","eu":"basque","is":"icelandic","hy":"armenian","ne":"nepali","mn":"mongolian","bs":"bosnian","kk":"kazakh","sq":"albanian","sw":"swahili","gl":"galician","mr":"marathi","pa":"punjabi","si":"sinhala","km":"khmer","sn":"shona","yo":"yoruba","so":"somali","af":"afrikaans","oc":"occitan","ka":"georgian","be":"belarusian","tg":"tajik","sd":"sindhi","gu":"gujarati","am":"amharic","yi":"yiddish","lo":"lao","uz":"uzbek","fo":"faroese","ht":"haitian creole","ps":"pashto","tk":"turkmen","nn":"nynorsk","mt":"maltese","sa":"sanskrit","lb":"luxembourgish","my":"myanmar","bo":"tibetan","tl":"tagalog","mg":"malagasy","as":"assamese","tt":"tatar","haw":"hawaiian","ln":"lingala","ha":"hausa","ba":"bashkir","jw":"javanese","su":"sundanese","yue":"cantonese"};
@@ -735,7 +770,7 @@ proxyShortcut.addEventListener('keydown',e=>{
  }
 });
 function pending(){
- const settings=[...Object.keys(modelDefaults),'modelCache','modelDir','packDir','useSession','autoBackup','mode','asr','pace','from','to','service','source','url','file','asrModel','asrKey','gptKey','geminiKey','customKey','gptModel','geminiModel','customModel','endpoint'];
+ const settings=[...Object.keys(modelDefaults),'modelCache','modelDir','packDir','useSession','streamReconnect','autoBackup','mode','asr','pace','from','to','service','source','url','file','asrModel','asrKey','gptKey','geminiKey','customKey','gptModel','geminiModel','customModel','endpoint'];
  const proxyChanged=running&&active&&(cfg.proxyMode!==active.proxyMode||(cfg.proxyMode==='manual'&&cfg.proxy!==active.proxy));
  renderProxy(!!proxyChanged);
  $('#apply').hidden=!running||!active||(!proxyChanged&&!editedKeys.size&&!settings.some(k=>cfg[k]!==active[k]));
@@ -1222,6 +1257,9 @@ function localTargets(){
 let sectionName='general';
 const settingIndex=[
  ['library','#modelFiles','模型下载','下载 识别模型 tiny base small medium large turbo whisper speech download models ダウンロード 認識'],
+ ['streams','#ytVersion','直播与 YouTube','youtube yt-dlp yt_dlp ytdlp 组件 下载 install upgrade'],
+ ['streams','#ytTools','YouTube 组件','deno ejs js 下载 安装 移除 javascript'],
+ ['streams','[data-bool=streamReconnect]','直播断线重连','断流 自动恢复 reconnect recovery ライブ 再接続'],
  ['audio','#devicePanel','音频设备','mic microphone speaker 音源 电脑声音 麦克风 录音 扬声器 マイク'],
  ['audio','#streamOptions','直播格式与采集间隔','yt-dlp hls stream list formats manifest device recording format 刷新 音源'],
  ['audio','[data-key=streamFormat]','音频格式代码','format code 音频编码'],
@@ -1635,6 +1673,11 @@ function section(name,scroll=true){
  if(scroll){
   closeFinder();$('main').scrollTop=0;
   keepCategoryVisible(current);
+  streamConfirm='';
+  if(name==='streams'){
+   renderStreams();
+   if(!busy&&!streamState)taskStart('streamInfo')
+  }
   if(name==='updates'||leavingUpdates)renderUpdates();
   if(leavingUpdates)clearUpdatePrompt()
  }
@@ -1835,6 +1878,24 @@ function sessionInfo(expires){
 
 // Shared with tools/release_notes.py; newest first.
 const releaseHistory=[
+ [
+  "0.2.1",
+  [
+   "新增「直播与 YouTube」设置。可以单独检查和一键更新 yt-dlp，也可恢复内置版。",
+   "Deno 和 EJS 按需下载到程序目录，支持进度显示、校验和移除。",
+   "直播中断后最多自动重试 5 次，恢复时保留已加载的模型。新增缺片、音频积压和访问权限提示。"
+  ],
+  [
+   "Use Live & YouTube to check for yt-dlp updates, install one with a click or restore the bundled version.",
+   "Deno and EJS are optional downloads stored in the app folder. Track progress, verify downloads and remove the tools when no longer needed.",
+   "Live streams reconnect up to five times without reloading models. New messages flag missing segments, audio backlogs and access restrictions."
+  ],
+  [
+   "「ライブ・YouTube」で yt-dlp の更新を個別に確認し、ワンクリックで更新できます。内蔵版にも戻せます。",
+   "Deno と EJS は必要なときだけアプリのフォルダーにダウンロードできます。進捗表示、自動検証、削除に対応しました。",
+   "ライブ配信の切断時にモデルを保持したまま最大5回再接続します。配信の欠落、音声処理の遅れ、アクセス制限もお知らせします。"
+  ]
+ ],
  [
   "0.2.0",
   [

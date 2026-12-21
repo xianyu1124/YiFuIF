@@ -35,7 +35,7 @@ const chapters={
         "电脑、麦克风或本地文件",
         "「音频输入」分别记住播放与输入设备。换耳机后先刷新设备。处理文件时在首页选本地文件，录音和系统通知可能包含他人信息，请先确认权限。",
         "直播链接与格式",
-        "首页填入获准使用的链接，再到「直播格式与采集间隔」查询格式。默认 ba/wa*，也可选 yt-dlp 格式代码。HLS 间隔 0 表示不限制刷新频率。",
+        "首页填入获准使用的链接，再到「直播格式与采集间隔」查询格式。默认 ba/wa*，也可选 yt-dlp 格式代码。HLS 间隔 0 表示不限制刷新频率。 「设置 → 直播与 YouTube」可独立检查、更新 yt-dlp。部分链接需要 Deno 和 EJS，停止翻译后点「安装组件」。组件按需保存到程序目录的 StreamTools 文件夹，可移除。恢复内置版会同时移除可选组件。直播断线后按 1、2、4、8、16 秒重试，连续恢复 30 秒后重置次数。断流期间的内容可能缺失。登录和地区限制需要另行检查。",
         "减少等待或避免截断",
         "短对话先用自然断句。等待过长可试快速短句，句子常被拆开可试完整长句。自定义模式先只改连续静音，并保持最短 ≤ 目标 ≤ 最长。采集间隔越短，CPU 唤醒越频繁。"
       ]
@@ -159,7 +159,7 @@ const chapters={
         "Desktop, microphone or file",
         "Audio settings remember playback and microphone devices separately. Refresh the list after switching headsets. Choose Local file for recordings. Check permissions and mute unrelated notifications when capturing system audio.",
         "Stream formats",
-        "Enter an authorized stream URL on Home, then list formats under Audio. Keep ba/wa* or choose a yt-dlp format code. An HLS interval of 0 disables refresh throttling.",
+        "Enter an authorized stream URL on Home, then list formats under Audio. Keep ba/wa* or choose a yt-dlp format code. An HLS interval of 0 disables refresh throttling. Open Settings → Live & YouTube to check or update yt-dlp independently. If a link needs Deno and EJS, stop translation and select Install tools. They are stored in StreamTools in the app folder. Restoring the bundled version also removes these optional tools. Live streams retry after 1, 2, 4, 8 and 16 seconds. The counter resets after 30 seconds of audio. Some content may be lost during an outage. Check sign-in and regional restrictions separately.",
         "Balance delay and cut-offs",
         "Start with natural pauses. Try shorter phrases for less waiting or longer sentences for fewer cuts. In Custom, adjust silence first and keep minimum ≤ target ≤ maximum. Shorter capture intervals wake the CPU more often."
       ]
@@ -283,7 +283,7 @@ const chapters={
         "PC・マイク・ファイル",
         "再生機器とマイクは個別に記憶します。ヘッドセットを替えたら一覧を更新してください。録音の処理にはローカルファイルを選び、PC 音声を取り込む際は許可を確認し不要な通知を切ってください。",
         "配信リンクと形式",
-        "許可された URL をホームに入力し、音声設定で配信形式を取得します。既定値は ba/wa* です。yt-dlp の形式コードも使えます。HLS 間隔を 0 にすると更新制限を解除します。",
+        "許可された URL をホームに入力し、音声設定で配信形式を取得します。既定値は ba/wa* です。yt-dlp の形式コードも使えます。HLS 間隔を 0 にすると更新制限を解除します。 「設定 → ライブ・YouTube」で yt-dlp の更新を個別に確認できます。Deno と EJS が必要な場合は、翻訳を停止して「ツールを導入」を選びます。保存先はアプリ内の StreamTools フォルダーです。内蔵版に戻すと追加ツールも削除されます。切断時は1、2、4、8、16秒後に再接続を試み、音声が30秒続くと回数をリセットします。切断中の内容は欠落する場合があります。ログインや地域制限は別途確認してください。",
         "遅延と文の切れ目",
         "まず自然な区切りを試します。待ち時間を減らすには短文、文が切れる場合は長文を選びます。カスタムでは連続無音から調整し、最短 ≤ 目標 ≤ 最長を保ちます。録音間隔を短くすると CPU 負荷が増えます。"
       ]

@@ -74,7 +74,7 @@
     <button data-val="url"><i data-i="link"></i>直播链接</button>
   </div>
   <div id="fileRow" class="extra"><input data-key="file" aria-label="音视频路径" placeholder="选择本地音频或视频" readonly><button id="pick">浏览文件</button></div>
-  <div id="urlRow" class="extra"><input maxlength="16384" data-key="url" aria-label="直播链接" type="url" placeholder="粘贴直播或视频链接"><button id="member">会员登录</button></div>
+  <div id="urlRow" class="extra"><input maxlength="16384" data-key="url" aria-label="直播链接" type="url" placeholder="粘贴直播或视频链接"><button id="streamShortcut" title="直播组件" aria-label="直播组件"><i data-i="tune"></i></button><button id="member">会员登录</button></div>
   <button class="textlink" id="browserPlay" hidden>在浏览器播放 YouTube · 沿用登录并切换电脑声音</button>
   <div class="title"><h2>翻译方向</h2><button id="useEngine" class="textlink"></button></div>
   <div class="languages">
@@ -149,6 +149,7 @@
       <div id="sectionList">
         <button data-section="general" aria-controls="general"><i data-i="tune"></i>常用设置</button>
         <button data-section="network" aria-controls="network"><i data-i="network"></i>网络代理</button>
+        <button data-section="streams" aria-controls="streams"><i data-i="play"></i>直播与 YouTube</button>
         <button data-section="audio" aria-controls="audio"><i data-i="audio"></i>音频输入</button>
         <button data-section="slicing" aria-controls="slicing"><i data-i="timer"></i>字幕断句</button>
         <button data-section="library" aria-controls="library"><i data-i="library"></i>模型管理</button>
@@ -192,6 +193,36 @@
    <button id="pushShortcut" class="group"><i data-i="send"></i><span>聊天推送<small>Discord · Telegram · CQHTTP</small></span><i data-i="right"></i></button>
    <button id="checkUpdates" class="group"><i data-i="refresh"></i><span>检查更新<small id="localVersion"></small></span><i data-i="right"></i></button>
   </div>
+  </div>
+  <div id="streams" class="settingsPage" hidden>
+   <section class="group">
+    <div class="title"><h2><i data-i="refresh"></i>yt-dlp</h2><small id="streamSize"></small></div>
+    <p id="ytVersion" role="status">待检测</p>
+    <div class="streamActions">
+      <button data-stream="streamCheck">检查 yt-dlp 更新</button>
+      <button data-stream="streamUpdate" class="streamPrimary">一键更新</button>
+    </div>
+    <button class="textlink" data-stream="streamReset" hidden>恢复内置版并移除组件</button>
+   </section>
+   <section class="group">
+    <div class="title"><h2><i data-i="globe"></i>YouTube 组件</h2></div>
+    <p id="ytTools" role="status">待检测</p>
+    <p>部分 YouTube 链接需要 Deno 和 EJS。仅在需要时下载，保存在程序目录的 StreamTools 文件夹。</p>
+    <div class="streamActions">
+      <button data-stream="streamInstall" class="streamPrimary">安装组件</button>
+      <button data-stream="streamRemove" hidden>移除组件</button>
+    </div>
+    <p id="streamStop" hidden>停止翻译后可更改组件</p>
+   </section>
+   <section class="group">
+    <button class="toggleBtn" data-bool="streamReconnect">直播断线重连<span aria-hidden="true"></span></button>
+    <p>断流后最多重试 5 次，恢复时继续使用已加载的模型。</p>
+    <div class="streamActions">
+     <button class="textlink" data-go="audio" data-target="streamOptions">直播格式</button>
+     <button class="textlink" data-go="network">网络代理</button>
+     <button class="textlink" data-go="accounts">网站登录</button>
+    </div>
+   </section>
   </div>
   <div id="audio" class="settingsPage" hidden>
   <section class="group" id="devicePanel">

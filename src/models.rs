@@ -330,7 +330,8 @@ pub(super) fn config(c: &Value, task: &str) -> Option<Value> {
             "modelCache",
             "from",
         ],
-        "gpuInstall" | "coreRepair" => &[],
+        "streamCheck" | "streamInfo" | "streamInstall" | "streamUpdate" | "streamRemove"
+        | "streamReset" | "gpuInstall" | "coreRepair" => &[],
         "downloadModel" | "prepareTranslation" | "removeTranslation" => &["modelCache"],
         "prepare" | "benchmark" if c["asr"] == "local" => &[
             "mode",
@@ -354,7 +355,7 @@ pub(super) fn config(c: &Value, task: &str) -> Option<Value> {
     for k in keys.iter().copied().chain(
         ["proxyMode", "proxy"]
             .into_iter()
-            .filter(|_| !matches!(task, "benchmark" | "removeTranslation")),
+            .filter(|_| !matches!(task, "benchmark" | "removeTranslation" | "streamInfo" | "streamRemove" | "streamReset")),
     ) {
         if !c[k].is_null() {
             cfg[k] = c[k].clone()
@@ -570,6 +571,9 @@ impl App {
             status["benchmarks"] = self.cfg["benchmarks"].clone();
             self.save_later();
         }
+        if let Some(info) = msg.get("streamTools") {
+            status["streamTools"] = info.clone();
+        }
         self.models.latest = status.clone();
         if let Some(items) = msg.get("formats") {
             status["formats"] = items.clone();
@@ -599,6 +603,10 @@ impl App {
                 Some(
                     "benchmark"
                         | "gpuInstall"
+                        | "streamUpdate"
+                        | "streamInstall"
+                        | "streamRemove"
+                        | "streamReset"
                         | "coreRepair"
                         | "asrInstall"
                         | "downloadModel"
@@ -642,6 +650,10 @@ impl App {
             task,
             "benchmark"
                 | "gpuInstall"
+                | "streamUpdate"
+                | "streamInstall"
+                | "streamRemove"
+                | "streamReset"
                 | "coreRepair"
                 | "asrInstall"
                 | "downloadModel"
@@ -719,6 +731,10 @@ impl App {
                         "prepare"
                             | "benchmark"
                             | "gpuInstall"
+                            | "streamUpdate"
+                            | "streamInstall"
+                            | "streamRemove"
+                            | "streamReset"
                             | "coreRepair"
                             | "asrInstall"
                             | "downloadModel"
@@ -783,6 +799,7 @@ const FIELDS: &[&str] = &[
     "dynamicVad",
     "deviceInterval",
     "manifestInterval",
+    "streamReconnect",
     "streamFormat",
     "reasoning",
     "verbosity",
@@ -948,6 +965,12 @@ mod tests {
             config(&c, "gpuInstall").unwrap(),
             json!({"_task":"gpuInstall","proxyMode":"direct"})
         );
+        for task in ["streamInstall", "streamCheck", "streamUpdate"] {
+            assert_eq!(config(&c, task).unwrap(), json!({"_task":task,"proxyMode":"direct"}));
+        }
+        for task in ["streamInfo", "streamRemove", "streamReset"] {
+            assert_eq!(config(&c, task).unwrap(), json!({"_task":task}));
+        }
         assert!(config(&c, "arbitrary").is_none());
     }
     #[test]
