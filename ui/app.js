@@ -1879,6 +1879,24 @@ function sessionInfo(expires){
 // Shared with tools/release_notes.py; newest first.
 const releaseHistory=[
  [
+  "0.2.2",
+  [
+   "修复部分 YouTube 长时间直播因播放列表过大而无法接入的问题。",
+   "断网或代理暂时出错后，优先复用仍有效的音频地址，加快直播恢复。",
+   "连接直播时并行预热 GPU，减少首句等待。音频中断时及时显示已识别的片段，避免重连后字幕时间轴偏移。"
+  ],
+  [
+   "Fixed a connection issue with long-running YouTube streams that have large playlists.",
+   "After a network interruption or a temporary proxy error, the app reuses the audio URL when it is still valid to speed up reconnection.",
+   "GPU warmup now overlaps with stream setup to reduce the wait for the first caption. When audio stops, the app finishes processing the last speech segment and keeps caption timestamps aligned across reconnections."
+  ],
+  [
+   "長時間の YouTube 配信で、プレイリストが大きすぎると接続できない問題を修正しました。",
+   "通信の切断やプロキシの一時的なエラーが発生したときは、音声の URL が有効なら再利用し、再接続にかかる時間を短縮します。",
+   "配信への接続と並行して GPU を準備し、最初の字幕が表示されるまでの待ち時間を短縮します。音声が途切れた場合も直前の発話を字幕にし、再接続後の字幕の時間ずれを防ぎます。"
+  ]
+ ],
+ [
   "0.2.1",
   [
    "新增「直播与 YouTube」设置。可以单独检查和一键更新 yt-dlp，也可恢复内置版。",

@@ -14,6 +14,12 @@
 
 从 v0.1.0 起记录正式版本。
 
+## <img src="docs/assets/readme/spark.svg" width="30" align="absmiddle" alt=""> **v0.2.2**
+
+- 修复部分 YouTube 长时间直播因播放列表过大而无法接入的问题。
+- 断网或代理暂时出错后，优先复用仍有效的音频地址，加快直播恢复。
+- 连接直播时并行预热 GPU，减少首句等待。音频中断时及时显示已识别的片段，避免重连后字幕时间轴偏移。
+
 ## <img src="docs/assets/readme/spark.svg" width="30" align="absmiddle" alt=""> **v0.2.1**
 
 - 新增「直播与 YouTube」设置。可以单独检查和一键更新 yt-dlp，也可恢复内置版。

@@ -17,7 +17,7 @@
 
 <p align="center"><a href="GUIDE.zh.md#captions"><img src="docs/assets/cover-zh.png" alt="日语原文与中文字幕预览，点击查看字幕样式" width="886"></a></p>
 
-<p align="center"><strong>Windows x64</strong>　 ·　 v0.2.1</p>
+<p align="center"><strong>Windows x64</strong>　 ·　 v0.2.2</p>
 
 **从 v0.1.0 升级**　请先[手动安装本版](GUIDE.zh.md#updates)。以后可在「设置 → 软件更新」中一键更新。
 
@@ -40,11 +40,11 @@
 
 日语和中文、日语和英语均支持双向离线直译，英语还可离线直译为中文。各方向的术语词典独立保存。日中互译可选 OPUS-MT、M2M100 或 NLLB。NLLB 仅限非商业研究使用。
 
-## <img src="docs/assets/readme/spark.svg" width="32" align="absmiddle" alt=""> **本次更新 · v0.2.1**
+## <img src="docs/assets/readme/spark.svg" width="32" align="absmiddle" alt=""> **本次更新 · v0.2.2**
 
-- 新增「直播与 YouTube」设置。可以单独检查和一键更新 yt-dlp，也可恢复内置版。
-- Deno 和 EJS 按需下载到程序目录，支持进度显示、校验和移除。
-- 直播中断后最多自动重试 5 次，恢复时保留已加载的模型。新增缺片、音频积压和访问权限提示。
+- 修复部分 YouTube 长时间直播因播放列表过大而无法接入的问题。
+- 断网或代理暂时出错后，优先复用仍有效的音频地址，加快直播恢复。
+- 连接直播时并行预热 GPU，减少首句等待。音频中断时及时显示已识别的片段，避免重连后字幕时间轴偏移。
 
 <p align="center">
   <a href="CHANGELOG.md"><img src="docs/assets/readme/changes-zh.svg" width="140" alt="更新日志"></a>

@@ -14,6 +14,12 @@
 
 The first stable release is v0.1.0.
 
+## <img src="docs/assets/readme/spark.svg" width="30" align="absmiddle" alt=""> **v0.2.2**
+
+- Fixed a connection issue with long-running YouTube streams that have large playlists.
+- After a network interruption or a temporary proxy error, the app reuses the audio URL when it is still valid to speed up reconnection.
+- GPU warmup now overlaps with stream setup to reduce the wait for the first caption. When audio stops, the app finishes processing the last speech segment and keeps caption timestamps aligned across reconnections.
+
 ## <img src="docs/assets/readme/spark.svg" width="30" align="absmiddle" alt=""> **v0.2.1**
 
 - Use Live & YouTube to check for yt-dlp updates, install one with a click or restore the bundled version.

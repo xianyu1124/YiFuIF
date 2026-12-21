@@ -17,7 +17,7 @@
 
 <p align="center"><a href="GUIDE.ja.md#captions"><img src="docs/assets/cover-ja.png" alt="英語と日本語の字幕サンプル。字幕スタイルを開く" width="886"></a></p>
 
-<p align="center"><strong>Windows x64</strong>　 ·　 v0.2.1</p>
+<p align="center"><strong>Windows x64</strong>　 ·　 v0.2.2</p>
 
 **v0.1.0 をお使いの方へ**　[今回は手動で更新してください](GUIDE.ja.md#updates)。次回からは「設定 → ソフトウェア更新」で更新できます。
 
@@ -40,11 +40,11 @@
 
 日本語と中国語、日本語と英語は、どちらの方向にもオフラインで直接翻訳できます。英語から中国語への翻訳にも対応しています。用語集は翻訳方向ごとに保存されます。日中翻訳では OPUS-MT、M2M100、NLLB を選べます。NLLB は非商用の研究目的に限り利用できます。
 
-## <img src="docs/assets/readme/spark.svg" width="32" align="absmiddle" alt=""> **主な変更点 · v0.2.1**
+## <img src="docs/assets/readme/spark.svg" width="32" align="absmiddle" alt=""> **主な変更点 · v0.2.2**
 
-- 「ライブ・YouTube」で yt-dlp の更新を個別に確認し、ワンクリックで更新できます。内蔵版にも戻せます。
-- Deno と EJS は必要なときだけアプリのフォルダーにダウンロードできます。進捗表示、自動検証、削除に対応しました。
-- ライブ配信の切断時にモデルを保持したまま最大5回再接続します。配信の欠落、音声処理の遅れ、アクセス制限もお知らせします。
+- 長時間の YouTube 配信で、プレイリストが大きすぎると接続できない問題を修正しました。
+- 通信の切断やプロキシの一時的なエラーが発生したときは、音声の URL が有効なら再利用し、再接続にかかる時間を短縮します。
+- 配信への接続と並行して GPU を準備し、最初の字幕が表示されるまでの待ち時間を短縮します。音声が途切れた場合も直前の発話を字幕にし、再接続後の字幕の時間ずれを防ぎます。
 
 <p align="center">
   <a href="CHANGELOG.ja.md"><img src="docs/assets/readme/changes-ja.svg" width="140" alt="更新履歴"></a>

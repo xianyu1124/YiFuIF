@@ -22,7 +22,7 @@
   <a href="#privacy"><img src="docs/assets/readme/privacy-zh.svg" width="244" alt="数据与隐私"></a>
 </p>
 
-<p align="center"><strong>Windows x64　·　v0.2.1</strong></p>
+<p align="center"><strong>Windows x64　·　v0.2.2</strong></p>
 
 <a id="quick"></a>
 
