@@ -53,9 +53,10 @@ class StreamAudioGetter(LoopWorkerBase):
         notify = getattr(self, 'notify', lambda text: None)
         delays = (1, 2, 4, 8, 16) if getattr(self, 'reconnect', True) else ()
         attempts = 0
-        last_frame = None
+        last_frame = resume = None
         while True:
             monitor = StreamMonitor(notify, recovering=last_frame is not None)
+            monitor.resume = resume
             frames = 0
             stalled = False
             def read_audio(process):
@@ -76,6 +77,10 @@ class StreamAudioGetter(LoopWorkerBase):
 
                 def put(audio):
                     nonlocal frames, last_frame, attempts, tick
+                    # A killed decoder can release a final, padded partial read.
+                    # It belongs to the old stream, not the end of the outage.
+                    if stalled:
+                        return
                     tick = time.monotonic()
                     if not frames and attempts:
                         if last_frame is not None:
@@ -110,12 +115,25 @@ class StreamAudioGetter(LoopWorkerBase):
             if not code and not monitor.failed and not stalled and (monitor.ended or (frames and not monitor.live)):
                 break
             # Never replay a file or VOD once frames have reached the recognizer.
-            permanent = monitor.category in ('session', 'region', 'proxy', 'invalid', 'offline', 'format')
+            # A known working proxy can return 502/503 while the network is down.
+            # Still fail promptly on invalid setup or explicit authentication errors.
+            permanent = monitor.category in ('session', 'region', 'invalid', 'offline', 'format')
+            if monitor.category == 'proxy' and (last_frame is None or monitor.proxy_auth):
+                permanent = True
             if permanent or (frames and not monitor.live) or monitor.ended or attempts >= len(delays):
                 kind = monitor.category if monitor.failed else None
                 raise UserError(HINTS[kind or ('decode' if frames and not monitor.live else 'network')])
             if monitor.failed and monitor.category == 'tools' and not frames:
                 raise UserError(HINTS['tools'])
+            # Re-open a previously playing HLS stream after a stall. An expired
+            # link or decoder failure falls back to fresh extraction. Always
+            # reserve the final retry for resolving the original URL.
+            resume = None
+            if self.cookies is None and attempts + 1 < len(delays):
+                if stalled and frames and monitor.live:
+                    resume = monitor.live_input
+                elif monitor.retry_manifest:
+                    resume = monitor.resume
             delay = delays[attempts]
             attempts += 1
             notify(f'直播连接中断，{delay} 秒后重试 · {attempts}/{len(delays)}')

@@ -1030,6 +1030,84 @@ class StreamTests(unittest.TestCase):
         self.assertEqual(str(out[-1]), HINTS['invalid'])
         self.assertEqual(sleep, [])
 
+    def test_large_youtube_live_window_keeps_sequence_and_bounds(self):
+        from stream_translator_gpt.stream_source import _read_playlist, MANIFEST_LIMIT
+        def response(body, url='https://manifest.googlevideo.com/live/index.m3u8'):
+            file = io.BytesIO(body)
+            file.url = url
+            return file
+        header = (b'#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:1\n#EXT-X-MEDIA-SEQUENCE:3725\n'
+                  b'#EXT-X-PROGRAM-DATE-TIME:2026-01-01T00:00:00Z\n')
+        body = header + b''.join(b'#EXTINF:1,\nhttps://example.org/%d.ts?q=' % n + b'x' * 1200 + b'\n' for n in range(3600))
+        self.assertGreater(len(body), MANIFEST_LIMIT)
+        tail = _read_playlist(response(body))
+        self.assertEqual(tail.count(b'#EXTINF:'), 18)
+        self.assertIn(b'#EXT-X-MEDIA-SEQUENCE:7307\n', tail)
+        self.assertNotIn(b'#EXT-X-PROGRAM-DATE-TIME', tail)
+        self.assertIn(b'/3582.ts', tail)
+        self.assertIn(b'/3599.ts', tail)
+        self.assertNotIn(b'/3581.ts', tail)
+        for extra in [b'#EXT-X-KEY:METHOD=AES-128\n', b'#EXT-X-ENDLIST\n', b'#EXT-X-MAP:URI="init"\n',
+                      b'#EXT-X-DISCONTINUITY\n', b'#EXT-X-PLAYLIST-TYPE:VOD\n']:
+            with self.assertRaises(OverflowError):
+                _read_playlist(response(body+extra))
+        for url in ['https://notgooglevideo.com/', 'http://www.googlevideo.com/', 'https://googlevideo.com.example.org/']:
+            with self.assertRaises(OverflowError):
+                _read_playlist(response(body, url))
+        self.assertEqual(_read_playlist(response(header)), header)
+
+    def test_retry_transient_proxy_only_after_audio(self):
+        transient = 'ProxyError: Tunnel connection failed: 503 Service Unavailable'
+        out, alerts, sleep = self.simulate([(True, 1, 1, ''), (False, 0, 1, transient),
+                                           (True, 1, 0, ''), (False, 0, 1, 'not currently live')])
+        self.assertEqual(sleep, [1, 2, 4])
+        self.assertIsNone(out[-1])
+        self.assertIn('直播已恢复，正在识别', alerts)
+        out, _, sleep = self.simulate([(True, 1, 1, ''), (False, 0, 1, 'ProxyError: HTTP 407 Proxy Authentication Required')])
+        self.assertEqual(sleep, [1])
+        self.assertIsInstance(out[-1], run.UserError)
+
+    def test_stop_waiting_for_more_speech_during_an_outage(self):
+        from unittest.mock import Mock
+        from stream_translator_gpt.common import StreamGap
+        s = run.make_slicer('normal')
+        s.vad.get_speech_prob = Mock(return_value=.99)
+        q, tasks = run.InputFrames(), queue.Queue()
+        with patch.object(run, 'emit'):
+            thread = threading.Thread(target=run.split_audio, args=(q, tasks, 'normal', s, None, .04), daemon=True)
+            thread.start()
+            for _ in range(5):
+                q.put(np.zeros(512))
+            before = tasks.get(timeout=2)
+            self.assertEqual(len(before.audio), 5 * 512)
+            q.put(StreamGap(16))
+            for _ in range(5):
+                q.put(np.ones(512))
+            q.put(None)
+            thread.join(2)
+        self.assertFalse(thread.is_alive())
+        after = tasks.get_nowait()
+        self.assertAlmostEqual(after.time_range[0] - before.time_range[1], 16)
+        self.assertTrue(np.all(after.audio == 1))
+        self.assertIsNone(tasks.get_nowait())
+
+    def test_cached_live_address_is_short_lived(self):
+        from stream_translator_gpt.stream_source import StreamMonitor, run_yt_dlp
+        from unittest.mock import Mock
+        monitor = StreamMonitor(self.fail, recovering=True)
+        monitor.resume = dict(url='https://example.org/media',protocol='m3u8_native')
+        read = Mock()
+        with patch('stream_translator_gpt.stream_source.YoutubeDL') as ydl, \
+             patch('stream_translator_gpt.stream_source._open_stream') as stream:
+            self.assertEqual(run_yt_dlp('https://example.org',None,None,read_audio=read,monitor=monitor),0)
+            self.assertTrue(monitor.live)
+            read.assert_called_once()
+            ydl.return_value.__enter__.return_value.download.assert_not_called()
+            monitor.ended = True
+            run_yt_dlp('https://example.org',None,None,read_audio=read,monitor=monitor)
+            read.assert_called_once()
+            stream.return_value.__enter__.return_value.kill.assert_called_once()
+
     def test_gap_warnings_are_throttled(self):
         from stream_translator_gpt.stream_source import StreamMonitor
         alerts = []

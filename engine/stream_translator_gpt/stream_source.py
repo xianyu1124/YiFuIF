@@ -9,7 +9,7 @@ import threading
 import time
 from contextlib import contextmanager, nullcontext
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlsplit
 
 from yt_dlp import YoutubeDL
 from yt_dlp.downloader import DashSegmentsFD, HttpFD, get_suitable_downloader
@@ -60,6 +60,9 @@ class StreamMonitor:
         self.recovering = recovering
         self.category = None
         self.needs_tools = False
+        self.proxy_auth = False
+        self.resume = self.live_input = None
+        self.retry_manifest = False
         self.next_sequence = None
         self.last_notice = {}
 
@@ -95,12 +98,68 @@ class StreamMonitor:
 
     def error(self, message):
         self.failed = True
-        kind = failure_kind(message)
+        if re.search(r'(?i)\b407\b|proxy authentication required', str(message)):
+            self.proxy_auth = True
+        kind = 'proxy' if self.proxy_auth else failure_kind(message)
         if self.needs_tools and kind == 'format':
             kind = 'tools'
         if not self.category or kind not in ('network', 'format'):
             self.category = kind
 
+
+
+MANIFEST_LIMIT = 4 << 20
+YOUTUBE_LIMIT = 12 << 20
+
+
+def _youtube_media(url):
+    parts = urlsplit(url)
+    host = (parts.hostname or '').lower()
+    return parts.scheme == 'https' and (host == 'googlevideo.com' or host.endswith('.googlevideo.com'))
+
+
+def _live_window(data, keep=18):
+    """Keep a short, correctly numbered window of plain rolling YouTube audio.
+
+    Do not cut playlists that may carry state across segment boundaries. In
+    particular, a preceding key, map or byte range may be required for decoding.
+    """
+    first = data.find(b'\n#EXTINF:')
+    if first < 0 or first > 16384 or not data.startswith(b'#EXTM3U'):
+        return data
+    header = data[:first]
+    seq = re.search(rb'(?m)^#EXT-X-MEDIA-SEQUENCE:(\d{1,18})\r?$', header)
+    if not seq or b'#EXT-X-PLAYLIST-TYPE' in data:
+        return data
+    count = data.count(b'\n#EXTINF:')
+    if count <= keep:
+        return data
+    # Preserve all non-trivial playlists for the normal demuxer. The only
+    # non-segment tags seen in this rolling format describe timed metadata.
+    tags = (b'\n#EXT-X-VERSION:', b'\n#EXT-X-TARGETDURATION:', b'\n#EXT-X-MEDIA-SEQUENCE:',
+            b'\n#EXT-X-PROGRAM-DATE-TIME:', b'\n#EXT-X-DATERANGE:', b'\n#EXT-X-CUEPOINT:')
+    if data.count(b'\n#EXT-X-') != sum(data.count(tag) for tag in tags):
+        return data
+    start = len(data)
+    for _ in range(keep):
+        start = data.rfind(b'\n#EXTINF:', first, start)
+    number = str(int(seq[1]) + count - keep).encode()
+    header = header[:seq.start(1)] + number + header[seq.end(1):]
+    # A timestamp for the first discarded fragment is not a clock for the tail.
+    header = b'\n'.join(line for line in header.split(b'\n') if not line.startswith(b'#EXT-X-PROGRAM-DATE-TIME:'))
+    return header + data[start:]
+
+
+def _read_playlist(response):
+    youtube = _youtube_media(response.url)
+    limit = YOUTUBE_LIMIT if youtube else MANIFEST_LIMIT
+    data = response.read(limit + 1)
+    if len(data) <= limit:
+        if youtube and len(data) > 256 * 1024:
+            data = _live_window(data)
+        if len(data) <= MANIFEST_LIMIT:
+            return data
+    raise OverflowError('oversized manifest')
 
 
 def _absolute_urls(data, url):
@@ -128,12 +187,14 @@ def _relay(ydl, url, headers, interval, monitor=None):
             new_error = None
             try:
                 with ydl.urlopen(Request(url, headers=headers)) as response:
-                    data = response.read(4194305)
-                    if len(data)>4194304:
-                        raise ValueError('oversized manifest')
+                    data = _read_playlist(response)
                     if monitor:
                         monitor.manifest(data)
                     new_manifest = _absolute_urls(data, response.url)
+            except OverflowError:
+                if monitor:
+                    monitor.error('requested format is not available')
+                new_error = 413
             except HTTPError as error:
                 error.close()
                 ydl.report_warning(f'HLS manifest request failed with HTTP {error.status}')
@@ -181,6 +242,10 @@ def _relay(ydl, url, headers, interval, monitor=None):
         if not ready_event.wait(22):
             stop_event.set()
             raise TimeoutError('manifest unavailable')
+        if monitor and monitor.resume and manifest is None:
+            stop_event.set()
+            monitor.retry_manifest = manifest_error in (502, 503, 504)
+            raise OSError('manifest unavailable')
         start_daemon_thread(server.serve_forever)
         try:
             yield f'http://127.0.0.1:{server.server_port}{route}'
@@ -245,7 +310,14 @@ def _open_stream(ydl, info, interval):
         env['http_proxy'] = env['HTTP_PROXY'] = proxy
     relay = nullcontext(url)
     if protocol in ('m3u8', 'm3u8_native') and interval > 0:
-        relay = _relay(ydl, url, headers, interval, ydl.params.get('logger'))
+        monitor = ydl.params.get('logger')
+        if (isinstance(monitor, StreamMonitor) and monitor.live and not ydl.params.get('cookiefile')
+                and _youtube_media(url)):
+            # Only the current anonymous live session retains the resolved HLS
+            # address, in memory. Never retain the extractor result or cookies.
+            monitor.live_input = dict(url=url, protocol=protocol, http_headers=headers,
+                                      is_live=True, ext=info.get('ext') or 'mp4')
+        relay = _relay(ydl, url, headers, interval, monitor)
         env['no_proxy'] = '127.0.0.1,' + env.get('no_proxy', env.get('NO_PROXY', ''))
         env['NO_PROXY'] = env['no_proxy']
     if url.startswith(('http:', 'https:')):
@@ -296,6 +368,14 @@ def run_yt_dlp(url, cookies, proxy, *, format=None, read_audio=None, manifest_pr
 
     try:
         with YoutubeDL(options) as ydl:
+            if read_audio and monitor.resume:
+                monitor.live = True
+                with _open_stream(ydl, monitor.resume, manifest_proxy_interval) as process:
+                    if monitor.ended:
+                        process.kill()
+                    else:
+                        read_audio(process)
+                return 0
             if read_audio:
                 ydl.add_post_processor(AudioPP(), when='before_dl')
             return ydl.download([url])

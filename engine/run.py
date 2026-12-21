@@ -902,7 +902,7 @@ def segment_ready(slicer,pace):
     return slicer.continuous_no_speech_count>=frames
 
 
-def split_audio(frames, tasks, pace, slicer=None, on_speech=None):
+def split_audio(frames, tasks, pace, slicer=None, on_speech=None, stream_timeout=None):
     from stream_translator_gpt.common import TranslationTask, FRAME_DURATION, StreamGap
     try:
         if slicer is None:
@@ -914,7 +914,16 @@ def split_audio(frames, tasks, pace, slicer=None, on_speech=None):
             task.final_frame_ns = last_frame_ns
             tasks.put(task)
         while True:
-            audio = frames.get()
+            if stream_timeout and slicer.speech_count >= 3:
+                try:
+                    audio = frames.get(timeout=stream_timeout)
+                except queue.Empty:
+                    # Finish speech with its actual timestamp even while FFmpeg
+                    # is still waiting for a new segment or the network.
+                    enqueue_segment()
+                    continue
+            else:
+                audio = frames.get()
             if first and audio is not None and not isinstance(audio,Exception):
                 emit('inputReady')
                 first=False
@@ -1058,11 +1067,21 @@ def run(cfg):
         prepare_translation()
         warm_recognizer(transcriber,language)
         warm_cuda=False
+    # Overlap initial CUDA compilation with stream resolution and HLS buffering.
+    # Only this decoder thread touches Whisper. The capture thread and slicer
+    # must stay free to read frames if the network is faster than the warmup.
+    warm_stream = warm_cuda and cfg['source'] == 'url'
+    if warm_stream:
+        prepare_translation()
+        warm_cuda = False
     getter.on_ready=lambda:emit('inputReady')
     frames, tasks = InputFrames(255), queue.Queue(4)
-    threading.Thread(target=split_audio, args=(frames,tasks,cfg['pace'],slicer,on_speech),daemon=True).start()
+    stream_timeout = 1.5 if cfg['source'] == 'url' else None
+    threading.Thread(target=split_audio, args=(frames,tasks,cfg['pace'],slicer,on_speech,stream_timeout),daemon=True).start()
     threading.Thread(target=pump,args=(getter,frames),daemon=True).start()
     progress('正在识别')
+    if warm_stream:
+        warm_recognizer(transcriber, language)
     count, last = 0, 0
     while True:
         task = tasks.get()
