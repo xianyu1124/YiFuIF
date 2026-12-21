@@ -67,7 +67,7 @@ fs.mkdirSync(out,{recursive:true});
         if(t==='hardware')$('#benchResults').scrollIntoView({block:'center'});
         if(t==='longText'){chooseTab('style');cfg.autoWidth=false;cfg.width=380;refresh();window.receive({kind:'caption',a:'Long identifiers '+('abcdef'.repeat(31)),b:'河畔的小路一直通往远方的山谷。'.repeat(5),start:0,end:2900})}else{cfg.autoWidth=true;refresh()}
         if(t==='logs'||t==='records')state({text:'正在识别',running:true});
-        if(t==='storage')window.receive({kind:'paths',records:'D:/LumaCaption/Data/Records',backups:'D:/LumaCaption/Data/Backups',data:'D:/LumaCaption/Data'});
+        if(t==='storage')window.receive({kind:'paths',records:'D:/YiFuIF/Data/Records',backups:'D:/YiFuIF/Data/Backups',data:'D:/YiFuIF/Data'});
         if(['network','accounts','storage'].includes(t)){chooseTab('engine')}
         if(t==='multi'){cfg.sizeA=21;cfg.sizeB=29;refresh()}
         if(t==='network'){cfg.proxyMode='manual';refresh()}

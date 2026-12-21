@@ -64,7 +64,7 @@ pub fn paths() -> (PathBuf, PathBuf) {
     let py = dir.join("runtime/python.exe");
     #[cfg(test)]
     {
-        let package = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("dist/LumaCaption");
+        let package = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("dist/YiFuIF");
         if package.join("runtime/python.exe").is_file() {
             return (package.join("runtime/python.exe"), package);
         }

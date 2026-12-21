@@ -181,7 +181,7 @@ uv venv --python 3.12 .runtime
 uv pip install --python .runtime/Scripts/python.exe -r engine/requirements.txt
 cargo build --release --locked
 .runtime/Scripts/python.exe tools/package.py
-.\dist\LumaCaption\YiFuIF.exe
+.\dist\YiFuIF\YiFuIF.exe
 ```
 
 [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/)　·　[uv](https://docs.astral.sh/uv/)　·　[Rust](https://www.rust-lang.org/tools/install)
@@ -190,7 +190,7 @@ cargo build --release --locked
 
 ```powershell
 cargo test --release --locked
-dist/LumaCaption/runtime/python.exe -E -s -B -X utf8 tools/test_engine.py
+dist/YiFuIF/runtime/python.exe -E -s -B -X utf8 tools/test_engine.py
 node tools/docs.cjs
 ```
 
@@ -202,7 +202,7 @@ node tools/docs.cjs
 
 ### 首次安装
 
-首次使用请将 Windows x64 便携包完整解压到可写目录，运行 YiFuIF.exe。从 v0.1.0 升级时，请先从托盘退出并备份整个原目录。将新版解压到临时目录，把其中 LumaCaption 文件夹里的内容合并到原程序目录，保留 Data、GPU 和已下载的模型，再打开 YiFuIF.exe。
+首次安装请下载 Windows x64 便携包（Portable），完整解压到可写目录，打开 YiFuIF 文件夹中的 YiFuIF.exe。旧版解压后的文件夹名称可能不同，无需改名。从 v0.1.0 手动升级时，先从托盘退出并备份原目录。将新版解压到临时目录，把与 YiFuIF.exe 同级的文件和文件夹连同程序一起合并到原目录，保留 Data、GPU 和已下载的模型，再启动 YiFuIF.exe。
 
 ### 检查和下载
 

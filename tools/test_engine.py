@@ -12,7 +12,7 @@ from pathlib import Path
 from unittest.mock import patch
 import numpy as np
 ROOT=Path(__file__).resolve().parents[1]
-sys.path.insert(0,str(ROOT/'dist/LumaCaption/engine' if (ROOT/'dist/LumaCaption/engine').exists() else ROOT/'engine'))
+sys.path.insert(0,str(ROOT/'dist/YiFuIF/engine' if (ROOT/'dist/YiFuIF/engine').exists() else ROOT/'engine'))
 import run
 import model_store
 import translation_store as packs

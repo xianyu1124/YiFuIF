@@ -12,7 +12,7 @@ class Counters(ctypes.Structure):
         ['peak','working','peakPaged','paged','peakNonPaged','nonPaged','pagefile','peakPagefile','private']]
 
 ROOT=Path(__file__).resolve().parents[1]
-exe=ROOT/'dist/LumaCaption/runtime/python.exe'
+exe=ROOT/'dist/YiFuIF/runtime/python.exe'
 cfg={'source':'file','file':str(ROOT/'.checks/speech.wav'),'from':'en','to':'zh',
      'mode':'tiny','service':'local','pace':'normal','asr':'local'}
 start=time.perf_counter()

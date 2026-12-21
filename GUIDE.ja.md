@@ -181,7 +181,7 @@ uv venv --python 3.12 .runtime
 uv pip install --python .runtime/Scripts/python.exe -r engine/requirements.txt
 cargo build --release --locked
 .runtime/Scripts/python.exe tools/package.py
-.\dist\LumaCaption\YiFuIF.exe
+.\dist\YiFuIF\YiFuIF.exe
 ```
 
 [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/)　·　[uv](https://docs.astral.sh/uv/)　·　[Rust](https://www.rust-lang.org/tools/install)
@@ -190,7 +190,7 @@ Python テスト全体には対象のオフライン翻訳モデルが必要で�
 
 ```powershell
 cargo test --release --locked
-dist/LumaCaption/runtime/python.exe -E -s -B -X utf8 tools/test_engine.py
+dist/YiFuIF/runtime/python.exe -E -s -B -X utf8 tools/test_engine.py
 node tools/docs.cjs
 ```
 
@@ -202,7 +202,7 @@ node tools/docs.cjs
 
 ### 初回インストール
 
-初めて使う場合は、Windows x64 版の ZIP を書き込み可能なフォルダーに展開し、YiFuIF.exe を起動します。v0.1.0 から更新する場合は、通知領域からアプリを終了し、元のフォルダー全体をバックアップします。ZIP を一時フォルダーに展開し、LumaCaption の中身を元のフォルダーに統合します。Data、GPU、ダウンロード済みのモデルは残し、YiFuIF.exe を起動してください。
+初めて使う場合は、Windows x64 ポータブル版（Portable）の ZIP を書き込み可能な場所に展開し、YiFuIF フォルダーの YiFuIF.exe を起動します。旧版ではフォルダー名が異なる場合がありますが、変更は不要です。v0.1.0 から手動で更新する際は、通知領域からアプリを終了し、元のフォルダー全体をバックアップしてください。ZIP を一時フォルダーに展開し、YiFuIF.exe が入っているフォルダーの中身を元のアプリフォルダーに統合します。Data、GPU、ダウンロード済みのモデルは残し、YiFuIF.exe を起動してください。
 
 ### 更新の確認とダウンロード
 

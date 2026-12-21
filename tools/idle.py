@@ -4,7 +4,7 @@ import json,os,sys,subprocess,time,wave
 import ctypes as ct
 
 ROOT=Path(__file__).resolve().parents[1]
-package=ROOT/'dist/LumaCaption'
+package=ROOT/'dist/YiFuIF'
 checks=ROOT/'.checks'
 
 def child():

@@ -1,5 +1,5 @@
 'use strict';
-const commands="uv venv --python 3.12 .runtime\nuv pip install --python .runtime/Scripts/python.exe -r engine/requirements.txt\ncargo build --release --locked\n.runtime/Scripts/python.exe tools/package.py\n.\\dist\\LumaCaption\\YiFuIF.exe";
+const commands="uv venv --python 3.12 .runtime\nuv pip install --python .runtime/Scripts/python.exe -r engine/requirements.txt\ncargo build --release --locked\n.runtime/Scripts/python.exe tools/package.py\n.\\dist\\YiFuIF\\YiFuIF.exe";
 const chapters={
   "zh": [
     {
@@ -117,7 +117,7 @@ const chapters={
       "title": "软件更新",
       "steps": [
         "首次安装",
-        "首次使用请将 Windows x64 便携包完整解压到可写目录，运行 YiFuIF.exe。从 v0.1.0 升级时，请先从托盘退出并备份整个原目录。将新版解压到临时目录，把其中 LumaCaption 文件夹里的内容合并到原程序目录，保留 Data、GPU 和已下载的模型，再打开 YiFuIF.exe。",
+        "首次安装请下载 Windows x64 便携包（Portable），完整解压到可写目录，打开 YiFuIF 文件夹中的 YiFuIF.exe。旧版解压后的文件夹名称可能不同，无需改名。从 v0.1.0 手动升级时，先从托盘退出并备份原目录。将新版解压到临时目录，把与 YiFuIF.exe 同级的文件和文件夹连同程序一起合并到原目录，保留 Data、GPU 和已下载的模型，再启动 YiFuIF.exe。",
         "检查和下载",
         "启动时及运行期间每 6 小时检查一次 GitHub。无需登录，可关闭自动检查。只有版本号更高、附带 Windows x64 便携包的正式版才会提示更新。",
         "保留旧版",
@@ -241,7 +241,7 @@ const chapters={
       "title": "Software updates",
       "steps": [
         "First installation",
-        "For a new installation, extract the Windows x64 ZIP to a writable folder and run YiFuIF.exe. To upgrade from v0.1.0, quit from the system tray and back up the entire app folder. Extract the ZIP to a temporary folder, then merge the contents of LumaCaption into your existing app folder. Keep Data, GPU and your downloaded models. Launch YiFuIF.exe.",
+        "For a new installation, extract the Windows x64 portable ZIP to a writable location and run YiFuIF.exe in the YiFuIF folder. Older archives may use a different folder name. You can keep it. To upgrade manually from v0.1.0, quit from the system tray and back up the entire app folder. Extract the ZIP to a temporary location, then merge the contents of the folder containing YiFuIF.exe into your existing app folder. Keep Data, GPU and your downloaded models. Start YiFuIF.exe.",
         "Check and download",
         "The app checks GitHub at startup and every six hours while running. No sign-in is required. You can turn off automatic checks. Only newer stable releases with a Windows x64 package trigger a notification.",
         "Keep the previous version",
@@ -365,7 +365,7 @@ const chapters={
       "title": "ソフトウェアの更新",
       "steps": [
         "初回インストール",
-        "初めて使う場合は、Windows x64 版の ZIP を書き込み可能なフォルダーに展開し、YiFuIF.exe を起動します。v0.1.0 から更新する場合は、通知領域からアプリを終了し、元のフォルダー全体をバックアップします。ZIP を一時フォルダーに展開し、LumaCaption の中身を元のフォルダーに統合します。Data、GPU、ダウンロード済みのモデルは残し、YiFuIF.exe を起動してください。",
+        "初めて使う場合は、Windows x64 ポータブル版（Portable）の ZIP を書き込み可能な場所に展開し、YiFuIF フォルダーの YiFuIF.exe を起動します。旧版ではフォルダー名が異なる場合がありますが、変更は不要です。v0.1.0 から手動で更新する際は、通知領域からアプリを終了し、元のフォルダー全体をバックアップしてください。ZIP を一時フォルダーに展開し、YiFuIF.exe が入っているフォルダーの中身を元のアプリフォルダーに統合します。Data、GPU、ダウンロード済みのモデルは残し、YiFuIF.exe を起動してください。",
         "更新の確認とダウンロード",
         "起動時と起動中は 6 時間ごとに GitHub を確認します。ログインは不要です。自動確認はオフにできます。Windows x64 版の ZIP が付いた新しい正式版があるときに通知します。",
         "旧版を残す",

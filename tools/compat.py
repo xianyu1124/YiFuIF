@@ -5,7 +5,7 @@ from http.server import SimpleHTTPRequestHandler,ThreadingHTTPServer
 import json,os,subprocess,threading,sys
 
 root=Path(__file__).resolve().parents[1]
-app=root/'dist/LumaCaption'
+app=root/'dist/YiFuIF'
 check=root/'.checks'
 media=check/'media'
 media.mkdir(exist_ok=True)

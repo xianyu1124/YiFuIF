@@ -78,7 +78,28 @@ def candidate(release, current):
     if (release.get("draft") is not False or release.get("prerelease") is not False
             or version(tag) <= version(current)):
         return None
+    # Display release notes as plain text only. Never accept URLs or commands from them.
+    body = (release.get("body") or "").replace("\r\n", "\n").rstrip()
+    notes, marker, footer = body.rpartition("\n<!-- yifu-signature-v1:")
+    if not marker or len(notes) > 6000 or "yifu-signature-v1:" in notes or not footer.endswith(" -->"):
+        raise SignatureError
+    # Clients through v0.2.2 only read the final signature and the original
+    # asset name. That signature also binds the optional portable header.
     name = f"YiFuIF-{tag[1:]}-windows-x64.zip"
+    original = signed_asset(release, tag, name, notes.rstrip(), footer[:-4])
+    portable = f"YiFuIF-{tag[1:]}-portable-windows-x64.zip"
+    header = "<!-- yifu-portable-v1:"
+    if not notes.startswith(header):
+        if header in notes or any(a.get("name") == portable for a in release["assets"]):
+            raise SignatureError
+        return original
+    signature, sep, text = notes[len(header):].partition(" -->\n\n")
+    if not sep or not text.strip() or header in text:
+        raise SignatureError
+    return signed_asset(release, tag, portable, text.rstrip(), signature)
+
+
+def signed_asset(release, tag, name, notes, signature):
     assets = [a for a in release.get("assets", []) if a.get("name") == name]
     if len(assets) != 1:
         raise Invalid
@@ -87,13 +108,8 @@ def candidate(release, current):
             or type(item.get("size")) is not int or not 1 <= item["size"] <= MAX_SIZE
             or not re.fullmatch("sha256:[0-9a-f]{64}", item.get("digest") or "")):
         raise Invalid
-    # Display release notes as plain text only. Never accept URLs or commands from them.
-    body = (release.get("body") or "").replace("\r\n", "\n").rstrip()
-    notes, marker, footer = body.rpartition("\n<!-- yifu-signature-v1:")
-    if not marker or len(notes) > 6000 or "yifu-signature-v1:" in notes or not footer.endswith(" -->"):
-        raise SignatureError
     result = dict(tag=tag, name=name, size=item["size"], digest=item["digest"][7:],
-                  asset=item["id"], notes=notes.rstrip(), signature=footer[:-4])
+                  asset=item["id"], notes=notes, signature=signature)
     authenticate(result)
     return result
 
@@ -154,14 +170,23 @@ REQUIRED = {"YiFuIF.exe", "engine/updates.py", "engine/run.py", "engine/models.j
 TINY = {"config.json","vocabulary.txt","tokenizer.json","model.bin"}
 
 
-def validate_members(files):
+def validate_members(files, *, portable=False):
     if not files or len(files) > 30000 or sum(e.file_size for e in files) > 2*1024**3:
         raise Invalid
+    # Select one exact root per archive. Never merge two folder trees when
+    # stripping the prefix for staging into an existing installation.
+    root = files[0].filename.partition("/")[0]
+    if root not in ("YiFuIF", "LumaCaption") or (portable and root != "YiFuIF"):
+        raise Invalid
+    prefix = root + "/"
     names = set()
+    required = {"YiFuIF.exe", "engine/updates.py", "runtime/python.exe"}
     for e in files:
-        if (e.orig_filename != e.filename or not e.filename.startswith("LumaCaption/")
+        if (e.orig_filename != e.filename or not e.filename.startswith(prefix)
                 or e.flag_bits & 1 or (e.external_attr & 0x400)
                 or ((e.external_attr >> 16) & 0o170000) not in (0,0o100000,0o040000)):
+            raise Invalid
+        if "//" in e.filename:
             raise Invalid
         parts = e.filename.rstrip("/").split("/")
         key = e.filename.rstrip("/").casefold()
@@ -176,8 +201,11 @@ def validate_members(files):
         if len(parts)>1 and parts[1].casefold() in {"data","updates","gpu","extensions",".yifu-update",".yifu-previous"}:
             raise Invalid
         names.add(key)
-    if not {"lumacaption/yifuif.exe","lumacaption/engine/updates.py","lumacaption/runtime/python.exe"} <= names:
+        if not e.is_dir():
+            required.discard(e.filename[len(prefix):])
+    if required:
         raise Invalid
+    return prefix
 
 
 def stage_archive(archive, item, work, report):
@@ -190,7 +218,7 @@ def stage_archive(archive, item, work, report):
         src.seek(0)
         with zipfile.ZipFile(src) as z:
             entries=z.infolist()
-            validate_members(entries)
+            prefix = validate_members(entries, portable="-portable-" in item["name"])
             if shutil.disk_usage(work).free < sum(e.file_size for e in entries)+64*1024**2:
                 raise OSError("space")
             dest=work/"next"
@@ -199,7 +227,7 @@ def stage_archive(archive, item, work, report):
             for i,e in enumerate(entries):
                 if e.is_dir():
                     continue
-                rel=e.filename[len("LumaCaption/"):]
+                rel=e.filename[len(prefix):]
                 parts=rel.split("/")
                 if parts[0]=="models" and len(parts)==3 and parts[1]=="whisper-tiny" and parts[2] in TINY:
                     # A portable ZIP includes these for new installs. Never replace local weights.
@@ -260,7 +288,7 @@ def save_archive(stream, item, directory, report=None):
         if received != item["size"] or checksum.hexdigest() != item["digest"]:
             raise Invalid
         with zipfile.ZipFile(temp) as bundle:
-            validate_members(bundle.infolist())
+            validate_members(bundle.infolist(), portable="-portable-" in item["name"])
         os.replace(temp, target)
     finally:
         if temp:

@@ -61,7 +61,9 @@ const url=(page,lang)=>pathToFileURL(path.join(docs,page+'.html')).href+'?lang='
      await p.keyboard.press('Escape');
      assert.equal(await p.locator('#chapters section:visible').count(),10);
      await p.locator('#link-build').click();
-     assert.ok((await p.locator('#build pre').innerText()).includes('cargo build --release --locked'));
+     const build=await p.locator('#build pre').innerText();
+     assert.ok(build.includes('cargo build --release --locked'));
+     assert.ok(build.includes('dist\\YiFuIF\\YiFuIF.exe'));
      await p.locator('#lang').selectOption(lang==='zh'?'ja':'zh');
      assert.equal(await p.locator('#link-build').getAttribute('aria-current'),'location')
     }

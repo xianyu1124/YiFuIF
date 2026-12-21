@@ -8,6 +8,11 @@ import shutil
 import tomllib
 import zipfile
 
+if __package__:
+    from . import package
+else:
+    import package
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -49,21 +54,30 @@ def sync(rows, write):
 def prepare(rows):
     version,notes=rows[0]
     directory=ROOT/"dist"
-    build=directory/"LumaCaption.zip"
-    target=directory/f"YiFuIF-{version}-windows-x64.zip"
+    build=directory/(package.PRODUCT+".zip")
+    target=directory/package.portable_name(version)
+    prefix=package.PRODUCT+"/"
     with zipfile.ZipFile(build) as z:
         if z.testzip():
             raise ValueError("Damaged ZIP")
+        names=set()
+        for entry in z.infolist():
+            path=entry.filename
+            rel=path.removeprefix(prefix)
+            key=rel.casefold()
+            if (path==rel or entry.orig_filename!=path or "\\" in rel or key in names
+                    or {"",".",".."} & set(rel.split("/"))
+                    or key.split("/",1)[0] in {"data","updates","gpu","logs","streamtools",".yifu-previous",".yifu-update"}
+                    or ("/" not in rel and key.endswith(".exe") and rel!=package.PROGRAM)):
+                raise ValueError("Unexpected member: "+path)
+            names.add(key)
         for path in ("CHANGELOG.md","CHANGELOG.en.md","CHANGELOG.ja.md","README.md","engine/updates.py"):
-            if z.read("LumaCaption/"+path).replace(b"\r\n",b"\n") != (ROOT/path).read_bytes().replace(b"\r\n",b"\n"):
+            if z.read(prefix+path).replace(b"\r\n",b"\n") != (ROOT/path).read_bytes().replace(b"\r\n",b"\n"):
                 raise ValueError("Stale file: "+path)
-        if ("v"+version).encode() not in z.read("LumaCaption/YiFuIF.exe"):
+        if ("v"+version).encode() not in z.read(prefix+package.PROGRAM):
             raise ValueError("Rebuild the app first")
-        if "LumaCaption/runtime/python.exe" not in z.namelist():
+        if prefix+"runtime/python.exe" not in z.namelist():
             raise ValueError("Missing runtime")
-        for name in z.namelist():
-            if not name.startswith("LumaCaption/") or ".." in name.split("/") or name.lower().startswith(("lumacaption/data/","lumacaption/updates/","lumacaption/gpu/","lumacaption/logs/")):
-                raise ValueError("Unexpected member")
     text="\n\n".join("## "+lang+"\n\n"+value for lang,value in zip(("zh","en","ja"),notes))+"\n"
     (directory/f"release-v{version}.md").write_text(text,encoding="utf8")
     shutil.copyfile(build,target)

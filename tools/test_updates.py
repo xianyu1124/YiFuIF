@@ -157,14 +157,14 @@ class TestUpdates(unittest.TestCase):
                 u.save_archive(io.BytesIO(data),u.candidate(fixture(data),"v0.1.0"),self.root)
         self.assertFalse(list(self.root.iterdir()))
 
-    def staged_zip(self, extra=None):
+    def staged_zip(self, extra=None, root="LumaCaption"):
         out=io.BytesIO()
         with zipfile.ZipFile(out,"w") as z:
             for name in sorted(u.REQUIRED):
-                z.writestr("LumaCaption/"+name,b"content")
-            z.writestr("LumaCaption/models/whisper-tiny/config.json",b"bundled")
+                z.writestr(root+"/"+name,b"content")
+            z.writestr(root+"/models/whisper-tiny/config.json",b"bundled")
             if extra:
-                z.writestr("LumaCaption/"+extra,b"blocked")
+                z.writestr(root+"/"+extra,b"blocked")
         data=out.getvalue()
         path=self.root/"download"
         path.write_bytes(data)
@@ -180,6 +180,80 @@ class TestUpdates(unittest.TestCase):
         self.assertFalse((self.root/"next/models").exists())
         for name,digest in manifest["files"].items():
             self.assertEqual(digest,hashlib.sha256((self.root/"next"/name).read_bytes()).hexdigest())
+
+    def portable_feed(self, data):
+        release=fixture(self.data)
+        tag=release["tag_name"]
+        asset=dict(name=f"YiFuIF-{tag[1:]}-portable-windows-x64.zip",id=21,size=len(data),
+                   state="uploaded",digest="sha256:"+hashlib.sha256(data).hexdigest())
+        release["assets"].append(asset)
+        def sign(file, text):
+            item=dict(name=file["name"],size=file["size"],tag=tag,digest=file["digest"][7:],notes=text)
+            return fixture_key.sign(u.signed_bytes(item))
+        text=release["body"].split("\n\n<!--")[0]
+        header="<!-- yifu-portable-v1:"+sign(asset,text)+" -->\n\n"+text
+        release["body"]=header+"\n\n<!-- yifu-signature-v1:"+sign(release["assets"][0],header)+" -->"
+        return release
+
+    def test_packager_uses_one_branded_root_and_launcher(self):
+        with patch.object(sys, "path", [str(Path(__file__).resolve().parent), *sys.path]):
+            import package
+        self.assertEqual(package.OUT.name, "YiFuIF")
+        self.assertEqual(package.PROGRAM, "YiFuIF.exe")
+        out=self.root/"arbitrary-build-folder"
+        for name in (*u.REQUIRED, "LumaCaption.exe", "Data/settings.dat"):
+            path=out/name
+            path.parent.mkdir(parents=True,exist_ok=True)
+            path.write_bytes(b"test")
+        with patch.object(package, "OUT", out), patch("builtins.print"):
+            package.archive()
+        with zipfile.ZipFile(self.root/"YiFuIF.zip") as z:
+            self.assertEqual(set(z.namelist()),{"YiFuIF/"+name for name in u.REQUIRED})
+            self.assertEqual(u.validate_members(z.infolist(),portable=True),"YiFuIF/")
+
+    def test_signed_portable_download_and_install(self):
+        path,_=self.staged_zip(root="YiFuIF")
+        data=path.read_bytes()
+        release=self.portable_feed(data)
+        item=u.candidate(release,"v0.1.0")
+        self.assertEqual(item["name"],"YiFuIF-0.2.0-portable-windows-x64.zip")
+        self.assertNotIn("<!--",item["notes"])
+        u.save_archive(io.BytesIO(data),item,self.root)
+        u.stage_archive(self.root/item["name"],item,self.root,lambda *_:None)
+        self.assertEqual(set(json.loads((self.root/"manifest.json").read_bytes())["files"]),u.REQUIRED)
+        self.assertTrue((self.root/"next/YiFuIF.exe").is_file())
+        for subdir in ("models","YiFuIF","LumaCaption","Data"):
+            self.assertFalse((self.root/"next"/subdir).exists())
+
+    def test_portable_no_unsigned_or_ambiguous_fallback(self):
+        release=self.portable_feed(self.data)
+        for assets in [release["assets"][:1],release["assets"][1:],release["assets"]*2]:
+            with self.assertRaises(u.Invalid):
+                u.candidate(dict(release,assets=assets),"v0.1.0")
+        for i in (0,1):
+            assets=list(release["assets"])
+            assets[i]=dict(assets[i],digest="sha256:"+"0"*64)
+            with self.assertRaises(u.SignatureError):
+                u.candidate(dict(release,assets=assets),"v0.1.0")
+        with self.assertRaises(u.SignatureError):
+            u.candidate(dict(self.release,assets=release["assets"]),"v0.1.0")
+        item=u.candidate(release,"v0.1.0")
+        with self.assertRaises(u.Invalid):
+            u.save_archive(io.BytesIO(self.data),item,self.root)
+        self.assertFalse((self.root/item["name"]).exists())
+
+    def test_exactly_one_supported_application_folder(self):
+        for root in ("YiFuIF","LumaCaption"):
+            entries=[zipfile.ZipInfo(root+"/"+path) for path in u.REQUIRED]
+            self.assertEqual(u.validate_members(entries),root+"/")
+            other="YiFuIF" if root=="LumaCaption" else "LumaCaption"
+            for bad in [other+"/docs/extra",root+"2/docs/extra",root+"/../other",
+                        root+"//bad",root+"/Data/settings.dat",root+"/YIFUIF.exe"]:
+                with self.subTest(bad=bad), self.assertRaises(u.Invalid):
+                    u.validate_members(entries+[zipfile.ZipInfo(bad)])
+        for root in ("yifuif","YiFuIF-old","other"):
+            with self.assertRaises(u.Invalid):
+                u.validate_members([zipfile.ZipInfo(root+"/"+path) for path in u.REQUIRED])
 
     def test_install_detects_changed_archive_before_extracting(self):
         path,item=self.staged_zip()

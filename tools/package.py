@@ -12,10 +12,15 @@ from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
 APP_VERSION = tomllib.loads((ROOT/'Cargo.toml').read_text('utf8'))['package']['version']
-OUT = ROOT/'dist'/'LumaCaption'
+PRODUCT = 'YiFuIF'
+OUT = ROOT/'dist'/PRODUCT
 MODEL = ROOT/'models'
-PROGRAM = 'YiFuIF.exe'
+PROGRAM = PRODUCT+'.exe'
 ICON = ROOT/'ui/Luma.ico'
+
+
+def portable_name(version):
+    return f'{PRODUCT}-{version}-portable-windows-x64.zip'
 
 
 def icon_path():
@@ -123,7 +128,7 @@ for language in ('zh','en','ja'):
 
 
 def archive():
-    target=OUT.with_suffix('.zip')
+    target=OUT.parent/(PRODUCT+'.zip')
     icon=icon_path()
     with ZipFile(target,'w',compression=ZIP_DEFLATED,compresslevel=5) as z:
         for p in sorted(OUT.rglob('*')):
@@ -133,7 +138,7 @@ def archive():
                      (rel.parts[:2]==('models','whisper-tiny') and p.name in WEIGHTS) or
                      rel.as_posix() in SITE_FILES or rel.as_posix() in DOCUMENTS or str(rel)==PROGRAM)
             if p.is_file() and include and '__pycache__' not in rel.parts:
-                z.write(p,p.relative_to(OUT.parent))
+                z.write(p,PRODUCT+'/'+rel.as_posix())
     with ZipFile(target) as z:
         bad=z.testzip()
         if bad:
@@ -145,6 +150,8 @@ def archive():
 if __name__=='__main__':
     if '--update' not in sys.argv:
         package()
+    elif not (OUT/'runtime/python.exe').is_file():
+        raise SystemExit(f'Run tools/package.py without --update first to build {OUT.name}.')
     copy(ROOT/'engine',OUT/'engine')
     sys.path.insert(0,str(OUT/'engine'))
     import gpu_runtime

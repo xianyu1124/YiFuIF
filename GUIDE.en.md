@@ -181,7 +181,7 @@ uv venv --python 3.12 .runtime
 uv pip install --python .runtime/Scripts/python.exe -r engine/requirements.txt
 cargo build --release --locked
 .runtime/Scripts/python.exe tools/package.py
-.\dist\LumaCaption\YiFuIF.exe
+.\dist\YiFuIF\YiFuIF.exe
 ```
 
 [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/)　·　[uv](https://docs.astral.sh/uv/)　·　[Rust](https://www.rust-lang.org/tools/install)
@@ -190,7 +190,7 @@ The full Python suite requires the offline translation models used in its fixtur
 
 ```powershell
 cargo test --release --locked
-dist/LumaCaption/runtime/python.exe -E -s -B -X utf8 tools/test_engine.py
+dist/YiFuIF/runtime/python.exe -E -s -B -X utf8 tools/test_engine.py
 node tools/docs.cjs
 ```
 
@@ -202,7 +202,7 @@ node tools/docs.cjs
 
 ### First installation
 
-For a new installation, extract the Windows x64 ZIP to a writable folder and run YiFuIF.exe. To upgrade from v0.1.0, quit from the system tray and back up the entire app folder. Extract the ZIP to a temporary folder, then merge the contents of LumaCaption into your existing app folder. Keep Data, GPU and your downloaded models. Launch YiFuIF.exe.
+For a new installation, extract the Windows x64 portable ZIP to a writable location and run YiFuIF.exe in the YiFuIF folder. Older archives may use a different folder name. You can keep it. To upgrade manually from v0.1.0, quit from the system tray and back up the entire app folder. Extract the ZIP to a temporary location, then merge the contents of the folder containing YiFuIF.exe into your existing app folder. Keep Data, GPU and your downloaded models. Start YiFuIF.exe.
 
 ### Check and download
 
