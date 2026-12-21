@@ -837,29 +837,18 @@ impl Overlay {
                 let size = ms_size
                     .min(ms_size * (inset - px(13)) / ms_width.max(1))
                     .max(1);
-                let label = match (
-                    c["uiLanguage"].as_str(),
-                    row.1.iter().any(|s| *s != "\u{200b}"),
-                ) {
-                    (Some("en"), true) => "Total",
-                    (Some("en"), false) => "ASR",
-                    (Some("ja"), true) => "合計",
-                    (Some("ja"), false) => "認識",
-                    (_, true) => "总计",
-                    (_, false) => "识别",
-                };
-                let step = (size + px(2)).min((bottom - top) / 2);
-                let top = top + (bottom - top) / 2 - step;
+                // Keep the number centered on the first visible line, even when it wraps.
+                let step = if row.0.is_empty() { sb } else { sa };
                 caption::draw(
                     dc,
                     factor,
-                    &[label, *ms],
-                    ("Segoe UI", size.min(step), 500),
+                    &[*ms],
+                    ("Segoe UI", size, 500),
                     RECT {
                         left: px(6),
                         right: inset - px(5),
                         top,
-                        bottom,
+                        bottom: top + step,
                     },
                     step,
                     DT_CENTER,

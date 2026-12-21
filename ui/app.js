@@ -1219,13 +1219,13 @@ function preview(animate=false,roll=false){
  for(const row of lines){
   const pair=document.createElement('section');
   pair.className='captionPair';
+  const only=cfg.translationOnly&&cfg.service!=='off'&&(demo||recent.length||latest);
   if(withMs){
    const ms=document.createElement('small');
    ms.style.color=cfg.colorA;ms.className='latencyValue';ms.textContent=latencyText(row);
-   if(ms.textContent)ms.dataset.stage=tr(row.b?'总计':'识别');
+   ms.style.lineHeight=(only||!row.a?cfg.sizeB:cfg.sizeA)*1.36+'px';
    ms.title=$('#latency').title;pair.append(ms)
   }
-  const only=cfg.translationOnly&&cfg.service!=='off'&&(demo||recent.length||latest);
   for(const k of ['A','B']){
    const value=only?(k==='A'?'':row.b||tr('译文暂不可用')):k==='A'?row.a:demo&&cfg.service==='off'?'':row.b||(row.kind==='partial'&&cfg.service!=='off'?'\u200b':'');
    if(!value)continue;
