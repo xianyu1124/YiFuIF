@@ -21,7 +21,7 @@ pub fn cache(cfg: &Value) -> PathBuf {
         .unwrap_or_else(|| data_dir().join("models"))
 }
 
-fn folder(root: &Path, spec: &Value) -> PathBuf {
+pub(crate) fn folder(root: &Path, spec: &Value) -> PathBuf {
     root.join(format!(
         "models--{}",
         spec["repo"].as_str().unwrap().replace('/', "--")
@@ -100,12 +100,12 @@ fn clean(root: &Path, mode: &str, partial: bool) -> std::io::Result<()> {
     Ok(())
 }
 
-fn translations() -> &'static Value {
+pub(crate) fn translations() -> &'static Value {
     static SPEC: OnceLock<Value> = OnceLock::new();
     SPEC.get_or_init(|| serde_json::from_str(include_str!("../engine/translations.json")).unwrap())
 }
 
-fn translation_dir(root: &Path, app: &Path, spec: &Value) -> (PathBuf, bool) {
+pub(crate) fn translation_dir(root: &Path, app: &Path, spec: &Value) -> (PathBuf, bool) {
     let name = spec["folder"].as_str().unwrap();
     let old = app.join("models").join(name);
     if spec["archive"].is_array()
@@ -352,11 +352,16 @@ pub(super) fn config(c: &Value, task: &str) -> Option<Value> {
         _ => return None,
     };
     let mut cfg = json!({"_task":task});
-    for k in keys.iter().copied().chain(
-        ["proxyMode", "proxy"]
-            .into_iter()
-            .filter(|_| !matches!(task, "benchmark" | "removeTranslation" | "streamInfo" | "streamRemove" | "streamReset")),
-    ) {
+    for k in keys
+        .iter()
+        .copied()
+        .chain(["proxyMode", "proxy"].into_iter().filter(|_| {
+            !matches!(
+                task,
+                "benchmark" | "removeTranslation" | "streamInfo" | "streamRemove" | "streamReset"
+            )
+        }))
+    {
         if !c[k].is_null() {
             cfg[k] = c[k].clone()
         }
@@ -768,7 +773,7 @@ impl App {
     }
 
     pub unsafe fn model_dir(&mut self, target: &str, path: String) {
-        if !matches!(target, "packDir" | "modelDir" | "modelCache") {
+        if !matches!(target, "packDir" | "modelDir") {
             return;
         }
         if target == "packDir" {
@@ -966,7 +971,10 @@ mod tests {
             json!({"_task":"gpuInstall","proxyMode":"direct"})
         );
         for task in ["streamInstall", "streamCheck", "streamUpdate"] {
-            assert_eq!(config(&c, task).unwrap(), json!({"_task":task,"proxyMode":"direct"}));
+            assert_eq!(
+                config(&c, task).unwrap(),
+                json!({"_task":task,"proxyMode":"direct"})
+            );
         }
         for task in ["streamInfo", "streamRemove", "streamReset"] {
             assert_eq!(config(&c, task).unwrap(), json!({"_task":task}));

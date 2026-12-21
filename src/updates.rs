@@ -15,7 +15,7 @@ const VERSION: &str = concat!("v", env!("CARGO_PKG_VERSION"));
 pub struct State {
     prefs: Value,
     result: Value,
-    busy: bool,
+    pub(super) busy: bool,
     phase: Value,
     pub(super) restarting: bool,
     checked: Option<Instant>,
@@ -145,7 +145,11 @@ impl State {
 
 impl App {
     fn update_blocked(&self) -> bool {
-        self.job.is_some() || self.model_task_active() || self.backing_up || self.exporting
+        self.job.is_some()
+            || self.model_task_active()
+            || self.backing_up
+            || self.exporting
+            || self.migration.is_some()
     }
     pub fn update_result(&mut self, mut result: Value) {
         if result["maintenance"].is_boolean() {
@@ -260,6 +264,9 @@ impl App {
         self.post(self.updates.view());
     }
     pub fn poll_updates(&mut self) {
+        if self.migration.is_some() {
+            return;
+        }
         if !cfg!(test)
             && !self.updates.busy
             && self

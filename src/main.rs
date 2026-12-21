@@ -4,6 +4,7 @@ mod installer;
 #[cfg(test)]
 mod integration;
 mod journal;
+mod migration;
 mod models;
 mod overlay;
 mod session;
@@ -371,6 +372,7 @@ struct App {
     tray: tray::Tray,
     tab: String,
     book: journal::Journal,
+    migration: Option<migration::Change>,
     backing_up: bool,
     exporting: bool,
     updates: updates::State,
@@ -557,6 +559,10 @@ impl App {
             return;
         }
         let kind = msg["kind"].as_str().unwrap_or_default();
+        if id == migration::EVENT {
+            self.migration_event(msg);
+            return;
+        }
         if id == updates::EVENT {
             self.update_result(msg);
             return;
@@ -626,6 +632,25 @@ impl App {
             }
             return;
         }
+        if self.migration.is_some()
+            && matches!(
+                kind,
+                "start"
+                    | "switch"
+                    | "modelTask"
+                    | "removeModel"
+                    | "backup"
+                    | "export"
+                    | "chooseDir"
+                    | "updates"
+            )
+        {
+            self.note("请等待目录迁移完成", true);
+            if kind == "backup" {
+                self.post(json!({"kind":"backupDone"}));
+            }
+            return;
+        }
         if let Some(c) = msg.get("config") {
             let Some(next) = settings::accept(&self.cfg, c) else {
                 self.post(json!({"kind":"notice","text":"输入内容过长或格式错误，请检查设置"}));
@@ -691,7 +716,11 @@ impl App {
                 KillTimer(self.h, GUARD);
                 self.post(json!({"kind":"init","config":settings::public(&self.cfg),"books":settings::dictionaries(&self.cfg),"show":self.overlay.visible,"state":self.status,"latest":self.latest,"active":self.active,"tab":self.tab,"recent":self.book.recent,"offset":self.book.offset}));
                 self.sync_fonts(true);
-                self.update_on_ready();
+                if let Some(change) = &self.migration {
+                    self.post(change.progress.clone());
+                } else {
+                    self.update_on_ready();
+                }
                 self.profile_names();
                 self.scan_models();
                 self.post(journal::paths(&self.cfg));
@@ -797,28 +826,13 @@ impl App {
             }
             "chooseDir" => {
                 if let Some(path) = journal::choose(self.h) {
-                    if let Some(target @ ("modelDir" | "packDir" | "modelCache")) =
-                        msg["target"].as_str()
-                    {
-                        self.model_dir(target, path);
-                        return;
+                    match msg["target"].as_str() {
+                        Some(target @ ("modelDir" | "packDir")) => self.model_dir(target, path),
+                        Some(target @ ("modelCache" | "records" | "backup")) => {
+                            self.change_directory(target, path)
+                        }
+                        _ => {}
                     }
-                    let key = if msg["target"] == "backup" {
-                        "backupDir"
-                    } else {
-                        "recordDir"
-                    };
-                    self.cfg[key] = json!(path);
-                    self.save_later();
-                    self.post(journal::paths(&self.cfg));
-                    self.note(
-                        if self.job.is_some() {
-                            "新目录将在下次开始时生效"
-                        } else {
-                            "保存目录已更新"
-                        },
-                        false,
-                    )
                 }
             }
             "backup" if !self.backing_up => {
@@ -984,7 +998,9 @@ impl App {
                                 || (self.cfg["asr"] == "local" && self.cfg["mode"] != "tiny")
                             {
                                 600_000
-                            } else if self.cfg["source"] == "url" && self.cfg["streamReconnect"] != false {
+                            } else if self.cfg["source"] == "url"
+                                && self.cfg["streamReconnect"] != false
+                            {
                                 240_000
                             } else {
                                 60_000
@@ -1050,6 +1066,7 @@ unsafe fn run() -> Result<(), String> {
         tray: tray::Tray::new(h),
         tab: "main".to_owned(),
         book: Default::default(),
+        migration: None,
         backing_up: false,
         exporting: false,
         updates: updates::State::load(),
@@ -1125,6 +1142,10 @@ unsafe fn run() -> Result<(), String> {
                     if app.overlay.temporary && app.overlay.pos.is_none() {
                         app.draw()
                     }
+                }
+                QUIT if app.migration.is_some() => {
+                    restore(h);
+                    app.note("请等待目录迁移完成", true);
                 }
                 QUIT => break,
                 _ => (),

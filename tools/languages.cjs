@@ -478,6 +478,28 @@ const html=read('index.html').replace('<!--ICON-->',read('icon.svg')).replace('/
  await p.keyboard.press('Enter');
  assert.ok(await p.isVisible('#modelLocation'));
 
+ // Native folder operations must keep paths and user actions consistent.
+ for(const lang of ['en','ja','zh']){
+  await p.setViewportSize({width:438,height:690});
+  await p.evaluate(lang=>{cfg.uiLanguage=lang;refresh();section('library');libraryView('modelLocation')},lang);
+  await p.evaluate(()=>window.receive({kind:'migration',target:'modelCache',busy:true,percent:46,text:'正在迁移并校验文件'}));
+  const status=p.locator('[data-move=modelCache]');
+  assert.ok(await status.isVisible());
+  assert.ok((await status.innerText()).includes('46%'));
+  assert.equal(await status.locator('progress').evaluate(el=>el.value),46);
+  assert.equal(await p.isDisabled('[data-folder=modelCache]'),true);
+  assert.equal(await p.isDisabled('[data-folder=backup]'),true);
+  assert.ok(await status.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  if(lang!=='zh')assert.ok(!(await status.innerText()).includes('正在迁移'));
+  await p.evaluate(()=>window.receive({kind:'migration',target:'modelCache',busy:false,error:true,text:'新目录有同名文件且内容不同，请换用其他目录'}));
+  assert.ok(await status.evaluate(el=>el.classList.contains('error')&&el.scrollWidth<=el.clientWidth+1));
+  assert.equal(await p.isDisabled('[data-folder=modelCache]'),false);
+  await p.evaluate(()=>{section('storage');window.receive({kind:'migration',target:'recordDir',busy:true,percent:8,text:'正在迁移并校验文件'})});
+  assert.ok(await p.locator('[data-move=recordDir] progress').isVisible());
+  await p.evaluate(()=>window.receive({kind:'migration',target:'recordDir',busy:false,text:'迁移完成，已切换目录'}));
+  assert.equal(await p.isDisabled('[data-folder=records]'),false);
+  assert.ok(!await p.locator('[data-move=recordDir] progress').isVisible());
+ }
  // A large, direction-specific book must survive chunking, immediate navigation
  // and editing the reverse direction. Neither individual messages nor repeated edits resend it all.
  await p.setViewportSize({width:810,height:740});

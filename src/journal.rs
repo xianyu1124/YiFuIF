@@ -1,5 +1,6 @@
 use crate::{data_dir, wide};
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 use std::{
     collections::VecDeque,
     fs::{self, File, OpenOptions},
@@ -142,8 +143,8 @@ pub struct Journal {
     pub offset: usize,
     files: Option<Pair>,
     mirror: Option<Pair>,
-    live_txt: Option<File>,
-    translated_srt: Option<File>,
+    live_txt: Option<LiveFile>,
+    translated_srt: Option<LiveFile>,
     translated_seq: usize,
     translated_failed: bool,
     pub name: String,
@@ -215,7 +216,48 @@ impl Pair {
         Ok(())
     }
 }
-fn live_file(dir: &Path, name: &str, session: &str, ext: &str) -> io::Result<File> {
+// A user-defined "result.srt" is indistinguishable from an unrelated file
+// by name alone. Keep only hashes, scoped to the matching journal session.
+struct LiveFile {
+    file: File,
+    receipt: Option<(String, String, Sha256)>,
+}
+
+impl Write for LiveFile {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        let written = self.file.write(buf)?;
+        if let Some((_, _, hash)) = &mut self.receipt {
+            hash.update(&buf[..written]);
+        }
+        Ok(written)
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        self.file.flush()
+    }
+}
+
+pub(crate) fn output_key(name: &str) -> String {
+    format!("{:x}", Sha256::digest(name.as_bytes()))
+}
+
+impl Drop for LiveFile {
+    fn drop(&mut self) {
+        let Some((id, key, hash)) = self.receipt.take() else {
+            return;
+        };
+        if !self.file.metadata().is_ok_and(|m| m.len() > 0) {
+            return;
+        }
+        let dir = data_dir().join("OutputIndex");
+        if fs::create_dir_all(&dir).is_ok() && !dir.is_symlink() {
+            if let Ok(mut f) = File::create_new(dir.join(id)) {
+                let _ = writeln!(f, "{} {:x}", key, hash.finalize());
+            }
+        }
+    }
+}
+
+fn live_file(dir: &Path, name: &str, session: &str, ext: &str) -> io::Result<LiveFile> {
     let name = name.trim();
     let base = match name.rsplit_once('.') {
         Some((stem, suffix)) if suffix.eq_ignore_ascii_case(ext) => stem,
@@ -244,12 +286,23 @@ fn live_file(dir: &Path, name: &str, session: &str, ext: &str) -> io::Result<Fil
     {
         return Err(io::ErrorKind::InvalidInput.into());
     }
-    match File::create_new(dir.join(format!("{base}.{ext}"))) {
+    let mut filename = format!("{base}.{ext}");
+    let file = match File::create_new(dir.join(&filename)) {
         Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
-            File::create_new(dir.join(format!("{base}-{session}.{ext}")))
+            filename = format!("{base}-{session}.{ext}");
+            File::create_new(dir.join(&filename))
         }
         result => result,
-    }
+    }?;
+    let receipt = (!name.is_empty()).then(|| {
+        let session = session.strip_suffix("-translated").unwrap_or(session);
+        (
+            format!("{session}.{ext}"),
+            output_key(&filename),
+            Sha256::new(),
+        )
+    });
+    Ok(LiveFile { file, receipt })
 }
 
 impl Journal {
@@ -415,7 +468,7 @@ pub fn display(row: &Value, show: bool, only: bool) -> [String; 3] {
         latency,
     ]
 }
-fn valid(name: &str) -> bool {
+pub(crate) fn valid(name: &str) -> bool {
     name.starts_with("Luma-")
         && (name.len() == 28
             || (name.len() == 32

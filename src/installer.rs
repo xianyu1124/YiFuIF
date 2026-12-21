@@ -363,7 +363,7 @@ fn lock_file(path: &Path) -> Result<File> {
 }
 // The four application directories are swapped as units. Decline an install
 // when a user points a model, recording or backup folder inside any of them.
-fn overlap(root: &Path, cfg: &serde_json::Value) -> bool {
+pub(crate) fn overlap(root: &Path, cfg: &serde_json::Value) -> bool {
     let normalize = |p: &Path| {
         p.canonicalize()
             .unwrap_or_else(|_| p.to_owned())

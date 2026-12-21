@@ -67,6 +67,7 @@ const modelDefaults={...slicingDefaults,streamFormat:'ba/wa*',deviceInterval:.16
  speechEndpoint:'http://127.0.0.1:8000/v1',speechModel:'whisper-1',speechKey:''};
 const modelNames=localized({tiny:'Tiny',base:'Base',small:'Small',medium:'Medium',turbo:'Large v3 Turbo','large-v3':'Large v3','large-v2':'Large v2',
  'tiny.en':'Tiny.en','base.en':'Base.en','small.en':'Small.en','medium.en':'Medium.en',folder:'本地文件夹'});
+let moving=false,moveStatus=null;
 let inventory={},busy=false,token=0,contextToken=null;
 const modelSize=bytes=>bytes>=1e9?(bytes/1e9).toFixed(2)+' GB':Math.ceil(bytes/1e6)+' MB';
 const modelInput=k=>$('[data-key="'+k+'"]');
@@ -276,13 +277,14 @@ function libraryView(id){
  }
 }
 function downloadSpeech(mode){
+ if(moving)return notice('请等待目录迁移完成');
  if(busy||running||!inventory[mode]||mode==='tiny')return;
  contextToken={task:'downloadModel',mode,token:++token};
  taskState({busy:true,text:'正在准备…',target:mode});
  command('modelTask',contextToken)
 }
 function storage(){
- const locked=busy||running;
+ const locked=moving||busy||running;
  const current=cfg.asr==='local'?cfg.mode:'';
  const pendingId=busy&&lastModelTask?.task==='downloadModel'?lastModelTask.target:null;
  const stamp=JSON.stringify([locale,inventory,freeSpace,locked,current,running,pendingId]);
@@ -572,7 +574,7 @@ function taskState(msg){
  if(busy&&alreadyBusy)return;
  benchmarking=busy&&[...streamChanges,'downloadModel','asrInstall','benchmark','gpuInstall','coreRepair','prepareTranslation','removeTranslation'].includes(current);
  if(!busy&&['gpuInstall','coreRepair','asrInstall'].includes(current))inspectMachine();
- if(!running)$('#start').disabled=benchmarking;
+ if(!running)$('#start').disabled=moving||benchmarking;
  if(msg.benchmark)cfg.lastBenchmark=msg.benchmark;
  if(msg.benchmarks)cfg.benchmarks=msg.benchmarks;
  if(!busy&&!msg.error&&!msg.cancelled&&msg.text!=='已取消'&&contextToken?.candidate&&msg.token===contextToken.token&&cfg.asr==='local'&&!running&&contextToken.original===cfg.mode){
@@ -602,6 +604,7 @@ function modelFeedback(text){
  $('#modelLog').hidden=true;box.querySelector('progress').hidden=true;
 }
 function taskStart(task,candidate=null){
+ if(moving)return notice('请等待目录迁移完成');
  if(busy)return;
  const address=task==='speech'?'speechEndpoint':task==='custom'?'endpoint':'';
  if(address&&!validBase(cfg[address])){modelInput(address).focus();return modelFeedback(tr('请填写 HTTPS 或本机 HTTP 基础地址'))}
@@ -1149,6 +1152,7 @@ function translationName(key){
  return lang[a]+' → '+lang[b]
 }
 function manageTranslation(pair,remove=false){
+ if(moving)return notice('请等待目录迁移完成');
  if(!downloads.includes(pair)||running||busy)return;
  const task=remove?'removeTranslation':'prepareTranslation';
  if(tab!=='engine'||sectionName!=='library'){chooseTab('engine');section('library')}
@@ -1160,7 +1164,7 @@ function manageTranslation(pair,remove=false){
 function translationLibrary(){
  const key=neededModel(),selected=translationModels?.[key];
  const missing=!!selected&&!selected.ready;
- const locked=busy||running;
+ const locked=moving||busy||running;
  directControls(locked);
  const home=$('#getTranslation');
  home.hidden=!missing;
@@ -1351,6 +1355,7 @@ document.addEventListener('keydown',e=>{
 },true);
 function updateLanguage(){
  if(!setLocale(cfg.uiLanguage))return;
+ if(moveStatus)renderMove();
  setExpanded(drawer.classList.contains('expanded'));
  renderUpdates();
  if(!busy)$('#modelFeedback').hidden=true;
@@ -1442,12 +1447,12 @@ function state(s){
  lastState=s;running=s.running;if(running)demoIndex=null;
  $('#message').textContent=tr(s.text);
  $('.status').classList.toggle('error',!!s.error);
- $('#start').disabled=benchmarking&&!running;$('#start').classList.toggle('stop',running);
+ $('#start').disabled=(moving||benchmarking)&&!running;$('#start').classList.toggle('stop',running);
  $('#start i').innerHTML=svg(running?'stop':'play');
  refresh()
 }
 function commit(){refresh();send('config',true);if(!running && lastState.error)state({running:false,text:tr('就绪')})}
-function notice(text,error=true){$('#message').textContent=tr(text);$('.status').classList.toggle('error',error);$('#start').disabled=benchmarking&&!running}
+function notice(text,error=true){$('#message').textContent=tr(text);$('.status').classList.toggle('error',error);$('#start').disabled=(moving||benchmarking)&&!running}
 function validate(){
  const issue=setupIssue();
  if(issue?.block&&issue.action!=='prepare'){
@@ -1698,6 +1703,28 @@ all('[data-section]').forEach(b=>b.onclick=()=>section(b.dataset.section));
 section('general');
 $('#member').onclick=()=>{chooseTab('engine');section('accounts')};
 for(const name of ['youtube','clearSession','importSession'])$('#'+name).onclick=()=>command(name);
+function renderMove(){
+ for(const box of all('[data-move]')){
+  const match=box.dataset.move===moveStatus.target;
+  box.hidden=!match;
+  if(!match)continue;
+  const percent=Math.min(100,Math.max(0,Number(moveStatus.percent)||0));
+  box.classList.toggle('error',!!moveStatus.error);
+  box.querySelector('span').textContent=tr(moveStatus.text)+(moving?' · '+percent+'%':'');
+  const bar=box.querySelector('progress');
+  bar.hidden=!moving;bar.value=percent;
+ }
+}
+function handleMove(msg){
+ const changed=moving!==msg.busy;
+ moving=msg.busy;moveStatus=msg;
+ renderMove();
+ if(!changed)return;
+ for(const b of all('[data-folder]'))b.disabled=moving||busy;
+ $('#backup').disabled=moving;
+ $('#start').disabled=(moving||benchmarking)&&!running;
+ storage();translationLibrary();
+}
 all('[data-folder]').forEach(b=>b.onclick=()=>command('chooseDir',{target:b.dataset.folder}));
 all('[data-open]').forEach(b=>b.onclick=()=>command('showDir',{target:b.dataset.open}));
 $('#openRecords').onclick=()=>command('showDir',{target:'records'});
@@ -1845,6 +1872,7 @@ function addCaption(item){
 }
 $('#search').oninput=renderRecords;
 $('#exportNow').onclick=()=>{
+ if(moving)return notice('请等待目录迁移完成');
  if(exporting)return;
  exporting=true;hint();
  $('#exportHint').textContent=tr('正在导出…');
@@ -1961,7 +1989,7 @@ const releaseHistory=[
  ]
 ];
 const updateDialog=$('#updateDialog');
-const updateCommand=(action,extra={})=>command('updates',{action,...extra});
+const updateCommand=(action,extra={})=>moving?notice('请等待目录迁移完成'):command('updates',{action,...extra});
 let updates={auto:true},downloadRequested=false,renderedLanguage;
 const updatePhases={rollback:'正在校验本地备份…',install:'正在准备更新…',download:'正在下载更新…',verify:'正在校验更新包…',extract:'正在解压更新…',inspect:'正在核对程序文件…',restart:'已校验，即将自动重启…',startup:'正在检查程序能否正常启动…'};
 const updateMessages={signature:'发布者数字签名缺失或无效，已停止更新。',noBackup:'备份已过期、损坏或不可用，当前版本未更改。',recoveryPending:'请退出并重新打开程序，以完成上次更新的恢复。',reverted:'回滚完成，已自动重启。',installed:'更新成功，已自动重启。',rollback:'更新未完成，已恢复旧版。请检查运行日志。',inUse:'请先结束翻译或等待模型、备份和导出任务完成，再点击更新。',overlap:'保存路径与程序文件夹重叠，请先将数据移到独立目录。',current:'你正在使用最新版本。',empty:'暂无正式发布的版本。',access:'暂时无法读取 GitHub 发布信息，请稍后重试。',offline:'请检查网络和代理，稍后重试。',invalid:'更新信息或文件校验失败，未安装。',changed:'发布内容已变化，请重新检查。',saved:'已校验。请退出程序，将压缩包解压到新目录。保留旧版，确认运行正常后再迁移数据。',storage:'请检查保存目录权限和剩余空间。',runtime:'更新组件不可用，请检查便携包是否完整。'};
@@ -2116,10 +2144,12 @@ window.receive=msg=>{
    $('#updateState').classList.add('updateFailure');break;
   case 'updates':updates=msg;if(!msg.busy)downloadRequested=false;renderUpdates();break;
   case 'hardware':hardwareResult(msg);break;
+  case 'migration':handleMove(msg);break;
   case 'modelScan':inventory=msg.items;translationModels=msg.translations||null;freeSpace=msg.free;storage();$('#cachePath').textContent=msg.cache;populateModels();describeModel();break;
   case 'modelStatus':taskState(msg);break;
   case 'modelDir':
    cfg[msg.target]=msg.path;
+   if(msg.target==='modelCache')for(const k of ['modelDir','packDir'])if(typeof msg[k]==='string')cfg[k]=msg[k];
    if(msg.target==='packDir'){cfg.packFrom=msg.from;cfg.packTo=msg.to}
    commit();break;
   case 'profileNames':

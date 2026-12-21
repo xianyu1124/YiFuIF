@@ -1126,3 +1126,10 @@ main:has(#style:not([hidden])){scroll-padding-top:clamp(210px,32vh,300px)}
 #streams .textlink{color:#155991}
 #streams [data-stream=streamRemove],#streams [data-stream=streamReset]{color:#a53737}
 @media(max-width:520px){#urlRow{flex-wrap:wrap}#urlRow input{flex-basis:100%}#urlRow #member{flex:1}}
+
+.moveStatus{margin-top:8px;font-size:13px;line-height:1.55;color:#1659a9;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.moveStatus.error{color:#a52c34}
+.moveStatus progress{display:block;width:100%;height:7px;margin-top:5px;border:none;accent-color:#2674d3}
+.moveStatus[hidden],.moveStatus progress[hidden]{display:none}
+.moveStatus progress::-webkit-progress-bar{background:#d4e6fb;border-radius:5px}
+.moveStatus progress::-webkit-progress-value{background:#2674d3;border-radius:5px}

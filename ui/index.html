@@ -406,7 +406,8 @@
   <section id="modelLocation" class="group" hidden>
     <div class="title"><h2><i data-i="folder"></i>模型下载位置</h2></div>
     <div class="folderRow"><code id="cachePath">程序目录 / Data / models</code><button data-folder="modelCache">更改</button><button data-open="modelCache">打开</button></div>
-    <p>同时用于识别和翻译模型。旧文件会留在原目录。只加载你信任的本地模型文件。</p>
+    <div class="moveStatus" data-move="modelCache" role="status" hidden><span></span><progress max="100" aria-label="正在迁移并校验文件"></progress></div>
+    <p>更改位置时，会迁移已下载的识别和翻译模型及未完成的下载。内置和外部模型保留原位。</p>
   </section>
   <section class="group" id="modelFiles">
     <div class="title"><h2><i data-i="download"></i>模型下载</h2><small id="storageSummary"></small></div>
@@ -575,13 +576,15 @@
     <section class="group">
       <div class="title"><h2><i data-i="folder"></i>翻译记录</h2><small>Markdown + SRT</small></div>
       <div class="folderRow"><code id="recordPath">程序目录 / Data / Records</code><button data-folder="records">更改</button><button data-open="records">打开</button></div>
-      <p>每段字幕自动写入原文、译文和毫秒时间轴。新目录从下次开始生效。记录为本地明文，请妥善保管。</p>
+      <div class="moveStatus" data-move="recordDir" role="status" hidden><span></span><progress max="100" aria-label="正在迁移并校验文件"></progress></div>
+      <p>更改目录会迁移历史字幕和导出文件。原文、译文和毫秒时间轴以明文保存，请妥善保管。</p>
     </section>
     <section class="group">
       <div class="title"><h2><i data-i="history"></i>字幕备份</h2></div>
       <div class="folderRow"><code id="backupPath">程序目录 / Data / Backups</code><button data-folder="backup">更改</button><button data-open="backup">打开</button></div>
+      <div class="moveStatus" data-move="backupDir" role="status" hidden><span></span><progress max="100" aria-label="正在迁移并校验文件"></progress></div>
       <div class="rowActions backup"><button class="toggleBtn" data-bool="autoBackup">新字幕同步备份<span aria-hidden="true"></span></button><button id="backup">立即备份全部记录</button></div>
-      <p>只备份当前保存目录中由译浮if生成的字幕文件。建议选择另一块磁盘。</p>
+      <p>更改目录会迁移已有的字幕备份。建议将备份保存在另一块磁盘。</p>
     </section>
     <section class="group">
       <div class="title"><h2><i data-i="monitor"></i>程序数据</h2></div>

@@ -234,6 +234,7 @@ fn tray_and_opacity() {
             tray: tray::Tray::new(h),
             tab: "style".into(),
             book: Default::default(),
+            migration: None,
             backing_up: false,
             exporting: false,
             updates: updates::State::default(),
