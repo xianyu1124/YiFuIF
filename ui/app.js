@@ -527,11 +527,11 @@ function validBase(value){
   return !/[\\\s?#@]/.test(base)&&/^https?:\/\//i.test(base)&&!!u.hostname&&u.port!=='0'&&!u.username&&!u.password&&(u.protocol==='https:'||['127.0.0.1','localhost','[::1]'].includes(u.hostname))
  }catch{return false}
 }
+const modelMenus=new Map();
 function clearList(id){
- const list=$('#'+id+'List');
- if(!list)return;
- list.replaceChildren();list.hidden=true;
- if(contextToken?.task===id)contextToken=null
+ modelMenus.get(id)?.reset();
+ if(contextToken?.task===id)contextToken=null;
+ if(id==='gpt'&&cfg.inheritKey&&!saved('asrKey'))clearList('asr')
 }
 function resetEndpoint(k,value){
  if(value===cfg[k])return;
@@ -605,7 +605,15 @@ function taskState(msg){
  const current=msg.task||contextToken?.task;
  lastModelTask=busy?{task:current,target:msg.target||contextToken?.mode||contextToken?.pair,msg}:null;
  if(msg.streamTools)streamState=msg.streamTools;
- if(current!=='streamInfo'||msg.error)renderTask(msg,current);
+ const picker=modelMenus.get(current);
+ let candidates;
+ if(!busy&&picker&&!msg.error&&!msg.cancelled&&Array.isArray(msg.models)){
+  if(contextToken?.task===current&&contextToken.token===msg.token){
+   candidates=[...new Set(msg.models.filter(v=>typeof v==='string'&&v.trim()).map(v=>v.trim()))];
+   const text=candidates.length?tr('已获取 {count} 个模型，可在模型框中搜索或输入 ID。').replace('{count}',candidates.length):tr('未找到可用模型，请手动输入模型 ID。');
+   renderTask({...msg,text},current)
+  }else $('#modelFeedback').hidden=true
+ }else if(current!=='streamInfo'||msg.error)renderTask(msg,current);
  if(busy&&alreadyBusy)return;
  benchmarking=busy&&[...streamChanges,'downloadModel','asrInstall','benchmark','gpuInstall','coreRepair','prepareTranslation','removeTranslation'].includes(current);
  if(!busy&&['gpuInstall','coreRepair','asrInstall'].includes(current))inspectMachine();
@@ -623,12 +631,7 @@ function taskState(msg){
    fillMenu(list,[new Option(tr('选择音频格式'),''),...Object.entries(msg.formats).map(([v,label])=>new Option(label,v))]);
    list.hidden=false;list.focus()
  }
- if(!busy&&msg.models&&contextToken?.task===msg.task&&contextToken.token===msg.token){
-  const input=$('#'+msg.task+'List');
-  fillMenu(input,[new Option(tr('选择模型（')+msg.models.length+'）',''),...msg.models.map(v=>new Option(v,v))]);
-  input.hidden=false;
-  input.focus()
- }
+ if(candidates?.length)picker.update(candidates);
  if(!busy)contextToken=null;
  updateControls()
 }
@@ -647,12 +650,11 @@ function taskStart(task,candidate=null){
  if(task==='benchmark'&&inventory[cfg.mode]?.ready===false)return modelFeedback(tr('请下载并试载模型后再测试'));
  if(!candidate&&(task==='prepare'||task==='benchmark')&&cfg.mode==='folder'&&!cfg.modelDir)return modelFeedback(tr('请先选择识别模型目录'));
  if(task==='pack'&&!cfg.packDir)return modelFeedback(tr('请先选择翻译包目录'));
- if(!['prepare','pack','benchmark','gpuInstall','coreRepair'].includes(task))clearList(task);
  contextToken={task,token:++token,candidate,original:cfg.mode};
  if(task==='formats')contextToken.url=cfg.url;
  taskState({busy:true,text:tr('正在准备…')});
  command('modelTask',{...contextToken,config:cfg});
- if(task!=='streamInfo')$('#modelFeedback').scrollIntoView({block:'nearest'});
+ if(task!=='streamInfo'&&!modelMenus.has(task))$('#modelFeedback').scrollIntoView({block:'nearest'});
 }
 function applyPack(){
  if(cfg.service==='pack'&&cfg.packFrom&&cfg.packTo){cfg.from=cfg.packFrom;cfg.to=cfg.packTo}
@@ -661,13 +663,7 @@ function initModels(){
  function restoreParams(keys){for(const k of keys)cfg[k]=modelDefaults[k];commit()}
  $('#resetAsr').onclick=()=>restoreParams(['threads','beam','keywords','asrContext','filterEmoji','filterRepetition','filterSymbols','filterChain','languageFilter']);
  $('#resetOnline').onclick=()=>restoreParams(['instruction','historySize','timeout','temperature','topP','topK','retry','jsonResult','cacheKey','reasoning','verbosity','serviceTier','extraBody','debugMode']);
- for(const b of all('[data-fetch]')){
-  const id=b.dataset.fetch;
-  b.onclick=()=>taskStart(id);
-  if(['prepare','pack','benchmark','gpuInstall'].includes(id))continue;
-  const select=$('#'+id+'List');
-  select.onchange=()=>{if(select.value){cfg[id+'Model']=select.value;select.selectedIndex=0;commit()}}
- }
+ for(const b of all('[data-fetch]'))b.onclick=()=>taskStart(b.dataset.fetch);
  for(const b of all('[data-base]'))b.onclick=()=>{
   resetEndpoint('endpoint',b.dataset.base);
   if(cfg.endpoint!==b.dataset.base)cfg.customModel='';
@@ -888,7 +884,7 @@ function searchableMenus(){
    row.onclick=action;list.append(row);actions.push(action)
   }
   const options=Array.from(field.options).filter(o=>!o.disabled&&!o.hidden&&!o.closest('optgroup:disabled'));
-  const editable=/^(gpt|gemini|custom|speech|asr)List$/.test(field.id)||field.id==='formatList';
+  const editable=field.id==='formatList';
   const exact=document.querySelector('[data-exact="'+key+'"]');
   const range=({threads:[0,16],beam:[1,5]})[key];
   const numeric=range||exact;
@@ -963,9 +959,35 @@ function searchableMenus(){
 }
 function modelSuggestions(input){
  const source=input.list;
- if(!source||!('showPopover' in HTMLElement.prototype))return;
- const menu=document.createElement('div');
+ if(!source)return;
  const provider=input.dataset.key.replace(/Model$/,'');
+ const presets=Array.from(source.options,o=>o.value);
+ const enhanced='showPopover' in HTMLElement.prototype;
+ let choices=presets;
+ // Suggestions belong to this field only. Fetching must never change the
+ // stored model ID or send a synthetic config update.
+ function replace(values){
+  choices=values;
+  if(enhanced)close();
+  else source.replaceChildren(...choices.map(v=>new Option(v,v)))
+ }
+ modelMenus.set(provider,{
+  reset:()=>replace(presets),
+  update(ids){
+   replace(ids);
+   // A slow response may arrive after the user has moved to another field.
+   const active=document.activeElement;
+   if(!active||!input.getClientRects().length||input.disabled||
+      (active!==document.body&&active.dataset.fetch!==provider))return;
+   input.focus({preventScroll:true});
+   input.scrollIntoView({block:'nearest'});
+   if(enhanced)requestAnimationFrame(()=>{
+    if(document.activeElement===input&&choices===ids&&!open())show()
+   })
+  }
+ });
+ if(!enhanced)return;
+ const menu=document.createElement('div');
  menu.id=source.id+'Menu';menu.className='suggestions';menu.popover='manual';
  menu.setAttribute('role','listbox');
  document.body.append(menu);
@@ -977,7 +999,7 @@ function modelSuggestions(input){
  function close(){
   if(open())menu.hidePopover();
   input.setAttribute('aria-expanded','false');input.removeAttribute('aria-activedescendant');
-  index=-1
+  menu.replaceChildren();index=-1
  }
  function choose(value){
   close();input.value=value;
@@ -985,8 +1007,6 @@ function modelSuggestions(input){
   input.dispatchEvent(new Event('change',{bubbles:true}))
  }
  function show(filter=''){
-  const fetched=$('#'+provider+'List');
-  const choices=[...new Set([...source.options,...(fetched&&!fetched.hidden?fetched.options:[])].map(o=>o.value).filter(Boolean))];
   const rows=choices.filter(s=>fuzzy(s,filter.trim()));
   const custom=!rows.length&&filter.trim();
   if(custom)rows.push(filter.trim());
@@ -1004,6 +1024,7 @@ function modelSuggestions(input){
   }));
   index=-1;input.removeAttribute('aria-activedescendant');
   if(!open())menu.showPopover();
+  menu.scrollTop=0;
   input.setAttribute('aria-expanded','true')
  }
  input.classList.add('hasSuggestions');
@@ -1710,7 +1731,12 @@ function validate(){
  return true
 }
 all('[data-tab]').forEach(b=>b.onclick=()=>chooseTab(b.dataset.tab));
-all('[data-bool]').forEach(b=>b.onclick=()=>{const k=b.dataset.bool;cfg[k]=!cfg[k];if(k==='debugMode'&&!cfg[k])clearPromptLogs();commit()});
+all('[data-bool]').forEach(b=>b.onclick=()=>{
+ const k=b.dataset.bool;cfg[k]=!cfg[k];
+ if(k==='debugMode'&&!cfg[k])clearPromptLogs();
+ if(k==='inheritKey')clearList('asr');
+ commit()
+});
 all('[data-choice]').forEach(group=>group.querySelectorAll('button').forEach(b=>b.onclick=()=>{
  const key=group.dataset.choice;
  if(key==='proxyMode')return selectProxy(b.dataset.val);

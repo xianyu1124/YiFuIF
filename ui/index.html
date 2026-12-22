@@ -325,13 +325,13 @@
     <p>多个密钥用英文逗号分隔，每次请求依次切换。</p>
     <label>识别密钥<input type="password" maxlength="4096" autocomplete="off" data-key="asrKey" placeholder="OpenAI API Key"></label>
     <label>识别模型<input data-key="asrModel" maxlength="256" placeholder="输入模型 ID 或获取列表" list="asrModels"><datalist id="asrModels"><option>whisper-1</option><option>gpt-4o-mini-transcribe</option><option>gpt-4o-transcribe</option></datalist></label>
-    <div class="modelPick full"><select id="asrList" aria-label="识别模型候选列表" hidden></select><button data-fetch="asr">获取模型列表</button></div>
+    <div class="modelPick full"><button data-fetch="asr">获取模型列表</button></div>
   </div>
   <div class="fields" id="speech">
     <label class="full">OpenAI 兼容地址<input type="url" maxlength="2048" data-key="speechEndpoint" placeholder="填写基础地址，通常以 /v1 结尾"></label>
     <label>识别密钥<input type="password" maxlength="4096" autocomplete="off" data-key="speechKey" placeholder="本机服务可留空"></label>
     <label>兼容识别模型<input data-key="speechModel" maxlength="256" placeholder="输入模型 ID 或获取列表" list="speechModels"><datalist id="speechModels"></datalist></label>
-    <div class="modelPick full"><select id="speechList" aria-label="兼容识别模型候选列表" hidden></select><button data-fetch="speech">获取模型列表</button></div>
+    <div class="modelPick full"><button data-fetch="speech">获取模型列表</button></div>
   </div>
   <div id="asrAdvice"></div><p id="asrNote"></p>
   <details id="asrDetails">
@@ -454,20 +454,20 @@
   <div class="fields" id="gpt">
     <label>翻译密钥<input type="password" maxlength="4096" autocomplete="off" data-key="gptKey" placeholder="OpenAI API Key"></label>
     <label>OpenAI 模型<input data-key="gptModel" maxlength="256" placeholder="输入模型 ID 或获取列表" list="gptModels"><datalist id="gptModels"><option>gpt-4o-mini</option><option>gpt-4.1-mini</option><option>gpt-5-mini</option></datalist></label>
-    <div class="modelPick full"><select id="gptList" aria-label="OpenAI 模型候选列表" hidden></select><button data-fetch="gpt">获取模型列表</button></div>
+    <div class="modelPick full"><button data-fetch="gpt">获取模型列表</button></div>
   </div>
   <div class="fields" id="gemini">
     <label class="full">Gemini 基础地址<input data-key="geminiEndpoint" maxlength="2048" placeholder="https://generativelanguage.googleapis.com/v1beta"></label>
     <label>翻译密钥<input type="password" maxlength="4096" autocomplete="off" data-key="geminiKey" placeholder="Google API Key"></label>
     <label>Gemini 模型<input data-key="geminiModel" maxlength="256" placeholder="输入模型 ID 或获取列表" list="geminiModels"><datalist id="geminiModels"><option>gemini-2.5-flash-lite</option><option>gemini-2.5-flash</option></datalist></label>
-    <div class="modelPick full"><select id="geminiList" aria-label="Gemini 模型候选列表" hidden></select><button data-fetch="gemini">获取模型列表</button></div>
+    <div class="modelPick full"><button data-fetch="gemini">获取模型列表</button></div>
   </div>
   <div id="localServers" class="modelPick"><button data-base="http://127.0.0.1:11434/v1">Ollama</button><button data-base="http://127.0.0.1:1234/v1">LM Studio</button></div>
   <div class="fields" id="custom">
     <label class="full">OpenAI 兼容地址<input type="url" maxlength="2048" data-key="endpoint" placeholder="填写基础地址，通常以 /v1 结尾"></label>
     <label>翻译密钥<input type="password" maxlength="4096" autocomplete="off" data-key="customKey" placeholder="本机服务可留空"></label>
     <label>兼容翻译模型<input data-key="customModel" maxlength="256" placeholder="输入模型 ID 或获取列表" list="customModels"><datalist id="customModels"></datalist></label>
-    <div class="modelPick full"><select id="customList" aria-label="兼容翻译模型候选列表" hidden></select><button data-fetch="custom">获取模型列表</button></div>
+    <div class="modelPick full"><button data-fetch="custom">获取模型列表</button></div>
   </div>
   <p id="serviceNote"></p>
   <div id="keyHelp"><p>多个密钥用英文逗号分隔，最多 32 个。按顺序轮换，密钥失效、无权限或限流时自动切换。</p></div>

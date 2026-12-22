@@ -400,7 +400,7 @@ body:has(#logDrawer:not([hidden])) #transcript{height:max(106px,calc(60vh - 312p
 #models small{text-align:right}
 #models code{font-size:12px;overflow-wrap:anywhere;white-space:normal;max-width:100%;min-width:0}
 .presetRow,.modelPick,#modelFeedback,#localPath{display:flex;align-items:center;gap:8px;min-width:0}
-.presetRow select,.modelPick select,.modelPick input,.modelPick span,#modelFeedback span,#localPath code{flex:1;min-width:0}
+.presetRow select,.modelPick input,.modelPick span,#modelFeedback span,#localPath code{flex:1;min-width:0}
 #modelFeedback span,#installBar span,#localPath code{overflow-wrap:anywhere}
 .modelPick button,.presetRow button,#localPath button{padding-inline:12px;flex-shrink:0}
 #models .modelPick button,#models #localPath button{font-size:13px;color:var(--teal);min-height:38px}
@@ -411,7 +411,7 @@ body:has(#logDrawer:not([hidden])) #transcript{height:max(106px,calc(60vh - 312p
 #installBar{font-size:13px;color:var(--teal)}
 #models #prepareModel{background:var(--teal);border-color:var(--teal);color:white}
 #models #prepareModel:hover{background:var(--hover)}
-#localServers button,#pack button,[data-fetch]:only-child{flex:1}
+#localServers button,#pack button{flex:1}
 #models details:not(.group){border-top:1px solid var(--line);padding-top:9px;margin-top:12px}
 #models summary{cursor:pointer;color:var(--hover);font-weight:600;line-height:32px;font-size:13px}
 #models summary:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
@@ -442,7 +442,6 @@ body:has(#logDrawer:not([hidden])) #transcript{height:max(106px,calc(60vh - 312p
  #models .title{flex-wrap:wrap}
  #models .choices button{font-size:12px}
  #models .choices{gap:5px}
- #models .modelPick select{padding-left:7px}
 }
 #inUse{margin:0;padding:10px 12px;color:var(--hover);background:var(--mint);border-radius:10px;overflow-wrap:anywhere}
 #models .restore{margin-top:10px;font-size:13px}
@@ -452,7 +451,6 @@ body:has(#logDrawer:not([hidden])) #transcript{height:max(106px,calc(60vh - 312p
 #modelFeedback button{flex-shrink:0}
 #models #localPath{flex-wrap:wrap}
 #models #localPath code{flex-basis:100%}
-#models .modelPick select[hidden]+button{flex:1}
 /* Hardware, terminology and storage */
 #devicePanel,#termsPanel{grid-column:1/-1}
 #devicePanel .fields{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:0}
@@ -580,7 +578,6 @@ nav button[aria-pressed=true]{border-radius:12px}
  #services .fields,#settingsContent .fields:not(#compute){grid-template-columns:1fr}
  #settingsContent .machineRow{flex-wrap:wrap}
  #settingsContent .modelPick,.presetRow,.displayRow{flex-wrap:wrap}
- #settingsContent .modelPick select{min-width:100px}
 }
 @media(max-width:649px),(max-height:505px){
  #engine{display:block}
