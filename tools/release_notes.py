@@ -16,39 +16,54 @@ else:
 ROOT = Path(__file__).resolve().parents[1]
 
 
+HEADING = '## <img src="docs/assets/readme/spark.svg" width="30" align="absmiddle" alt=""> **v'
+LOGS = ('CHANGELOG.md','CHANGELOG.en.md','CHANGELOG.ja.md')
+
+
 def history():
     app = (ROOT/"ui/app.js").read_text("utf8")
-    rows = json.loads(app.split("const releaseHistory=",1)[1].split(";\n",1)[0])
+    version,*translations = json.loads(app.split("const currentRelease=",1)[1].split(";\n",1)[0])
     current = tomllib.loads((ROOT/"Cargo.toml").read_text("utf8"))["package"]["version"]
-    versions = [entry[0] for entry in rows]
-    if not all(re.fullmatch(r"\d+\.\d+\.\d+",v) for v in versions):
-        raise ValueError("Use stable versions only")
-    if current != versions[0] or sorted(set(versions), key=lambda v:tuple(map(int,v.split('.'))), reverse=True) != versions:
-        raise ValueError("Check Cargo version and release order")
-    result=[]
-    for version,zh,en,ja in rows:
-        notes=[]
-        for value in (zh,en,ja):
-            lines = value if isinstance(value,list) else [value]
-            if not lines or not all(isinstance(s,str) and s.strip() and "\n" not in s for s in lines):
-                raise ValueError("A translation is missing")
-            notes.append("\n".join("- "+s for s in lines))
-        result.append((version,notes))
-    return result
+    if version!=current or not re.fullmatch(r"\d+\.\d+\.\d+",version) or len(translations)!=len(LOGS):
+        raise ValueError("Check Cargo version and release languages")
+    notes=[]
+    for lines in translations:
+        if not isinstance(lines,list) or not lines or not all(isinstance(s,str) and s.strip() and "\n" not in s for s in lines):
+            raise ValueError("A translation is missing")
+        notes.append("\n".join("- "+s for s in lines))
+    return [(version,notes)]
 
 
 def sync(rows, write):
-    for idx,suffix in enumerate(("",".en",".ja")):
-        path=ROOT/f"CHANGELOG{suffix}.md"
+    # Replace only the matching first entry. A version bump prepends one
+    # entry and retains every existing heading, translation and link.
+    (version,notes),=rows
+    updates=[]
+    archives=[]
+    for name,body in zip(LOGS,notes):
+        path=ROOT/name
         text=path.read_text("utf8")
-        start=text.index("## <img ")
-        end=text.rindex('<p align="center">')
-        content="".join('## <img src="docs/assets/readme/spark.svg" width="30" align="absmiddle" alt=""> '
-                        +f"**v{version}**\n\n{notes[idx]}\n\n" for version,notes in rows)
-        if text[start:end]!=content:
+        headings=list(re.finditer('^'+re.escape(HEADING)+r'(\d+\.\d+\.\d+)\*\*$',text,re.M))
+        if not headings or len(headings)!=text.count('## <img '):
+            raise ValueError(f"Check headings in {name}")
+        versions=[h[1] for h in headings]
+        start=headings[0].start()
+        same=versions[0]==version
+        end=(headings[1].start() if len(headings)>1 else text.rindex('<p align="center">')) if same else start
+        older=versions[1:] if same else versions
+        archives.append(older)
+        order=[tuple(map(int,v.split('.'))) for v in [version,*older]]
+        if sorted(set(order),reverse=True)!=order:
+            raise ValueError(f"Check release order in {name}")
+        entry=f"{HEADING}{version}**\n\n{body}\n\n"
+        if text[start:end]!=entry:
             if not write:
-                raise ValueError(f"{path.name} differs. Run tools/release_notes.py --sync")
-            path.write_text(text[:start]+content+text[end:],"utf8",newline="\n")
+                raise ValueError(f"{name} differs. Run tools/release_notes.py --sync")
+            updates.append((path,text[:start]+entry+text[end:]))
+    if any(v!=archives[0] for v in archives):
+        raise ValueError("Repository changelogs have different release histories")
+    for path,text in updates:
+        path.write_text(text,"utf8",newline="\n")
 
 
 def prepare(rows):
@@ -72,7 +87,7 @@ def prepare(rows):
                 raise ValueError("Unexpected member: "+path)
             names.add(key)
         for path in ("CHANGELOG.md","CHANGELOG.en.md","CHANGELOG.ja.md","README.md","engine/updates.py"):
-            if z.read(prefix+path).replace(b"\r\n",b"\n") != (ROOT/path).read_bytes().replace(b"\r\n",b"\n"):
+            if z.read(prefix+path).replace(b"\r\n",b"\n") != package.document_bytes(ROOT/path).replace(b"\r\n",b"\n"):
                 raise ValueError("Stale file: "+path)
         if ("v"+version).encode() not in z.read(prefix+package.PROGRAM):
             raise ValueError("Rebuild the app first")
@@ -87,11 +102,11 @@ def prepare(rows):
 
 if __name__=="__main__":
     parser=argparse.ArgumentParser()
-    parser.add_argument("--sync", action="store_true",help="Regenerate the three changelogs")
+    parser.add_argument("--sync", action="store_true",help="Sync only the current entry in all three changelogs")
     parser.add_argument("--prepare",action="store_true",help="Prepare local release files without publishing")
     args=parser.parse_args()
     changes=history()
     sync(changes,args.sync)
     if args.prepare:
         prepare(changes)
-    print(len(changes),"versions checked in three languages")
+    print("Current release and repository history checked in three languages")

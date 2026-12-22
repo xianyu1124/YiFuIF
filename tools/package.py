@@ -144,6 +144,19 @@ for language in ('zh','en','ja'):
     SITE_FILES += [f'docs/assets/readme/lang-{language}{state}.svg' for state in ('','-active')]
 
 
+def document_bytes(path):
+    """Keep offline links working without shipping the repository's release archive."""
+    if path.name not in ('CHANGELOG.md','CHANGELOG.en.md','CHANGELOG.ja.md'):
+        return path.read_bytes()
+    text=path.read_text('utf8')
+    end=text.rindex('<p align="center">')
+    head,first,*_=text[:end].split('## <img ')
+    if not first.splitlines()[0].endswith(f'**v{APP_VERSION}**'):
+        raise ValueError('Check the installed changelog version')
+    nav=head.rindex('</p>')+4
+    return (head[:nav]+'\n\n## <img '+first+text[end:]).encode('utf8')
+
+
 def archive(lite=False):
     target=OUT.parent/(portable_name(APP_VERSION,True) if lite else PRODUCT+'.zip')
     icon=icon_path()
@@ -216,7 +229,10 @@ if __name__=='__main__':
     for name in (*DOCUMENTS,*SITE_FILES):
         if (ROOT/name).is_file():
             (OUT/name).parent.mkdir(parents=True,exist_ok=True)
-            shutil.copy2(ROOT/name,OUT/name)
+            if name.startswith('CHANGELOG'):
+                (OUT/name).write_bytes(document_bytes(ROOT/name))
+            else:
+                shutil.copy2(ROOT/name,OUT/name)
     print('folder',sum(p.stat().st_size for p in OUT.rglob('*') if p.is_file()),flush=True)
     if '--zip' in sys.argv:
         archive(lite)

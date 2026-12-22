@@ -172,7 +172,7 @@
   <div id="settingsContent">
   <div id="sectionTitle">
     <h2></h2>
-    <button class="textlink" id="showUpdates" hidden><i data-i="history"></i>更新日志</button>
+    <button class="textlink" id="showUpdates" aria-controls="releaseDetails" aria-expanded="false" hidden><i data-i="history"></i>更新日志</button>
   </div>
   <div id="modelFeedback" hidden>
     <div><span role="status"></span><progress max="100" aria-label="下载进度" hidden></progress></div>
@@ -651,7 +651,10 @@
     <div><button id="cancelRestore">取消</button><button id="confirmRestore"></button></div>
    </div>
   </section>
-  <h3 id="changeTitle" tabindex="-1">更新日志</h3><div id="changes"></div>
+  <details id="releaseDetails">
+   <summary id="changeTitle"><span>更新日志</span> <span id="changeVersion"></span></summary>
+   <ul id="changes"></ul>
+  </details>
  </div>
   </div>
   </div>

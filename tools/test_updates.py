@@ -218,6 +218,29 @@ class TestUpdates(unittest.TestCase):
         with self.assertRaises(u.SignatureError):
             u.candidate(dict(self.portable_feed(self.data),assets=release['assets']),"v0.1.0")
 
+    def test_repository_history_is_preserved_but_not_shipped(self):
+        with patch.object(sys, "path", [str(Path(__file__).resolve().parent), *sys.path]):
+            import release_notes as notes
+        with patch.object(notes,'ROOT',self.root):
+            for name in notes.LOGS:
+                path=self.root/name
+                path.write_text('<p>Guide</p>\n\n'+notes.HEADING+'0.1.0**\n\n- old\n\n<p align="center">Links</p>',encoding='utf8')
+            v=notes.package.APP_VERSION
+            for content in ('new','edited'):
+                rows=[(v,[content]*3)]
+                notes.sync(rows,True)
+                notes.sync(rows,False)
+            for name in notes.LOGS:
+                path=self.root/name
+                text=path.read_text('utf8')
+                self.assertEqual(text.count(notes.HEADING),2)
+                self.assertIn('- old',text)
+                shipped=notes.package.document_bytes(path).decode()
+                self.assertIn('edited',shipped)
+                self.assertIn('Links',shipped)
+                self.assertNotIn('0.1.0',shipped)
+                self.assertNotIn('- old',shipped)
+
     def test_lite_selection_and_integrity(self):
         release=self.portable_feed(self.data,full=True,lite=True)
         self.assertEqual(u.candidate(release,"v0.1.0")['asset'],22)

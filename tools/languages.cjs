@@ -341,7 +341,24 @@ const html=read('index.html').replace('<!--ICON-->',read('icon.svg')).replace('/
     const el=$(s),r=el.getBoundingClientRect();
     return r.left>=0&&r.right<=innerWidth+1&&el.scrollWidth<=el.clientWidth+1
    })),language+' '+width);
+   assert.equal(await p.isVisible('#changes'),false);
+   assert.equal(await p.locator('#releaseDetails').evaluate(e=>e.open),false);
    await p.click('#showUpdates');
+   assert.ok(await p.isVisible('#changes'));
+   await p.waitForSelector('#showUpdates[aria-expanded=true]',{state:'attached'});
+   const current=await p.evaluate(()=>currentRelease);
+   assert.equal(await p.innerText('#changeVersion'),'v'+current[0]);
+   assert.deepEqual(await p.locator('#changes li').allTextContents(),current[{zh:1,en:2,ja:3}[language]]);
+   assert.equal(await p.locator('#changes article').count(),0);
+   assert.ok(await p.evaluate(()=>$('#changes').scrollWidth<=$('#changes').clientWidth+1));
+   await p.focus('#changeTitle');
+   await p.keyboard.press('Enter');
+   assert.equal(await p.isVisible('#changes'),false);
+   await p.keyboard.press('Space');
+   assert.ok(await p.isVisible('#changes'));
+   await p.click('#showUpdates');
+   assert.equal(await p.isVisible('#changes'),false);
+   await p.click('#changeTitle');
    assert.ok(await p.isVisible('#changes'));
    assert.deepEqual(await p.evaluate(()=>actions.filter(a=>a.kind==='updates')),[]);
    await p.click('#checkRelease');

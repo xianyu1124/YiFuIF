@@ -1250,7 +1250,7 @@ function chooseTab(id){
  if(id==='records'){renderRecords();command('history')}else preview();
  if(id==='engine')keepCategoryVisible($('#sections [aria-pressed=true]'));
  if(sectionName==='updates'){
-  if(id!=='engine')clearUpdatePrompt();
+  if(id!=='engine'){clearUpdatePrompt();$('#releaseDetails').open=false}
   renderUpdates()
  }
 }
@@ -1542,7 +1542,7 @@ const settingIndex=[
  ['updates','#checkRelease','检查更新','软件更新 检查版本 升级 github update version アップデート バージョン'],
  ['updates','#autoUpdates','自动检查更新','自动更新 automatic check 自動更新'],
  ['updates','#retentionDays','版本回滚','恢复 历史版本 旧版 保留天数 rollback restore retention ロールバック 復元'],
- ['updates','#changeTitle','更新日志','版本记录 更新记录 changelog release notes 更新履歴'],
+ ['updates','#releaseDetails','更新日志','版本记录 更新记录 changelog release notes 更新履歴'],
  ['general','[data-key=panelFade]','面板透明度','window opacity 窗口'],
  ['general','[data-bool=tray]','最小化到托盘','tray minimize 最小化'],
  ['performance','#readiness','环境与依赖检查','cuda cublas nvidia environment dependencies driver 配置 缺失 驱动 修复 运行库 環境'],
@@ -1925,7 +1925,7 @@ function revealSetting(target){
  const block=target.closest('.group,.restorePanel,.versionPanel')||target;
  block.classList.add('is-target');
  setTimeout(()=>block.classList.remove('is-target'),1400);
- const focus=target.matches('button,select,input,textarea,[tabindex]')?target:
+ const focus=target.matches('button,select,input,textarea,summary,[tabindex]')?target:
    target.querySelector('summary,button:not(:disabled),input,select,textarea');
  focus?.focus({preventScroll:true});
  target.scrollIntoView({block:'center'});
@@ -1964,7 +1964,7 @@ function section(name,scroll=true){
    if(!busy&&!streamState)taskStart('streamInfo')
   }
   if(name==='updates'||leavingUpdates)renderUpdates();
-  if(leavingUpdates)clearUpdatePrompt()
+  if(leavingUpdates){clearUpdatePrompt();$('#releaseDetails').open=false}
  }
 }
 all('[data-go]').forEach(b=>b.onclick=()=>{
@@ -2184,136 +2184,32 @@ function sessionInfo(expires){
  $('#clearSession').disabled=!expires;
 }
 
-// Shared with tools/release_notes.py; newest first.
-const releaseHistory=[
+// Only the installed version ships in the client. Earlier releases live in CHANGELOG*.md.
+const currentRelease=[
+ "0.3.1",
  [
-  "0.3.1",
-  [
-   "本地模型优先。自动查找常用缓存，可添加只读搜索目录。匹配的识别模型、翻译模型和扩展安装包通过校验后复用，缺失时按需下载。",
-   "已登录网页可直接听译电脑声音，无需导出 Cookie。保留手动导入，程序不会读取浏览器登录凭据。",
-   "完整便携包内置 yt-dlp、FFmpeg、Deno、EJS 和 cuBLAS 12，保留独立更新与修复。支持 CPU 和 NVIDIA GPU，暂不支持 AMD 显卡加速。",
-   "修复获取在线模型后出现两个选择框的问题。保留已选模型与自定义 ID，去除重复项，忽略旧密钥或地址的过期结果。",
-   "悬浮窗左侧延迟与首行字幕对齐，移除「总计」字样。",
-   "新增 Lite 轻量版，保留 YouTube 组件，移除内置 NVIDIA 运行库。优先检测本地 cuBLAS，支持离线导入文件夹或官方 ZIP，也可按需下载。"
-  ],
-  [
-   "Use existing models first. Search common caches and add read-only folders. Matching speech models, translation models and extension packages are verified before reuse. Download missing files on demand.",
-   "Start captioning audio already playing in a signed-in browser. No cookie export is needed. Manual imports remain available. YiFuIF does not read browser credentials.",
-   "Full Portable includes yt-dlp, FFmpeg, Deno, EJS and cuBLAS 12. Independent yt-dlp updates and repairs remain available. CPU and NVIDIA GPUs are supported. AMD GPU acceleration is not yet supported.",
-   "Fetching online models now uses a single searchable field. It preserves the selection and custom IDs, removes duplicates and ignores results from previous keys or endpoints.",
-   "The latency value now aligns with the first caption line. Removed the Total label.",
-   "New Lite edition with YouTube tools and no bundled NVIDIA runtime. It checks for local cuBLAS files first. Import a folder or the official ZIP offline, or download on demand."
-  ],
-  [
-   "既存モデルを優先します。一般的なキャッシュに加え、読み取り専用の検索先を指定できます。認識・翻訳モデルと拡張パッケージを検証して再利用し、不足分は必要に応じて取得します。",
-   "ログイン済みブラウザーの再生音声から直接字幕を生成できます。Cookie の書き出しは不要です。手動インポートは引き続き利用でき、ブラウザーの認証情報は読み取りません。",
-   "Full Portable に yt-dlp、FFmpeg、Deno、EJS、cuBLAS 12 を同梱しました。yt-dlp の個別更新と修復に対応します。CPU と NVIDIA GPU が利用可能です。AMD GPU での高速化には現在対応していません。",
-   "オンラインモデルの取得後に選択欄が重複する問題を修正しました。選択済みのモデルや手入力の ID を保持し、重複候補や変更前のキー・接続先の結果を除外します。",
-   "遅延値を字幕の先頭行に揃え、「合計」の表示を削除しました。",
-   "YouTube 用ツールを残し、NVIDIA ランタイムを同梱しない Lite 版を追加しました。ローカルの cuBLAS を優先して検索し、フォルダーや公式 ZIP からの取り込み、必要に応じたダウンロードに対応します。"
-  ]
+  "本地模型优先。自动查找常用缓存，可添加只读搜索目录。匹配的识别模型、翻译模型和扩展安装包通过校验后复用，缺失时按需下载。",
+  "已登录网页可直接听译电脑声音，无需导出 Cookie。保留手动导入，程序不会读取浏览器登录凭据。",
+  "完整便携包内置 yt-dlp、FFmpeg、Deno、EJS 和 cuBLAS 12，保留独立更新与修复。支持 CPU 和 NVIDIA GPU，暂不支持 AMD 显卡加速。",
+  "修复获取在线模型后出现两个选择框的问题。保留已选模型与自定义 ID，去除重复项，忽略旧密钥或地址的过期结果。",
+  "悬浮窗左侧延迟与首行字幕对齐，移除「总计」字样。",
+  "新增 Lite 轻量版，保留 YouTube 组件，移除内置 NVIDIA 运行库。优先检测本地 cuBLAS，支持离线导入文件夹或官方 ZIP，也可按需下载。"
  ],
  [
-  "0.3.0",
-  [
-   "直播字幕先显示原文，再补译文。本地 Faster-Whisper 支持边听边修正，满组后滚动接续。延迟栏区分识别和总耗时。",
-   "改进字体边缘、悬浮窗菜单和窄窗口导航。最小化后保留页面，关闭窗口时可选择最小化或退出。",
-   "识别模式新增「自定义」。下拉框支持搜索，模型管理显示用途、推荐度和资源估算。翻译密钥轮换使用，失效或限流时自动切换。",
-   "更改下载位置时同步迁移模型。手动安装请选择 Portable 压缩包，解压后打开 YiFuIF 文件夹。"
-  ],
-  [
-   "Live captions show the original first, then the translation. Local Faster-Whisper revises drafts as you speak. Captions scroll at the row limit, with separate recognition and total processing times.",
-   "Smoother text edges, a redesigned subtitle menu and compact navigation. Minimizing keeps your page open. Closing the window offers a choice between minimizing and quitting.",
-   "Custom recognition mode, searchable menus and model guidance with ratings and estimated resource needs. Translation keys rotate automatically and fail over when rejected or rate-limited.",
-   "Changing the download folder moves installed models. For manual installation, extract the Portable archive and open the YiFuIF folder."
-  ],
-  [
-   "原文を先に表示し、訳文を後から追加します。ローカルの Faster-Whisper では発話中に原文を順次修正します。表示件数の上限で字幕がスクロールし、認識時間と合計時間を区別できます。",
-   "文字の輪郭、字幕メニュー、狭い画面でのナビゲーションを改善しました。最小化してもページを保持し、閉じる際に最小化と終了を選べます。",
-   "認識モードに「カスタム」を追加しました。選択肢を検索でき、モデルごとに用途、おすすめ度、必要なリソースの目安を確認できます。翻訳用のキーを順番に使い、無効時や利用制限時は次のキーに切り替えます。",
-   "ダウンロード先の変更時にモデルも移動します。手動で導入する場合は Portable 版を展開し、YiFuIF フォルダーを開いてください。"
-  ]
+  "Use existing models first. Search common caches and add read-only folders. Matching speech models, translation models and extension packages are verified before reuse. Download missing files on demand.",
+  "Start captioning audio already playing in a signed-in browser. No cookie export is needed. Manual imports remain available. YiFuIF does not read browser credentials.",
+  "Full Portable includes yt-dlp, FFmpeg, Deno, EJS and cuBLAS 12. Independent yt-dlp updates and repairs remain available. CPU and NVIDIA GPUs are supported. AMD GPU acceleration is not yet supported.",
+  "Fetching online models now uses a single searchable field. It preserves the selection and custom IDs, removes duplicates and ignores results from previous keys or endpoints.",
+  "The latency value now aligns with the first caption line. Removed the Total label.",
+  "New Lite edition with YouTube tools and no bundled NVIDIA runtime. It checks for local cuBLAS files first. Import a folder or the official ZIP offline, or download on demand."
  ],
  [
-  "0.2.2",
-  [
-   "修复部分 YouTube 长时间直播因播放列表过大而无法接入的问题。",
-   "断网或代理暂时出错后，优先复用仍有效的音频地址，加快直播恢复。",
-   "连接直播时并行预热 GPU，减少首句等待。音频中断时及时显示已识别的片段，避免重连后字幕时间轴偏移。"
-  ],
-  [
-   "Fixed a connection issue with long-running YouTube streams that have large playlists.",
-   "After a network interruption or a temporary proxy error, the app reuses the audio URL when it is still valid to speed up reconnection.",
-   "GPU warmup now overlaps with stream setup to reduce the wait for the first caption. When audio stops, the app finishes processing the last speech segment and keeps caption timestamps aligned across reconnections."
-  ],
-  [
-   "長時間の YouTube 配信で、プレイリストが大きすぎると接続できない問題を修正しました。",
-   "通信の切断やプロキシの一時的なエラーが発生したときは、音声の URL が有効なら再利用し、再接続にかかる時間を短縮します。",
-   "配信への接続と並行して GPU を準備し、最初の字幕が表示されるまでの待ち時間を短縮します。音声が途切れた場合も直前の発話を字幕にし、再接続後の字幕の時間ずれを防ぎます。"
-  ]
- ],
- [
-  "0.2.1",
-  [
-   "新增「直播与 YouTube」设置。可以单独检查和一键更新 yt-dlp，也可恢复内置版。",
-   "Deno 和 EJS 按需下载到程序目录，支持进度显示、校验和移除。",
-   "直播中断后最多自动重试 5 次，恢复时保留已加载的模型。新增缺片、音频积压和访问权限提示。"
-  ],
-  [
-   "Use Live & YouTube to check for yt-dlp updates, install one with a click or restore the bundled version.",
-   "Deno and EJS are optional downloads stored in the app folder. Track progress, verify downloads and remove the tools when no longer needed.",
-   "Live streams reconnect up to five times without reloading models. New messages flag missing segments, audio backlogs and access restrictions."
-  ],
-  [
-   "「ライブ・YouTube」で yt-dlp の更新を個別に確認し、ワンクリックで更新できます。内蔵版にも戻せます。",
-   "Deno と EJS は必要なときだけアプリのフォルダーにダウンロードできます。進捗表示、自動検証、削除に対応しました。",
-   "ライブ配信の切断時にモデルを保持したまま最大5回再接続します。配信の欠落、音声処理の遅れ、アクセス制限もお知らせします。"
-  ]
- ],
- [
-  "0.2.0",
-  [
-   "字幕悬浮窗可显示 1–10 组对照。拖动时继续刷新字幕，松手吸附。用滚轮回看，右键可返回最新字幕或开启点击穿透。",
-   "原文和译文可分别设置字体、粗体、颜色与对齐方式，支持本地 TTF 和 OTF 字体。长句示例可预览自动换行。",
-   "网络代理、聊天推送和软件更新有了独立入口。模型管理支持直接下载并查看进度，日志可展开。词典取消了 120 条限制。",
-   "首次用 GPU 对本地文件进行日中离线互译时，程序会在读入音频前预热，减少开头几句字幕积压。",
-   "从 v0.1.0 升级需先退出程序，备份原目录，再手动解压并合并新版文件。v0.2.0 起可一键安装后续更新，验证发布者签名和文件摘要，保留用户数据，并支持失败恢复和手动回滚。"
-  ],
-  [
-   "Show 1–10 caption pairs. Captions keep updating as you drag the overlay. Release near an edge to snap, scroll to review, or right-click to return to live captions or enable click-through.",
-   "Choose fonts, bold text, colors and alignment separately for each language. Load local TTF or OTF fonts and preview line wrapping with longer examples.",
-   "Find proxy settings, chat delivery and software updates in the sidebar. Download models from the model manager, track progress and expand the log. Glossaries no longer have a 120-entry limit.",
-   "For offline Japanese–Chinese translation of local files in either direction, the app warms up the GPU before reading audio on first use to reduce delays in the opening lines.",
-   "Upgrading from v0.1.0 requires a manual install. Quit the app, back up its folder and merge the extracted files into it. Starting with v0.2.0, one-click updates verify the publisher’s signature and file digest, preserve user data and support automatic recovery and manual rollback."
-  ],
-  [
-   "字幕を最大 10 組まで表示できます。ドラッグ中も字幕が更新され、画面の端や他のウィンドウの近くで離すと吸着します。ホイールで履歴を確認し、右クリックで最新の字幕に戻ったり、クリック透過を有効にしたりできます。",
-   "原文と訳文でフォント、太字、色、配置を個別に設定できます。手元の TTF や OTF を読み込み、長い例文で折り返しを確認できます。",
-   "プロキシ、チャットへの送信、ソフトウェア更新をサイドバーから開けます。モデル管理画面でダウンロードと進捗確認ができ、ログも展開できます。用語集の 120 件の上限を廃止しました。",
-   "ローカルファイルを日本語と中国語の間でオフライン翻訳する際、初回は音声を読み込む前に GPU を準備し、冒頭の字幕の遅れを抑えます。",
-   "v0.1.0 からは手動で更新してください。アプリを終了し、元のフォルダーをバックアップしてから、展開したファイルを元のフォルダーに統合します。v0.2.0 以降は発行者の署名とファイルのハッシュ値を検証し、ユーザーデータを保持したままワンクリックで更新できます。失敗時の自動復旧と手動でのロールバックにも対応しました。"
-  ]
- ],
- [
-  "0.1.0",
-  [
-   "首个正式版，支持本地音视频、电脑声音、麦克风和直播链接。",
-   "支持实时双语悬浮字幕、离线直译、按方向管理术语和回看历史。",
-   "可自动保存带时间轴的纯译文 SRT，导出双语、原文或译文，并按需推送到 Discord、Telegram 和 CQHTTP。",
-   "提供简体中文、英语和日语界面，支持从 GitHub 检查和下载更新。"
-  ],
-  [
-   "First stable release. Use local audio or video, system audio, a microphone, or a stream URL.",
-   "Display bilingual captions, translate offline, maintain glossaries for each direction and review earlier captions.",
-   "Save a timed translation-only SRT automatically or export either language or both. Optional delivery to Discord, Telegram and CQHTTP is available.",
-   "Switch between Simplified Chinese, English and Japanese. Check for updates and download them from GitHub."
-  ],
-  [
-   "初回正式リリースです。ローカルの音声・動画ファイル、PC の再生音声、マイク、配信 URL に対応しています。",
-   "対訳字幕の表示、オフライン翻訳、翻訳方向ごとの用語集、履歴の確認ができます。",
-   "訳文のみの SRT を時刻付きで自動保存できます。原文・訳文・対訳の書き出しや、Discord、Telegram、CQHTTP への転送にも対応しています。",
-   "簡体字中国語、英語、日本語の表示を切り替えられます。GitHub で更新を確認し、ダウンロードできます。"
-  ]
+  "既存モデルを優先します。一般的なキャッシュに加え、読み取り専用の検索先を指定できます。認識・翻訳モデルと拡張パッケージを検証して再利用し、不足分は必要に応じて取得します。",
+  "ログイン済みブラウザーの再生音声から直接字幕を生成できます。Cookie の書き出しは不要です。手動インポートは引き続き利用でき、ブラウザーの認証情報は読み取りません。",
+  "Full Portable に yt-dlp、FFmpeg、Deno、EJS、cuBLAS 12 を同梱しました。yt-dlp の個別更新と修復に対応します。CPU と NVIDIA GPU が利用可能です。AMD GPU での高速化には現在対応していません。",
+  "オンラインモデルの取得後に選択欄が重複する問題を修正しました。選択済みのモデルや手入力の ID を保持し、重複候補や変更前のキー・接続先の結果を除外します。",
+  "遅延値を字幕の先頭行に揃え、「合計」の表示を削除しました。",
+  "YouTube 用ツールを残し、NVIDIA ランタイムを同梱しない Lite 版を追加しました。ローカルの cuBLAS を優先して検索し、フォルダーや公式 ZIP からの取り込み、必要に応じたダウンロードに対応します。"
  ]
 ];
 const updateDialog=$('#updateDialog');
@@ -2326,9 +2222,11 @@ function renderUpdates(){
  const {tag,state,notes,size}=result||{};
  const available=state==='available';
  const label=available?tr('发现新版本')+' · '+tag:'';
- $('#installed').textContent='译浮if · '+(current||'v'+releaseHistory[0][0]);
+ const installed=current||'v'+currentRelease[0];
+ $('#installed').textContent='译浮if · '+installed;
  $('#releaseLabel').textContent=label;
- $('#localVersion').textContent=current||'v'+releaseHistory[0][0];
+ $('#localVersion').textContent=installed;
+ $('#changeVersion').textContent=installed;
  $('#updateToast').hidden=!available||updatePageVisible()||dismissed===tag||busy;
  $('[data-section=updates]').classList.toggle('unread',available&&dismissed!==tag);
  $('#checkUpdates').classList.toggle('unread',available&&dismissed!==tag);
@@ -2354,15 +2252,10 @@ function renderUpdates(){
  $('#remoteNotes').hidden=!$('#remoteNotes').textContent;
  if(renderedLanguage===locale)return;
  renderedLanguage=locale;
- const changes=$('#changes');changes.replaceChildren();
- for(const [version,...languages] of releaseHistory){
-  const item=document.createElement('article'),head=document.createElement('h4');
-  head.textContent='v'+version;item.append(head);
-  for(const text of [languages[{zh:0,en:1,ja:2}[locale]||0]].flat()){
-   const p=document.createElement('p');p.textContent=text;item.append(p)
-  }
-  changes.append(item)
- }
+ const lines=currentRelease[{zh:1,en:2,ja:3}[locale]||1];
+ $('#changes').replaceChildren(...lines.map(text=>{
+  const item=document.createElement('li');item.textContent=text;return item
+ }))
 }
 let restoreRequest=null;
 const retentionInput=$('#retentionDays');
@@ -2440,11 +2333,19 @@ function checkForUpdates(){
  updateCommand('check')
 }
 $('#checkUpdates').onclick=()=>{openUpdates();checkForUpdates()};
-$('#showUpdates').onclick=()=>revealSetting($('#changeTitle'));
+const releaseDetails=$('#releaseDetails');
+releaseDetails.addEventListener('toggle',()=>{
+ $('#showUpdates').setAttribute('aria-expanded',String(releaseDetails.open))
+});
+$('#showUpdates').onclick=()=>{
+ if(releaseDetails.open)releaseDetails.open=false;
+ else revealSetting($('#changeTitle'))
+};
 $('#seeUpdate').onclick=openUpdates;
 $('#closeUpdates').onclick=()=>updateDialog.close();
 updateDialog.oncancel=e=>{if($('#closeUpdates').disabled)e.preventDefault()};
 updateDialog.onclose=()=>{
+ releaseDetails.open=false;
  $('#updates').append($('.updateBody'));
  clearUpdatePrompt();renderUpdates();
  if(updates.result?.state==='available'&&!updates.busy)updateCommand('dismiss');
