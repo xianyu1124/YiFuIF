@@ -19,6 +19,10 @@
 
 ## <img src="docs/assets/readme/credits.svg" width="30" align="absmiddle" alt=""> **简体中文**
 
+[Deno](https://github.com/denoland/deno) 2.9.9 (MIT) · [yt-dlp-ejs](https://github.com/yt-dlp/ejs) 0.9.0 (Unlicense) · [NVIDIA cuBLAS](https://developer.download.nvidia.com/compute/cuda/redist/redistrib_12.8.1.json) 12.8.4.1
+
+本构建在 runtime/bundled 下附带以上组件及原始许可文件。仅使用本机的 NVIDIA 显卡驱动。原有程序目录中的模型、配置和组件更新不随包分发。
+
 更新流程参考了 [ergosphere-it](https://github.com/moeru-ai/ergosphere-it) 的版本发布机制。译浮独立实现了 GitHub 版本检查和下载校验。
 
 - [SimulStreaming](https://github.com/ionic-bond/stream-translator-gpt/tree/4729ff87a3742c657fb122cb11e67ae8f4c0b964/stream_translator_gpt/simul_streaming) 和其中的 [Whisper](https://github.com/openai/whisper) 组件保留 [Charles University 许可](engine/stream_translator_gpt/simul_streaming/LICENCE.txt) 和 [OpenAI 许可](engine/stream_translator_gpt/simul_streaming/simul_whisper/whisper/LICENSE)。桌面端增加了分段音频适配、独立下载目录和按需加载。
@@ -32,7 +36,7 @@
 - [Systran/faster-whisper-tiny](https://huggingface.co/Systran/faster-whisper-tiny/tree/d90ca5fe260221311c53c58e660288d3deb8d356) 是 OpenAI Whisper Tiny 的 CTranslate2 转换版本。模型和 Faster-Whisper 使用 MIT 许可。[Whisper 原始许可](https://github.com/openai/whisper/blob/main/LICENSE)。语音活动检测使用 Faster-Whisper 随附的 [Silero VAD](https://github.com/snakers4/silero-vad) v6 ONNX。
 - 日语测试使用 [Faster-Whisper Small](https://huggingface.co/Systran/faster-whisper-small/tree/536b0662742c02347bc0e980a01041f333bce120)。可选识别模型来自 [Systran](https://huggingface.co/Systran) 和 [Dropbox Dash 的 Large v3 Turbo 转换版](https://huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo)。文件版本与摘要记录在 engine/models.json。使用前请查看对应的模型说明和许可。
 - [Argos Translate 模型索引](https://github.com/argosopentech/argospm-index) 的英译中 1.9 模型，原始 OPUS-MT 作者为 Jörg Tiedemann 和 Santhosh Thottingal，2020，OPUS-MT — Building open translation services for the World。原模型采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。保留原始翻译权重、分词器和模型说明，省去未用的 Stanza 分句组件。详见 `models/translate-en_zh-1_9/README.md`。
-- 可选的 GPU 加速使用系统 NVIDIA 驱动。经用户点击后，从 [NVIDIA 的 CUDA 12.8.1 组件清单](https://developer.download.nvidia.com/compute/cuda/redist/redistrib_12.8.1.json)对应的 Windows x64 包安装 cuBLAS 12.8.4.1，保留所附 LICENSE。修复功能使用 [CTranslate2 4.9.4](https://pypi.org/project/ctranslate2/4.9.4/) 的 Windows x64 CPython 3.12 发行文件。程序在 runtime 目录放置随 NumPy 提供的原版 Microsoft msvcp140.dll。大型 cuBLAS 动态库与本机配置不随压缩包分发。测速用短语音由打包时的 Windows 系统语音合成，使用固定英文文案。
+- 修复功能使用 [CTranslate2 4.9.4](https://pypi.org/project/ctranslate2/4.9.4/) 的 Windows x64 CPython 3.12 发行文件。程序在 runtime 目录放置随 NumPy 提供的原版 Microsoft msvcp140.dll。测速用短语音由打包时的 Windows 系统语音合成，使用固定英文文案。
 - 控制面板使用 [Wry](https://github.com/tauri-apps/wry) 和系统 WebView2。Windows 接口使用 windows-sys。Rust 依赖版本见源码 Cargo.lock。开发时使用 [UI UX Pro Max](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) 的界面设计参考，程序运行无需该技能。
 - Python 许可证在 `runtime/LICENSE.txt`。音频和推理依赖包括 PyAudioWPatch、soxr、yt-dlp、PyAV、imageio-ffmpeg、NumPy、ONNX Runtime、CTranslate2 和 SentencePiece。版本见 `engine/requirements.txt`，包说明与许可证在 `runtime/Lib/site-packages` 下相应 dist-info 目录。媒体解码包含 [FFmpeg](https://ffmpeg.org/) 组件，二进制随 [imageio-ffmpeg](https://github.com/imageio/imageio-ffmpeg) 及 [PyAV](https://github.com/PyAV-Org/PyAV) 分发。
 
@@ -53,6 +57,10 @@
 
 ## <img src="docs/assets/readme/credits.svg" width="30" align="absmiddle" alt=""> **English**
 
+[Deno](https://github.com/denoland/deno) 2.9.9 (MIT) · [yt-dlp-ejs](https://github.com/yt-dlp/ejs) 0.9.0 (Unlicense) · [NVIDIA cuBLAS](https://developer.download.nvidia.com/compute/cuda/redist/redistrib_12.8.1.json) 12.8.4.1
+
+This build includes these components and their original licenses under runtime/bundled. The NVIDIA driver is supplied by the system. User profiles, downloaded models and separately installed updates are excluded.
+
 The update flow was informed by [ergosphere-it](https://github.com/moeru-ai/ergosphere-it). YiFuIF implements its own GitHub release checks and download verification.
 
 Optional M2M100 418M weights by Meta, converted to INT8 by jncraton, are listed under MIT. Meta’s NLLB-200 distilled 600M, converted by skywood, is a noncommercial research option under CC BY-NC 4.0. The model card excludes production deployment from its intended use. Both downloads are separate from the application. See the model cards, pinned versions and license links above.
@@ -70,6 +78,10 @@ Thanks to Wry, WebView2, Windows bindings, Python, Faster-Whisper, OpenAI Whispe
 <a id="ja"></a>
 
 ## <img src="docs/assets/readme/credits.svg" width="30" align="absmiddle" alt=""> **日本語**
+
+[Deno](https://github.com/denoland/deno) 2.9.9 (MIT) · [yt-dlp-ejs](https://github.com/yt-dlp/ejs) 0.9.0 (Unlicense) · [NVIDIA cuBLAS](https://developer.download.nvidia.com/compute/cuda/redist/redistrib_12.8.1.json) 12.8.4.1
+
+本ビルドは上記コンポーネントと各ライセンスを runtime/bundled に同梱します。NVIDIA ドライバーはシステム側で用意してください。個人設定、取得済みの追加モデル、個別の更新ファイルは配布物に含まれません。
 
 更新の仕組みは [ergosphere-it](https://github.com/moeru-ai/ergosphere-it) を参考にしました。GitHub での更新確認とダウンロードの検証は独自に実装しています。
 

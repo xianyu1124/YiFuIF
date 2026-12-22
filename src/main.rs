@@ -878,6 +878,10 @@ impl App {
                 }
             }
             "chooseDir" => {
+                if let Some(target @ ("searchDirs" | "forgetSearch" | "refreshSearch")) = msg["target"].as_str() {
+                    self.search_locations(target, &msg);
+                    return;
+                }
                 if let Some(path) = journal::choose(self.h) {
                     match msg["target"].as_str() {
                         Some(target @ ("modelDir" | "packDir")) => self.model_dir(target, path),

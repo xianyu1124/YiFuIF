@@ -142,6 +142,8 @@ pub fn launch(config: Value, id: u64, bus: Bus) -> io::Result<Job> {
         .env("YIFUIF_VERSION", env!("CARGO_PKG_VERSION"))
         .env("CUDA_CACHE_PATH", home.join("Cache/cuda"))
         .env("CUDA_MODULE_LOADING", "LAZY")
+        .env("YIFU_HOST_HUB", std::env::var_os("HF_HOME").unwrap_or_default())
+        .env("YIFU_HOST_CACHE", std::env::var_os("XDG_CACHE_HOME").unwrap_or_default())
         .env("HF_HOME", home.join("Cache/huggingface"))
         .env("XDG_CACHE_HOME", home.join("Cache"))
         .env("TEMP", home.join("Temp"))

@@ -10,6 +10,11 @@ import tomllib
 from zipfile import ZipFile, ZIP_DEFLATED
 from urllib.request import Request, urlopen
 
+if __package__:
+    from . import bundle
+else:
+    import bundle
+
 ROOT = Path(__file__).resolve().parents[1]
 APP_VERSION = tomllib.loads((ROOT/'Cargo.toml').read_text('utf8'))['package']['version']
 PRODUCT = 'YiFuIF'
@@ -20,7 +25,7 @@ ICON = ROOT/'ui/Luma.ico'
 
 
 def portable_name(version):
-    return f'{PRODUCT}-{version}-portable-windows-x64.zip'
+    return f'{PRODUCT}-{version}-full-portable-windows-x64.zip'
 
 
 def icon_path():
@@ -55,16 +60,21 @@ WEIGHTS = {
 }
 
 
+def checksum(path):
+    with path.open('rb') as stream:
+        return hashlib.file_digest(stream,'sha256').hexdigest()
+
+
 def fetch(url, target, digest):
     target.parent.mkdir(parents=True, exist_ok=True)
     if not target.exists():
         part = target.with_suffix('.part')
         with urlopen(Request(url,headers={'User-Agent':f'YiFuIF/{APP_VERSION} (Windows; x64)'}),timeout=180) as src, part.open('wb') as dst:
             shutil.copyfileobj(src,dst)
-        if hashlib.sha256(part.read_bytes()).hexdigest()!=digest:
+        if checksum(part)!=digest:
             raise ValueError(f'Incomplete download: {target}')
         part.replace(target)
-    if hashlib.sha256(target.read_bytes()).hexdigest()!=digest:
+    if checksum(target)!=digest:
         raise ValueError(f'Checksum mismatch: {target}')
 
 
@@ -130,9 +140,12 @@ for language in ('zh','en','ja'):
 def archive():
     target=OUT.parent/(PRODUCT+'.zip')
     icon=icon_path()
+    bundled=bundle.verify(OUT)
     with ZipFile(target,'w',compression=ZIP_DEFLATED,compresslevel=5) as z:
         for p in sorted(OUT.rglob('*')):
             rel=p.relative_to(OUT)
+            if rel.parts[:2]==('runtime','bundled') and rel.as_posix() not in bundled:
+                continue
             include_engine=rel.parts[0]=="engine" and (p.suffix==".py" or p.name in ("LICENSE","requirements.txt","models.json","translations.json","benchmark.wav","asr_wheels.json","LICENCE.txt","mel_filters.npz","multilingual.tiktoken","gpt2.tiktoken"))
             include=(include_engine or rel==icon or rel.parts[0]=='runtime' or
                      (rel.parts[:2]==('models','whisper-tiny') and p.name in WEIGHTS) or
@@ -157,6 +170,8 @@ if __name__=='__main__':
     import gpu_runtime
     gpu_runtime.restore_cpp(OUT/'runtime')
     gpu_runtime.require_core()
+    bundle.prepare(OUT,fetch)
+    bundle.verify_youtube(OUT)
     benchmark_sample()
     executable=ROOT/'target/release/LumaCaption.exe'
     verify_brand(executable)

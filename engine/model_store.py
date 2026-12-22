@@ -1,6 +1,7 @@
 """Only download named, pinned CTranslate2 files on an explicit user action."""
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
+import local_assets
 import json
 import os
 from pathlib import Path
@@ -20,7 +21,7 @@ class UserError(Exception):
     pass
 
 
-def folder(cfg):
+def cache_folder(cfg):
     mode = cfg['mode']
     if mode == 'folder':
         path = Path(cfg.get('modelDir') or '')
@@ -32,9 +33,23 @@ def folder(cfg):
     if mode == 'tiny':
         return ROOT / 'models' / 'whisper-tiny'
     spec = CATALOG[mode]
-    cache = Path(cfg.get('modelCache') or Path(os.environ['LUMA_HOME']) / 'models')
+    cache = Path(cfg.get('modelCache') or Path(os.getenv('LUMA_HOME',ROOT/'Data')) / 'models')
     # Read existing HF snapshots from older versions without copying weights.
     return cache / ('models--' + spec['repo'].replace('/', '--')) / 'snapshots' / spec['revision']
+
+
+def complete(path,spec):
+    return all((path/n).is_file() and (path/n).stat().st_size == size
+               for n,(size,_) in spec['files'].items())
+
+
+def folder(cfg):
+    own=cache_folder(cfg)
+    mode=cfg['mode']
+    if mode in ('tiny','folder') or complete(own,CATALOG[mode]):
+        return own
+    external=local_assets.find(cfg,CATALOG[mode],own)
+    return local_assets.checked(external,CATALOG[mode]) if external else own
 
 
 def check_folder(cfg):
@@ -179,6 +194,9 @@ def prepare(cfg, progress, *, transfer=None):
     path = folder(cfg)
     if mode == 'folder':
         check_folder(cfg)
+        return
+    if path != cache_folder(cfg):
+        progress('已校验并复用本地模型')
         return
     spec = CATALOG[mode]
     files = spec['files']

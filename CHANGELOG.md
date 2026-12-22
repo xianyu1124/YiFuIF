@@ -14,6 +14,15 @@
 
 从 v0.1.0 起记录正式版本。
 
+## <img src="docs/assets/readme/spark.svg" width="30" align="absmiddle" alt=""> **v0.3.1**
+
+- 本地模型优先。自动查找常用缓存，可添加只读搜索目录。匹配的识别模型、翻译模型和扩展安装包通过校验后复用，缺失时按需下载。
+- 已登录网页可直接听译电脑声音，无需导出 Cookie。保留手动导入，程序不会读取浏览器登录凭据。
+- 完整便携包内置 yt-dlp、FFmpeg、Deno、EJS 和 cuBLAS 12，保留独立更新与修复。支持 CPU 和 NVIDIA GPU，暂不支持 AMD 显卡加速。
+- 修复获取在线模型后出现两个选择框的问题。保留已选模型与自定义 ID，去除重复项，忽略旧密钥或地址的过期结果。
+- 悬浮窗左侧延迟与首行字幕对齐，移除「总计」字样。
+- 旧版自动更新包保留已安装的 GPU 运行库，缺少时可在「硬件与 GPU」修复。首次安装请下载 Full Portable。
+
 ## <img src="docs/assets/readme/spark.svg" width="30" align="absmiddle" alt=""> **v0.3.0**
 
 - 直播字幕先显示原文，再补译文。本地 Faster-Whisper 支持边听边修正，满组后滚动接续。延迟栏区分识别和总耗时。

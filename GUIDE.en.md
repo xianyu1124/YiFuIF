@@ -22,7 +22,7 @@
   <a href="#privacy"><img src="docs/assets/readme/privacy-en.svg" width="244" alt="Data and privacy"></a>
 </p>
 
-<p align="center"><strong>Windows x64　·　v0.3.0</strong></p>
+<p align="center"><strong>Windows x64　·　v0.3.1</strong></p>
 
 <a id="quick"></a>
 
@@ -46,7 +46,7 @@ Play speech you have permission to use, start translation and show the overlay. 
 
 ### Recognition and translation are separate
 
-Select Download models on the home screen or open Settings → Model library. Download speech and translation models and use the log button beside the progress bar to check verification. Choose the active speech model under Speech recognition. Run hardware checks and benchmarks under Hardware & GPU.
+Select Download models on the home screen or open Settings → Model library. Download speech and translation models and use the log button beside the progress bar to check verification. Choose the active speech model under Speech recognition. Run hardware checks and benchmarks under Hardware & GPU. In Settings → Model library → Local models and components, enable Use local files first. YiFuIF checks common caches and up to eight selected folders without changing them. Choose a Hugging Face cache, an individual model folder, another YiFuIF model directory or a folder with extension packages. Select Rescan to refresh. Items marked Local are verified before use. Removing a path leaves the files in place. If verification fails, choose another folder or turn off local reuse and download the model.
 
 ### Offline directions
 
@@ -54,7 +54,7 @@ Japanese ↔ Chinese, Japanese ↔ English and English → Chinese work offline 
 
 ### NVIDIA acceleration
 
-Run a full environment check. Follow the driver link or install the app-local cuBLAS runtime when prompted. The download is about 564 MB. Allow 1.5 GB free, or select CPU on other hardware.
+Local speech recognition runs on the CPU or a compatible NVIDIA GPU. AMD GPU acceleration is not yet supported. On PCs with AMD graphics, select CPU. The portable build includes the required CUDA libraries (cuBLAS 12). You only need a compatible NVIDIA driver for GPU acceleration. Run a full check under Hardware & GPU and use Repair if files are missing or damaged.
 
 ### Optional speech engines
 
@@ -79,7 +79,7 @@ Audio settings remember playback and microphone devices separately. Refresh the 
 
 Enter an authorized stream URL on Home, then list formats under Audio. Keep ba/wa* or choose a yt-dlp format code. An HLS interval of 0 disables refresh throttling.
 
-Open Settings → Live & YouTube to check or update yt-dlp independently. If a link needs Deno and EJS, stop translation and select Install tools. They are stored in StreamTools in the app folder. Restoring the bundled version also removes these optional tools. Live streams retry after 1, 2, 4, 8 and 16 seconds. The counter resets after 30 seconds of audio. Some content may be lost during an outage. Check sign-in and regional restrictions separately.
+The portable build includes yt-dlp, FFmpeg, Deno and EJS. No extra setup is needed. Open Settings → Live & YouTube to check for and install yt-dlp updates separately. Updates are stored in StreamTools. Stop translation to restore the bundled version or repair missing tools. Live streams retry after 1, 2, 4, 8 and 16 seconds. The counter resets after 30 seconds of audio. Some content may be lost during an outage. Check sign-in and regional restrictions separately.
 
 ### Balance delay and cut-offs
 
@@ -153,7 +153,7 @@ With weights installed, local recognition and translation can run offline. Cloud
 
 ### Website sessions
 
-Play media in your signed-in browser and select computer audio. Alternatively import your own authorized Netscape file for a matching HTTPS site. One site session is kept at a time, for 1–365 days.
+Play authorized content in your signed-in browser. Under the stream URL or in the sign-in settings, select Already playing? Start with PC audio. This captures all audio on the selected playback device, including notifications. YiFuIF does not read browser cookies. For direct link access, you can still import your own Netscape file for a matching HTTPS site. One site session is kept at a time for 1–365 days.
 
 ### Before sharing diagnostics
 
@@ -181,7 +181,7 @@ Verify the base URL, model ID and key. Restore default advanced parameters. If t
 
 ### Prepare Windows x64
 
-Install the Rust MSVC toolchain, Visual Studio C++ Build Tools, Windows SDK, WebView2 Runtime and uv. Open PowerShell in the repository root. The first build requires internet access.
+Install the Rust MSVC toolchain, Visual Studio C++ Build Tools, Windows SDK, WebView2 Runtime and uv. Open PowerShell in the repository root. The first build requires internet access. Packaging downloads and verifies pinned cuBLAS, Deno and EJS files under runtime/bundled. Run tools/package.py --zip to create the full portable ZIP.
 
 ```powershell
 uv venv --python 3.12 .runtime
@@ -209,7 +209,7 @@ node tools/docs.cjs
 
 ### First installation
 
-For a new installation, extract the Windows x64 portable ZIP to a writable location and run YiFuIF.exe in the YiFuIF folder. Older archives may use a different folder name. You can keep it. To upgrade manually from v0.1.0, quit from the system tray and back up the entire app folder. Extract the ZIP to a temporary location, then merge the contents of the folder containing YiFuIF.exe into your existing app folder. Keep Data, GPU and your downloaded models. Start YiFuIF.exe.
+For a fresh install, choose the full-portable ZIP. It includes YouTube tools and CUDA libraries. The other two ZIPs are for older automatic updaters only. They preserve the GPU folder. Use Repair under Hardware & GPU if cuBLAS is missing. For a new installation, extract the Windows x64 portable ZIP to a writable location and run YiFuIF.exe in the YiFuIF folder. Older archives may use a different folder name. You can keep it. To upgrade manually from v0.1.0, quit from the system tray and back up the entire app folder. Extract the ZIP to a temporary location, then merge the contents of the folder containing YiFuIF.exe into your existing app folder. Keep Data, GPU and your downloaded models. Start YiFuIF.exe.
 
 ### Check and download
 

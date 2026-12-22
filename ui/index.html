@@ -75,7 +75,10 @@
   </div>
   <div id="fileRow" class="extra"><input data-key="file" aria-label="音视频路径" placeholder="选择本地音频或视频" readonly><button id="pick">浏览文件</button></div>
   <div id="urlRow" class="extra"><input maxlength="16384" data-key="url" aria-label="直播链接" type="url" placeholder="粘贴直播或视频链接"><button id="streamShortcut" title="直播组件" aria-label="直播组件"><i data-i="tune"></i></button><button id="member">会员登录</button></div>
-  <button class="textlink" id="browserPlay" hidden>在浏览器播放 YouTube · 沿用登录并切换电脑声音</button>
+  <div id="webActions" hidden>
+    <button class="textlink" id="browserPlay">打开 YouTube 链接并切换电脑声音</button>
+    <button class="textlink" id="listenWeb">网页已在播放，听译电脑声音</button>
+  </div>
   <div class="title"><h2>翻译方向</h2><button id="useEngine" class="textlink"></button></div>
   <div class="languages">
     <label><span>原文</span><select aria-label="原文语言" data-key="from"></select></label>
@@ -203,15 +206,15 @@
       <button data-stream="streamCheck">检查 yt-dlp 更新</button>
       <button data-stream="streamUpdate" class="streamPrimary">一键更新</button>
     </div>
-    <button class="textlink" data-stream="streamReset" hidden>恢复内置版并移除组件</button>
+    <button class="textlink" data-stream="streamReset" hidden>恢复内置版</button>
    </section>
    <section class="group">
     <div class="title"><h2><i data-i="globe"></i>YouTube 组件</h2></div>
     <p id="ytTools" role="status">待检测</p>
-    <p>部分 YouTube 链接需要 Deno 和 EJS。仅在需要时下载，保存在程序目录的 StreamTools 文件夹。</p>
+    <p>已内置 Deno 和 EJS。可单独更新 yt-dlp，恢复内置版时会一并还原配套组件。</p>
     <div class="streamActions">
-      <button data-stream="streamInstall" class="streamPrimary">安装组件</button>
-      <button data-stream="streamRemove" hidden>移除组件</button>
+      <button data-stream="streamInstall" class="streamPrimary" hidden>一键修复</button>
+      <button data-stream="streamRemove" hidden>移除独立组件</button>
     </div>
     <p id="streamStop" hidden>停止翻译后可更改组件</p>
    </section>
@@ -380,12 +383,13 @@
   </section>
   <section class="group" id="localCompute">
    <div class="title"><h2><i data-i="activity"></i>识别加速方式</h2></div>
+    <p id="acceleratorSupport">支持 CPU 和 NVIDIA 显卡。暂不支持 AMD 显卡加速，使用 AMD 显卡的电脑请选择 CPU。</p>
    <div id="computeOff" hidden>
     <p>选择本地识别后，可设置加速方式并测试模型性能。</p>
     <button class="pageLink" data-go="models"><i data-i="mic"></i>语音识别<i data-i="right"></i></button>
    </div>
   <div id="benchPanel">
-    <div class="choices" data-choice="accelerator" aria-label="识别加速方式"><button data-val="auto">自动</button><button data-val="cpu">CPU</button><button data-val="cuda">GPU</button></div>
+    <div class="choices" data-choice="accelerator" aria-label="识别加速方式"><button data-val="auto">自动</button><button data-val="cpu">CPU</button><button data-val="cuda" aria-describedby="acceleratorSupport">NVIDIA</button></div>
     <div class="modelPick"><button data-fetch="benchmark">性能测试</button><span id="benchNote">随附样本 · 3 轮识别</span></div>
     <div id="benchResults" hidden role="status"></div>
     <details id="benchCompare" hidden><summary>最近测速对比</summary><div id="scores"></div><p>固定英文样本，统计后两轮平均耗时。私有内存为测速进程占用，不含独立显存。</p></details>
@@ -393,7 +397,7 @@
       <button class="toggleBtn" data-bool="gpuInt8" id="gpuQuant">节省显存 · INT8<span></span></button>
       <p>默认 FP16。量化可能影响识别结果，不支持时沿用 FP16。</p>
       <p id="gpuHint"></p>
-      <p>从 NVIDIA 下载到程序内的 GPU 目录。无需全局 CUDA 环境。缺少驱动时请先安装或更新 NVIDIA 显卡驱动。</p>
+      <p>已内置 CUDA 运行库（cuBLAS 12）。使用 NVIDIA 加速需安装兼容的显卡驱动。</p>
       <button class="textlink" id="checkGPU">检查依赖</button>
     </details>
   </div>
@@ -405,6 +409,16 @@
     <button data-library="packLibrary" aria-pressed="false" aria-controls="packLibrary"><i data-i="swap"></i>翻译模型</button>
     <button data-library="modelLocation" aria-pressed="false" aria-controls="modelLocation"><i data-i="folder"></i>下载位置</button>
   </div>
+  <section class="group" id="localSources">
+    <div class="title"><h2><i data-i="folder"></i>本地模型与组件</h2><button id="rescanLocal" class="textlink">重新查找</button></div>
+    <p id="localStatus" role="status"></p>
+    <div class="rowActions">
+      <button class="toggleBtn" data-bool="reuseLocal">优先复用本地文件<span></span></button>
+      <button data-folder="searchDirs">添加搜索目录</button>
+    </div>
+    <div id="sourcePaths"></div>
+    <p>只读查找常用缓存和指定目录，使用前校验文件。可选择模型目录或扩展安装包目录。移除路径不会删除文件。</p>
+  </section>
   <section id="modelLocation" class="group" hidden>
     <div class="title"><h2><i data-i="folder"></i>模型下载位置</h2></div>
     <div class="folderRow"><code id="cachePath">程序目录 / Data / models</code><button data-folder="modelCache">更改</button><button data-open="modelCache">打开</button></div>
@@ -516,6 +530,11 @@
   <p class="security">密钥由当前 Windows 账户加密保存。运行中更改模型后，点击「应用切换」。</p>
   </div>
   <div id="accounts" class="settingsPage" hidden>
+    <section class="group">
+      <div class="title"><h2><i data-i="play"></i>沿用浏览器登录</h2></div>
+      <p>在已登录的浏览器里播放有权观看的内容，再开始听译。无需导出 Cookie。会采集所选输出设备的全部声音，包括通知。</p>
+      <div class="rowActions"><button id="playMember">打开 YouTube 链接并切换电脑声音</button><button id="listenMember" class="streamPrimary">网页已在播放，听译电脑声音</button></div>
+    </section>
     <section class="group">
       <div class="title"><h2><i data-i="link"></i>网站会话</h2><small id="membership">未导入会话</small></div>
       <div class="rowActions"><button id="youtube">打开 YouTube</button><button id="importSession">导入 Cookie 文件</button><button id="importHost">按链接域名导入</button><button id="clearSession">清除会话</button></div>

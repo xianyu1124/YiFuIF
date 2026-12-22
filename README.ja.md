@@ -9,7 +9,7 @@
 <p align="center">配信や講義を見ながら、原文と訳文を上下に並べて読めます。必要なモデルをダウンロードすれば、オフラインでも使えます。</p>
 
 <p align="center">
-  <a href="https://github.com/xianyu1124/YiFuIF/releases/latest"><img src="docs/assets/readme/download-ja.svg" width="140" alt="ダウンロード"></a>
+  <a href="https://github.com/xianyu1124/YiFuIF/releases/download/v0.3.1/YiFuIF-0.3.1-full-portable-windows-x64.zip"><img src="docs/assets/readme/download-ja.svg" width="140" alt="ダウンロード"></a>
   <a href="GUIDE.ja.md"><img src="docs/assets/readme/guide-ja.svg" width="140" alt="使い方"></a>
   <a href="GUIDE.ja.md#build"><img src="docs/assets/readme/build-ja.svg" width="140" alt="ビルド"></a>
   <a href="GUIDE.ja.md#help"><img src="docs/assets/readme/help-ja.svg" width="140" alt="よくある質問"></a>
@@ -17,7 +17,9 @@
 
 <p align="center"><a href="GUIDE.ja.md#captions"><img src="docs/assets/cover-ja.png" alt="英語と日本語の字幕サンプル。字幕スタイルを開く" width="886"></a></p>
 
-<p align="center"><strong>Windows x64</strong>　 ·　 v0.3.0</p>
+<p align="center"><strong>Windows x64</strong>　 ·　 v0.3.1</p>
+
+<p align="center"><strong>YouTube 用ツールと CUDA ライブラリを同梱。CPU と NVIDIA GPU に対応しています。AMD GPU での高速化には現在対応していません。</strong></p>
 
 **v0.1.0 をお使いの方へ**　[今回は手動で更新してください](GUIDE.ja.md#updates)。次回からは「設定 → ソフトウェア更新」で更新できます。
 
@@ -40,12 +42,14 @@
 
 日本語と中国語、日本語と英語は、どちらの方向にもオフラインで直接翻訳できます。英語から中国語への翻訳にも対応しています。用語集は翻訳方向ごとに保存されます。日中翻訳では OPUS-MT、M2M100、NLLB を選べます。NLLB は非商用の研究目的に限り利用できます。
 
-## <img src="docs/assets/readme/spark.svg" width="32" align="absmiddle" alt=""> **主な変更点 · v0.3.0**
+## <img src="docs/assets/readme/spark.svg" width="32" align="absmiddle" alt=""> **主な変更点 · v0.3.1**
 
-- 原文を先に表示し、訳文を後から追加します。ローカルの Faster-Whisper では発話中に原文を順次修正します。表示件数の上限で字幕がスクロールし、認識時間と合計時間を区別できます。
-- 文字の輪郭、字幕メニュー、狭い画面でのナビゲーションを改善しました。最小化してもページを保持し、閉じる際に最小化と終了を選べます。
-- 認識モードに「カスタム」を追加しました。選択肢を検索でき、モデルごとに用途、おすすめ度、必要なリソースの目安を確認できます。翻訳用のキーを順番に使い、無効時や利用制限時は次のキーに切り替えます。
-- ダウンロード先の変更時にモデルも移動します。手動で導入する場合は Portable 版を展開し、YiFuIF フォルダーを開いてください。
+- 既存モデルを優先します。一般的なキャッシュに加え、読み取り専用の検索先を指定できます。認識・翻訳モデルと拡張パッケージを検証して再利用し、不足分は必要に応じて取得します。
+- ログイン済みブラウザーの再生音声から直接字幕を生成できます。Cookie の書き出しは不要です。手動インポートは引き続き利用でき、ブラウザーの認証情報は読み取りません。
+- Full Portable に yt-dlp、FFmpeg、Deno、EJS、cuBLAS 12 を同梱しました。yt-dlp の個別更新と修復に対応します。CPU と NVIDIA GPU が利用可能です。AMD GPU での高速化には現在対応していません。
+- オンラインモデルの取得後に選択欄が重複する問題を修正しました。選択済みのモデルや手入力の ID を保持し、重複候補や変更前のキー・接続先の結果を除外します。
+- 遅延値を字幕の先頭行に揃え、「合計」の表示を削除しました。
+- 旧版の自動更新では導入済みの GPU ライブラリを保持します。不足時は「ハードウェアと GPU」で修復できます。新規インストールには Full Portable をお使いください。
 
 <p align="center">
   <a href="CHANGELOG.ja.md"><img src="docs/assets/readme/changes-ja.svg" width="140" alt="更新履歴"></a>

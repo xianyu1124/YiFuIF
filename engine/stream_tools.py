@@ -1,4 +1,4 @@
-"""App-local, opt-in YouTube tools. Never run pip, PATH tools or package installers."""
+"""Bundled YouTube tools with verified app-local overrides. Never run pip, PATH tools or package installers."""
 import hashlib
 import importlib.metadata
 import json
@@ -21,11 +21,17 @@ from packaging.version import Version
 from model_store import UserError
 
 HOME = Path(__file__).resolve().parents[1] / 'StreamTools'
+BUNDLE = Path(__file__).resolve().parents[1] / 'runtime' / 'bundled' / 'YouTube'
+BUILTIN = {
+    'deno': dict(version='2.9.9', sha256='0c4af03c7512cd49fb3133539a75d4df13359ea4dc60fbf0029c8303ec061b88'),
+    'ejs': dict(version='0.9.0', sha256='26645e3c6ef8cf9fe1ecd99fbbc56c4e2571ee00d0e405bf042b8ceeed55659b'),
+}
+FILENAMES = {'deno':'deno.exe', 'ejs':'yt_dlp_ejs.whl'}
 PACKAGES = {'yt': 'yt-dlp', 'ejs': 'yt-dlp-ejs', 'deno': 'deno'}
 TASKS = ('streamInfo', 'streamCheck', 'streamUpdate', 'streamInstall', 'streamRemove', 'streamReset')
 NUMBER = r'[0-9]{1,5}(?:\.[0-9]{1,5}){1,3}'
 RUNTIMES = {}
-INVALID = '直播组件校验失败，请重新安装或恢复内置版'
+INVALID = '直播组件校验失败，请修复组件或恢复内置版'
 
 
 def ffmpeg_path():
@@ -49,10 +55,48 @@ def digest(path):
 
 
 def artifact(key, row):
+    if row.get('bundled'):
+        if key not in BUILTIN or row != dict(BUILTIN[key], bundled=True):
+            raise ValueError
+        local(BUNDLE.parent.parent)
+        local(BUNDLE.parent)
+        return local(local(BUNDLE) / FILENAMES[key])
     sha = row['sha256']
     if not re.fullmatch('[a-f0-9]{64}', sha) or not re.fullmatch(NUMBER, row['version']):
         raise ValueError
     return local(HOME / (key + '-' + sha + ('.exe' if key == 'deno' else '.whl')))
+
+
+def bundled():
+    # Always verify the entire pair before using either executable payload.
+    rows = {k: dict(v, bundled=True) for k,v in BUILTIN.items()}
+    try:
+        if all(digest(artifact(k,row)) == row['sha256'] for k,row in rows.items()):
+            return rows
+    except (OSError, UserError, ValueError):
+        pass
+    return {}
+
+
+def with_defaults(rows, base):
+    if 'deno' in rows or not base:
+        return rows
+    if 'yt' in rows:
+        # An earlier independent upgrade may have installed only a yt-dlp wheel.
+        # Respect that wheel's declared dependencies without contacting PyPI.
+        try:
+            from email.parser import BytesParser
+            with zipfile.ZipFile(artifact('yt', rows['yt'])) as wheel:
+                meta = [item for item in wheel.infolist() if item.filename.endswith('.dist-info/METADATA')]
+                if len(meta) != 1 or meta[0].file_size > 2 << 20:
+                    return rows
+                info = BytesParser().parsebytes(wheel.read(meta[0]), headersonly=True)
+            specs = dependencies(info.get_all('Requires-Dist', []))
+            if any(not req.contains(base[k]['version']) for k,req in specs.items()):
+                return rows
+        except (OSError, KeyError, ValueError, zipfile.BadZipFile, UserError):
+            return rows
+    return {**base, **rows}
 
 
 def installed():
@@ -68,7 +112,7 @@ def installed():
         if ('deno' in rows) != ('ejs' in rows):
             raise ValueError
         for key, row in rows.items():
-            if digest(artifact(key, row)) != row['sha256']:
+            if not isinstance(row, dict) or digest(artifact(key, row)) != row['sha256']:
                 raise ValueError
         return rows, False
     except (OSError, KeyError, TypeError, ValueError, RecursionError):
@@ -90,7 +134,10 @@ def activate(notify):
     rows, bad = installed()
     if bad:
         notify(INVALID)
-    configure(rows)
+    active = rows if 'deno' in rows else with_defaults(rows, bundled())
+    if not active and not bad:
+        notify(INVALID)
+    configure(active)
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -235,6 +282,7 @@ def cleanup(active):
 def manage(task, notify, report):
     builtin = importlib.metadata.version('yt-dlp')
     rows, bad = installed()
+    base = bundled() if 'deno' not in rows or task in ('streamUpdate','streamReset','streamRemove','streamInstall') else {}
     current = rows.get('yt', {}).get('version', builtin)
     latest = ''
     text = '直播组件状态已刷新'
@@ -249,20 +297,23 @@ def manage(task, notify, report):
         try:
             if task == 'streamRemove':
                 new = {k:v for k,v in new.items() if k == 'yt'}
-                text = '已移除 YouTube 组件'
+                text = '已移除独立组件'
             elif task == 'streamReset':
                 new = {}
-                text = '已恢复内置版并移除可选组件'
+                text = '已恢复内置版'
             else:
                 if task == 'streamUpdate' and Version(latest) > Version(current):
                     new['yt'] = obtain('yt', spec, report)
                     current = latest
                     text = 'yt-dlp 更新完成'
-                if task == 'streamInstall' or 'deno' in new:
+                if task == 'streamInstall' or 'yt' in new or 'deno' in new:
                     if Version(current) != Version(latest):
                         spec = release('yt', current)
                     for key, constraint in dependencies(spec[2]).items():
                         if key in new and constraint.contains(new[key]['version']):
+                            continue
+                        if key in base and constraint.contains(base[key]['version']):
+                            new[key] = base[key]
                             continue
                         pinned = next((s.version for s in constraint if s.operator == '=='), '')
                         component = release(key, pinned)
@@ -271,16 +322,23 @@ def manage(task, notify, report):
                         new[key] = obtain(key, component, report)
                     if task == 'streamInstall':
                         text = 'YouTube 组件已就绪'
+            if new == base:
+                new = {}
             if new != rows or bad:
                 notify('正在验证直播组件…')
                 commit(new)
                 rows, bad = new, False
         finally:
             cleanup(rows)
-    size = sum(artifact(k, v).stat().st_size for k, v in rows.items())
+    current = rows.get('yt', {}).get('version', builtin)
+    active = with_defaults(rows, base)
+    size = sum(artifact(k, v).stat().st_size for k, v in rows.items() if not v.get('bundled'))
+    included = bool(active.get('deno', {}).get('bundled') and active.get('ejs', {}).get('bundled'))
+    if 'deno' not in active and task in ('streamReset','streamRemove'):
+        text = '请修复 YouTube 组件'
     return INVALID if bad else text, dict(current=current, latest=latest, builtin=builtin, external='yt' in rows,
         available=bool(latest and Version(latest) > Version(current)), damaged=bad, size=size,
-        deno=rows.get('deno', {}).get('version', ''), ejs=rows.get('ejs', {}).get('version', ''))
+        bundled=included, deno=active.get('deno', {}).get('version', ''), ejs=active.get('ejs', {}).get('version', ''))
 
 
 def task(name, notify, report):

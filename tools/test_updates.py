@@ -181,7 +181,7 @@ class TestUpdates(unittest.TestCase):
         for name,digest in manifest["files"].items():
             self.assertEqual(digest,hashlib.sha256((self.root/"next"/name).read_bytes()).hexdigest())
 
-    def portable_feed(self, data):
+    def portable_feed(self, data, full=False):
         release=fixture(self.data)
         tag=release["tag_name"]
         asset=dict(name=f"YiFuIF-{tag[1:]}-portable-windows-x64.zip",id=21,size=len(data),
@@ -191,9 +191,28 @@ class TestUpdates(unittest.TestCase):
             item=dict(name=file["name"],size=file["size"],tag=tag,digest=file["digest"][7:],notes=text)
             return fixture_key.sign(u.signed_bytes(item))
         text=release["body"].split("\n\n<!--")[0]
+        if full:
+            full_asset=dict(asset,id=22,name=f"YiFuIF-{tag[1:]}-full-portable-windows-x64.zip")
+            release['assets'].append(full_asset)
+            text="<!-- yifu-full-v1:"+sign(full_asset,text)+" -->\n\n"+text
         header="<!-- yifu-portable-v1:"+sign(asset,text)+" -->\n\n"+text
         release["body"]=header+"\n\n<!-- yifu-signature-v1:"+sign(release["assets"][0],header)+" -->"
         return release
+
+    def test_full_portable_is_bound_to_both_older_updaters(self):
+        release=self.portable_feed(self.data,full=True)
+        item=u.candidate(release,"v0.1.0")
+        self.assertEqual(item['asset'],22)
+        self.assertNotIn('<!--',item['notes'])
+        for i in range(3):
+            assets=list(release['assets'])
+            assets[i]=dict(assets[i],digest="sha256:"+"0"*64)
+            with self.assertRaises(u.SignatureError):
+                u.candidate(dict(release,assets=assets),"v0.1.0")
+        with self.assertRaises(u.Invalid):
+            u.candidate(dict(release,assets=release['assets'][:-1]),"v0.1.0")
+        with self.assertRaises(u.SignatureError):
+            u.candidate(dict(self.portable_feed(self.data),assets=release['assets']),"v0.1.0")
 
     def test_packager_uses_one_branded_root_and_launcher(self):
         with patch.object(sys, "path", [str(Path(__file__).resolve().parent), *sys.path]):
@@ -201,14 +220,21 @@ class TestUpdates(unittest.TestCase):
         self.assertEqual(package.OUT.name, "YiFuIF")
         self.assertEqual(package.PROGRAM, "YiFuIF.exe")
         out=self.root/"arbitrary-build-folder"
-        for name in (*u.REQUIRED, "LumaCaption.exe", "Data/settings.dat"):
+        names=package.bundle.manifest()
+        payload={'runtime/bundled/'+path for path in names}
+        for name in (*u.REQUIRED,*payload,"LumaCaption.exe","Data/settings.dat","StreamTools/current.json",
+                     "GPU/local.dll","runtime/bundled/YouTube/cache.txt"):
             path=out/name
             path.parent.mkdir(parents=True,exist_ok=True)
             path.write_bytes(b"test")
         with patch.object(package, "OUT", out), patch("builtins.print"):
-            package.archive()
+            with self.assertRaises(RuntimeError):
+                package.archive()
+            fake={key:hashlib.sha256(b'test').hexdigest() for key in names}
+            with patch.object(package.bundle,'manifest',return_value=fake):
+                package.archive()
         with zipfile.ZipFile(self.root/"YiFuIF.zip") as z:
-            self.assertEqual(set(z.namelist()),{"YiFuIF/"+name for name in u.REQUIRED})
+            self.assertEqual(set(z.namelist()),{"YiFuIF/"+name for name in set(u.REQUIRED)|payload})
             self.assertEqual(u.validate_members(z.infolist(),portable=True),"YiFuIF/")
 
     def test_signed_portable_download_and_install(self):
@@ -281,6 +307,17 @@ class TestUpdates(unittest.TestCase):
             members=z.infolist()
         with self.assertRaises(u.Invalid):u.validate_members(members+[e])
         with self.assertRaises(u.Invalid):u.validate_members(members+[zipfile.ZipInfo("LumaCaption/YIFUIF.exe")])
+
+    def test_full_build_size_and_runtime_paths(self):
+        self.assertGreaterEqual(u.MAX_SIZE, 850*1024**2)
+        with zipfile.ZipFile(io.BytesIO(archive())) as z:
+            entries=z.infolist()
+        for name in ('cuBLAS-12.8.4.1/cublas64_12.dll','YouTube/deno.exe'):
+            entries.append(zipfile.ZipInfo('LumaCaption/runtime/bundled/'+name))
+        self.assertEqual(u.validate_members(entries),'LumaCaption/')
+        entries[-1].file_size=2*1024**3
+        with self.assertRaises(u.Invalid):
+            u.validate_members(entries)
 
     def test_missing_or_ambiguous_digest(self):
         for change in [dict(size=u.MAX_SIZE+1),dict(digest=None),dict(id=False),dict(state="new")]:

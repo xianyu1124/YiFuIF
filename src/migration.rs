@@ -198,7 +198,7 @@ impl Plan {
         if inspect(from, true)?.is_none() {
             return Ok(());
         }
-        let index = crate::data_dir().join("OutputIndex");
+        let index = journal::output_index();
         let track = !backup && index.is_dir() && check_dirs(&index).is_ok();
         let mut receipts = std::collections::HashSet::new();
         let mut custom = Vec::new();

@@ -137,6 +137,7 @@ pub fn accept(prev: &Value, raw: &Value) -> Option<Value> {
         "lastBenchmark",
         "benchmarks",
         "modelCache",
+        "searchDirs",
         "packDir",
         "packFrom",
         "packTo",
@@ -194,7 +195,7 @@ pub fn accept(prev: &Value, raw: &Value) -> Option<Value> {
             }
             "dynamicSilence" | "dynamicVad" | "sendTelegram" | "sendDiscord" | "sendCq"
             | "outputTime" | "liveTxt" | "saveTranslatedSrt" | "inheritKey" | "simulFaster"
-            | "insecureTls" | "debugMode" => v.is_boolean(),
+            | "insecureTls" | "debugMode" | "reuseLocal" => v.is_boolean(),
             "extraBody" => v.as_str().is_some_and(|s| s.len() <= 8192),
             "filterChain" | "outputName" | "translatedName" => v
                 .as_str()

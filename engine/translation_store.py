@@ -6,6 +6,7 @@ import shutil
 import zipfile
 
 import model_store
+import local_assets
 from model_store import UserError, verified
 
 APP = Path(__file__).resolve().parents[1]
@@ -68,8 +69,18 @@ def ready(cfg,key,deep=False):
     return True
 
 
+def external(cfg,key):
+    spec=spec_for(key)
+    folder,legacy=location(cfg,key)
+    path=local_assets.find(cfg,spec,folder if legacy or managed(folder) else None)
+    return local_assets.checked(path,spec) if path else None
+
+
 def require(cfg,key):
     if not ready(cfg,key):
+        found=external(cfg,key)
+        if found:
+            return found
         raise UserError('请在「翻译服务」下载或修复翻译模型 · '+key)
     return location(cfg,key)[0]
 
@@ -103,6 +114,10 @@ def install(cfg,key,progress,*,transfer=None):
     progress('校验翻译模型 · '+key)
     if ready(cfg,key,True):
         return folder
+    found=external(cfg,key)
+    if found:
+        progress('已校验并复用本地模型')
+        return found
     if legacy:
         raise UserError('旧版翻译文件校验失败，请先移走异常目录 · '+spec['folder'])
     mark=folder/MARK

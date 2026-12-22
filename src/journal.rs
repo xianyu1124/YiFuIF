@@ -236,6 +236,15 @@ impl Write for LiveFile {
     }
 }
 
+pub(crate) fn output_index() -> PathBuf {
+    let index = data_dir().join("OutputIndex");
+    // Parallel fixtures can emit the same millisecond session ID in distinct
+    // record roots. Give each test a private receipt namespace.
+    #[cfg(test)]
+    let index = index.join(format!("{}-{:?}", std::process::id(), std::thread::current().id()));
+    index
+}
+
 pub(crate) fn output_key(name: &str) -> String {
     format!("{:x}", Sha256::digest(name.as_bytes()))
 }
@@ -248,7 +257,7 @@ impl Drop for LiveFile {
         if !self.file.metadata().is_ok_and(|m| m.len() > 0) {
             return;
         }
-        let dir = data_dir().join("OutputIndex");
+        let dir = output_index();
         if fs::create_dir_all(&dir).is_ok() && !dir.is_symlink() {
             if let Ok(mut f) = File::create_new(dir.join(id)) {
                 let _ = writeln!(f, "{} {:x}", key, hash.finalize());

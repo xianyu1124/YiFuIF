@@ -175,6 +175,10 @@ const html=read('index.html').replace('<!--ICON-->',read('icon.svg')).replace('/
  assert.match(await p.locator('#setupTitle').innerText(),/CPU/);
  await p.evaluate(()=>{running=false;active=null;refresh()});
  assert.ok(await p.locator('#startupIssue').isHidden());
+ assert.match(await p.locator('#acceleratorSupport').textContent(),/CPU.*NVIDIA.*AMD/);
+ await fault({driverOK:false,state:'cpu',available:false,missing:[],cudaMissing:[]});
+ await p.evaluate(()=>{chooseTab('main');cfg.accelerator='cuda';refresh()});
+ assert.match(await p.locator('#setupText').textContent(),/AMD/);
  await fault({driverOK:false,state:'driverMissing',missing:[],cudaMissing:[]});
  await click('[data-tab=main]');
  await click('#setupAction');
@@ -246,6 +250,11 @@ const html=read('index.html').replace('<!--ICON-->',read('icon.svg')).replace('/
  await click('[data-stream=streamInstall]');
  assert.equal(await p.evaluate(()=>actions.at(-1).task),'streamInstall');
  await p.evaluate(()=>window.receive({kind:'modelStatus',task:'streamInstall',streamTools:{current:'2026.2.1',external:true,deno:'2.9.9',ejs:'0.9.0',size:104000000},busy:false}));
+ assert.ok(await p.isVisible('[data-stream=streamReset]'));
+ await p.evaluate(()=>window.receive({kind:'modelStatus',task:'streamInfo',streamTools:{current:'2026.1.1',external:false,bundled:true,deno:'2.9.9',ejs:'0.9.0'},busy:false}));
+ assert.match(await p.locator('#ytTools').innerText(),/内置版.*Deno.*EJS/);
+ for(const id of ['streamInstall','streamRemove','streamReset'])assert.ok(await p.isHidden('[data-stream='+id+']'));
+ await p.evaluate(()=>window.receive({kind:'modelStatus',task:'streamInfo',streamTools:{current:'2026.1.1',external:false,bundled:false,deno:'2.9.9',ejs:'0.9.0'},busy:false}));
  assert.ok(await p.isVisible('[data-stream=streamRemove]'));
  await click('[data-bool=streamReconnect]');
  assert.equal(await p.evaluate(()=>cfg.streamReconnect),false);
@@ -604,6 +613,30 @@ const html=read('index.html').replace('<!--ICON-->',read('icon.svg')).replace('/
  await p.locator('#choiceSearch input').fill('my-ASR-model');
  await p.keyboard.press('Enter');
  assert.deepEqual(await p.evaluate(()=>[cfg.asr,cfg.speechModel]),['speech','my-ASR-model']);
+ // External assets stay read-only. A browser that's already playing needs no URL or import.
+ await p.evaluate(items=>{
+  Object.assign(cfg,modelDefaults,slicingDefaults,{asr:'local',service:'off',mode:'tiny',from:'en',to:'zh',source:'url',url:'',uiLanguage:'zh',reuseLocal:true,proxyMode:'system',pace:'normal'});
+  machine.checks={audio:true,vad:true,speech:true};machine.gpu={state:'cpu',driverOK:false,missing:[],coreMissing:[],cudaMissing:[]};
+  running=false;busy=false;probing=false;moving=false;benchmarking=false;
+  machine.localAssets={speech:{small:'D:/local/small'},translation:{'ja-zh':'D:/local/ja-zh'}};
+  window.receive({kind:'modelScan',items,translations:{'ja-zh':{ready:false,size:999,download:999,bytes:0}},cache:'Data/models',searchDirs:['D:/'+'本地目录'.repeat(20)]});
+  chooseTab('engine');section('library');libraryView('modelFiles');refresh()
+ },speech);
+ assert.ok(await p.isVisible('#localSources'));
+ assert.equal(await p.evaluate(()=>inventory.small.ready&&translationModels['ja-zh'].ready),true);
+ assert.equal(await p.locator('[data-speech=small] [data-op=remove]').count(),0);
+ assert.equal(await p.locator('#sourcePaths button').count(),1);
+ await click('#sourcePaths button');
+ assert.equal(await p.evaluate(()=>actions.at(-1).target),'forgetSearch');
+ await click('[data-folder=searchDirs]');
+ assert.equal(await p.evaluate(()=>actions.at(-1).target),'searchDirs');
+ await click('[data-bool=reuseLocal]');
+ assert.equal(await p.evaluate(()=>inventory.small.ready),false);
+ await p.evaluate(()=>{chooseTab('engine');section('accounts');actions=[]});
+ await click('#listenMember');
+ assert.equal(await p.evaluate(()=>cfg.source),'system');
+ assert.equal(await p.evaluate(()=>actions.filter(x=>x.kind==='start').length),1,await p.locator('#message').textContent());
+ assert.equal(await p.evaluate(()=>actions.some(x=>x.kind==='importSession'||x.kind==='browserPlay')),false);
  console.log('Layouts',count,'errors',errors.length,JSON.stringify(errors.slice(0,15)),'untranslated',Array.from(leaks).slice(0,20));
  fs.writeFileSync(out+'/issues.json',JSON.stringify(errors,null,2));
  assert.equal(errors.length,0);

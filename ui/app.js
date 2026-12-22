@@ -73,6 +73,37 @@ const modelSize=bytes=>bytes>=1e9?(bytes/1e9).toFixed(2)+' GB':Math.ceil(bytes/1
 const modelInput=k=>$('[data-key="'+k+'"]');
 
 let machine=null,probing=false,freeSpace=0,benchmarking=false;
+let lastScan=null;
+function mergeLocal(){
+ if(!lastScan)return;
+ const found=cfg.reuseLocal!==false?machine?.localAssets:null;
+ const merge=(source,paths)=>{
+  const items={...source};
+  for(const [key,path] of Object.entries(paths||{})){
+   const item=items[key];
+   if(item&&!item.ready)items[key]={...item,ready:true,managed:false,external:path}
+  }
+  return items
+ };
+ inventory=merge(lastScan.items,found?.speech);
+ translationModels=lastScan.translations?merge(lastScan.translations,found?.translation):null
+}
+function sourceStatus(){
+ const locked=probing||busy||moving||running;
+ const total=[...Object.values(inventory),...Object.values(translationModels||{})].filter(x=>x.external).length;
+ $('#localStatus').textContent=tr(cfg.reuseLocal===false?'已暂停查找外部目录':probing?'正在查找本地模型…':probeError?'检测未完成，请刷新重试。':total?'可复用的外部模型 · {count}':'未发现可复用的外部模型').replace('{count}',total);
+ for(const b of all('#localSources button'))b.disabled=locked;
+ const dirs=cfg.searchDirs||[],list=$('#sourcePaths'),stamp=JSON.stringify([locale,dirs]);
+ if(list.dataset.stamp===stamp)return;
+ list.dataset.stamp=stamp;
+ list.replaceChildren(...dirs.map((path,index)=>{
+  const row=document.createElement('div'),text=document.createElement('code'),b=document.createElement('button');
+  row.className='folderRow';text.textContent=path;b.textContent=tr('移除路径');b.className='textlink';b.disabled=locked;
+  b.setAttribute('aria-label',tr('移除路径')+' '+path);
+  b.onclick=()=>command('chooseDir',{target:'forgetSearch',index});
+  row.append(text,b);return row
+ }))
+}
 const sizeText=n=>n?modelSize(n):'0 MB';
 let missingFile='',probeError=false;
 function inspectMachine(quick=false){
@@ -90,6 +121,7 @@ function hardwareResult(msg){
  $('#checkAll').disabled=false;
  $('#refreshDevices').disabled=$('#refreshMachine').disabled=false;
  machine=msg.info||null;
+ mergeLocal();sourceStatus();populateModels();
  if(!machine){
   $('#upgradeModel').hidden=true;
   gpuStatus();
@@ -169,12 +201,13 @@ function setupIssue(settings=false){
  }
  if(!settings&&(!local||cfg.accelerator==='cpu'))return null;
  const forced=local&&cfg.accelerator==='cuda';
+ if(g.state==='cpu'&&!g.driverOK&&forced)return issue(tr('GPU 暂不可用'),tr('支持 CPU 和 NVIDIA 显卡。暂不支持 AMD 显卡加速，使用 AMD 显卡的电脑请选择 CPU。'),'使用 CPU','cpu',true);
  if(g.state==='unsupported')return forced?issue(tr('GPU 暂不可用'),tr(g.reason),'使用 CPU','cpu',true):null;
  if(g.state==='driverMissing'||g.state==='oldDriver'||(!g.driverOK&&!g.available&&forced)){
   return issue(tr('需要 NVIDIA 驱动'),tr('安装或更新驱动后复检。没有 NVIDIA 显卡可使用 CPU。'),'打开驱动官网','driver',forced,true)
  }
  if((g.cudaMissing??g.missing)?.length&&g.driverOK){
-  return issue(tr('安装 CUDA 运行库')+' · '+modelSize(g.downloadBytes),tr('仅下载程序所需的 cuBLAS 12，建议预留 1.5 GB。可先用 CPU。'),'一键安装','gpuInstall',forced,true)
+  return issue(tr('修复 CUDA 运行库')+' · '+modelSize(g.downloadBytes),tr('cuBLAS 12 文件缺失或损坏，修复需预留约 1.5 GB。可先用 CPU。'),'一键修复','gpuInstall',forced,true)
  }
  if(g.state==='loadError'||(forced&&!g.available)){
   return issue(tr('GPU 暂不可用'),tr(g.reason),'完整复检','retry',forced,true)
@@ -314,6 +347,7 @@ function advice(id,extension=false){
  box.append(stars,body,cost);return box
 }
 function storage(){
+ sourceStatus();
  const locked=moving||busy||running;
  const current=cfg.asr==='local'?cfg.mode:'';
  const pendingId=busy&&lastModelTask?.task==='downloadModel'?lastModelTask.target:null;
@@ -335,8 +369,9 @@ function storage(){
   if(id===current){
    const badge=document.createElement('span');badge.textContent=tr('当前');title.append(badge)
   }
-  const state=m.ready?tr(id==='tiny'?'已内置':'已下载'):id==='tiny'?tr('缺失'):
+  const state=m.ready?tr(m.external?'本地复用':id==='tiny'?'已内置':'已下载'):id==='tiny'?tr('缺失'):
     used?tr('未完成')+' '+sizeText(used)+' /':tr('下载量');
+  if(m.external)detail.title=m.external;
   detail.textContent=tr(id.endsWith('.en')?'英语专用':'多语种')+' · '+state+' '+modelSize(m.size);
   const actions=document.createElement('div');actions.className='pairActions';
   const action=(text,op,fn)=>{
@@ -479,7 +514,7 @@ function setupModelOptions(){
 function describeModel(){
  const local=cfg.asr==='local',pack=cfg.service==='pack',offline=cfg.service==='local',folder=cfg.mode==='folder';
  const spec=inventory[cfg.mode], size=spec?modelSize(spec.size):'';
- const status=folder?(cfg.modelDir?tr('已选择'):tr('请选择目录')):spec&&!spec.ready?(cfg.mode==='tiny'?tr('文件缺失'):tr('待下载')):cfg.mode==='tiny'?tr('内置 · 低占用'):spec?tr('已下载'):tr('可选下载');
+ const status=folder?(cfg.modelDir?tr('已选择'):tr('请选择目录')):spec&&!spec.ready?(cfg.mode==='tiny'?tr('文件缺失'):tr('待下载')):cfg.mode==='tiny'?tr('内置 · 低占用'):spec?tr(spec.external?'本地复用':'已下载'):tr('可选下载');
  const asr=asrLabel(cfg);
  const ext=extensionAsr(cfg.asr);
  $('#extension').hidden=!ext;
@@ -546,18 +581,18 @@ const streamChanges=['streamInstall','streamUpdate','streamReset','streamRemove'
 function renderStreams(){
  const data=streamState;
  $('#streamStop').hidden=!running;
- $('#ytVersion').textContent=!data?tr('待检测'):data.damaged?tr('直播组件校验失败，请重新安装或恢复内置版'):
+ $('#ytVersion').textContent=!data?tr('待检测'):data.damaged?tr('直播组件校验失败，请修复组件或恢复内置版'):
   [tr(data.external?'独立版':'内置版')+' '+data.current,data.latest?tr('最新稳定版')+' '+data.latest:''].filter(Boolean).join(' · ');
  $('#streamSize').textContent=data?.size?modelSize(data.size):'';
- $('#ytTools').textContent=!data?tr('待检测'):data.deno?'Deno '+data.deno+' · EJS '+data.ejs:tr('未安装（可选）');
+ $('#ytTools').textContent=!data?tr('待检测'):data.deno?[tr(data.bundled?'内置版':'独立版'),'Deno '+data.deno,'EJS '+data.ejs].join(' · '):tr('请修复 YouTube 组件');
  for(const button of all('[data-stream]')){
   const id=button.dataset.stream;
   button.disabled=busy||(running&&streamChanges.includes(id));
   if(id==='streamRemove'||id==='streamReset'){
-   button.hidden=id==='streamRemove'?!data?.deno:!(data?.external||data?.damaged);
-   button.textContent=tr(streamConfirm===id?'确认移除':id==='streamRemove'?'移除组件':'恢复内置版并移除组件')
+   button.hidden=id==='streamRemove'?(!data?.deno||data.bundled||data.external):!(data?.external||data?.damaged);
+   button.textContent=tr(streamConfirm===id?(id==='streamReset'?'确认恢复':'确认移除'):id==='streamRemove'?'移除独立组件':'恢复内置版')
   }
-  if(id==='streamInstall')button.hidden=!!data?.deno;
+  if(id==='streamInstall')button.hidden=!data||!!data.deno;
   if(id==='streamUpdate')button.disabled||=!!data?.latest&&!data.available
  }
 }
@@ -692,7 +727,7 @@ function initModels(){
  $('#profileName').onkeydown=e=>{if(e.key==='Enter'&&!e.ctrlKey)$('#confirmProfile').click()};
 }
 
-const cfg={...modelDefaults,...appearance,uiLanguage:'zh',proxyMode:"system",proxy:"http://127.0.0.1:7890",autoBackup:false,streamReconnect:true,useSession:false,keepDays:7,panelFade:0,tray:true,source:'system',url:'',file:'',mode:'tiny',from:'en',to:'zh',pace:'normal',asr:'local',service:'local',asrKey:'',asrModel:'whisper-1',geminiKey:'',geminiModel:'gemini-2.5-flash-lite',gptKey:'',gptModel:'gpt-4o-mini',customKey:'',endpoint:'http://127.0.0.1:11434/v1',customModel:''};
+const cfg={...modelDefaults,...appearance,reuseLocal:true,uiLanguage:'zh',proxyMode:"system",proxy:"http://127.0.0.1:7890",autoBackup:false,streamReconnect:true,useSession:false,keepDays:7,panelFade:0,tray:true,source:'system',url:'',file:'',mode:'tiny',from:'en',to:'zh',pace:'normal',asr:'local',service:'local',asrKey:'',asrModel:'whisper-1',geminiKey:'',geminiModel:'gemini-2.5-flash-lite',gptKey:'',gptModel:'gpt-4o-mini',customKey:'',endpoint:'http://127.0.0.1:11434/v1',customModel:''};
 const serviceNames=localized({local:'本地离线',pack:'本地模型包',gpt:'OpenAI',gemini:'Gemini',custom:'兼容接口',off:'仅转写'});
 const lang=localized({auto:'自动检测',en:'英语',zh:'简体中文',ja:'日语',ko:'韩语',fr:'法语',de:'德语',es:'西班牙语',ru:'俄语',it:'意大利语',pt:'葡萄牙语',th:'泰语',vi:'越南语',id:'印尼语',yue:'繁体中文'});
 const languageNames={"en":"english","zh":"chinese","de":"german","es":"spanish","ru":"russian","ko":"korean","fr":"french","ja":"japanese","pt":"portuguese","tr":"turkish","pl":"polish","ca":"catalan","nl":"dutch","ar":"arabic","sv":"swedish","it":"italian","id":"indonesian","hi":"hindi","fi":"finnish","vi":"vietnamese","he":"hebrew","uk":"ukrainian","el":"greek","ms":"malay","cs":"czech","ro":"romanian","da":"danish","hu":"hungarian","ta":"tamil","no":"norwegian","th":"thai","ur":"urdu","hr":"croatian","bg":"bulgarian","lt":"lithuanian","la":"latin","mi":"maori","ml":"malayalam","cy":"welsh","sk":"slovak","te":"telugu","fa":"persian","lv":"latvian","bn":"bengali","sr":"serbian","az":"azerbaijani","sl":"slovenian","kn":"kannada","et":"estonian","mk":"macedonian","br":"breton","eu":"basque","is":"icelandic","hy":"armenian","ne":"nepali","mn":"mongolian","bs":"bosnian","kk":"kazakh","sq":"albanian","sw":"swahili","gl":"galician","mr":"marathi","pa":"punjabi","si":"sinhala","km":"khmer","sn":"shona","yo":"yoruba","so":"somali","af":"afrikaans","oc":"occitan","ka":"georgian","be":"belarusian","tg":"tajik","sd":"sindhi","gu":"gujarati","am":"amharic","yi":"yiddish","lo":"lao","uz":"uzbek","fo":"faroese","ht":"haitian creole","ps":"pashto","tk":"turkmen","nn":"nynorsk","mt":"maltese","sa":"sanskrit","lb":"luxembourgish","my":"myanmar","bo":"tibetan","tl":"tagalog","mg":"malagasy","as":"assamese","tt":"tatar","haw":"hawaiian","ln":"lingala","ha":"hausa","ba":"bashkir","jw":"javanese","su":"sundanese","yue":"cantonese"};
@@ -1400,7 +1435,8 @@ function translationLibrary(){
    if(id===key){
     const badge=document.createElement('span');badge.textContent=tr('当前');title.append(badge)
    }
-   detail.textContent=m.ready?tr('已下载')+' · '+sizeText(m.bytes):
+   if(m.external)detail.title=m.external;
+   detail.textContent=m.ready?tr(m.external?'本地复用':'已下载')+' · '+sizeText(m.external?m.size:m.bytes):
      (m.bytes?tr('未完成')+' '+sizeText(m.bytes)+' · ':'')+tr('下载量')+' '+modelSize(m.download);
    if(m.ready&&m.legacy)detail.textContent+=' · '+tr('沿用旧版');
    if(id==='nllb')detail.textContent+=' · '+tr('仅限非商业研究');
@@ -1468,7 +1504,7 @@ let sectionName='general';
 const settingIndex=[
  ['library','#modelFiles','模型下载','下载 识别模型 tiny base small medium large turbo whisper speech download models ダウンロード 認識'],
  ['streams','#ytVersion','直播与 YouTube','youtube yt-dlp yt_dlp ytdlp 组件 下载 install upgrade'],
- ['streams','#ytTools','YouTube 组件','deno ejs js 下载 安装 移除 javascript'],
+ ['streams','#ytTools','YouTube 组件','deno ejs js 下载 安装 移除 修复 repair javascript'],
  ['streams','[data-bool=streamReconnect]','直播断线重连','断流 自动恢复 reconnect recovery ライブ 再接続'],
  ['audio','#devicePanel','音频设备','mic microphone speaker 音源 电脑声音 麦克风 录音 扬声器 マイク'],
  ['audio','#streamOptions','直播格式与采集间隔','yt-dlp hls stream list formats manifest device recording format 刷新 音源'],
@@ -1487,7 +1523,7 @@ const settingIndex=[
  ['push','[data-bool=sendCq]','CQHTTP','cqhttp 发送地址 令牌 消息 token address 送信先 トークン'],
  ['push','#pushFormat','推送格式','推送 时间戳 仅译文 timestamp translation only 書式'],
  ['library','#modelLocation','模型下载位置','cache path 模型 文件夹 存储 目录 ディレクトリ'],
- ['performance','#localCompute','识别加速方式','cpu cuda 显卡 gpu 加速 自动 acceleration 自動'],
+ ['performance','#localCompute','识别加速方式','cpu cuda 显卡 gpu 加速 自动 acceleration 自動 nvidia amd'],
  ['storage','#liveOutput','实时输出','txt output timestamps 时间戳 文件名'],
  ['network','[data-choice=proxyMode]','网络代理','proxy http https socks 代理 网络 直连 系统 手动 direct system manual プロキシ 直接 手動 システム'],
  ['network','[data-key=proxy]','手动代理地址','地址 端口 port address socks ポート アドレス'],
@@ -1513,6 +1549,8 @@ const settingIndex=[
  ['services','#translation','翻译服务','api key openai gpt gemini ollama 兼容 接口 密钥 翻译 模型包 日语 英语'],
  ['services','#advancedTranslation','翻译指令与高级参数','json top prompt 温度 提示词 参数 上下文 模型'],
  ['dictionary','#terms','术语词典','glossary dictionary 词库 词典 字典 单词 英日 日英 辞書'],
+ ['library','#localSources','本地模型与组件','hf hub cache 本地搜索 复用 导入 模型目录 locate existing cache 検索 キャッシュ'],
+ ['accounts','#listenMember','沿用浏览器登录','会员 网页 登录 浏览器 browser playback ログイン'],
  ['accounts','#membership','YouTube 会员','cookie 会话 登录 会员 youtube'],
  ['storage','#recordPath','翻译记录','srt md 路径 时间轴 字幕 保存'],
  ['storage','#backupPath','字幕备份','backups 同步 保存 目录 备份'],
@@ -1534,7 +1572,7 @@ function showMatches(){
      closeFinder();
      if(name==='style')chooseTab('style');else section(name);
      let target=$(selector);
-     if(name==='library')libraryView(target.id);
+     if(name==='library'&&target.id!=='localSources')libraryView(target.id);
      if(name==='updates'&&selector==='#checkRelease'){
        if(!target.hidden&&!updates.busy)checkForUpdates();
        target=$('#installRelease').hidden?$('#installed'):$('#installRelease');
@@ -1637,7 +1675,8 @@ function refresh(){
  keys();
  all('[data-choice]').forEach(group=>group.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',(group.dataset.choice==='mode'&&(api||!['tiny','base','small'].includes(cfg.mode))?'custom':cfg[group.dataset.choice])===b.dataset.val)));
  all('[data-bool]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.bool==='saveTranslatedSrt'?srtOn:cfg[b.dataset.bool]));
- $('#browserPlay').hidden=cfg.source!=='url';
+ $('#webActions').hidden=cfg.source!=='url';
+ for(const b of all('#listenWeb,#listenMember,#playMember,#browserPlay'))b.disabled=running||busy||moving||benchmarking;
  $('#fileRow').hidden=cfg.source!=='file';$('#urlRow').hidden=cfg.source!=='url';
  $('#swap').disabled=cfg.from==='auto'||cfg.to==='yue'||(!targets[cfg.from]&&!directPair())||cfg.service==='off';
  modelInput('to').disabled=cfg.service==='off'||cfg.service==='pack';
@@ -1735,7 +1774,9 @@ all('[data-bool]').forEach(b=>b.onclick=()=>{
  const k=b.dataset.bool;cfg[k]=!cfg[k];
  if(k==='debugMode'&&!cfg[k])clearPromptLogs();
  if(k==='inheritKey')clearList('asr');
- commit()
+ if(k==='reuseLocal')mergeLocal();
+ commit();
+ if(k==='reuseLocal')command('chooseDir',{target:'refreshSearch'})
 });
 all('[data-choice]').forEach(group=>group.querySelectorAll('button').forEach(b=>b.onclick=()=>{
  const key=group.dataset.choice;
@@ -1826,7 +1867,13 @@ $('#modeHint').onclick=$('#modelShortcut').onclick=()=>{chooseTab('engine');sect
 const dayInput=$('[data-key=keepDays]');
 dayInput.onchange=()=>{if(dayInput.validity.valid&&dayInput.value){cfg.keepDays=Number(dayInput.value);send('config',true)}else dayInput.value=cfg.keepDays};
 dayInput.onblur=()=>dayInput.value=cfg.keepDays;
-$('#browserPlay').onclick=()=>send('browserPlay',true);
+$('#playMember').onclick=$('#browserPlay').onclick=()=>send('browserPlay',true);
+$('#listenWeb').onclick=$('#listenMember').onclick=()=>{
+ if(running||busy||moving||benchmarking)return;
+ cfg.source='system';chooseTab('main');commit();
+ if(!running&&!$('#start').disabled)$('#start').click()
+};
+$('#rescanLocal').onclick=()=>command('chooseDir',{target:'refreshSearch'});
 $('#swap').onclick=()=>chooseRoute(cfg.to,cfg.from);
 for(const b of all('[data-route]'))b.onclick=()=>chooseRoute(...b.dataset.route.split('-'));
 $('#quickTerms').onclick=$('#bookShortcut').onclick=()=>{chooseTab('engine');section('dictionary')};
@@ -2130,6 +2177,33 @@ function sessionInfo(expires){
 // Shared with tools/release_notes.py; newest first.
 const releaseHistory=[
  [
+  "0.3.1",
+  [
+   "本地模型优先。自动查找常用缓存，可添加只读搜索目录。匹配的识别模型、翻译模型和扩展安装包通过校验后复用，缺失时按需下载。",
+   "已登录网页可直接听译电脑声音，无需导出 Cookie。保留手动导入，程序不会读取浏览器登录凭据。",
+   "完整便携包内置 yt-dlp、FFmpeg、Deno、EJS 和 cuBLAS 12，保留独立更新与修复。支持 CPU 和 NVIDIA GPU，暂不支持 AMD 显卡加速。",
+   "修复获取在线模型后出现两个选择框的问题。保留已选模型与自定义 ID，去除重复项，忽略旧密钥或地址的过期结果。",
+   "悬浮窗左侧延迟与首行字幕对齐，移除「总计」字样。",
+   "旧版自动更新包保留已安装的 GPU 运行库，缺少时可在「硬件与 GPU」修复。首次安装请下载 Full Portable。"
+  ],
+  [
+   "Use existing models first. Search common caches and add read-only folders. Matching speech models, translation models and extension packages are verified before reuse. Download missing files on demand.",
+   "Start captioning audio already playing in a signed-in browser. No cookie export is needed. Manual imports remain available. YiFuIF does not read browser credentials.",
+   "Full Portable includes yt-dlp, FFmpeg, Deno, EJS and cuBLAS 12. Independent yt-dlp updates and repairs remain available. CPU and NVIDIA GPUs are supported. AMD GPU acceleration is not yet supported.",
+   "Fetching online models now uses a single searchable field. It preserves the selection and custom IDs, removes duplicates and ignores results from previous keys or endpoints.",
+   "The latency value now aligns with the first caption line. Removed the Total label.",
+   "Older clients keep installed GPU libraries during automatic updates. Repair missing libraries under Hardware & GPU. For a new installation, download Full Portable."
+  ],
+  [
+   "既存モデルを優先します。一般的なキャッシュに加え、読み取り専用の検索先を指定できます。認識・翻訳モデルと拡張パッケージを検証して再利用し、不足分は必要に応じて取得します。",
+   "ログイン済みブラウザーの再生音声から直接字幕を生成できます。Cookie の書き出しは不要です。手動インポートは引き続き利用でき、ブラウザーの認証情報は読み取りません。",
+   "Full Portable に yt-dlp、FFmpeg、Deno、EJS、cuBLAS 12 を同梱しました。yt-dlp の個別更新と修復に対応します。CPU と NVIDIA GPU が利用可能です。AMD GPU での高速化には現在対応していません。",
+   "オンラインモデルの取得後に選択欄が重複する問題を修正しました。選択済みのモデルや手入力の ID を保持し、重複候補や変更前のキー・接続先の結果を除外します。",
+   "遅延値を字幕の先頭行に揃え、「合計」の表示を削除しました。",
+   "旧版の自動更新では導入済みの GPU ライブラリを保持します。不足時は「ハードウェアと GPU」で修復できます。新規インストールには Full Portable をお使いください。"
+  ]
+ ],
+ [
   "0.3.0",
   [
    "直播字幕先显示原文，再补译文。本地 Faster-Whisper 支持边听边修正，满组后滚动接续。延迟栏区分识别和总耗时。",
@@ -2389,7 +2463,11 @@ window.receive=msg=>{
   case 'updates':updates=msg;if(!msg.busy)downloadRequested=false;renderUpdates();break;
   case 'hardware':hardwareResult(msg);break;
   case 'migration':handleMove(msg);break;
-  case 'modelScan':inventory=msg.items;translationModels=msg.translations||null;freeSpace=msg.free;storage();$('#cachePath').textContent=msg.cache;populateModels();describeModel();break;
+  case 'searchRefresh':
+   probing=true;if(machine)machine.localAssets=null;mergeLocal();sourceStatus();break;
+  case 'modelScan':
+   lastScan=msg;cfg.searchDirs=msg.searchDirs||[];cfg.reuseLocal=msg.reuseLocal!==false;
+   mergeLocal();freeSpace=msg.free;storage();$('#cachePath').textContent=msg.cache;populateModels();describeModel();translationLibrary();break;
   case 'modelStatus':taskState(msg);break;
   case 'modelDir':
    cfg[msg.target]=msg.path;

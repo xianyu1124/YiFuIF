@@ -76,11 +76,20 @@ def broken(package,directory,deep=True):
             if not file_ok(directory/Path(key).name,size,digest,deep)]
 
 
+def cuda_files(verify=True):
+    # Never combine DLLs from two installations. The optional GPU directory
+    # remains available for existing installations and one-click repairs.
+    bundled=APP/'runtime'/'bundled'/BIN.name
+    if not broken(CUDA,bundled,verify):
+        return bundled,[]
+    return BIN,broken(CUDA,BIN,verify)
+
+
 def check(verify=True, *, with_cuda=True):
     runtime=APP/'runtime'
     core=broken(CORE,CT,verify) if runtime.is_dir() else []
     vc=[MSVCP] if runtime.is_dir() and not file_ok(runtime/MSVCP,575056,MSVCP_HASH,verify) else []
-    cuda=broken(CUDA,BIN,verify) if with_cuda else []
+    cuda=cuda_files(verify)[1] if with_cuda else []
     size=(CUDA['size'] if cuda else 0)+(CORE['size'] if core else 0)
     return dict(missing=vc+core+cuda,coreMissing=vc+core,cudaMissing=cuda,
                 downloadBytes=size,coreBytes=CORE['size'] if core else 0,version=VERSION)
@@ -118,12 +127,13 @@ def restore_cpp(runtime):
 def load():
     if _handles:
         return
-    if broken(CUDA,BIN,True):
-        raise UserError('程序目录中的 cuBLAS 缺失或校验失败，请在设置中安装或修复')
+    directory,missing=cuda_files()
+    if missing:
+        raise UserError('cuBLAS 文件缺失或损坏，请在「硬件与 GPU」中修复')
     libs=[]
     for name in LIBS:
         # Resolve dependencies from System32 and already loaded DLLs only.
-        libs.append(ct.WinDLL(str(BIN/name),winmode=0x800))
+        libs.append(ct.WinDLL(str(directory/name),winmode=0x800))
     _handles.extend(libs)
 
 
@@ -214,7 +224,7 @@ def install(progress, *, with_cuda=True):
             require_core()
         if not with_cuda:
             return
-        if broken(CUDA,BIN):
+        if cuda_files()[1]:
             install_component(CUDA,BIN,progress)
         progress('正在验证 GPU 运行库…')
         load()

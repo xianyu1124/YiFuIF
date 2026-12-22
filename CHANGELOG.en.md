@@ -14,6 +14,15 @@
 
 The first stable release is v0.1.0.
 
+## <img src="docs/assets/readme/spark.svg" width="30" align="absmiddle" alt=""> **v0.3.1**
+
+- Use existing models first. Search common caches and add read-only folders. Matching speech models, translation models and extension packages are verified before reuse. Download missing files on demand.
+- Start captioning audio already playing in a signed-in browser. No cookie export is needed. Manual imports remain available. YiFuIF does not read browser credentials.
+- Full Portable includes yt-dlp, FFmpeg, Deno, EJS and cuBLAS 12. Independent yt-dlp updates and repairs remain available. CPU and NVIDIA GPUs are supported. AMD GPU acceleration is not yet supported.
+- Fetching online models now uses a single searchable field. It preserves the selection and custom IDs, removes duplicates and ignores results from previous keys or endpoints.
+- The latency value now aligns with the first caption line. Removed the Total label.
+- Older clients keep installed GPU libraries during automatic updates. Repair missing libraries under Hardware & GPU. For a new installation, download Full Portable.
+
 ## <img src="docs/assets/readme/spark.svg" width="30" align="absmiddle" alt=""> **v0.3.0**
 
 - Live captions show the original first, then the translation. Local Faster-Whisper revises drafts as you speak. Captions scroll at the row limit, with separate recognition and total processing times.

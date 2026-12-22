@@ -209,7 +209,8 @@ fn scan(cfg: &Value) -> Value {
             json!({"size":size,"ready":ready,"bytes":bytes,"partial":partial,"managed":managed});
     }
     let pairs = translation_inventory(&root, &worker::paths().1);
-    json!({"kind":"modelScan","items":items,"translations":pairs,"cache":root,"free":free})
+    json!({"kind":"modelScan","items":items,"translations":pairs,"cache":root,"free":free,
+        "searchDirs":cfg["searchDirs"],"reuseLocal":cfg["reuseLocal"]!=false})
 }
 
 const PROBE: u64 = u64::MAX - 1;
@@ -229,7 +230,12 @@ impl App {
             self.post(json!({"kind":"hardware","info":self.models.last_probe}));
             return;
         }
-        let spec = json!({"_task":"inspect","quick":quick});
+        let mut spec = json!({"_task":"inspect","quick":quick});
+        for key in ["modelCache", "searchDirs", "reuseLocal"] {
+            if !self.cfg[key].is_null() {
+                spec[key] = self.cfg[key].clone();
+            }
+        }
         match worker::launch(spec, PROBE, self.bus.clone()) {
             Ok(job) => {
                 self.models.probe = Some(job);
@@ -364,6 +370,13 @@ pub(super) fn config(c: &Value, task: &str) -> Option<Value> {
     {
         if !c[k].is_null() {
             cfg[k] = c[k].clone()
+        }
+    }
+    if matches!(task, "prepare" | "downloadModel" | "benchmark" | "prepareTranslation" | "asrInstall") {
+        for key in ["searchDirs", "reuseLocal"] {
+            if !c[key].is_null() {
+                cfg[key] = c[key].clone();
+            }
         }
     }
     if task == "formats" {
@@ -770,6 +783,41 @@ impl App {
             }
         }
         self.post(self.models.latest.clone())
+    }
+
+    /// Search roots are chosen in a native dialog. Forgetting one never touches disk.
+    pub unsafe fn search_locations(&mut self, target: &str, msg: &Value) {
+        if self.models.job.is_some() || self.models.probe.is_some() {
+            self.note("请等待本次检测完成", true);
+            return;
+        }
+        let mut dirs = self.cfg["searchDirs"].as_array().cloned().unwrap_or_default();
+        if target == "searchDirs" {
+            if dirs.len() >= 8 {
+                self.note("最多添加 8 个本地目录", true);
+                return;
+            }
+            let Some(path) = crate::journal::choose(self.h) else { return };
+            let dir = Path::new(&path);
+            if !dir.is_absolute() || !matches!(dir.components().next(),
+                Some(std::path::Component::Prefix(p)) if matches!(p.kind(), std::path::Prefix::Disk(_)))
+                || !regular(dir,true) {
+                self.note("请选择普通本地文件夹",true);
+                return;
+            }
+            dirs.retain(|d| !d.as_str().is_some_and(|s|s.eq_ignore_ascii_case(&path)));
+            dirs.insert(0,json!(path));
+            self.cfg["reuseLocal"] = json!(true);
+        } else if target == "forgetSearch" {
+            let Some(index) = msg["index"].as_u64().filter(|i| *i < dirs.len() as u64) else { return };
+            dirs.remove(index as usize);
+        }
+        self.cfg["searchDirs"] = Value::Array(dirs);
+        self.save_later();
+        self.models.last_probe = Value::Null;
+        self.post(json!({"kind":"searchRefresh"}));
+        self.scan_models();
+        self.inspect(true);
     }
 
     pub unsafe fn model_dir(&mut self, target: &str, path: String) {

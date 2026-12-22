@@ -25,6 +25,7 @@
 !/engine/gpu_runtime.py
 !/engine/glossary.py
 !/engine/model_store.py
+!/engine/local_assets.py
 !/engine/translation_store.py
 !/engine/translations.json
 !/engine/models.json

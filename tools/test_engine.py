@@ -19,6 +19,63 @@ import translation_store as packs
 import gpu_runtime as gpu
 from stream_translator_gpt.common import TranslationTask
 
+class ReuseTests(unittest.TestCase):
+    def test_external_assets_are_verified_without_mutation(self):
+        import local_assets
+        with tempfile.TemporaryDirectory() as tmp:
+            base=Path(tmp)
+            folder=base/'外部模型'
+            folder.mkdir()
+            model=folder/'model.bin'
+            model.write_bytes(b'hello')
+            spec={'folder':'supported','files':{'model.bin':(5,hashlib.sha256(b'hello').hexdigest())},
+                  'repo':'example/test','revision':'b'*40}
+            cfg={'mode':'small','modelCache':str(base/'cache'),'searchDirs':[str(folder)]}
+            with patch.dict(model_store.CATALOG,{'small':spec}),patch.dict(packs.PACKS,{'test':spec}), \
+                 patch.object(model_store,'download',side_effect=AssertionError):
+                self.assertEqual(model_store.check_folder(cfg),folder)
+                model_store.prepare(cfg,lambda _:None)
+                self.assertEqual(packs.install(cfg,'test',lambda _:None),folder)
+                self.assertEqual(packs.require(cfg,'test'),folder)
+                self.assertFalse((base/'cache').exists())
+                with self.assertRaises(model_store.UserError):
+                    packs.remove(cfg,'test')
+                self.assertEqual(model.read_bytes(),b'hello')
+                self.assertIsNone(local_assets.find(dict(cfg,reuseLocal=False),spec,None))
+                model.write_bytes(b'other')
+                with self.assertRaises(model_store.UserError):
+                    model_store.prepare(cfg,lambda _:None)
+                with self.assertRaises(model_store.UserError):
+                    packs.require(cfg,'test')
+                self.assertEqual(list(folder.iterdir()),[model])
+
+    def test_hub_and_extension_packages_are_scoped(self):
+        import local_assets, asr_extra
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            rev='a'*40
+            hub=root/'models--test--tiny'
+            folder=hub/'snapshots'/rev
+            folder.mkdir(parents=True)
+            (hub/'refs').mkdir()
+            (hub/'refs/main').write_text(rev)
+            cfg={'searchDirs':[str(root)]}
+            self.assertIsNone(asr_extra.hf_snapshot(cfg,'test/tiny'))
+            for name in ('model.safetensors','config.json','preprocessor_config.json'):
+                (folder/name).write_bytes(b'{}')
+            self.assertEqual(asr_extra.hf_snapshot(cfg,'test/tiny'),str(folder))
+            self.assertIsNone(asr_extra.hf_snapshot(dict(cfg,reuseLocal=False),'test/tiny'))
+            (folder/'code.py').touch()
+            self.assertIsNone(asr_extra.hf_snapshot(cfg,'test/tiny'))
+            wheel=root/'test.whl'
+            wheel.write_bytes(b'wheel')
+            digest=hashlib.sha256(b'wheel').hexdigest()
+            self.assertEqual(local_assets.file(cfg,'test.whl',digest,('',),5),wheel)
+            self.assertIsNone(local_assets.file(cfg,'test.whl','b'*64,('',),5))
+            self.assertIsNone(local_assets.file(dict(cfg,reuseLocal=False),'test.whl',digest,('',),5))
+            self.assertFalse(local_assets.local(root/'..'/'other'))
+
+
 class BoundaryTests(unittest.TestCase):
     def test_yt_opt_in(self):
         from urllib.parse import urlsplit
@@ -539,6 +596,27 @@ class HardwareAndTermsTests(unittest.TestCase):
         with patch.object(gpu,'install') as install,patch.object(run.hardware,'driver_info',side_effect=AssertionError):
             run.model_task({'_task':'coreRepair','proxyMode':'direct'})
             install.assert_called_once_with(run.progress,with_cuda=False)
+
+    def test_cuda_uses_one_complete_verified_directory(self):
+        with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
+            app=Path(tmp)
+            legacy=app/'GPU'/'cuBLAS-test'
+            included=app/'runtime'/'bundled'/legacy.name
+            files={name:(2,hashlib.sha256(b'ok').hexdigest()) for name in ('a.dll','b.dll')}
+            for folder in (included,legacy):
+                folder.mkdir(parents=True)
+                for name in files:
+                    (folder/name).write_bytes(b'ok')
+            with patch.object(gpu,'APP',app),patch.object(gpu,'BIN',legacy),patch.object(gpu,'CUDA',dict(files=files)):
+                self.assertEqual(gpu.cuda_files(),(included,[]))
+                (included/'a.dll').write_bytes(b'xx')
+                self.assertEqual(gpu.cuda_files(),(legacy,[]))
+                (legacy/'b.dll').write_bytes(b'xx')
+                self.assertTrue(gpu.cuda_files()[1])
+
+    def test_cpu_skips_cuda_payload(self):
+        with patch.object(gpu,'cuda_files',side_effect=AssertionError):
+            self.assertFalse(gpu.check(with_cuda=False)['cudaMissing'])
 
     def test_private_dependencies_by_type(self):
         with tempfile.TemporaryDirectory(dir=ROOT) as d:
@@ -1163,6 +1241,50 @@ class StreamTests(unittest.TestCase):
         self.assertAlmostEqual(second.time_range[0] - first.time_range[1], 3.2)
         self.assertTrue(np.all(second.audio == 1))
         self.assertIsNone(tasks.get_nowait())
+
+    def test_bundled_stream_tools_require_no_network_or_user_manifest(self):
+        import stream_tools as tools
+        with tempfile.TemporaryDirectory(dir=ROOT) as folder:
+            root=Path(folder)
+            base=root/'runtime'/'bundled'/'YouTube'
+            home=root/'StreamTools'
+            base.mkdir(parents=True)
+            rows={}
+            for key,filename in tools.FILENAMES.items():
+                (base/filename).write_bytes(key.encode())
+                rows[key]=dict(tools.BUILTIN[key],sha256=tools.digest(base/filename))
+            with patch.object(tools,'HOME',home),patch.object(tools,'BUNDLE',base),patch.object(tools,'BUILTIN',rows), \
+                 patch.object(tools,'fetch',side_effect=AssertionError):
+                state=tools.task('streamInfo',self.fail,self.fail)[1]
+                self.assertTrue(state['bundled'])
+                self.assertEqual(state['size'],0)
+                with patch.object(tools,'configure') as config:
+                    tools.activate(self.fail)
+                    self.assertEqual(config.call_args.args[0],tools.bundled())
+                self.assertFalse(home.exists())
+                home.mkdir()
+                for key,row in rows.items():
+                    tools.artifact(key,row).write_bytes(key.encode())
+                (home/'current.json').write_text(json.dumps(rows))
+                self.assertFalse(tools.task('streamInfo',self.fail,self.fail)[1]['bundled'])
+                self.assertTrue(tools.task('streamReset',lambda _:None,self.fail)[1]['bundled'])
+                (base/'deno.exe').write_bytes(b'fake')
+                self.assertFalse(tools.bundled())
+                self.assertFalse(tools.task('streamInfo',self.fail,self.fail)[1]['deno'])
+
+    def test_stream_update_reuses_compatible_bundled_tools(self):
+        import stream_tools as tools
+        import zipfile
+        with tempfile.TemporaryDirectory(dir=ROOT) as folder,patch.object(tools,'HOME',Path(folder)):
+            wheel=Path(folder)/'local.whl'
+            base={k:dict(v,bundled=True) for k,v in tools.BUILTIN.items()}
+            for version in (base['ejs']['version'],'99.0.0'):
+                with zipfile.ZipFile(wheel,'w') as z:
+                    z.writestr('yt_dlp-1.2.dist-info/METADATA','Requires-Dist: yt-dlp-ejs=='+version+'\n')
+                row=dict(version='1.2',sha256=tools.digest(wheel))
+                wheel.replace(tools.artifact('yt',row))
+                active=tools.with_defaults({'yt':row},base)
+                self.assertEqual('deno' in active,version==base['ejs']['version'])
 
     def test_tool_install_is_atomic_and_removal_scoped(self):
         import stream_tools as tools

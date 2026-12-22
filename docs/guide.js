@@ -19,11 +19,11 @@ const chapters={
       "title": "选模型与 GPU",
       "steps": [
         "先选识别，再选翻译",
-        "在首页点「模型下载」，或打开「设置 → 模型管理」，按需下载识别和翻译模型。进度条旁的日志按钮可查看下载与校验情况。识别模型下载后，在「语音识别」选择要用的模型。在「硬件与 GPU」检测设备和测速。",
+        "在首页点「模型下载」，或打开「设置 → 模型管理」，按需下载识别和翻译模型。进度条旁的日志按钮可查看下载与校验情况。识别模型下载后，在「语音识别」选择要用的模型。在「硬件与 GPU」检测设备和测速。在「设置 → 模型管理 → 本地模型与组件」启用「优先复用本地文件」。程序只读查找常用缓存和最多 8 个指定的本地目录。可选择 Hugging Face 缓存根目录、单个模型目录、其他译浮if 的模型目录或扩展安装包目录。点击「重新查找」刷新列表。匹配的目录会标为「本地复用」，使用前会校验文件。移除路径不会删除模型。若文件不匹配，可更换目录或关闭复用后按需下载。",
         "离线语言对",
         "日中、日英支持双向直译，另有英译中。每个方向有独立词典。日中可选 OPUS-MT、M2M100 或 NLLB。NLLB 仅限非商业研究。首次下载需要网络。 术语词典按翻译方向独立保存，支持批量粘贴，单方向容量为 8 MiB。",
         "NVIDIA 加速",
-        "在「环境与依赖检查」点「完整复检」。按提示更新驱动或安装程序内的 cuBLAS，下载约 564 MB，建议预留 1.5 GB。没有兼容显卡时选择 CPU。",
+        "本地识别支持 CPU 和 NVIDIA GPU。暂不支持 AMD 显卡加速，配备 AMD 显卡的电脑请选择 CPU。便携包已内置 CUDA 运行库（cuBLAS 12），无需另装 CUDA Toolkit。使用 NVIDIA 加速需要兼容的显卡驱动。在「硬件与 GPU → 环境与依赖检查」点「完整复检」，仅在缺失或损坏时点「一键修复」。",
         "可选识别扩展",
         "原生 Whisper、SimulStreaming、HF ASR 共用 CPU 扩展，约 233 MB，模型另计。选择型号，点「安装扩展并试载」。从早期试用版升级后需重新安装扩展。HF 仅支持公开且兼容的 safetensors 权重。"
       ]
@@ -35,7 +35,7 @@ const chapters={
         "电脑、麦克风或本地文件",
         "「音频输入」分别记住播放与输入设备。换耳机后先刷新设备。处理文件时在首页选本地文件，录音和系统通知可能包含他人信息，请先确认权限。",
         "直播链接与格式",
-        "首页填入获准使用的链接，再到「直播格式与采集间隔」查询格式。默认 ba/wa*，也可选 yt-dlp 格式代码。HLS 间隔 0 表示不限制刷新频率。 「设置 → 直播与 YouTube」可独立检查、更新 yt-dlp。部分链接需要 Deno 和 EJS，停止翻译后点「安装组件」。组件按需保存到程序目录的 StreamTools 文件夹，可移除。恢复内置版会同时移除可选组件。直播断线后按 1、2、4、8、16 秒重试，连续恢复 30 秒后重置次数。断流期间的内容可能缺失。登录和地区限制需要另行检查。",
+        "首页填入获准使用的链接，再到「直播格式与采集间隔」查询格式。默认 ba/wa*，也可选 yt-dlp 格式代码。HLS 间隔 0 表示不限制刷新频率。 便携包内置 yt-dlp、FFmpeg、Deno 和 EJS，首次使用无需另装组件。在「设置 → 直播与 YouTube」可单独检查和更新 yt-dlp。独立更新保存在 StreamTools 文件夹中。停止翻译后可恢复内置版，组件损坏时可点「一键修复」。直播断线后按 1、2、4、8、16 秒重试，连续恢复 30 秒后重置次数。断流期间的内容可能缺失。登录和地区限制需要另行检查。",
         "减少等待或避免截断",
         "短对话先用自然断句。等待过长可试快速短句，句子常被拆开可试完整长句。自定义模式先只改连续静音，并保持最短 ≤ 目标 ≤ 最长。采集间隔越短，CPU 唤醒越频繁。"
       ]
@@ -87,7 +87,7 @@ const chapters={
         "哪些内容会离开电脑",
         "本地识别和离线翻译可以在模型备齐后断网使用。在线转写会发送音频，在线翻译会发送文字、提示词和选定上下文。网页上的预览使用固定例句，不访问麦克风。",
         "网站会话",
-        "可在已登录的浏览器播放并选择电脑声音。也可主动导入本人有权使用的 Netscape 文件，仅保留匹配的 HTTPS 站点会话。导入会覆盖上次会话，保留期可设 1–365 天。",
+        "在已登录的浏览器里播放有权观看的内容。在「直播链接」或「设置 → 网站登录」点「网页已在播放，听译电脑声音」。这会采集所选播放设备的全部音频，包括通知。程序不读取浏览器的 Cookie。直接解析需要登录的链接时，仍可手动导入自己的 Netscape 文件，仅保留匹配的 HTTPS 站点会话。导入会覆盖上次会话，保留期可设 1–365 天。",
         "反馈前先脱敏",
         "Windows 当前账户加密保护配置与会话。字幕、备份和日志是明文。调试窗口可能显示上下文，关闭调试会清除临时请求。反馈问题请只用虚构示例，勿发送 Data 或完整日志。"
       ]
@@ -109,7 +109,7 @@ const chapters={
       "title": "从源码构建",
       "steps": [
         "准备 Windows x64 环境",
-        "安装 Rust MSVC 工具链、Visual Studio C++ 生成工具、Windows SDK、WebView2 Runtime 和 uv。在源码根目录打开 PowerShell，首次构建需要联网。"
+        "安装 Rust MSVC 工具链、Visual Studio C++ 生成工具、Windows SDK、WebView2 Runtime 和 uv。在源码根目录打开 PowerShell，首次构建需要联网。打包时自动获取并校验固定版本的 cuBLAS、Deno 和 EJS，放入 runtime/bundled。使用 tools/package.py --zip 生成包含这些组件的完整便携包。"
       ]
     },
     {
@@ -117,7 +117,7 @@ const chapters={
       "title": "软件更新",
       "steps": [
         "首次安装",
-        "首次安装请下载 Windows x64 便携包（Portable），完整解压到可写目录，打开 YiFuIF 文件夹中的 YiFuIF.exe。旧版解压后的文件夹名称可能不同，无需改名。从 v0.1.0 手动升级时，先从托盘退出并备份原目录。将新版解压到临时目录，把与 YiFuIF.exe 同级的文件和文件夹连同程序一起合并到原目录，保留 Data、GPU 和已下载的模型，再启动 YiFuIF.exe。",
+        "首次安装请选择文件名包含 full-portable 的完整包，包含 YouTube 组件与 CUDA 运行库。其余两个压缩包仅供旧版自动更新使用，保留原有 GPU 目录，缺少 cuBLAS 时可在「硬件与 GPU」中修复。首次安装请下载 Windows x64 便携包（Portable），完整解压到可写目录，打开 YiFuIF 文件夹中的 YiFuIF.exe。旧版解压后的文件夹名称可能不同，无需改名。从 v0.1.0 手动升级时，先从托盘退出并备份原目录。将新版解压到临时目录，把与 YiFuIF.exe 同级的文件和文件夹连同程序一起合并到原目录，保留 Data、GPU 和已下载的模型，再启动 YiFuIF.exe。",
         "检查和下载",
         "启动时及运行期间每 6 小时检查一次 GitHub。无需登录，可关闭自动检查。只有版本号更高、附带 Windows x64 便携包的正式版才会提示更新。",
         "保留旧版",
@@ -143,11 +143,11 @@ const chapters={
       "title": "Models and GPU",
       "steps": [
         "Recognition and translation are separate",
-        "Select Download models on the home screen or open Settings → Model library. Download speech and translation models and use the log button beside the progress bar to check verification. Choose the active speech model under Speech recognition. Run hardware checks and benchmarks under Hardware & GPU.",
+        "Select Download models on the home screen or open Settings → Model library. Download speech and translation models and use the log button beside the progress bar to check verification. Choose the active speech model under Speech recognition. Run hardware checks and benchmarks under Hardware & GPU. In Settings → Model library → Local models and components, enable Use local files first. YiFuIF checks common caches and up to eight selected folders without changing them. Choose a Hugging Face cache, an individual model folder, another YiFuIF model directory or a folder with extension packages. Select Rescan to refresh. Items marked Local are verified before use. Removing a path leaves the files in place. If verification fails, choose another folder or turn off local reuse and download the model.",
         "Offline directions",
         "Japanese ↔ Chinese, Japanese ↔ English and English → Chinese work offline once installed. Each direction has a glossary. For Japanese ↔ Chinese choose OPUS-MT, M2M100 or NLLB. NLLB is for noncommercial research only. Each language direction has a separate glossary. Paste multiple entries at once, up to 8 MiB per direction.",
         "NVIDIA acceleration",
-        "Run a full environment check. Follow the driver link or install the app-local cuBLAS runtime when prompted. The download is about 564 MB. Allow 1.5 GB free, or select CPU on other hardware.",
+        "Local speech recognition runs on the CPU or a compatible NVIDIA GPU. AMD GPU acceleration is not yet supported. On PCs with AMD graphics, select CPU. The portable build includes the required CUDA libraries (cuBLAS 12). You only need a compatible NVIDIA driver for GPU acceleration. Run a full check under Hardware & GPU and use Repair if files are missing or damaged.",
         "Optional speech engines",
         "Whisper, SimulStreaming and HF ASR share a CPU extension of about 233 MB, plus model weights. Choose a model and install the extension. Reinstall after upgrading from a preview build. HF requires compatible public safetensors weights."
       ]
@@ -159,7 +159,7 @@ const chapters={
         "Desktop, microphone or file",
         "Audio settings remember playback and microphone devices separately. Refresh the list after switching headsets. Choose Local file for recordings. Check permissions and mute unrelated notifications when capturing system audio.",
         "Stream formats",
-        "Enter an authorized stream URL on Home, then list formats under Audio. Keep ba/wa* or choose a yt-dlp format code. An HLS interval of 0 disables refresh throttling. Open Settings → Live & YouTube to check or update yt-dlp independently. If a link needs Deno and EJS, stop translation and select Install tools. They are stored in StreamTools in the app folder. Restoring the bundled version also removes these optional tools. Live streams retry after 1, 2, 4, 8 and 16 seconds. The counter resets after 30 seconds of audio. Some content may be lost during an outage. Check sign-in and regional restrictions separately.",
+        "Enter an authorized stream URL on Home, then list formats under Audio. Keep ba/wa* or choose a yt-dlp format code. An HLS interval of 0 disables refresh throttling. The portable build includes yt-dlp, FFmpeg, Deno and EJS. No extra setup is needed. Open Settings → Live & YouTube to check for and install yt-dlp updates separately. Updates are stored in StreamTools. Stop translation to restore the bundled version or repair missing tools. Live streams retry after 1, 2, 4, 8 and 16 seconds. The counter resets after 30 seconds of audio. Some content may be lost during an outage. Check sign-in and regional restrictions separately.",
         "Balance delay and cut-offs",
         "Start with natural pauses. Try shorter phrases for less waiting or longer sentences for fewer cuts. In Custom, adjust silence first and keep minimum ≤ target ≤ maximum. Shorter capture intervals wake the CPU more often."
       ]
@@ -211,7 +211,7 @@ const chapters={
         "What leaves this PC",
         "With weights installed, local recognition and translation can run offline. Cloud transcription sends audio. Cloud translation sends text, prompts and selected context. The website preview uses sample sentences and never accesses the microphone.",
         "Website sessions",
-        "Play media in your signed-in browser and select computer audio. Alternatively import your own authorized Netscape file for a matching HTTPS site. One site session is kept at a time, for 1–365 days.",
+        "Play authorized content in your signed-in browser. Under the stream URL or in the sign-in settings, select Already playing? Start with PC audio. This captures all audio on the selected playback device, including notifications. YiFuIF does not read browser cookies. For direct link access, you can still import your own Netscape file for a matching HTTPS site. One site session is kept at a time for 1–365 days.",
         "Before sharing diagnostics",
         "Windows user encryption protects settings and sessions. Captions, backups and logs are readable. Disable debugging to clear prompt previews. Use synthetic examples in reports and never share Data or raw logs."
       ]
@@ -233,7 +233,7 @@ const chapters={
       "title": "Build from source",
       "steps": [
         "Prepare Windows x64",
-        "Install the Rust MSVC toolchain, Visual Studio C++ Build Tools, Windows SDK, WebView2 Runtime and uv. Open PowerShell in the repository root. The first build requires internet access."
+        "Install the Rust MSVC toolchain, Visual Studio C++ Build Tools, Windows SDK, WebView2 Runtime and uv. Open PowerShell in the repository root. The first build requires internet access. Packaging downloads and verifies pinned cuBLAS, Deno and EJS files under runtime/bundled. Run tools/package.py --zip to create the full portable ZIP."
       ]
     },
     {
@@ -241,7 +241,7 @@ const chapters={
       "title": "Software updates",
       "steps": [
         "First installation",
-        "For a new installation, extract the Windows x64 portable ZIP to a writable location and run YiFuIF.exe in the YiFuIF folder. Older archives may use a different folder name. You can keep it. To upgrade manually from v0.1.0, quit from the system tray and back up the entire app folder. Extract the ZIP to a temporary location, then merge the contents of the folder containing YiFuIF.exe into your existing app folder. Keep Data, GPU and your downloaded models. Start YiFuIF.exe.",
+        "For a fresh install, choose the full-portable ZIP. It includes YouTube tools and CUDA libraries. The other two ZIPs are for older automatic updaters only. They preserve the GPU folder. Use Repair under Hardware & GPU if cuBLAS is missing. For a new installation, extract the Windows x64 portable ZIP to a writable location and run YiFuIF.exe in the YiFuIF folder. Older archives may use a different folder name. You can keep it. To upgrade manually from v0.1.0, quit from the system tray and back up the entire app folder. Extract the ZIP to a temporary location, then merge the contents of the folder containing YiFuIF.exe into your existing app folder. Keep Data, GPU and your downloaded models. Start YiFuIF.exe.",
         "Check and download",
         "The app checks GitHub at startup and every six hours while running. No sign-in is required. You can turn off automatic checks. Only newer stable releases with a Windows x64 package trigger a notification.",
         "Keep the previous version",
@@ -267,11 +267,11 @@ const chapters={
       "title": "モデルと GPU",
       "steps": [
         "認識と翻訳を個別に設定",
-        "ホームの「モデルのダウンロード」または「設定 → モデル管理」から認識・翻訳モデルを取得します。進捗バー横のログボタンでダウンロードと検証の状況を確認できます。使用するモデルは「音声認識」で選択し、機器の確認と速度測定は「ハードウェアと GPU」で行います。",
+        "ホームの「モデルのダウンロード」または「設定 → モデル管理」から認識・翻訳モデルを取得します。進捗バー横のログボタンでダウンロードと検証の状況を確認できます。使用するモデルは「音声認識」で選択し、機器の確認と速度測定は「ハードウェアと GPU」で行います。「設定 → モデル管理 → ローカルモデルとコンポーネント」で「ローカルファイルを優先」をオンにします。一般的なキャッシュと指定した最大 8 件のフォルダーを読み取り専用で検索します。Hugging Face のキャッシュ、個別モデル、別の YiFuIF のモデル、拡張パッケージのフォルダーを指定し、「再検索」を押してください。ローカルモデルは使用前に検証されます。検索先から外してもファイルは残ります。検証に失敗した場合は検索先を変更するか、優先設定をオフにしてダウンロードしてください。",
         "オフラインの言語ペア",
         "日中・日英の双方向と英中に対応します。初回ダウンロード後はオフラインで利用でき、方向ごとに辞書を持てます。日中は OPUS-MT、M2M100、NLLB から選択できます。NLLB は非商用研究に限ります。 用語集は翻訳方向ごとに保存されます。複数の項目をまとめて貼り付けられます。上限は各方向 8 MiB です。",
         "NVIDIA で高速化",
-        "環境チェックを実行し、必要ならドライバーを更新するか、アプリ内に cuBLAS を導入します。約 564 MB のダウンロードに 1.5 GB の空きを推奨します。対応 GPU がなければ CPU を選びます。",
+        "ローカル音声認識は CPU と NVIDIA GPU に対応しています。AMD GPU での高速化には現在対応していません。AMD GPU 搭載機では CPU を選択してください。ポータブル版には必要な CUDA ライブラリ（cuBLAS 12）が含まれます。NVIDIA GPU を使うには対応ドライバーが必要です。「ハードウェアと GPU」で環境を再確認し、ファイルの欠落や破損がある場合に「修復」を選択します。",
         "オプションの認識エンジン",
         "Whisper、SimulStreaming、HF ASR は約 233 MB の CPU 拡張を共有します。モデルは別途取得します。モデルを選んで拡張を導入し、試用版からの更新時は再導入してください。HF は互換性のある公開 safetensors 重みのみ対応です。"
       ]
@@ -283,7 +283,7 @@ const chapters={
         "PC・マイク・ファイル",
         "再生機器とマイクは個別に記憶します。ヘッドセットを替えたら一覧を更新してください。録音の処理にはローカルファイルを選び、PC 音声を取り込む際は許可を確認し不要な通知を切ってください。",
         "配信リンクと形式",
-        "許可された URL をホームに入力し、音声設定で配信形式を取得します。既定値は ba/wa* です。yt-dlp の形式コードも使えます。HLS 間隔を 0 にすると更新制限を解除します。 「設定 → ライブ・YouTube」で yt-dlp の更新を個別に確認できます。Deno と EJS が必要な場合は、翻訳を停止して「ツールを導入」を選びます。保存先はアプリ内の StreamTools フォルダーです。内蔵版に戻すと追加ツールも削除されます。切断時は1、2、4、8、16秒後に再接続を試み、音声が30秒続くと回数をリセットします。切断中の内容は欠落する場合があります。ログインや地域制限は別途確認してください。",
+        "許可された URL をホームに入力し、音声設定で配信形式を取得します。既定値は ba/wa* です。yt-dlp の形式コードも使えます。HLS 間隔を 0 にすると更新制限を解除します。 ポータブル版には yt-dlp、FFmpeg、Deno、EJS が含まれており、追加のインストールは不要です。「設定 → ライブ・YouTube」で yt-dlp を個別に更新できます。更新ファイルは StreamTools に保存されます。翻訳を停止すると、内蔵版への復元やツールの修復ができます。切断時は1、2、4、8、16秒後に再接続を試み、音声が30秒続くと回数をリセットします。切断中の内容は欠落する場合があります。ログインや地域制限は別途確認してください。",
         "遅延と文の切れ目",
         "まず自然な区切りを試します。待ち時間を減らすには短文、文が切れる場合は長文を選びます。カスタムでは連続無音から調整し、最短 ≤ 目標 ≤ 最長を保ちます。録音間隔を短くすると CPU 負荷が増えます。"
       ]
@@ -335,7 +335,7 @@ const chapters={
         "外部へ送る内容",
         "モデルの取得後はローカル認識と翻訳をオフラインで使えます。クラウド認識は音声を、翻訳は文章・指示・選択した文脈を送信します。紹介ページの例文にマイクは使いません。",
         "サイトのセッション",
-        "ログイン中のブラウザーで再生し、PC の音声を選べます。許可のある本人の Netscape ファイルを読み込む場合は、一致する HTTPS サイトのセッションのみ保持します。前のセッションを置き換え、保存期間は 1〜365 日です。",
+        "ログイン済みのブラウザーで視聴権限のあるコンテンツを再生し、配信 URL の下またはサイトログインの設定で「再生中の PC 音声で開始」を選びます。通知音を含め、選択した出力デバイスのすべての音声が対象です。ブラウザーの Cookie は読み取りません。URL を直接処理する場合は本人の Netscape ファイルを手動で読み込めます。対象の HTTPS サイト 1 件のセッションを 1～365 日間保持します。",
         "報告する前に",
         "設定とセッションは Windows ユーザー単位で暗号化します。字幕、バックアップ、ログは平文です。デバッグを切ると一時的なリクエスト表示が消えます。報告には架空の例を使い、Data や完全なログを共有しないでください。"
       ]
@@ -357,7 +357,7 @@ const chapters={
       "title": "ソースからビルド",
       "steps": [
         "Windows x64 の準備",
-        "Rust MSVC ツールチェーン、Visual Studio C++ ビルドツール、Windows SDK、WebView2 Runtime、uv をインストールします。ソースのルートで PowerShell を開きます。初回ビルドにはネット接続が必要です。"
+        "Rust MSVC ツールチェーン、Visual Studio C++ ビルドツール、Windows SDK、WebView2 Runtime、uv をインストールします。ソースのルートで PowerShell を開きます。初回ビルドにはネット接続が必要です。パッケージ作成時に指定バージョンの cuBLAS、Deno、EJS を取得・検証し、runtime/bundled に保存します。tools/package.py --zip でこれらを含むポータブル版を作成できます。"
       ]
     },
     {
@@ -365,7 +365,7 @@ const chapters={
       "title": "ソフトウェアの更新",
       "steps": [
         "初回インストール",
-        "初めて使う場合は、Windows x64 ポータブル版（Portable）の ZIP を書き込み可能な場所に展開し、YiFuIF フォルダーの YiFuIF.exe を起動します。旧版ではフォルダー名が異なる場合がありますが、変更は不要です。v0.1.0 から手動で更新する際は、通知領域からアプリを終了し、元のフォルダー全体をバックアップしてください。ZIP を一時フォルダーに展開し、YiFuIF.exe が入っているフォルダーの中身を元のアプリフォルダーに統合します。Data、GPU、ダウンロード済みのモデルは残し、YiFuIF.exe を起動してください。",
+        "新規インストールには、YouTube 用ツールと CUDA ライブラリを同梱した full-portable の ZIP を選択してください。他の 2 つは旧版の自動更新専用で、既存の GPU フォルダーは保持されます。cuBLAS が不足している場合は「ハードウェアと GPU」で修復してください。初めて使う場合は、Windows x64 ポータブル版（Portable）の ZIP を書き込み可能な場所に展開し、YiFuIF フォルダーの YiFuIF.exe を起動します。旧版ではフォルダー名が異なる場合がありますが、変更は不要です。v0.1.0 から手動で更新する際は、通知領域からアプリを終了し、元のフォルダー全体をバックアップしてください。ZIP を一時フォルダーに展開し、YiFuIF.exe が入っているフォルダーの中身を元のアプリフォルダーに統合します。Data、GPU、ダウンロード済みのモデルは残し、YiFuIF.exe を起動してください。",
         "更新の確認とダウンロード",
         "起動時と起動中は 6 時間ごとに GitHub を確認します。ログインは不要です。自動確認はオフにできます。Windows x64 版の ZIP が付いた新しい正式版があるときに通知します。",
         "旧版を残す",

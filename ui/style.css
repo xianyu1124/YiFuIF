@@ -1179,3 +1179,16 @@ header nav button[aria-pressed=true]{background:#fff;color:#1456a8;box-shadow:0 
  #main [data-choice=mode]{grid-template-columns:repeat(2,minmax(0,1fr))}
  #library .pairRow{flex-wrap:wrap}
 }
+
+#webActions{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:6px}
+#webActions .textlink{margin:0;white-space:normal;text-align:left;height:auto;min-height:34px;line-height:1.45}
+#localSources .title,#localSources .rowActions{flex-wrap:wrap;gap:8px}
+#localSources .rowActions>button,#accounts .rowActions>button{height:auto;min-height:40px;line-height:1.45;white-space:normal;overflow-wrap:anywhere;padding:8px 12px;max-width:100%}
+#localSources .rowActions>button{flex:1 1 168px}
+#localSources .folderRow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-top:8px}
+#sourcePaths .folderRow code{grid-column:auto;white-space:normal;overflow-wrap:anywhere;max-width:100%}
+#sourcePaths .textlink{min-width:50px}
+#localStatus{margin:4px 0 10px}
+#localSources .title button{white-space:normal;height:auto}
+#localSources .title h2{white-space:normal}
+#webActions[hidden]{display:none}

@@ -17,7 +17,9 @@ import zipfile
 
 REPOSITORY = 1503968146
 API = f"https://api.github.com/repositories/{REPOSITORY}/releases"
-MAX_SIZE = 600 * 1024**2
+# Portable builds include app-local cuBLAS, Deno and EJS. Keep a separate
+# 2 GiB uncompressed ceiling, member allowlist and signed size checks.
+MAX_SIZE = 1024**3
 CDN = {"release-assets.githubusercontent.com", "objects.githubusercontent.com",
        "github-releases.githubusercontent.com"}
 
@@ -90,13 +92,24 @@ def candidate(release, current):
     portable = f"YiFuIF-{tag[1:]}-portable-windows-x64.zip"
     header = "<!-- yifu-portable-v1:"
     if not notes.startswith(header):
-        if header in notes or any(a.get("name") == portable for a in release["assets"]):
+        if (header in notes or "yifu-full-v1:" in notes or any(a.get("name") in
+                (portable, f"YiFuIF-{tag[1:]}-full-portable-windows-x64.zip") for a in release["assets"])):
             raise SignatureError
         return original
     signature, sep, text = notes[len(header):].partition(" -->\n\n")
     if not sep or not text.strip() or header in text:
         raise SignatureError
-    return signed_asset(release, tag, portable, text.rstrip(), signature)
+    compact = signed_asset(release, tag, portable, text.rstrip(), signature)
+    full = f"YiFuIF-{tag[1:]}-full-portable-windows-x64.zip"
+    marker = "<!-- yifu-full-v1:"
+    if not text.startswith(marker):
+        if marker in text or any(a.get("name") == full for a in release["assets"]):
+            raise SignatureError
+        return compact
+    full_sig, sep, body = text[len(marker):].partition(" -->\n\n")
+    if not sep or not body.strip() or marker in body:
+        raise SignatureError
+    return signed_asset(release, tag, full, body.rstrip(), full_sig)
 
 
 def signed_asset(release, tag, name, notes, signature):

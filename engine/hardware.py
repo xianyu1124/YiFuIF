@@ -140,7 +140,8 @@ def inspect(cfg):
     except OSError:
         pass
     total,free=memory()
-    data=dict(cpu=cpu,threads=os.cpu_count() or 1,ram=total,free=free,gpu=gpu_info(cfg),checks=prerequisites(),
+    import local_assets
+    data=dict(localAssets=local_assets.inspect(cfg),cpu=cpu,threads=os.cpu_count() or 1,ram=total,free=free,gpu=gpu_info(cfg),checks=prerequisites(),
               devices={'system':[],'mic':[]})
     try:
         import asr_extra

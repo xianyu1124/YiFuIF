@@ -1,5 +1,6 @@
 """Opt-in CPU backends. Keep large Python packages and weights out of the portable archive."""
 import hashlib
+import local_assets
 import json
 import os
 from pathlib import Path
@@ -77,7 +78,7 @@ def unpack(path,stage):
                     with tf.extractfile(row) as f:
                         copy('whisper/LICENSE' if name=='LICENSE' else name,f)
 
-def install(report):
+def install(report, cfg):
     safe(ROOT)
     ROOT.mkdir(exist_ok=True)
     safe(SITE)
@@ -102,6 +103,11 @@ def install(report):
             prefix=f'识别扩展 {i+1}/{len(SPEC)} · '+file.name.split('-')[0]
             report(prefix)
             if not verified(file,size,digest):
+                found=local_assets.file(cfg,file.name,digest,('','packages','Extensions/packages','wheels'),size)
+                if found:
+                    report('复用本地扩展包 · '+file.name.split('-')[0])
+                    file=found
+            if not verified(file,size,digest):
                 download(url,file,size,digest,lambda n:report(prefix+f' · {n*100//size}%'),block_size=8*1024*1024)
             if not verified(file,size,digest):
                 raise UserError('扩展校验失败')
@@ -109,7 +115,9 @@ def install(report):
         (stage/'complete').write_text(hashlib.sha256(LOCK).hexdigest(),encoding='ascii')
         stage.rename(SITE)
     for spec in SPEC:
-        (cache/Path(spec['url']).name).unlink(missing_ok=True)
+        file=cache/Path(spec['url']).name
+        safe(file)
+        file.unlink(missing_ok=True)
 
 def activate():
     safe(ROOT)
@@ -127,17 +135,48 @@ def activate():
     import torch
     torch.set_num_threads(min(4,os.cpu_count() or 1))
 
+def hf_snapshot(cfg,name):
+    # Select only the requested repo's main snapshot, never an arbitrary
+    # transformers directory or custom Python code. No request to the Hub.
+    candidates=[WEIGHTS/'hf']
+    for root in local_assets.roots(cfg):
+        candidates.extend((root,root/'hub',root/'hf',root/'Extensions/speech-models/hf'))
+    for root in dict.fromkeys(candidates):
+        folder=root/('models--'+name.replace('/','--'))
+        ref=folder/'refs/main'
+        try:
+            if not local_assets.local(ref) or not ref.is_file() or ref.stat().st_size>64:
+                continue
+            revision=ref.read_text('ascii').strip()
+            if not re.fullmatch('[0-9a-f]{40}',revision):
+                continue
+            path=folder/'snapshots'/revision
+            if not local_assets.local(path) or not path.is_dir():
+                continue
+            files=[p.name for p in path.iterdir() if p.suffix in ('.json','.txt','.model','.safetensors')]
+            if ('config.json' not in files or 'preprocessor_config.json' not in files
+                    or not any(n.endswith('.safetensors') for n in files)
+                    or len(files)>1024 or not local_assets.readable(path,files)):
+                continue
+            if any(p.suffix in ('.py','.bin','.pt','.pkl') for p in path.iterdir()):
+                continue
+            return str(path)
+        except (OSError,ValueError,RuntimeError):
+            continue
+    return None
+
+
 def prepare(cfg,report):
     name=model_name(cfg)
-    install(report)
+    install(report, cfg)
     activate()
     report('正在准备识别模型 · '+name)
     if cfg['asr']=='hf':
         safe(WEIGHTS/'hf')
         from huggingface_hub import snapshot_download
-        snapshot_download(repo_id=name,cache_dir=str(WEIGHTS/'hf'),token=False,
-                          allow_patterns=HF_FILES,
-                          max_workers=2)
+        if not hf_snapshot(cfg,name):
+            snapshot_download(repo_id=name,cache_dir=str(WEIGHTS/'hf'),token=False,
+                              allow_patterns=HF_FILES,max_workers=2)
     else:
         import whisper
         url=whisper._MODELS[name]
@@ -151,12 +190,18 @@ def prepare(cfg,report):
         try:
             verify_whisper(name)
         except UserError:
-            import urllib.request
-            with urllib.request.urlopen(urllib.request.Request(url,method='HEAD'),timeout=60) as res:
-                size=int(res.headers.get('Content-Length') or 0)
-            if not 0<size<=4_000_000_000:
-                raise UserError('未能获取识别模型大小，请检查下载连接')
-            download(url,target,size,url.split('/')[-2],lambda n:report(f'Whisper · {n*100//size}%'),block_size=8*1024*1024)
+            candidate=local_assets.file(cfg,target.name,url.split('/')[-2],('','whisper','speech-models/whisper','Extensions/speech-models/whisper'))
+            if candidate:
+                report('已校验并复用本地模型')
+                with tempfile.NamedTemporaryFile(dir=folder,delete_on_close=False) as tmp:
+                    with candidate.open('rb') as src:
+                        shutil.copyfileobj(src,tmp,1024*1024)
+                    tmp.close()
+                    if not verified(Path(tmp.name),candidate.stat().st_size,url.split('/')[-2]):
+                        raise UserError('扩展校验失败')
+                    Path(tmp.name).replace(target)
+            else:
+                fetch_whisper(url,target,report)
         if cfg['asr']=='simul' and cfg.get('simulFaster'):
             import model_store
             if name not in model_store.CATALOG:
@@ -164,6 +209,15 @@ def prepare(cfg,report):
             model_store.prepare(dict(cfg,mode=name),report)
     report('正在试载识别扩展…')
     return Backend(cfg)
+
+
+def fetch_whisper(url,target,report):
+    import urllib.request
+    with urllib.request.urlopen(urllib.request.Request(url,method='HEAD'),timeout=60) as res:
+        size=int(res.headers.get('Content-Length') or 0)
+    if not 0<size<=4_000_000_000:
+        raise UserError('未能获取识别模型大小，请检查下载连接')
+    download(url,target,size,url.split('/')[-2],lambda n:report(f'Whisper · {n*100//size}%'),block_size=8*1024*1024)
 
 def verify_whisper(name):
     import whisper
@@ -184,12 +238,10 @@ class Backend:
         self.language=cfg.get('from','auto')
         self.beam=cfg.get('beam',1)
         if self.engine=='hf':
-            from huggingface_hub import snapshot_download
             from transformers import pipeline
             safe(WEIGHTS/'hf')
-            folder=snapshot_download(repo_id=name,cache_dir=str(WEIGHTS/'hf'),local_files_only=True,allow_patterns=HF_FILES)
-            model_root=Path(folder).resolve()
-            if not model_root.is_relative_to((WEIGHTS/'hf').resolve()) or not any(model_root.glob('*.safetensors')):
+            folder=hf_snapshot(cfg,name)
+            if not folder:
                 raise UserError('HF 模型需要本地 safetensors 权重')
             # Prevent dynamic class resolution and any network access after installation.
             os.environ['HF_HUB_OFFLINE']='1'
