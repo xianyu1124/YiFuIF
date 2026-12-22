@@ -21,7 +21,7 @@
 - 完整便携包内置 yt-dlp、FFmpeg、Deno、EJS 和 cuBLAS 12，保留独立更新与修复。支持 CPU 和 NVIDIA GPU，暂不支持 AMD 显卡加速。
 - 修复获取在线模型后出现两个选择框的问题。保留已选模型与自定义 ID，去除重复项，忽略旧密钥或地址的过期结果。
 - 悬浮窗左侧延迟与首行字幕对齐，移除「总计」字样。
-- 旧版自动更新包保留已安装的 GPU 运行库，缺少时可在「硬件与 GPU」修复。首次安装请下载 Full Portable。
+- 新增 Lite 轻量版，保留 YouTube 组件，移除内置 NVIDIA 运行库。优先检测本地 cuBLAS，支持离线导入文件夹或官方 ZIP，也可按需下载。
 
 ## <img src="docs/assets/readme/spark.svg" width="30" align="absmiddle" alt=""> **v0.3.0**
 

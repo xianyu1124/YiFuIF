@@ -54,7 +54,7 @@
 
 ### NVIDIA 加速
 
-本地识别支持 CPU 和 NVIDIA GPU。暂不支持 AMD 显卡加速，配备 AMD 显卡的电脑请选择 CPU。便携包已内置 CUDA 运行库（cuBLAS 12），无需另装 CUDA Toolkit。使用 NVIDIA 加速需要兼容的显卡驱动。在「硬件与 GPU → 环境与依赖检查」点「完整复检」，仅在缺失或损坏时点「一键修复」。
+支持 CPU 和 NVIDIA 显卡，暂不支持 AMD 显卡加速。CPU 无需安装 NVIDIA 组件。Full 已内置 cuBLAS，Lite 使用 NVIDIA 加速时需兼容的显卡驱动和 cuBLAS 12.8.4.1。打开「设置 → 硬件与 GPU」。程序会检查自身目录、CUDA 12.8 安装位置、默认下载目录和已启用的本地搜索目录。发现候选组件后点「离线导入」，也可选解压目录、bin 文件夹或官方 ZIP。若未找到，请点「下载并安装」或「从 NVIDIA 下载 ZIP」后导入。仅接受与固定版本哈希匹配的完整文件。导入会复制到程序的 GPU 目录，需约 830 MB，原文件不变。联网安装请预留 1.5 GB。
 
 ### 可选识别扩展
 
@@ -181,7 +181,7 @@ Windows 当前账户加密保护配置与会话。字幕、备份和日志是明
 
 ### 准备 Windows x64 环境
 
-安装 Rust MSVC 工具链、Visual Studio C++ 生成工具、Windows SDK、WebView2 Runtime 和 uv。在源码根目录打开 PowerShell，首次构建需要联网。打包时自动获取并校验固定版本的 cuBLAS、Deno 和 EJS，放入 runtime/bundled。使用 tools/package.py --zip 生成包含这些组件的完整便携包。
+安装 Rust MSVC 工具链、Visual Studio C++ 生成工具、Windows SDK、WebView2 Runtime 和 uv。在源码根目录打开 PowerShell，首次构建需要联网。打包时自动获取并校验固定版本的 cuBLAS、Deno 和 EJS，放入 runtime/bundled。使用 tools/package.py --zip 生成包含这些组件的完整便携包。使用 tools/package.py --lite --zip 生成 Lite 版，跳过 cuBLAS 下载。
 
 ```powershell
 uv venv --python 3.12 .runtime
@@ -209,7 +209,7 @@ node tools/docs.cjs
 
 ### 首次安装
 
-首次安装请选择文件名包含 full-portable 的完整包，包含 YouTube 组件与 CUDA 运行库。其余两个压缩包仅供旧版自动更新使用，保留原有 GPU 目录，缺少 cuBLAS 时可在「硬件与 GPU」中修复。首次安装请下载 Windows x64 便携包（Portable），完整解压到可写目录，打开 YiFuIF 文件夹中的 YiFuIF.exe。旧版解压后的文件夹名称可能不同，无需改名。从 v0.1.0 手动升级时，先从托盘退出并备份原目录。将新版解压到临时目录，把与 YiFuIF.exe 同级的文件和文件夹连同程序一起合并到原目录，保留 Data、GPU 和已下载的模型，再启动 YiFuIF.exe。
+首次安装可选 Full 完整版或 Lite 轻量版。两者均含 YouTube 组件。Full 内置 NVIDIA 运行库，Lite 按需导入或下载。另两个压缩包只供旧版自动更新。首次安装请下载 Windows x64 便携包（Portable），完整解压到可写目录，打开 YiFuIF 文件夹中的 YiFuIF.exe。旧版解压后的文件夹名称可能不同，无需改名。从 v0.1.0 手动升级时，先从托盘退出并备份原目录。将新版解压到临时目录，把与 YiFuIF.exe 同级的文件和文件夹连同程序一起合并到原目录，保留 Data、GPU 和已下载的模型，再启动 YiFuIF.exe。
 
 ### 检查和下载
 

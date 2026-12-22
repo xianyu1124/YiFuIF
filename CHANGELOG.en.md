@@ -21,7 +21,7 @@ The first stable release is v0.1.0.
 - Full Portable includes yt-dlp, FFmpeg, Deno, EJS and cuBLAS 12. Independent yt-dlp updates and repairs remain available. CPU and NVIDIA GPUs are supported. AMD GPU acceleration is not yet supported.
 - Fetching online models now uses a single searchable field. It preserves the selection and custom IDs, removes duplicates and ignores results from previous keys or endpoints.
 - The latency value now aligns with the first caption line. Removed the Total label.
-- Older clients keep installed GPU libraries during automatic updates. Repair missing libraries under Hardware & GPU. For a new installation, download Full Portable.
+- New Lite edition with YouTube tools and no bundled NVIDIA runtime. It checks for local cuBLAS files first. Import a folder or the official ZIP offline, or download on demand.
 
 ## <img src="docs/assets/readme/spark.svg" width="30" align="absmiddle" alt=""> **v0.3.0**
 

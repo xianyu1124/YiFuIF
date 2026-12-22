@@ -181,7 +181,7 @@ class TestUpdates(unittest.TestCase):
         for name,digest in manifest["files"].items():
             self.assertEqual(digest,hashlib.sha256((self.root/"next"/name).read_bytes()).hexdigest())
 
-    def portable_feed(self, data, full=False):
+    def portable_feed(self, data, full=False, lite=False):
         release=fixture(self.data)
         tag=release["tag_name"]
         asset=dict(name=f"YiFuIF-{tag[1:]}-portable-windows-x64.zip",id=21,size=len(data),
@@ -191,6 +191,10 @@ class TestUpdates(unittest.TestCase):
             item=dict(name=file["name"],size=file["size"],tag=tag,digest=file["digest"][7:],notes=text)
             return fixture_key.sign(u.signed_bytes(item))
         text=release["body"].split("\n\n<!--")[0]
+        if lite:
+            lite_asset=dict(asset,id=23,name=f"YiFuIF-{tag[1:]}-lite-portable-windows-x64.zip")
+            release['assets'].append(lite_asset)
+            text="<!-- yifu-lite-v1:"+sign(lite_asset,text)+" -->\n\n"+text
         if full:
             full_asset=dict(asset,id=22,name=f"YiFuIF-{tag[1:]}-full-portable-windows-x64.zip")
             release['assets'].append(full_asset)
@@ -214,6 +218,25 @@ class TestUpdates(unittest.TestCase):
         with self.assertRaises(u.SignatureError):
             u.candidate(dict(self.portable_feed(self.data),assets=release['assets']),"v0.1.0")
 
+    def test_lite_selection_and_integrity(self):
+        release=self.portable_feed(self.data,full=True,lite=True)
+        self.assertEqual(u.candidate(release,"v0.1.0")['asset'],22)
+        with patch.object(u,'LITE',True):
+            item=u.candidate(release,"v0.1.0")
+            self.assertEqual(item['asset'],23)
+            self.assertNotIn('<!--',item['notes'])
+            with self.assertRaises(u.Invalid):
+                u.candidate(self.portable_feed(self.data,full=True),"v0.1.0")
+            with self.assertRaises(u.Invalid):
+                u.candidate(self.portable_feed(self.data),"v0.1.0")
+            for index in range(4):
+                assets=list(release['assets'])
+                assets[index]=dict(assets[index],digest="sha256:"+"0"*64)
+                with self.assertRaises(u.SignatureError):
+                    u.candidate(dict(release,assets=assets),"v0.1.0")
+            with self.assertRaises(u.Invalid):
+                u.candidate(dict(release,assets=release['assets']+[release['assets'][2]]),"v0.1.0")
+
     def test_packager_uses_one_branded_root_and_launcher(self):
         with patch.object(sys, "path", [str(Path(__file__).resolve().parent), *sys.path]):
             import package
@@ -236,6 +259,16 @@ class TestUpdates(unittest.TestCase):
         with zipfile.ZipFile(self.root/"YiFuIF.zip") as z:
             self.assertEqual(set(z.namelist()),{"YiFuIF/"+name for name in set(u.REQUIRED)|payload})
             self.assertEqual(u.validate_members(z.infolist(),portable=True),"YiFuIF/")
+
+        payload={p for p in payload if 'YouTube/' in p}
+        dll=out/'runtime/Lib/site-packages/ctranslate2/cudnn64_9.dll'
+        dll.parent.mkdir(parents=True)
+        dll.write_bytes(b'test')
+        fake={key:hashlib.sha256(b'test').hexdigest() for key in names if key.startswith('YouTube/')}
+        with patch.object(package, "OUT", out), patch("builtins.print"), patch.object(package.bundle,'manifest',return_value=fake):
+            package.archive(True)
+        with zipfile.ZipFile(self.root/package.portable_name(package.APP_VERSION,True)) as z:
+            self.assertEqual(set(z.namelist()),{"YiFuIF/"+name for name in set(u.REQUIRED)|payload|{'engine/lite.flag'}})
 
     def test_signed_portable_download_and_install(self):
         path,_=self.staged_zip(root="YiFuIF")

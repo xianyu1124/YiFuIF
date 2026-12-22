@@ -24,8 +24,9 @@ PROGRAM = PRODUCT+'.exe'
 ICON = ROOT/'ui/Luma.ico'
 
 
-def portable_name(version):
-    return f'{PRODUCT}-{version}-full-portable-windows-x64.zip'
+def portable_name(version, lite=False):
+    edition='lite' if lite else 'full'
+    return f'{PRODUCT}-{version}-{edition}-portable-windows-x64.zip'
 
 
 def icon_path():
@@ -98,7 +99,13 @@ def package():
         shutil.copy2(base/name,rt/name)
     for sub in ['DLLs','Lib']:
         copy(base/sub,rt/sub)
-    copy(Path(sys.prefix)/'Lib/site-packages',rt/'Lib/site-packages')
+    site=Path(sys.prefix)/'Lib/site-packages'
+    def skip_libraries(folder,names):
+        ignored=SKIP(folder,names)
+        if '--lite' in sys.argv:
+            ignored.add('cudnn64_9.dll')
+        return ignored
+    shutil.copytree(site,rt/'Lib/site-packages',dirs_exist_ok=True,ignore=skip_libraries)
     models()
 
 
@@ -137,13 +144,18 @@ for language in ('zh','en','ja'):
     SITE_FILES += [f'docs/assets/readme/lang-{language}{state}.svg' for state in ('','-active')]
 
 
-def archive():
-    target=OUT.parent/(PRODUCT+'.zip')
+def archive(lite=False):
+    target=OUT.parent/(portable_name(APP_VERSION,True) if lite else PRODUCT+'.zip')
     icon=icon_path()
-    bundled=bundle.verify(OUT)
+    bundled=bundle.verify(OUT,lite)
     with ZipFile(target,'w',compression=ZIP_DEFLATED,compresslevel=5) as z:
+        if lite:
+            z.writestr(PRODUCT+'/engine/lite.flag', b'Lite\n')
         for p in sorted(OUT.rglob('*')):
             rel=p.relative_to(OUT)
+            if lite and rel.parts[0]=='runtime' and p.suffix.lower()=='.dll' and p.name.lower().startswith(
+                    ('cudnn','cublas','cudart','nvrtc','nvjitlink','nvcuda')):
+                continue
             if rel.parts[:2]==('runtime','bundled') and rel.as_posix() not in bundled:
                 continue
             include_engine=rel.parts[0]=="engine" and (p.suffix==".py" or p.name in ("LICENSE","requirements.txt","models.json","translations.json","benchmark.wav","asr_wheels.json","LICENCE.txt","mel_filters.npz","multilingual.tiktoken","gpt2.tiktoken"))
@@ -161,16 +173,29 @@ def archive():
 
 
 if __name__=='__main__':
+    lite='--lite' in sys.argv
+    if lite:
+        OUT=OUT.with_name(PRODUCT+'-Lite')
     if '--update' not in sys.argv:
         package()
     elif not (OUT/'runtime/python.exe').is_file():
         raise SystemExit(f'Run tools/package.py without --update first to build {OUT.name}.')
+    flag=OUT/'engine'/'lite.flag'
+    if flag.is_symlink():
+        raise RuntimeError('Invalid Lite marker')
     copy(ROOT/'engine',OUT/'engine')
+    if lite:
+        flag.write_text('Lite\n',encoding='ascii',newline='\n')
+        loader=OUT/'runtime/Lib/site-packages/ctranslate2/cudnn64_9.dll'
+        if loader.exists() or any((OUT/'runtime/bundled').glob('cuBLAS-*')):
+            raise RuntimeError('Use a clean output folder for Lite')
+    elif flag.exists():
+        raise RuntimeError('Use a clean build folder for the full edition')
     sys.path.insert(0,str(OUT/'engine'))
     import gpu_runtime
     gpu_runtime.restore_cpp(OUT/'runtime')
     gpu_runtime.require_core()
-    bundle.prepare(OUT,fetch)
+    bundle.prepare(OUT,fetch,lite)
     bundle.verify_youtube(OUT)
     benchmark_sample()
     executable=ROOT/'target/release/LumaCaption.exe'
@@ -194,4 +219,4 @@ if __name__=='__main__':
             shutil.copy2(ROOT/name,OUT/name)
     print('folder',sum(p.stat().st_size for p in OUT.rglob('*') if p.is_file()),flush=True)
     if '--zip' in sys.argv:
-        archive()
+        archive(lite)

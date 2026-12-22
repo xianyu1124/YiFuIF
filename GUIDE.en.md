@@ -54,7 +54,7 @@ Japanese ↔ Chinese, Japanese ↔ English and English → Chinese work offline 
 
 ### NVIDIA acceleration
 
-Local speech recognition runs on the CPU or a compatible NVIDIA GPU. AMD GPU acceleration is not yet supported. On PCs with AMD graphics, select CPU. The portable build includes the required CUDA libraries (cuBLAS 12). You only need a compatible NVIDIA driver for GPU acceleration. Run a full check under Hardware & GPU and use Repair if files are missing or damaged.
+CPU and NVIDIA GPUs are supported. AMD GPU acceleration is not available. CPU mode needs no NVIDIA files. Full includes cuBLAS. For GPU acceleration in Lite, use a compatible driver and cuBLAS 12.8.4.1. In Settings → Hardware & GPU, YiFuIF checks its own folders, CUDA 12.8 locations, the default Downloads folder and enabled local search folders. Choose Import offline when a match appears, or select the extracted folder, its bin folder or the official ZIP. You can also download and install in the app or get the ZIP directly from NVIDIA. Only files matching the pinned hashes are copied to the app’s GPU folder. Your originals are kept. Allow 830 MB for import or 1.5 GB for online installation.
 
 ### Optional speech engines
 
@@ -181,7 +181,7 @@ Verify the base URL, model ID and key. Restore default advanced parameters. If t
 
 ### Prepare Windows x64
 
-Install the Rust MSVC toolchain, Visual Studio C++ Build Tools, Windows SDK, WebView2 Runtime and uv. Open PowerShell in the repository root. The first build requires internet access. Packaging downloads and verifies pinned cuBLAS, Deno and EJS files under runtime/bundled. Run tools/package.py --zip to create the full portable ZIP.
+Install the Rust MSVC toolchain, Visual Studio C++ Build Tools, Windows SDK, WebView2 Runtime and uv. Open PowerShell in the repository root. The first build requires internet access. Packaging downloads and verifies pinned cuBLAS, Deno and EJS files under runtime/bundled. Run tools/package.py --zip to create the full portable ZIP. Run tools/package.py --lite --zip to build Lite without downloading cuBLAS.
 
 ```powershell
 uv venv --python 3.12 .runtime
@@ -209,7 +209,7 @@ node tools/docs.cjs
 
 ### First installation
 
-For a fresh install, choose the full-portable ZIP. It includes YouTube tools and CUDA libraries. The other two ZIPs are for older automatic updaters only. They preserve the GPU folder. Use Repair under Hardware & GPU if cuBLAS is missing. For a new installation, extract the Windows x64 portable ZIP to a writable location and run YiFuIF.exe in the YiFuIF folder. Older archives may use a different folder name. You can keep it. To upgrade manually from v0.1.0, quit from the system tray and back up the entire app folder. Extract the ZIP to a temporary location, then merge the contents of the folder containing YiFuIF.exe into your existing app folder. Keep Data, GPU and your downloaded models. Start YiFuIF.exe.
+Choose Full or Lite for a new installation. Both include YouTube tools. Full bundles NVIDIA libraries. Lite lets you import or download them later. The other two archives are for older updaters only. For a new installation, extract the Windows x64 portable ZIP to a writable location and run YiFuIF.exe in the YiFuIF folder. Older archives may use a different folder name. You can keep it. To upgrade manually from v0.1.0, quit from the system tray and back up the entire app folder. Extract the ZIP to a temporary location, then merge the contents of the folder containing YiFuIF.exe into your existing app folder. Keep Data, GPU and your downloaded models. Start YiFuIF.exe.
 
 ### Check and download
 

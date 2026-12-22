@@ -19,7 +19,9 @@
 
 <p align="center"><strong>Windows x64</strong>　 ·　 v0.3.1</p>
 
-<p align="center"><strong>YouTube tools and CUDA libraries are included. Use the CPU or a compatible NVIDIA GPU. AMD GPU acceleration is not yet supported.</strong></p>
+<p align="center"><a href="https://github.com/xianyu1124/YiFuIF/releases/download/v0.3.1/YiFuIF-0.3.1-full-portable-windows-x64.zip"><strong>Full · NVIDIA runtime included</strong></a>　 ·　 <a href="https://github.com/xianyu1124/YiFuIF/releases/download/v0.3.1/YiFuIF-0.3.1-lite-portable-windows-x64.zip"><strong>Lite · no NVIDIA runtime</strong></a></p>
+
+<p align="center">Both editions include YouTube tools and support CPU and NVIDIA GPUs. AMD GPU acceleration is not yet supported.</p>
 
 **Upgrading from v0.1.0?**　[Install this release manually](GUIDE.en.md#updates). For future releases, use Settings → Software updates.
 
@@ -49,7 +51,7 @@ Offline translation works in both directions between Japanese and Chinese and be
 - Full Portable includes yt-dlp, FFmpeg, Deno, EJS and cuBLAS 12. Independent yt-dlp updates and repairs remain available. CPU and NVIDIA GPUs are supported. AMD GPU acceleration is not yet supported.
 - Fetching online models now uses a single searchable field. It preserves the selection and custom IDs, removes duplicates and ignores results from previous keys or endpoints.
 - The latency value now aligns with the first caption line. Removed the Total label.
-- Older clients keep installed GPU libraries during automatic updates. Repair missing libraries under Hardware & GPU. For a new installation, download Full Portable.
+- New Lite edition with YouTube tools and no bundled NVIDIA runtime. It checks for local cuBLAS files first. Import a folder or the official ZIP offline, or download on demand.
 
 <p align="center">
   <a href="CHANGELOG.en.md"><img src="docs/assets/readme/changes-en.svg" width="140" alt="Changelog"></a>

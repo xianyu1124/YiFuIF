@@ -56,7 +56,9 @@ def gpu_info(cfg):
     result=driver_info()
     try:
         quick=cfg.get('quick') is True
-        result.update(gpu_runtime.check(verify=not quick,with_cuda=result['driverOK']))
+        roots=cfg.get('searchDirs') if cfg.get('reuseLocal') is not False else None
+        extra={'search':roots} if roots else {}
+        result.update(gpu_runtime.check(verify=not quick,with_cuda=result['driverOK'],**extra))
         if result['missing']:
             result['reason']='待安装或修复 · '+str(len(result['missing']))+' 个组件'
             return result

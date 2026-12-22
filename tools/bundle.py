@@ -14,10 +14,12 @@ DENO_LICENSE = '330b2ce4819b8a7b8e7db913d36bea02771f9c81630331a54acbae8aff660f8a
 EJS_LICENSE = 'b5065838cbac452dfc855ba6e6e031481ad2c68406f70d21ead9321374653e6c'
 
 
-def manifest():
+def manifest(lite=False):
     import gpu_runtime as gpu
     import stream_tools as tools
     files = {gpu.BIN.name+'/'+Path(name).name: digest for name, (_,digest) in gpu.CUDA['files'].items()}
+    if lite:
+        files.clear()
     files.update({'YouTube/'+tools.FILENAMES[k]: v['sha256'] for k,v in tools.BUILTIN.items()})
     files.update({'YouTube/LICENSE-deno.txt':DENO_LICENSE, 'YouTube/LICENSE-ejs.txt':EJS_LICENSE})
     return files
@@ -30,10 +32,10 @@ def matches(path, digest):
         return hashlib.file_digest(f,'sha256').hexdigest() == digest
 
 
-def verify(out):
+def verify(out,lite=False):
     folder = out/'runtime'/'bundled'
     allowed = set()
-    for name,digest in manifest().items():
+    for name,digest in manifest(lite).items():
         path = folder/name
         if path.resolve() != path or not matches(path,digest):
             raise RuntimeError('Missing or invalid bundled component: '+name)
@@ -50,12 +52,12 @@ def verify_youtube(out):
                    stdin=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW)
 
 
-def prepare(out, fetch):
+def prepare(out, fetch, lite=False):
     """Pin the archives and verify every file, including the original licenses."""
     import gpu_runtime as gpu
     import stream_tools as tools
     folder = out/'runtime'/'bundled'
-    manifest_files = manifest()
+    manifest_files = manifest(lite)
     def needed(prefix):
         return any(not matches(folder/name,digest) for name,digest in manifest_files.items()
                    if name.startswith(prefix))
@@ -95,4 +97,4 @@ def prepare(out, fetch):
             prefix = 'yt_dlp_ejs-'+tools.BUILTIN['ejs']['version']
             unpack(wheel,prefix+'.dist-info/licenses/LICENSE','YouTube/LICENSE-ejs.txt')
             publish(wheel,'YouTube/yt_dlp_ejs.whl')
-    verify(out)
+    verify(out,lite)

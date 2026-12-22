@@ -19,7 +19,9 @@
 
 <p align="center"><strong>Windows x64</strong>　 ·　 v0.3.1</p>
 
-<p align="center"><strong>内置 YouTube 组件与 CUDA 运行库。支持 CPU 和 NVIDIA 显卡，暂不支持 AMD 显卡加速。</strong></p>
+<p align="center"><a href="https://github.com/xianyu1124/YiFuIF/releases/download/v0.3.1/YiFuIF-0.3.1-full-portable-windows-x64.zip"><strong>Full 完整版 · 含 NVIDIA 运行库</strong></a>　 ·　 <a href="https://github.com/xianyu1124/YiFuIF/releases/download/v0.3.1/YiFuIF-0.3.1-lite-portable-windows-x64.zip"><strong>Lite 轻量版 · 不含 NVIDIA 运行库</strong></a></p>
+
+<p align="center">两版均内置 YouTube 组件，支持 CPU 和 NVIDIA 显卡，暂不支持 AMD 显卡加速。</p>
 
 **从 v0.1.0 升级**　请先[手动安装本版](GUIDE.zh.md#updates)。以后可在「设置 → 软件更新」中一键更新。
 
@@ -49,7 +51,7 @@
 - 完整便携包内置 yt-dlp、FFmpeg、Deno、EJS 和 cuBLAS 12，保留独立更新与修复。支持 CPU 和 NVIDIA GPU，暂不支持 AMD 显卡加速。
 - 修复获取在线模型后出现两个选择框的问题。保留已选模型与自定义 ID，去除重复项，忽略旧密钥或地址的过期结果。
 - 悬浮窗左侧延迟与首行字幕对齐，移除「总计」字样。
-- 旧版自动更新包保留已安装的 GPU 运行库，缺少时可在「硬件与 GPU」修复。首次安装请下载 Full Portable。
+- 新增 Lite 轻量版，保留 YouTube 组件，移除内置 NVIDIA 运行库。优先检测本地 cuBLAS，支持离线导入文件夹或官方 ZIP，也可按需下载。
 
 <p align="center">
   <a href="CHANGELOG.md"><img src="docs/assets/readme/changes-zh.svg" width="140" alt="更新日志"></a>

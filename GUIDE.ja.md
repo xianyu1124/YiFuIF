@@ -54,7 +54,7 @@
 
 ### NVIDIA で高速化
 
-ローカル音声認識は CPU と NVIDIA GPU に対応しています。AMD GPU での高速化には現在対応していません。AMD GPU 搭載機では CPU を選択してください。ポータブル版には必要な CUDA ライブラリ（cuBLAS 12）が含まれます。NVIDIA GPU を使うには対応ドライバーが必要です。「ハードウェアと GPU」で環境を再確認し、ファイルの欠落や破損がある場合に「修復」を選択します。
+CPU と NVIDIA GPU に対応します。AMD GPU による高速化は未対応です。CPU では NVIDIA のファイルは不要です。Full 版は cuBLAS を同梱しています。Lite 版で GPU を使うには、対応ドライバーと cuBLAS 12.8.4.1 が必要です。「設定 → ハードウェアと GPU」でアプリ内、CUDA 12.8 のインストール先、標準のダウンロードフォルダー、有効なローカル検索先を確認します。候補が見つかったら「オフラインで取り込む」を選択します。展開先、bin フォルダー、公式 ZIP を手動で選択することもできます。アプリ内でダウンロードしてインストールするか、NVIDIA から ZIP を取得して取り込めます。ハッシュが一致したファイルだけをアプリの GPU フォルダーにコピーし、元のファイルは保持します。取り込みには約 830 MB、オンラインでのインストールには 1.5 GB の空き容量が必要です。
 
 ### オプションの認識エンジン
 
@@ -181,7 +181,7 @@ Discord には Webhook URL、Telegram にはボットのトークンとチャッ
 
 ### Windows x64 の準備
 
-Rust MSVC ツールチェーン、Visual Studio C++ ビルドツール、Windows SDK、WebView2 Runtime、uv をインストールします。ソースのルートで PowerShell を開きます。初回ビルドにはネット接続が必要です。パッケージ作成時に指定バージョンの cuBLAS、Deno、EJS を取得・検証し、runtime/bundled に保存します。tools/package.py --zip でこれらを含むポータブル版を作成できます。
+Rust MSVC ツールチェーン、Visual Studio C++ ビルドツール、Windows SDK、WebView2 Runtime、uv をインストールします。ソースのルートで PowerShell を開きます。初回ビルドにはネット接続が必要です。パッケージ作成時に指定バージョンの cuBLAS、Deno、EJS を取得・検証し、runtime/bundled に保存します。tools/package.py --zip でこれらを含むポータブル版を作成できます。tools/package.py --lite --zip で cuBLAS を取得せずに Lite 版を作成できます。
 
 ```powershell
 uv venv --python 3.12 .runtime
@@ -209,7 +209,7 @@ node tools/docs.cjs
 
 ### 初回インストール
 
-新規インストールには、YouTube 用ツールと CUDA ライブラリを同梱した full-portable の ZIP を選択してください。他の 2 つは旧版の自動更新専用で、既存の GPU フォルダーは保持されます。cuBLAS が不足している場合は「ハードウェアと GPU」で修復してください。初めて使う場合は、Windows x64 ポータブル版（Portable）の ZIP を書き込み可能な場所に展開し、YiFuIF フォルダーの YiFuIF.exe を起動します。旧版ではフォルダー名が異なる場合がありますが、変更は不要です。v0.1.0 から手動で更新する際は、通知領域からアプリを終了し、元のフォルダー全体をバックアップしてください。ZIP を一時フォルダーに展開し、YiFuIF.exe が入っているフォルダーの中身を元のアプリフォルダーに統合します。Data、GPU、ダウンロード済みのモデルは残し、YiFuIF.exe を起動してください。
+新規インストールでは Full 版または Lite 版を選択してください。両方に YouTube 用ツールが含まれます。NVIDIA ランタイムは Full 版に同梱され、Lite 版では後から導入できます。他の 2 つは旧版の自動更新専用です。初めて使う場合は、Windows x64 ポータブル版（Portable）の ZIP を書き込み可能な場所に展開し、YiFuIF フォルダーの YiFuIF.exe を起動します。旧版ではフォルダー名が異なる場合がありますが、変更は不要です。v0.1.0 から手動で更新する際は、通知領域からアプリを終了し、元のフォルダー全体をバックアップしてください。ZIP を一時フォルダーに展開し、YiFuIF.exe が入っているフォルダーの中身を元のアプリフォルダーに統合します。Data、GPU、ダウンロード済みのモデルは残し、YiFuIF.exe を起動してください。
 
 ### 更新の確認とダウンロード
 

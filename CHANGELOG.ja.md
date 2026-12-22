@@ -21,7 +21,7 @@
 - Full Portable に yt-dlp、FFmpeg、Deno、EJS、cuBLAS 12 を同梱しました。yt-dlp の個別更新と修復に対応します。CPU と NVIDIA GPU が利用可能です。AMD GPU での高速化には現在対応していません。
 - オンラインモデルの取得後に選択欄が重複する問題を修正しました。選択済みのモデルや手入力の ID を保持し、重複候補や変更前のキー・接続先の結果を除外します。
 - 遅延値を字幕の先頭行に揃え、「合計」の表示を削除しました。
-- 旧版の自動更新では導入済みの GPU ライブラリを保持します。不足時は「ハードウェアと GPU」で修復できます。新規インストールには Full Portable をお使いください。
+- YouTube 用ツールを残し、NVIDIA ランタイムを同梱しない Lite 版を追加しました。ローカルの cuBLAS を優先して検索し、フォルダーや公式 ZIP からの取り込み、必要に応じたダウンロードに対応します。
 
 ## <img src="docs/assets/readme/spark.svg" width="30" align="absmiddle" alt=""> **v0.3.0**
 

@@ -17,6 +17,7 @@ from model_store import UserError
 
 APP = Path(__file__).resolve().parents[1]
 VERSION = '12.8.4.1'
+LITE = Path(__file__).with_name('lite.flag').is_file()
 ROOT = APP/'GPU'
 BIN = ROOT/('cuBLAS-'+VERSION)
 CT = APP/'runtime'/'Lib'/'site-packages'/'ctranslate2'
@@ -51,6 +52,10 @@ CORE = {
         'cudnn64_9.dll':(266288,'9edbcdff73b0af070eb160b2ce66e59feca04aa017351d8eedcc5e8e149967d2'),
     },
 }
+# This CTranslate2 build can run Whisper on CPU or cuBLAS without the optional
+# cuDNN loader. Never add that loader when repairing a Lite installation.
+if LITE:
+    del CORE['files']['cudnn64_9.dll']
 _handles=[]
 
 
@@ -82,16 +87,97 @@ def cuda_files(verify=True):
     bundled=APP/'runtime'/'bundled'/BIN.name
     if not broken(CUDA,bundled,verify):
         return bundled,[]
-    return BIN,broken(CUDA,BIN,verify)
+    # Standalone toolkit bin directories may not include the SDK license.
+    pair = dict(CUDA, files={k:v for k,v in CUDA['files'].items() if k != 'LICENSE'})
+    return BIN,broken(pair,BIN,verify)
 
 
-def check(verify=True, *, with_cuda=True):
+def default_roots():
+    yield ROOT
+    yield APP
+    for key in ('YIFU_HOST_CUDA','YIFU_HOST_CUDA_HOME','CUDA_PATH_V12_8','CUDA_PATH','CUDA_HOME'):
+        if value := os.environ.get(key):
+            yield Path(value)
+    if base := os.environ.get('ProgramFiles'):
+        yield Path(base)/'NVIDIA GPU Computing Toolkit'/'CUDA'/'v12.8'
+    yield Path.home()/'Downloads'
+
+
+def cuda_source(selected=None, *, deep=True, search=()):
+    # Look only at known names. Never load or execute anything in these folders.
+    from local_assets import local as safe_path
+    native = CUDA['url'].rsplit('/',1)[-1]
+    unpacked = CUDA['prefix'].rstrip('/')
+    roots = [Path(selected)] if selected else [*default_roots(), *map(Path,search)]
+    seen=set()
+    for base in roots:
+        if base in seen or not safe_path(base):
+            continue
+        seen.add(base)
+        try:
+            if base.is_file():
+                if not selected or base.suffix.lower()!='.zip':
+                    continue
+                archives=(base,)
+            elif base.is_dir():
+                for directory in (base,base/'bin',base/unpacked/'bin',base/BIN.name,
+                                  base/'GPU'/BIN.name,base/'runtime'/'bundled'/BIN.name):
+                    if directory==BIN or directory==APP/'runtime'/'bundled'/BIN.name:
+                        continue
+                    if not directory.is_dir() or not safe_path(directory):
+                        continue
+                    if all(safe_path(directory/name) and (directory/name).is_file() and
+                           (directory/name).stat().st_size==CUDA['files']['bin/'+name][0] and
+                           (not deep or model_store.verified(directory/name,*CUDA['files']['bin/'+name]))
+                           for name in LIBS):
+                        return 'folder',directory
+                archives=(base/native,base/CUDA['archive'])
+            else:
+                continue
+            for archive in archives:
+                if (safe_path(archive) and archive.is_file() and archive.stat().st_size==CUDA['size']
+                        and (not deep or model_store.verified(archive,CUDA['size'],CUDA['digest']))):
+                    return 'zip',archive
+        except (OSError,ValueError,RuntimeError):
+            continue
+    return '',None
+
+
+def import_cuda(source, progress):
+    kind,origin=source
+    if not kind:
+        raise UserError('未找到完整的 cuBLAS 12.8.4.1，请选择官方 ZIP 或包含两份 DLL 的文件夹。')
+    if not local(ROOT) or not local(BIN):
+        raise UserError('请在普通本地目录安装，GPU 路径不能包含链接')
+    ROOT.mkdir(exist_ok=True)
+    if shutil.disk_usage(ROOT).free<sum(s for s,_ in CUDA['files'].values())+32*1024**2:
+        raise UserError('导入 cuBLAS 需在程序所在磁盘预留 830 MB。')
+    progress('正在校验并导入本地 cuBLAS…')
+    with tempfile.TemporaryDirectory(dir=ROOT,prefix='.import-') as tmp:
+        temp=Path(tmp)
+        if kind=='zip':
+            files=stage(origin,CUDA,temp)
+        else:
+            files=[]
+            for name in LIBS:
+                target=temp/name
+                shutil.copyfile(origin/name,target)
+                if not file_ok(target,*CUDA['files']['bin/'+name],True):
+                    raise UserError('本地 cuBLAS 文件校验失败，未安装。')
+                files.append(target)
+        BIN.mkdir(exist_ok=True)
+        publish(files,BIN,temp)
+
+
+def check(verify=True, *, with_cuda=True, search=()):
     runtime=APP/'runtime'
     core=broken(CORE,CT,verify) if runtime.is_dir() else []
     vc=[MSVCP] if runtime.is_dir() and not file_ok(runtime/MSVCP,575056,MSVCP_HASH,verify) else []
     cuda=cuda_files(verify)[1] if with_cuda else []
     size=(CUDA['size'] if cuda else 0)+(CORE['size'] if core else 0)
+    source=cuda_source(deep=verify,search=search)[0] if cuda else ''
     return dict(missing=vc+core+cuda,coreMissing=vc+core,cudaMissing=cuda,
+                lite=LITE,localCuda=source,
                 downloadBytes=size,coreBytes=CORE['size'] if core else 0,version=VERSION)
 
 
@@ -213,19 +299,26 @@ def install_component(package,dest,progress):
     archive.unlink(missing_ok=True)
 
 
-def install(progress, *, with_cuda=True):
+def install(progress, *, with_cuda=True, selected=None, offline=False, search=()):
     try:
         progress('正在检查程序目录与依赖…')
         if (APP/'runtime').is_dir():
             restore_cpp(APP/'runtime')
             if broken(CORE,CT):
+                if offline:
+                    raise UserError('请先修复本地推理组件，再导入 cuBLAS。')
                 install_component(CORE,CT,progress)
             require_core.cache_clear()
             require_core()
         if not with_cuda:
             return
         if cuda_files()[1]:
-            install_component(CUDA,BIN,progress)
+            progress('正在查找本地 cuBLAS 组件…')
+            source=cuda_source(selected,search=search)
+            if source[0] or selected or offline:
+                import_cuda(source,progress)
+            else:
+                install_component(CUDA,BIN,progress)
         progress('正在验证 GPU 运行库…')
         load()
     except PermissionError:

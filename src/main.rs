@@ -62,6 +62,7 @@ const WEBVIEW_URL: &str = "https://developer.microsoft.com/en-us/microsoft-edge/
 fn official_page(page: &str) -> Option<&'static str> {
     match page{
         "driver"=>Some("https://www.nvidia.com/en-us/drivers/"),
+        "cublas"=>Some("https://developer.download.nvidia.com/compute/cuda/redist/libcublas/windows-x86_64/libcublas-windows-x86_64-12.8.4.1-archive.zip"),
         "cuda"=>Some("https://developer.nvidia.com/cuda-12-8-1-download-archive"),
         "vc"=>Some("https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist?view=msvc-170"),
         _=>None,

@@ -372,7 +372,7 @@ pub(super) fn config(c: &Value, task: &str) -> Option<Value> {
             cfg[k] = c[k].clone()
         }
     }
-    if matches!(task, "prepare" | "downloadModel" | "benchmark" | "prepareTranslation" | "asrInstall") {
+    if matches!(task, "gpuInstall" | "prepare" | "downloadModel" | "benchmark" | "prepareTranslation" | "asrInstall") {
         for key in ["searchDirs", "reuseLocal"] {
             if !c[key].is_null() {
                 cfg[key] = c[key].clone();
@@ -691,6 +691,26 @@ impl App {
         let Some(mut input) = config(&self.cfg, task) else {
             return;
         };
+        // Only native dialogs can supply an offline import path. Do not accept
+        // arbitrary path strings or URLs from UI messages or profiles.
+        if task == "gpuInstall" {
+            if let Some(kind @ ("folder" | "zip" | "local")) = msg["candidate"].as_str() {
+                input["localOnly"] = json!(true);
+                if kind != "local" {
+                    let path = if kind == "folder" {
+                        crate::journal::choose(self.h)
+                    } else {
+                        worker::pick_filtered(self.h, &crate::wide("NVIDIA cuBLAS ZIP\0*.zip\0\0"))
+                    };
+                    let Some(path) = path else {
+                        self.post(json!({"kind":"modelStatus","task":task,"busy":false,
+                            "cancelled":true,"text":"已取消","token":msg["token"]}));
+                        return;
+                    };
+                    input["cudaSource"] = json!(path);
+                }
+            }
+        }
         if task == "downloadModel" {
             let Some(id) = speech_download(&msg["mode"]) else {
                 self.post(json!({"kind":"modelStatus","busy":false,"error":true,

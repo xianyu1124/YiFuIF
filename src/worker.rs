@@ -151,6 +151,8 @@ pub fn launch(config: Value, id: u64, bus: Bus) -> io::Result<Job> {
         .env("TMPDIR", home.join("Temp"))
         .env_remove("IMAGEIO_FFMPEG_EXE")
         .env_remove("HIP_PATH")
+        .env("YIFU_HOST_CUDA", std::env::var_os("CUDA_PATH").unwrap_or_default())
+        .env("YIFU_HOST_CUDA_HOME", std::env::var_os("CUDA_HOME").unwrap_or_default())
         .env_remove("CUDA_PATH")
         .env_remove("CUDA_HOME")
         .env("YTDLP_NO_PLUGINS", "1")

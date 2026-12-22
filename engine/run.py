@@ -821,7 +821,8 @@ def model_task(cfg):
         except OSError as exc:
             raise UserError('翻译模型操作失败，请检查目录、网络或文件占用') from exc
         return
-    network(cfg)
+    if provider!='gpuInstall' or not cfg.get('localOnly'):
+        network(cfg)
     if provider=='formats':
         u=urllib.parse.urlsplit(cfg.get('url','').strip())
         if u.scheme not in ('http','https') or not u.hostname or '@' in u.netloc:
@@ -841,13 +842,15 @@ def model_task(cfg):
         emit('done',text='本地推理组件已修复，使用 CPU')
     elif provider == 'gpuInstall':
         if not hardware.driver_info()['driverOK']:
-            if hardware.gpu_runtime.check(with_cuda=False)['missing']:
+            if not cfg.get('localOnly') and hardware.gpu_runtime.check(with_cuda=False)['missing']:
                 hardware.gpu_runtime.install(progress,with_cuda=False)
                 import ctranslate2
                 emit('done',text='本地推理组件已修复，使用 CPU')
                 return
             raise UserError('需要兼容的 NVIDIA 显卡与 CUDA 12 驱动，仍可使用 CPU')
-        hardware.gpu_runtime.install(progress)
+        roots=cfg.get('searchDirs') if cfg.get('reuseLocal') is not False else None
+        hardware.gpu_runtime.install(progress,selected=cfg.get('cudaSource'),
+                                     offline=bool(cfg.get('localOnly')),search=roots or ())
         import ctranslate2
         if 'float16' not in ctranslate2.get_supported_compute_types('cuda'):
             raise UserError('运行库已安装，但当前显卡或驱动不支持 FP16')

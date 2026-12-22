@@ -614,6 +614,61 @@ class HardwareAndTermsTests(unittest.TestCase):
                 (legacy/'b.dll').write_bytes(b'xx')
                 self.assertTrue(gpu.cuda_files()[1])
 
+    def test_cuda_import_uses_complete_verified_pair_and_never_downloads(self):
+        with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
+            app=Path(tmp)
+            source=app/'offline'/'bin'
+            source.mkdir(parents=True)
+            dest=app/'GPU'/'cuBLAS-test'
+            files={'bin/'+k:(2,hashlib.sha256(b'ok').hexdigest()) for k in gpu.LIBS}
+            cuda=dict(gpu.CUDA,files=files)
+            a,b=[source/k for k in gpu.LIBS]
+            a.write_bytes(b'ok')
+            with patch.object(gpu,'APP',app),patch.object(gpu,'ROOT',dest.parent),patch.object(gpu,'BIN',dest), \
+                 patch.object(gpu,'CUDA',cuda),patch.object(gpu,'load') as load, \
+                 patch.object(gpu,'default_roots',return_value=[source.parent]), \
+                 patch.object(model_store,'download',side_effect=AssertionError):
+                self.assertEqual(gpu.cuda_source(),('',None))
+                b.write_bytes(b'no')
+                self.assertEqual(gpu.cuda_source(deep=False),('folder',source))
+                with self.assertRaises(gpu.UserError):
+                    gpu.install(lambda _:None,offline=True)
+                self.assertFalse(dest.exists())
+                load.assert_not_called()
+                b.write_bytes(b'ok')
+                self.assertEqual(gpu.cuda_source(),('folder',source))
+                with self.assertRaises(gpu.UserError):
+                    gpu.install(lambda _:None,selected=app/'missing',offline=True)
+                gpu.install(lambda _:None,selected=source.parent,offline=True)
+                self.assertEqual(gpu.cuda_files(),(dest,[]))
+                a.write_bytes(b'no')
+                self.assertEqual((dest/a.name).read_bytes(),b'ok')
+                load.assert_called_once()
+
+    def test_cuda_offline_zip_preserves_user_file_and_checks_digest(self):
+        import zipfile
+        with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
+            app=Path(tmp)
+            dest=app/'GPU'/'cuBLAS-test'
+            source=app/'archive.zip'
+            files={'bin/'+k:(2,hashlib.sha256(b'ok').hexdigest()) for k in gpu.LIBS}
+            with zipfile.ZipFile(source,'w') as z:
+                for key in files:
+                    z.writestr('pkg/'+key,b'ok')
+                z.writestr('pkg/other.dll',b'ignored')
+            data=source.read_bytes()
+            cuda=dict(gpu.CUDA,files=files,prefix='pkg/',size=len(data),digest=hashlib.sha256(data).hexdigest())
+            with patch.object(gpu,'APP',app),patch.object(gpu,'ROOT',dest.parent),patch.object(gpu,'BIN',dest), \
+                 patch.object(gpu,'CUDA',cuda),patch.object(gpu,'load'), \
+                 patch.object(model_store,'download',side_effect=AssertionError):
+                source.write_bytes(b'x'*len(data))
+                with self.assertRaises(gpu.UserError):
+                    gpu.install(lambda _:None,selected=source,offline=True)
+                source.write_bytes(data)
+                gpu.install(lambda _:None,selected=source,offline=True)
+                self.assertEqual(source.read_bytes(),data)
+                self.assertEqual({p.name for p in dest.iterdir()},set(gpu.LIBS))
+
     def test_cpu_skips_cuda_payload(self):
         with patch.object(gpu,'cuda_files',side_effect=AssertionError):
             self.assertFalse(gpu.check(with_cuda=False)['cudaMissing'])

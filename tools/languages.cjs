@@ -164,7 +164,20 @@ const html=read('index.html').replace('<!--ICON-->',read('icon.svg')).replace('/
  await click('#setupDetails');
  assert.ok(await p.locator('#healthRows').isVisible());
  assert.doesNotMatch(await p.locator('#hardwareDetail').innerText(),/undefined|NaN/);
+ await fault({lite:true});
+ assert.ok(await p.locator('#cudaSource').isVisible());
  await p.screenshot({path:out+'/setup-details.png'});
+ await click('[data-help=cublas]');
+ assert.equal(await p.evaluate(()=>actions.at(-1).page),'cublas');
+ for(const [button,kind] of [['#cudaFolder','folder'],['#cudaZip','zip'],['#installGPU','local']]){
+  await fault({lite:true,localCuda:kind==='local'?'zip':''});
+  const original=await p.evaluate(()=>cfg.mode);
+  await click(button);
+  assert.deepEqual(await p.evaluate(()=>[contextToken.task,contextToken.candidate]),['gpuInstall',kind]);
+  await p.evaluate(()=>window.receive({kind:'modelStatus',task:'gpuInstall',busy:false,text:'ok',token:contextToken.token}));
+  assert.equal(await p.evaluate(()=>cfg.mode),original);
+ }
+ await fault({lite:true});
  await click('[data-tab=main]');
  await click('#setupAction');
  assert.equal(await p.evaluate(()=>contextToken.task),'gpuInstall');

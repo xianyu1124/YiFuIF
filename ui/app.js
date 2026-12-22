@@ -113,6 +113,7 @@ function inspectMachine(quick=false){
  $('#deviceNote').textContent=tr('正在枚举音频设备…');
  $('#refreshDevices').disabled=$('#refreshMachine').disabled=true;
  $('#checkAll').disabled=true;
+ $('#cudaFolder').disabled=$('#cudaZip').disabled=true;
  command('inspect',{quick:quick===true})
 }
 function hardwareResult(msg){
@@ -207,7 +208,8 @@ function setupIssue(settings=false){
   return issue(tr('需要 NVIDIA 驱动'),tr('安装或更新驱动后复检。没有 NVIDIA 显卡可使用 CPU。'),'打开驱动官网','driver',forced,true)
  }
  if((g.cudaMissing??g.missing)?.length&&g.driverOK){
-  return issue(tr('修复 CUDA 运行库')+' · '+modelSize(g.downloadBytes),tr('cuBLAS 12 文件缺失或损坏，修复需预留约 1.5 GB。可先用 CPU。'),'一键修复','gpuInstall',forced,true)
+  if(g.localCuda)return issue(tr('发现本地 cuBLAS 组件'),tr('校验通过后将复制到程序的 GPU 目录，原文件会保留。'),'离线导入','gpuInstall',forced,true)
+  return issue(tr('安装 CUDA 运行库')+' · '+modelSize(g.downloadBytes),tr('未找到完整组件。可选择本地文件，或下载并安装。CPU 无需安装。'),'下载并安装','gpuInstall',forced,true)
  }
  if(g.state==='loadError'||(forced&&!g.available)){
   return issue(tr('GPU 暂不可用'),tr(g.reason),'完整复检','retry',forced,true)
@@ -226,7 +228,7 @@ function setupAction(action){
  if(action==='cpu'){cfg.accelerator='cpu';commit();return}
  if(action==='retry'){inspectMachine();return}
  if(['app','driver'].includes(action)){command('setupHelp',{page:action});return}
- if(!busy&&!running&&!probing){if(action==='asrInstall'){chooseTab('engine');section('models')}else openSetup();taskStart(action)}
+ if(!busy&&!running&&!probing){if(action==='asrInstall'){chooseTab('engine');section('models')}else openSetup();taskStart(action,action==='gpuInstall'&&machine?.gpu?.localCuda?'local':null)}
 }
 function displaySetup(settings){
  const issue=setupIssue(settings);
@@ -267,6 +269,12 @@ function gpuStatus(){
  displaySetup(false);displaySetup(true);healthRows();
  $('#checkAll').disabled=probing||busy;
  $('#checkGPU').disabled=probing||busy;
+ const needCuda=!!(gpu?.driverOK&&gpu?.cudaMissing?.length);
+ $('#cudaSource').hidden=!needCuda;
+ $('#cudaFolder').disabled=$('#cudaZip').disabled=!!(probing||busy||running||gpu?.coreMissing?.length);
+ $('#cudaSourceHint').textContent=tr('支持 cuBLAS 12.8.4.1 官方 ZIP、解压目录或 bin 文件夹。导入需约 830 MB 可用空间，联网安装请预留 1.5 GB。');
+ $('#cudaEdition').hidden=!gpu;
+ $('#cudaEdition').textContent=tr(gpu?.lite?'轻量版不含 NVIDIA 运行库。可在本页导入或下载 cuBLAS，显卡驱动需另行安装。':'已内置 CUDA 运行库（cuBLAS 12）。使用 NVIDIA 加速需安装兼容的显卡驱动。');
  $('#gpuQuant').disabled=cfg.accelerator==='cpu'||!gpu?.available||busy;
  $('#gpuHint').textContent=gpu?(gpu.state==='detected'?tr(gpu.reason):gpu.available?tr('已安装 · GPU / cuBLAS-')+gpu.version:
   missing.length?tr('缺失或校验异常 · ')+missing.join('、'):tr(gpu.reason)):tr('正在检测 NVIDIA 驱动与程序目录…');
@@ -467,6 +475,8 @@ function initHardware(){
  $('#refreshMachine').onclick=$('#refreshDevices').onclick=inspectMachine;
  $('#pickDevice').onclick=focusDevice;
  $('#checkGPU').onclick=inspectMachine;
+ $('#cudaFolder').onclick=()=>taskStart('gpuInstall','folder');
+ $('#cudaZip').onclick=()=>taskStart('gpuInstall','zip');
  $('#upgradeModel').onclick=()=>{
   const next=recommendation()?.next;
   if(next&&!running)taskStart('prepare',next)
@@ -655,7 +665,7 @@ function taskState(msg){
  if(!running)$('#start').disabled=moving||benchmarking;
  if(msg.benchmark)cfg.lastBenchmark=msg.benchmark;
  if(msg.benchmarks)cfg.benchmarks=msg.benchmarks;
- if(!busy&&!msg.error&&!msg.cancelled&&msg.text!=='已取消'&&contextToken?.candidate&&msg.token===contextToken.token&&cfg.asr==='local'&&!running&&contextToken.original===cfg.mode){
+ if(!busy&&!msg.error&&!msg.cancelled&&msg.text!=='已取消'&&contextToken?.task==='prepare'&&contextToken.candidate&&msg.token===contextToken.token&&cfg.asr==='local'&&!running&&contextToken.original===cfg.mode){
   Object.assign(cfg,{mode:contextToken.candidate,accelerator:'auto',threads:0,beam:1});commit()
  }
  for(const b of all('[data-fetch], #models [data-folder], #services [data-folder], #library [data-folder]'))b.disabled=busy;
@@ -2184,7 +2194,7 @@ const releaseHistory=[
    "完整便携包内置 yt-dlp、FFmpeg、Deno、EJS 和 cuBLAS 12，保留独立更新与修复。支持 CPU 和 NVIDIA GPU，暂不支持 AMD 显卡加速。",
    "修复获取在线模型后出现两个选择框的问题。保留已选模型与自定义 ID，去除重复项，忽略旧密钥或地址的过期结果。",
    "悬浮窗左侧延迟与首行字幕对齐，移除「总计」字样。",
-   "旧版自动更新包保留已安装的 GPU 运行库，缺少时可在「硬件与 GPU」修复。首次安装请下载 Full Portable。"
+   "新增 Lite 轻量版，保留 YouTube 组件，移除内置 NVIDIA 运行库。优先检测本地 cuBLAS，支持离线导入文件夹或官方 ZIP，也可按需下载。"
   ],
   [
    "Use existing models first. Search common caches and add read-only folders. Matching speech models, translation models and extension packages are verified before reuse. Download missing files on demand.",
@@ -2192,7 +2202,7 @@ const releaseHistory=[
    "Full Portable includes yt-dlp, FFmpeg, Deno, EJS and cuBLAS 12. Independent yt-dlp updates and repairs remain available. CPU and NVIDIA GPUs are supported. AMD GPU acceleration is not yet supported.",
    "Fetching online models now uses a single searchable field. It preserves the selection and custom IDs, removes duplicates and ignores results from previous keys or endpoints.",
    "The latency value now aligns with the first caption line. Removed the Total label.",
-   "Older clients keep installed GPU libraries during automatic updates. Repair missing libraries under Hardware & GPU. For a new installation, download Full Portable."
+   "New Lite edition with YouTube tools and no bundled NVIDIA runtime. It checks for local cuBLAS files first. Import a folder or the official ZIP offline, or download on demand."
   ],
   [
    "既存モデルを優先します。一般的なキャッシュに加え、読み取り専用の検索先を指定できます。認識・翻訳モデルと拡張パッケージを検証して再利用し、不足分は必要に応じて取得します。",
@@ -2200,7 +2210,7 @@ const releaseHistory=[
    "Full Portable に yt-dlp、FFmpeg、Deno、EJS、cuBLAS 12 を同梱しました。yt-dlp の個別更新と修復に対応します。CPU と NVIDIA GPU が利用可能です。AMD GPU での高速化には現在対応していません。",
    "オンラインモデルの取得後に選択欄が重複する問題を修正しました。選択済みのモデルや手入力の ID を保持し、重複候補や変更前のキー・接続先の結果を除外します。",
    "遅延値を字幕の先頭行に揃え、「合計」の表示を削除しました。",
-   "旧版の自動更新では導入済みの GPU ライブラリを保持します。不足時は「ハードウェアと GPU」で修復できます。新規インストールには Full Portable をお使いください。"
+   "YouTube 用ツールを残し、NVIDIA ランタイムを同梱しない Lite 版を追加しました。ローカルの cuBLAS を優先して検索し、フォルダーや公式 ZIP からの取り込み、必要に応じたダウンロードに対応します。"
   ]
  ],
  [

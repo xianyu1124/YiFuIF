@@ -23,7 +23,7 @@ const chapters={
         "离线语言对",
         "日中、日英支持双向直译，另有英译中。每个方向有独立词典。日中可选 OPUS-MT、M2M100 或 NLLB。NLLB 仅限非商业研究。首次下载需要网络。 术语词典按翻译方向独立保存，支持批量粘贴，单方向容量为 8 MiB。",
         "NVIDIA 加速",
-        "本地识别支持 CPU 和 NVIDIA GPU。暂不支持 AMD 显卡加速，配备 AMD 显卡的电脑请选择 CPU。便携包已内置 CUDA 运行库（cuBLAS 12），无需另装 CUDA Toolkit。使用 NVIDIA 加速需要兼容的显卡驱动。在「硬件与 GPU → 环境与依赖检查」点「完整复检」，仅在缺失或损坏时点「一键修复」。",
+        "支持 CPU 和 NVIDIA 显卡，暂不支持 AMD 显卡加速。CPU 无需安装 NVIDIA 组件。Full 已内置 cuBLAS，Lite 使用 NVIDIA 加速时需兼容的显卡驱动和 cuBLAS 12.8.4.1。打开「设置 → 硬件与 GPU」。程序会检查自身目录、CUDA 12.8 安装位置、默认下载目录和已启用的本地搜索目录。发现候选组件后点「离线导入」，也可选解压目录、bin 文件夹或官方 ZIP。若未找到，请点「下载并安装」或「从 NVIDIA 下载 ZIP」后导入。仅接受与固定版本哈希匹配的完整文件。导入会复制到程序的 GPU 目录，需约 830 MB，原文件不变。联网安装请预留 1.5 GB。",
         "可选识别扩展",
         "原生 Whisper、SimulStreaming、HF ASR 共用 CPU 扩展，约 233 MB，模型另计。选择型号，点「安装扩展并试载」。从早期试用版升级后需重新安装扩展。HF 仅支持公开且兼容的 safetensors 权重。"
       ]
@@ -109,7 +109,7 @@ const chapters={
       "title": "从源码构建",
       "steps": [
         "准备 Windows x64 环境",
-        "安装 Rust MSVC 工具链、Visual Studio C++ 生成工具、Windows SDK、WebView2 Runtime 和 uv。在源码根目录打开 PowerShell，首次构建需要联网。打包时自动获取并校验固定版本的 cuBLAS、Deno 和 EJS，放入 runtime/bundled。使用 tools/package.py --zip 生成包含这些组件的完整便携包。"
+        "安装 Rust MSVC 工具链、Visual Studio C++ 生成工具、Windows SDK、WebView2 Runtime 和 uv。在源码根目录打开 PowerShell，首次构建需要联网。打包时自动获取并校验固定版本的 cuBLAS、Deno 和 EJS，放入 runtime/bundled。使用 tools/package.py --zip 生成包含这些组件的完整便携包。使用 tools/package.py --lite --zip 生成 Lite 版，跳过 cuBLAS 下载。"
       ]
     },
     {
@@ -117,7 +117,7 @@ const chapters={
       "title": "软件更新",
       "steps": [
         "首次安装",
-        "首次安装请选择文件名包含 full-portable 的完整包，包含 YouTube 组件与 CUDA 运行库。其余两个压缩包仅供旧版自动更新使用，保留原有 GPU 目录，缺少 cuBLAS 时可在「硬件与 GPU」中修复。首次安装请下载 Windows x64 便携包（Portable），完整解压到可写目录，打开 YiFuIF 文件夹中的 YiFuIF.exe。旧版解压后的文件夹名称可能不同，无需改名。从 v0.1.0 手动升级时，先从托盘退出并备份原目录。将新版解压到临时目录，把与 YiFuIF.exe 同级的文件和文件夹连同程序一起合并到原目录，保留 Data、GPU 和已下载的模型，再启动 YiFuIF.exe。",
+        "首次安装可选 Full 完整版或 Lite 轻量版。两者均含 YouTube 组件。Full 内置 NVIDIA 运行库，Lite 按需导入或下载。另两个压缩包只供旧版自动更新。首次安装请下载 Windows x64 便携包（Portable），完整解压到可写目录，打开 YiFuIF 文件夹中的 YiFuIF.exe。旧版解压后的文件夹名称可能不同，无需改名。从 v0.1.0 手动升级时，先从托盘退出并备份原目录。将新版解压到临时目录，把与 YiFuIF.exe 同级的文件和文件夹连同程序一起合并到原目录，保留 Data、GPU 和已下载的模型，再启动 YiFuIF.exe。",
         "检查和下载",
         "启动时及运行期间每 6 小时检查一次 GitHub。无需登录，可关闭自动检查。只有版本号更高、附带 Windows x64 便携包的正式版才会提示更新。",
         "保留旧版",
@@ -147,7 +147,7 @@ const chapters={
         "Offline directions",
         "Japanese ↔ Chinese, Japanese ↔ English and English → Chinese work offline once installed. Each direction has a glossary. For Japanese ↔ Chinese choose OPUS-MT, M2M100 or NLLB. NLLB is for noncommercial research only. Each language direction has a separate glossary. Paste multiple entries at once, up to 8 MiB per direction.",
         "NVIDIA acceleration",
-        "Local speech recognition runs on the CPU or a compatible NVIDIA GPU. AMD GPU acceleration is not yet supported. On PCs with AMD graphics, select CPU. The portable build includes the required CUDA libraries (cuBLAS 12). You only need a compatible NVIDIA driver for GPU acceleration. Run a full check under Hardware & GPU and use Repair if files are missing or damaged.",
+        "CPU and NVIDIA GPUs are supported. AMD GPU acceleration is not available. CPU mode needs no NVIDIA files. Full includes cuBLAS. For GPU acceleration in Lite, use a compatible driver and cuBLAS 12.8.4.1. In Settings → Hardware & GPU, YiFuIF checks its own folders, CUDA 12.8 locations, the default Downloads folder and enabled local search folders. Choose Import offline when a match appears, or select the extracted folder, its bin folder or the official ZIP. You can also download and install in the app or get the ZIP directly from NVIDIA. Only files matching the pinned hashes are copied to the app’s GPU folder. Your originals are kept. Allow 830 MB for import or 1.5 GB for online installation.",
         "Optional speech engines",
         "Whisper, SimulStreaming and HF ASR share a CPU extension of about 233 MB, plus model weights. Choose a model and install the extension. Reinstall after upgrading from a preview build. HF requires compatible public safetensors weights."
       ]
@@ -233,7 +233,7 @@ const chapters={
       "title": "Build from source",
       "steps": [
         "Prepare Windows x64",
-        "Install the Rust MSVC toolchain, Visual Studio C++ Build Tools, Windows SDK, WebView2 Runtime and uv. Open PowerShell in the repository root. The first build requires internet access. Packaging downloads and verifies pinned cuBLAS, Deno and EJS files under runtime/bundled. Run tools/package.py --zip to create the full portable ZIP."
+        "Install the Rust MSVC toolchain, Visual Studio C++ Build Tools, Windows SDK, WebView2 Runtime and uv. Open PowerShell in the repository root. The first build requires internet access. Packaging downloads and verifies pinned cuBLAS, Deno and EJS files under runtime/bundled. Run tools/package.py --zip to create the full portable ZIP. Run tools/package.py --lite --zip to build Lite without downloading cuBLAS."
       ]
     },
     {
@@ -241,7 +241,7 @@ const chapters={
       "title": "Software updates",
       "steps": [
         "First installation",
-        "For a fresh install, choose the full-portable ZIP. It includes YouTube tools and CUDA libraries. The other two ZIPs are for older automatic updaters only. They preserve the GPU folder. Use Repair under Hardware & GPU if cuBLAS is missing. For a new installation, extract the Windows x64 portable ZIP to a writable location and run YiFuIF.exe in the YiFuIF folder. Older archives may use a different folder name. You can keep it. To upgrade manually from v0.1.0, quit from the system tray and back up the entire app folder. Extract the ZIP to a temporary location, then merge the contents of the folder containing YiFuIF.exe into your existing app folder. Keep Data, GPU and your downloaded models. Start YiFuIF.exe.",
+        "Choose Full or Lite for a new installation. Both include YouTube tools. Full bundles NVIDIA libraries. Lite lets you import or download them later. The other two archives are for older updaters only. For a new installation, extract the Windows x64 portable ZIP to a writable location and run YiFuIF.exe in the YiFuIF folder. Older archives may use a different folder name. You can keep it. To upgrade manually from v0.1.0, quit from the system tray and back up the entire app folder. Extract the ZIP to a temporary location, then merge the contents of the folder containing YiFuIF.exe into your existing app folder. Keep Data, GPU and your downloaded models. Start YiFuIF.exe.",
         "Check and download",
         "The app checks GitHub at startup and every six hours while running. No sign-in is required. You can turn off automatic checks. Only newer stable releases with a Windows x64 package trigger a notification.",
         "Keep the previous version",
@@ -271,7 +271,7 @@ const chapters={
         "オフラインの言語ペア",
         "日中・日英の双方向と英中に対応します。初回ダウンロード後はオフラインで利用でき、方向ごとに辞書を持てます。日中は OPUS-MT、M2M100、NLLB から選択できます。NLLB は非商用研究に限ります。 用語集は翻訳方向ごとに保存されます。複数の項目をまとめて貼り付けられます。上限は各方向 8 MiB です。",
         "NVIDIA で高速化",
-        "ローカル音声認識は CPU と NVIDIA GPU に対応しています。AMD GPU での高速化には現在対応していません。AMD GPU 搭載機では CPU を選択してください。ポータブル版には必要な CUDA ライブラリ（cuBLAS 12）が含まれます。NVIDIA GPU を使うには対応ドライバーが必要です。「ハードウェアと GPU」で環境を再確認し、ファイルの欠落や破損がある場合に「修復」を選択します。",
+        "CPU と NVIDIA GPU に対応します。AMD GPU による高速化は未対応です。CPU では NVIDIA のファイルは不要です。Full 版は cuBLAS を同梱しています。Lite 版で GPU を使うには、対応ドライバーと cuBLAS 12.8.4.1 が必要です。「設定 → ハードウェアと GPU」でアプリ内、CUDA 12.8 のインストール先、標準のダウンロードフォルダー、有効なローカル検索先を確認します。候補が見つかったら「オフラインで取り込む」を選択します。展開先、bin フォルダー、公式 ZIP を手動で選択することもできます。アプリ内でダウンロードしてインストールするか、NVIDIA から ZIP を取得して取り込めます。ハッシュが一致したファイルだけをアプリの GPU フォルダーにコピーし、元のファイルは保持します。取り込みには約 830 MB、オンラインでのインストールには 1.5 GB の空き容量が必要です。",
         "オプションの認識エンジン",
         "Whisper、SimulStreaming、HF ASR は約 233 MB の CPU 拡張を共有します。モデルは別途取得します。モデルを選んで拡張を導入し、試用版からの更新時は再導入してください。HF は互換性のある公開 safetensors 重みのみ対応です。"
       ]
@@ -357,7 +357,7 @@ const chapters={
       "title": "ソースからビルド",
       "steps": [
         "Windows x64 の準備",
-        "Rust MSVC ツールチェーン、Visual Studio C++ ビルドツール、Windows SDK、WebView2 Runtime、uv をインストールします。ソースのルートで PowerShell を開きます。初回ビルドにはネット接続が必要です。パッケージ作成時に指定バージョンの cuBLAS、Deno、EJS を取得・検証し、runtime/bundled に保存します。tools/package.py --zip でこれらを含むポータブル版を作成できます。"
+        "Rust MSVC ツールチェーン、Visual Studio C++ ビルドツール、Windows SDK、WebView2 Runtime、uv をインストールします。ソースのルートで PowerShell を開きます。初回ビルドにはネット接続が必要です。パッケージ作成時に指定バージョンの cuBLAS、Deno、EJS を取得・検証し、runtime/bundled に保存します。tools/package.py --zip でこれらを含むポータブル版を作成できます。tools/package.py --lite --zip で cuBLAS を取得せずに Lite 版を作成できます。"
       ]
     },
     {
@@ -365,7 +365,7 @@ const chapters={
       "title": "ソフトウェアの更新",
       "steps": [
         "初回インストール",
-        "新規インストールには、YouTube 用ツールと CUDA ライブラリを同梱した full-portable の ZIP を選択してください。他の 2 つは旧版の自動更新専用で、既存の GPU フォルダーは保持されます。cuBLAS が不足している場合は「ハードウェアと GPU」で修復してください。初めて使う場合は、Windows x64 ポータブル版（Portable）の ZIP を書き込み可能な場所に展開し、YiFuIF フォルダーの YiFuIF.exe を起動します。旧版ではフォルダー名が異なる場合がありますが、変更は不要です。v0.1.0 から手動で更新する際は、通知領域からアプリを終了し、元のフォルダー全体をバックアップしてください。ZIP を一時フォルダーに展開し、YiFuIF.exe が入っているフォルダーの中身を元のアプリフォルダーに統合します。Data、GPU、ダウンロード済みのモデルは残し、YiFuIF.exe を起動してください。",
+        "新規インストールでは Full 版または Lite 版を選択してください。両方に YouTube 用ツールが含まれます。NVIDIA ランタイムは Full 版に同梱され、Lite 版では後から導入できます。他の 2 つは旧版の自動更新専用です。初めて使う場合は、Windows x64 ポータブル版（Portable）の ZIP を書き込み可能な場所に展開し、YiFuIF フォルダーの YiFuIF.exe を起動します。旧版ではフォルダー名が異なる場合がありますが、変更は不要です。v0.1.0 から手動で更新する際は、通知領域からアプリを終了し、元のフォルダー全体をバックアップしてください。ZIP を一時フォルダーに展開し、YiFuIF.exe が入っているフォルダーの中身を元のアプリフォルダーに統合します。Data、GPU、ダウンロード済みのモデルは残し、YiFuIF.exe を起動してください。",
         "更新の確認とダウンロード",
         "起動時と起動中は 6 時間ごとに GitHub を確認します。ログインは不要です。自動確認はオフにできます。Windows x64 版の ZIP が付いた新しい正式版があるときに通知します。",
         "旧版を残す",
