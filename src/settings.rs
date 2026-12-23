@@ -86,6 +86,17 @@ pub fn migrate(cfg: &mut Value) {
     if cfg["autoWidth"].is_null() {
         cfg["autoWidth"] = json!(cfg["width"].as_i64().unwrap_or(820) == 820);
     }
+    if cfg["autoBackup"].is_null() {
+        cfg["autoBackup"] = json!(true);
+    }
+    if cfg["backupDir"]
+        .as_str()
+        .is_some_and(|p| crate::journal::inside_app_dir(std::path::Path::new(p)))
+    {
+        if let Some(map) = cfg.as_object_mut() {
+            map.remove("backupDir");
+        }
+    }
 }
 
 // Only the currently selected dictionary crosses the worker boundary. Earlier
@@ -152,9 +163,17 @@ pub fn accept(prev: &Value, raw: &Value) -> Option<Value> {
     for (k, v) in raw.as_object()? {
         let key = k.as_str();
         if KEYS.contains(&key) && v.is_null() {
+            fn norm_gemini(s: &str) -> &str {
+                let t = s.trim().trim_end_matches('/');
+                if t.is_empty() {
+                    "https://generativelanguage.googleapis.com/v1beta"
+                } else {
+                    t
+                }
+            }
             if (key == "geminiKey"
-                && prev["geminiEndpoint"].as_str().unwrap_or("")
-                    != raw["geminiEndpoint"].as_str().unwrap_or(""))
+                && norm_gemini(prev["geminiEndpoint"].as_str().unwrap_or(""))
+                    != norm_gemini(raw["geminiEndpoint"].as_str().unwrap_or("")))
                 || (key == "cqToken" && prev["cqUrl"] != raw["cqUrl"])
                 || (key == "customKey" && prev["endpoint"] != raw["endpoint"])
                 || (key == "speechKey" && prev["speechEndpoint"] != raw["speechEndpoint"])
@@ -167,6 +186,30 @@ pub fn accept(prev: &Value, raw: &Value) -> Option<Value> {
         }
         let valid = match key {
             "uiLanguage" => matches!(v.as_str(), Some("zh" | "en" | "ja")),
+            "cookieBrowser" => matches!(
+                v.as_str(),
+                Some("auto" | "edge" | "chrome" | "firefox" | "brave" | "vivaldi" | "opera" | "chromium")
+            ),
+            "endpointPresets" => v.as_array().is_some_and(|items| {
+                items.len() <= 24
+                    && items.iter().all(|item| {
+                        item.is_object()
+                            && item["name"].as_str().is_some_and(|s| {
+                                !s.trim().is_empty()
+                                    && s.len() <= 64
+                                    && !s.chars().any(char::is_control)
+                            })
+                            && item["url"].as_str().is_some_and(|s| {
+                                !s.trim().is_empty()
+                                    && s.len() <= 2048
+                                    && !s.chars().any(char::is_control)
+                            })
+                            && matches!(
+                                item["kind"].as_str(),
+                                Some("custom" | "speech" | "gemini")
+                            )
+                    })
+            }),
             "accelerator" => matches!(v.as_str(), Some("auto" | "cpu" | "cuda")),
             "systemDevice" | "micDevice" => v.as_str().is_some_and(|v| {
                 v.is_empty() || (v.len() == 64 && v.bytes().all(|b| b.is_ascii_hexdigit()))
@@ -321,6 +364,12 @@ mod tests {
         assert_eq!(next["geminiKey"], "");
         assert_eq!(next["telegramToken"], "test");
         assert_eq!(next["chatId"], "123");
+        // Switching between empty and the official Google AI Studio default keeps geminiKey.
+        let official = json!({"geminiKey":"private","geminiEndpoint":""});
+        let mut official_masked = public(&official);
+        official_masked["geminiEndpoint"] = json!("https://generativelanguage.googleapis.com/v1beta");
+        let kept = accept(&official, &official_masked).unwrap();
+        assert_eq!(kept["geminiKey"], "private");
     }
     #[test]
     fn credentials_are_write_only() {
@@ -431,5 +480,26 @@ mod tests {
         ] {
             assert!(accept(&json!({}), &bad).is_none())
         }
+    }
+    #[test]
+    fn cookie_browser_and_endpoint_presets() {
+        let cfg = accept(
+            &json!({}),
+            &json!({
+                "cookieBrowser": "firefox",
+                "endpointPresets": [
+                    {"name": "DeepSeek", "url": "https://api.deepseek.com/v1", "kind": "custom"}
+                ]
+            }),
+        )
+        .unwrap();
+        assert_eq!(cfg["cookieBrowser"], "firefox");
+        assert_eq!(cfg["endpointPresets"].as_array().unwrap().len(), 1);
+        assert!(accept(&json!({}), &json!({"cookieBrowser": "unknown"})).is_none());
+        assert!(accept(
+            &json!({}),
+            &json!({"endpointPresets": [{"name": "", "url": "https://a.test", "kind": "custom"}]})
+        )
+        .is_none());
     }
 }

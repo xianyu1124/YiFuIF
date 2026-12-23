@@ -72,6 +72,36 @@ class Glossary:
         hits=dict((m[0],v) for m,v in self.matches(text))
         return '\nUse these exact translations for matching terms: '+json.dumps(hits,ensure_ascii=False) if hits else ''
 
+    def replace_output(self,text):
+        """Replace matching terms in translated output without double-expanding self-containing targets."""
+        if not self.words or not text:
+            return text
+        low=text.lower()
+        out=[]
+        last=0
+        for m,value in self.matches(text):
+            vlow=value.lower()
+            ml=m.literal.lower()
+            already=False
+            if ml in vlow:
+                pos=vlow.find(ml)
+                while pos!=-1:
+                    start=m.start()-pos
+                    end=start+len(value)
+                    if start>=0 and end<=len(low) and low[start:end]==vlow:
+                        already=True
+                        break
+                    pos=vlow.find(ml,pos+1)
+            if already:
+                continue
+            out.append(text[last:m.start()])
+            out.append(value)
+            last=m.end()
+        if not out:
+            return text
+        out.append(text[last:])
+        return ''.join(out)
+
     def apply(self,text,translate=None,target='zh'):
         if not self.words:
             return translate(text) if translate else text

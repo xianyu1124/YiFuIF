@@ -96,7 +96,96 @@ def membership(cfg,addr):
     return io.StringIO(cfg.pop('ytSession'))
 
 
+def classify_http_400(raw_err):
+    """Classify HTTP 400 via strict allowlisted codes/patterns. Never echo raw bodies."""
+    tags = []
+    try:
+        data = json.loads(raw_err.decode('utf-8', 'ignore'))
+    except ValueError:
+        data = None
+    err = data.get('error') if isinstance(data, dict) else None
+    if isinstance(err, dict):
+        for field in ('status', 'type', 'code'):
+            val = err.get(field)
+            if isinstance(val, str) and re.fullmatch(r'[A-Za-z0-9_.-]{1,64}', val):
+                tags.append(val)
+        details = err.get('details')
+        if isinstance(details, list):
+            for item in details[:8]:
+                if isinstance(item, dict):
+                    reason = item.get('reason')
+                    if isinstance(reason, str) and re.fullmatch(r'[A-Za-z0-9_.-]{1,64}', reason):
+                        tags.append(reason)
+                    violations = item.get('fieldViolations')
+                    if isinstance(violations, list):
+                        for v in violations[:4]:
+                            field_name = v.get('field') if isinstance(v, dict) else None
+                            if isinstance(field_name, str) and re.fullmatch(r'[A-Za-z0-9_.\[\]-]{1,64}', field_name):
+                                tags.append('field:' + field_name)
+    low = raw_err.lower()
+    tag_set = {t.upper() for t in tags}
+
+    if 'API_KEY_EXPIRED' in tag_set or b'api key expired' in low:
+        return 401, '密钥已过期，请在服务商后台重新生成密钥', None, True, tags
+    if ('API_KEY_INVALID' in tag_set or b'api_key_invalid' in low
+            or b'api key not valid' in low or b'invalid api key' in low
+            or b'incorrect api key' in low):
+        return 401, '密钥无效，请检查引擎设置', None, True, tags
+    if ('API_KEY_SERVICE_BLOCKED' in tag_set or 'SERVICE_DISABLED' in tag_set
+            or any(t.startswith('API_KEY_') and t.endswith('_BLOCKED') for t in tag_set)
+            or b'api_key_service_blocked' in low or b'service_disabled' in low
+            or b'has not been used in project' in low):
+        return 403, '当前密钥未启用对应 API 或存在来源限制，请检查服务商控制台设置', None, True, tags
+    if (b'user location is not supported' in low or b'location is not supported' in low
+            or b'region is not supported' in low or b'not available in your country' in low):
+        return 400, '当前网络地区不支持该服务，请切换代理节点（如美国、日本或新加坡）', None, True, tags
+    if ('BILLING_DISABLED' in tag_set or b'free tier is not available' in low
+            or b'billing is not enabled' in low or b'billing account' in low
+            or ('FAILED_PRECONDITION' in tag_set and b'billing' in low)):
+        return 400, '当前地区或账号需在服务商后台启用结算，或切换可用代理节点', None, True, tags
+
+    unsupported_param = None
+    if (b'developer instruction' in low or b'system_instruction' in low
+            or b'systeminstruction' in low):
+        unsupported_param = 'system_instruction'
+    elif (b'system role' in low or b'role "system"' in low or b"role 'system'" in low
+            or b'system message' in low or b'messages[0].role' in low):
+        unsupported_param = 'system'
+    elif (b'responsemimetype' in low or b'response_mime_type' in low
+            or b'response_format' in low or b'json mode' in low):
+        unsupported_param = 'responsemimetype'
+    else:
+        for candidate in (
+            b'reasoning_effort', b'verbosity', b'service_tier',
+            b'prompt_cache_key', b'top_p', b'top_k', b'topk', b'topp',
+            b'temperature', b'enable_thinking', b'thinking_budget',
+            b'thinking_level', b'max_tokens', b'max_output_tokens',
+        ):
+            if candidate in low:
+                unsupported_param = candidate.decode('ascii')
+                break
+    if unsupported_param:
+        return 400, '模型不支持当前参数，请尝试关闭高级参数', unsupported_param, False, tags
+
+    if (b'response modalit' in low or b'requested modalit' in low
+            or b'does not support text' in low or b'only supports audio' in low
+            or b'only supports image' in low):
+        return 400, '所选模型不支持纯文本翻译（可能为图像或语音模型），请更换文本模型', None, True, tags
+    if (b'model not found' in low or b'is not found for api version' in low
+            or b'not supported for generatecontent' in low or b'invalid model' in low):
+        return 400, '当前模型不可用或名称有误，请重新获取模型列表并更换模型', None, True, tags
+    if b'exceeds the maximum' in low or b'token count' in low or b'context length' in low:
+        return 400, '输入内容超出模型上下文长度限制，请减小上下文句数', None, True, tags
+    if 'FAILED_PRECONDITION' in tag_set:
+        return 400, '服务前置条件未满足（HTTP 400），请检查账号地区、代理节点或结算状态', None, True, tags
+    if (b'unknown name' in low or b'generationconfig' in low
+            or b'generation_config' in low or b'invalid json payload' in low):
+        return 400, '模型不支持当前参数，请尝试关闭高级参数', 'unknown', False, tags
+    return 400, '接口拒绝了请求（HTTP 400），请检查密钥、模型名称、接口地址或代理地区', None, False, tags
+
+
 def request(url, headers, body, *, timeout=20, insecure=False):
+    headers = dict(headers)
     if body is not None and not isinstance(body, bytes):
         body = json.dumps(body).encode()
         headers['Content-Type'] = 'application/json'
@@ -117,18 +206,26 @@ def request(url, headers, body, *, timeout=20, insecure=False):
         error = TemporaryError if exc.code in (408,429,500,502,503,504) else UserError
         # Fail over only when the service rejects the credential or its quota.
         # Never relay the error body (it may contain a submitted credential).
-        invalid = False
+        status = exc.code
+        unsupported_param = None
+        hard_400 = False
+        message = {
+            400: '接口拒绝了请求（HTTP 400），请检查密钥、模型名称、接口地址或代理地区',
+            401: '密钥无效，请检查引擎设置', 403: '服务拒绝访问，请检查权限',
+            404: '未找到模型或接口，请检查引擎设置', 429: '请求过多或额度不足'
+        }.get(exc.code, f'服务请求失败（HTTP {exc.code}）')
         if exc.code == 400 and exc.fp is not None:
             try:
-                invalid = b'API_KEY_INVALID' in exc.read(16384)
+                raw_err = exc.read(16384)
+                status, message, unsupported_param, hard_400, tags = classify_http_400(raw_err)
+                if tags:
+                    emit('diagnostic', text='HTTP 400 · ' + ' / '.join(dict.fromkeys(tags[:4])))
             except OSError:
                 pass
-        problem = error({
-            400:'模型不支持当前参数，请尝试关闭高级参数',
-            401: '密钥无效，请检查引擎设置', 403: '服务拒绝访问，请检查权限',
-            404: '未找到模型或接口，请检查引擎设置', 429:'请求过多或额度不足'
-        }.get(exc.code, f'服务请求失败（HTTP {exc.code}）'))
-        problem.status = 401 if invalid else exc.code
+        problem = error(message)
+        problem.status = status
+        problem.unsupported_param = unsupported_param
+        problem.hard_400 = hard_400
         raise problem from None
     except OSError:
         raise TemporaryError('连接服务失败，请检查地址和网络') from None
@@ -137,7 +234,7 @@ def request(url, headers, body, *, timeout=20, insecure=False):
 
 
 
-def endpoint(value):
+def endpoint(value, service=''):
     base = (value or '').strip().rstrip('/')
     try:
         u = urllib.parse.urlsplit(base)
@@ -147,7 +244,17 @@ def endpoint(value):
             raise ValueError
     except ValueError:
         raise UserError('兼容接口须为 HTTPS 或本机 HTTP 地址，不能包含凭据或查询参数') from None
-    return base
+    if service in ('custom', 'speech'):
+        base = re.sub(
+            r'/(?:chat/completions|completions|responses|audio/transcriptions|audio/translations|models)$',
+            '', base, flags=re.I)
+    elif service == 'gemini':
+        base = re.sub(r'/openai(?:/(?:chat/completions|completions|responses|models))?$', '', base, flags=re.I)
+        base = re.sub(r'/models(?:/[^/]+(?::[a-zA-Z]+)?)?$', '', base, flags=re.I)
+        parsed = urllib.parse.urlsplit(base)
+        if parsed.hostname == 'generativelanguage.googleapis.com' and parsed.path in ('', '/'):
+            base = base.rstrip('/') + '/v1beta'
+    return base.rstrip('/')
 
 
 def connection(cfg, provider):
@@ -170,10 +277,10 @@ def connection(cfg, provider):
     if not key and provider in ('gpt','gemini','asr'):
         raise UserError('请先填写当前服务的密钥')
     if provider == 'gemini':
-        return endpoint(cfg.get('geminiEndpoint') or 'https://generativelanguage.googleapis.com/v1beta'), {'x-goog-api-key':key}
+        return endpoint(cfg.get('geminiEndpoint') or 'https://generativelanguage.googleapis.com/v1beta', 'gemini'), {'x-goog-api-key':key}
     base = 'https://api.openai.com/v1'
     if provider in ('custom','speech'):
-        base = endpoint(cfg.get('endpoint' if provider=='custom' else 'speechEndpoint'))
+        base = endpoint(cfg.get('endpoint' if provider=='custom' else 'speechEndpoint'), provider)
     return base, {'Authorization':'Bearer '+key} if key else {}
 
 
@@ -228,7 +335,15 @@ def list_models(cfg, provider):
         remaining=deadline-time.monotonic()
         if remaining<=0:
             raise UserError('获取模型列表超时')
-        return request(url,auth,None,timeout=remaining,**({'insecure':True} if cfg.get('insecureTls') else {}))
+        opts={'insecure':True} if cfg.get('insecureTls') else {}
+        try:
+            return request(url,auth,None,timeout=remaining,**opts)
+        except UserError as exc:
+            if provider == 'gemini' and getattr(exc, 'status', None) == 400 and not getattr(exc, 'hard_400', False):
+                remaining=deadline-time.monotonic()
+                if remaining>0:
+                    return request(base + '/models', auth, None, timeout=remaining, **opts)
+            raise
     reply=KeyPool(cfg,provider).call(fetch)
     names = set()
     for row in reply.get('models' if provider=='gemini' else 'data', []):
@@ -247,6 +362,8 @@ def list_models(cfg, provider):
         if provider=='asr' and not re.search('whisper|transcrib',name,re.I):
             continue
         if provider=='gpt' and re.search('whisper|transcrib|tts|embed|image|realtime|moderation|dall-e',name,re.I):
+            continue
+        if provider=='gemini' and re.search('imagen|veo|tts|image|audio|embed|aqa|robotics|computer-use|live',name,re.I):
             continue
         names.add(name.strip())
     if not names:
@@ -291,6 +408,7 @@ class Online:
         self.glossary = Glossary(cfg)
         self.retry = cfg.get('retry',False)
         self.use_json = cfg.get('jsonResult',False)
+        self.merge_system = self.service == 'gemini' and self.model.lower().removeprefix('models/').startswith('gemma-')
         self.params = {} if self.service=='gemini' else advanced.extra_params(cfg)
         for key in ('temperature','topP','topK'):
             if key=='topK' and self.service!='gemini':
@@ -304,6 +422,39 @@ class Online:
         self.prompts = translator(model=self.model, prompt=instruction,
             history_size=cfg.get('historySize',2), use_json_result=self.use_json,
             timeout=self.timeout, retry_if_translation_fails=False)
+
+    def _downgrade(self, hint):
+        if hint in ('system', 'system_instruction', 'systeminstruction') and not self.merge_system:
+            self.merge_system = True
+            emit('diagnostic', text='模型不支持系统指令，已自动合并提示词重试')
+            return 'system'
+        if hint in ('response_format', 'responsemimetype') and self.use_json:
+            self.use_json = False
+            self.prompts.use_json_result = False
+            emit('diagnostic', text='模型不支持 JSON 输出，已自动关闭并重试')
+            return 'json'
+        if hint and self.params:
+            aliases = {'topp': 'topP', 'top_p': 'topP', 'topk': 'topK', 'top_k': 'topK'}
+            keys = [k for k in (hint, aliases.get(hint, '')) if k in self.params]
+            if keys:
+                for k in keys:
+                    self.params.pop(k, None)
+                emit('diagnostic', text=f'模型不支持参数 {keys[0]}，已自动忽略并重试')
+                return 'param'
+        if self.params:
+            self.params.clear()
+            emit('diagnostic', text='模型不支持部分高级参数，已自动改用默认参数重试')
+            return 'param'
+        if self.use_json:
+            self.use_json = False
+            self.prompts.use_json_result = False
+            emit('diagnostic', text='模型不支持 JSON 输出，已自动关闭并重试')
+            return 'json'
+        if not self.merge_system:
+            self.merge_system = True
+            emit('diagnostic', text='模型不支持系统指令，已自动合并提示词重试')
+            return 'system'
+        return None
 
     def translate(self, task):
         self.prompts._prepare_context(task)
@@ -329,32 +480,50 @@ class Online:
         return self.pool.call(lambda headers:self._send(system,user,headers))
 
     def _send(self,system,user,headers):
-        remaining=self.deadline-time.monotonic()
-        if remaining<=0:
-            raise UserError('本句翻译超时')
-        args={'timeout':max(.01,remaining)}
-        if self.cfg.get('insecureTls'):
-            args['insecure']=True
-        if self.cfg.get('debugMode'):
-            emit('debugPrompt',text=(system+'\n'+user)[:8192])
-        if self.service == 'gemini':
-            model = urllib.parse.quote(self.model.removeprefix('models/'), safe='')
-            body = {'system_instruction':{'parts':[{'text':system}]},
-                    'contents':[{'role':'user','parts':[{'text':user}]}]}
-            params = self.params.copy()
-            if self.use_json:
-                params['responseMimeType'] = 'application/json'
-            if params:
-                body['generationConfig'] = params
-            response = request(f'{self.endpoint}/models/{model}:generateContent', headers,body,**args)
-            text = response['candidates'][0]['content']['parts'][-1]['text']
-        else:
-            body = {'model':self.model, 'messages':[{'role':'system','content':system},
-                    {'role':'user','content':user}], **self.params}
-            if self.use_json:
-                body['response_format'] = {'type':'json_object'}
-            output = request(self.endpoint+'/chat/completions', headers,body,**args)
-            text = output['choices'][0]['message']['content']
+        for _ in range(4):
+            remaining=self.deadline-time.monotonic()
+            if remaining<=0:
+                raise UserError('本句翻译超时')
+            args={'timeout':max(.01,remaining)}
+            if self.cfg.get('insecureTls'):
+                args['insecure']=True
+            if self.cfg.get('debugMode'):
+                emit('debugPrompt',text=(system+'\n'+user)[:8192])
+            try:
+                if self.service == 'gemini':
+                    model = urllib.parse.quote(self.model.removeprefix('models/'), safe='')
+                    if self.merge_system:
+                        body = {'contents':[{'role':'user','parts':[{'text':system+'\n\n'+user}]}]}
+                    else:
+                        body = {'system_instruction':{'parts':[{'text':system}]},
+                                'contents':[{'role':'user','parts':[{'text':user}]}]}
+                    params = self.params.copy()
+                    if self.use_json:
+                        params['responseMimeType'] = 'application/json'
+                    if params:
+                        body['generationConfig'] = params
+                    response = request(f'{self.endpoint}/models/{model}:generateContent', headers,body,**args)
+                    parts = response['candidates'][0]['content']['parts']
+                    text = next((p['text'] for p in reversed(parts)
+                                 if isinstance(p, dict) and isinstance(p.get('text'), str) and not p.get('thought')),
+                                parts[-1]['text'])
+                else:
+                    messages = ([{'role':'user','content':system+'\n\n'+user}] if self.merge_system else
+                                [{'role':'system','content':system},{'role':'user','content':user}])
+                    body = {'model':self.model, 'messages':messages, **self.params}
+                    if self.use_json:
+                        body['response_format'] = {'type':'json_object'}
+                    output = request(self.endpoint+'/chat/completions', headers,body,**args)
+                    text = output['choices'][0]['message']['content']
+                break
+            except UserError as exc:
+                if getattr(exc, 'status', None) != 400 or getattr(exc, 'hard_400', False):
+                    raise
+                action = self._downgrade(getattr(exc, 'unsupported_param', None))
+                if not action:
+                    raise
+                if action == 'json':
+                    system = system.replace('\nOutput the answer in json format, key is translation.', '')
         if self.cfg.get('debugMode'):
             usage=response.get('usageMetadata',{}) if self.service=='gemini' else output.get('usage',{})
             if isinstance(usage,dict):
@@ -776,8 +945,144 @@ def transfer_progress(key, received, total):
          received=received,total=total)
 
 
+BROWSER_ORDER = ('edge', 'chrome', 'firefox', 'brave', 'vivaldi', 'opera', 'chromium')
+BROWSER_LABELS = {
+    'edge': 'Edge', 'chrome': 'Chrome', 'firefox': 'Firefox',
+    'brave': 'Brave', 'vivaldi': 'Vivaldi', 'opera': 'Opera', 'chromium': 'Chromium',
+}
+YT_AUTH_COOKIES = {
+    'SID', 'HSID', 'SSID', 'APISID', 'SAPISID',
+    '__Secure-1PSID', '__Secure-3PSID', '__Secure-1PAPISID', '__Secure-3PAPISID', 'LOGIN_INFO',
+}
+
+
+def cookie_scope(url):
+    text = (url or '').strip()
+    if not text:
+        return 'youtube.com'
+    if '\\' in text or '"' in text or any(c.isspace() or ord(c) < 32 for c in text):
+        raise UserError('请先填写有效的 HTTPS 直播链接')
+    parts = urllib.parse.urlsplit(text)
+    host = (parts.hostname or '').lower()
+    if parts.scheme != 'https' or not host or '.' not in host or '@' in parts.netloc:
+        raise UserError('请先填写有效的 HTTPS 直播链接')
+    if host == 'youtu.be' or host == 'youtube.com' or host.endswith('.youtube.com'):
+        return 'youtube.com'
+    return host
+
+
+def format_netscape_cookies(jar, host, now=None):
+    at = int(time.time() if now is None else now)
+    rows = []
+    names = set()
+    for c in jar:
+        raw_domain = (getattr(c, 'domain', '') or '').strip().lower()
+        path = (getattr(c, 'path', '') or '/').strip()
+        name = getattr(c, 'name', '') or ''
+        value = getattr(c, 'value', '') or ''
+        if not raw_domain or not name or not value or not path.startswith('/'):
+            continue
+        if any(ord(ch) < 32 or ord(ch) == 127 for ch in (raw_domain + path + name + value)):
+            continue
+        if not all(ch.isalnum() or ch in '-.' for ch in raw_domain):
+            continue
+        if host == 'youtube.com':
+            if not (raw_domain == 'youtube.com' or raw_domain.endswith('.youtube.com')):
+                continue
+            out_domain = raw_domain
+            sub = 'TRUE' if raw_domain.startswith('.') else 'FALSE'
+        else:
+            if raw_domain.lstrip('.') != host:
+                continue
+            out_domain = host
+            sub = 'FALSE'
+        exp = 0 if c.expires is None else int(c.expires)
+        if exp > 0 and exp <= at:
+            continue
+        rows.append(f'{out_domain}\t{sub}\t{path}\tTRUE\t{exp}\t{name}\t{value}\n')
+        names.add(name)
+    if not rows:
+        return '', 0, names
+    return '# Netscape HTTP Cookie File\n' + ''.join(rows), len(rows), names
+
+
+def extract_browser_cookies(cfg):
+    from yt_dlp.cookies import extract_cookies_from_browser
+    browser = (cfg.get('browser') or 'auto').strip().lower()
+    if browser != 'auto' and browser not in BROWSER_ORDER:
+        raise UserError('不支持所选浏览器，请选择 Edge、Chrome 或 Firefox')
+    host = cookie_scope(cfg.get('url') if cfg.get('forLink') else '')
+    targets = BROWSER_ORDER if browser == 'auto' else (browser,)
+    locked = []
+    encrypted = []
+    logged_out = []
+
+    class QuietLogger:
+        def __init__(self):
+            self.saw_decrypt_fail = False
+        def debug(self, msg):
+            if 'could not be decrypted' in str(msg).lower() or 'v20' in str(msg).lower():
+                self.saw_decrypt_fail = True
+        def info(self, msg):
+            self.debug(msg)
+        def warning(self, msg, **_):
+            self.debug(msg)
+        def error(self, msg):
+            self.debug(msg)
+
+    for name in targets:
+        progress(f'正在采集 {BROWSER_LABELS[name]} Cookie…')
+        logger = QuietLogger()
+        try:
+            jar = extract_cookies_from_browser(name, logger=logger)
+        except PermissionError:
+            locked.append(BROWSER_LABELS[name])
+            continue
+        except (FileNotFoundError, OSError, ValueError):
+            continue
+        except Exception as exc:
+            msg = str(exc).lower()
+            if 'permission' in msg or 'could not copy' in msg or 'being used' in msg:
+                locked.append(BROWSER_LABELS[name])
+            elif 'decrypt' in msg or 'dpapi' in msg or 'v20' in msg or 'key' in msg:
+                encrypted.append(BROWSER_LABELS[name])
+            continue
+        body, count, names = format_netscape_cookies(jar, host)
+        if count:
+            if host == 'youtube.com' and not (names & YT_AUTH_COOKIES):
+                logged_out.append(BROWSER_LABELS[name])
+                continue
+            return {
+                'browser': BROWSER_LABELS[name],
+                'host': host,
+                'count': count,
+                'body': body,
+            }
+        if logger.saw_decrypt_fail:
+            encrypted.append(BROWSER_LABELS[name])
+
+    if locked:
+        raise UserError('浏览器正在运行导致 Cookie 数据库被占用，请先完全关闭对应浏览器后重试，或改用 Firefox / 手动导入')
+    if encrypted:
+        raise UserError('该浏览器启用了应用绑定加密，暂无法直接读取 Cookie，请尝试 Firefox 或手动导入 Cookie 文件')
+    if logged_out:
+        raise UserError('检测到浏览器但尚未登录 YouTube，请先在浏览器登录账号后重试')
+    raise UserError('未在浏览器中找到目标网站的可用会话，请确认已登录或手动导入 Cookie 文件')
+
+
 def model_task(cfg):
     provider = cfg['_task']
+    if provider == 'browserCookies':
+        result = extract_browser_cookies(cfg)
+        emit(
+            'done',
+            text=f"已从 {result['browser']} 自动采集 {result['host']} 会话",
+            sessionBody=result['body'],
+            browser=result['browser'],
+            cookieHost=result['host'],
+            cookieCount=result['count'],
+        )
+        return
     if provider.startswith('stream') or provider == 'formats':
         import stream_tools
         if provider == 'formats':
@@ -1167,7 +1472,7 @@ def run(cfg):
         warning=''
         if online:
             try:
-                task.translation = glossary.apply(online.translate(task))
+                task.translation = glossary.replace_output(online.translate(task))
                 if not isinstance(task.translation,str) or len(task.translation)>8192:
                     raise UserError('翻译服务返回的字幕过长')
             except UserError as exc:
@@ -1257,13 +1562,13 @@ def run(cfg):
         if cfg.get('asrContext'):
             previous = task.transcript[-240:]
         if pack:
-            task.translation = glossary.apply(task.transcript,pack,cfg['to'])
+            task.translation = glossary.replace_output(glossary.apply(task.transcript,pack,cfg['to']))
         elif offline:
             direct=pair or direct_pack(cfg,spoken)
             if direct:
-                task.translation=translate(direct,task.transcript)
+                task.translation=glossary.replace_output(translate(direct,task.transcript))
             elif spoken==cfg['to']:
-                task.translation=task.transcript
+                task.translation=glossary.replace_output(task.transcript)
             elif cfg['to']=='ja' or (spoken=='ja' and cfg['to']=='zh'):
                 raise UserError('当前语言方向没有离线翻译模型')
             else:
@@ -1274,7 +1579,7 @@ def run(cfg):
                 transcriber,english,_=recognize(cfg,transcriber,task.audio,language=spoken,task='translate',
                                                  beam_size=beam,temperature=0,without_timestamps=True)
                 english=single_line(english)
-                task.translation=translate('en-zh',english) if cfg['to']=='zh' else glossary.apply(english)
+                task.translation=glossary.replace_output(translate('en-zh',english) if cfg['to']=='zh' else english)
         if transcriber:
             transcriber.release_segment()
         if network_pool:

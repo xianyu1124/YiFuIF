@@ -9,7 +9,7 @@
 <p align="center">配信や講義を見ながら、原文と訳文を上下に並べて読めます。必要なモデルをダウンロードすれば、オフラインでも使えます。</p>
 
 <p align="center">
-  <a href="https://github.com/xianyu1124/YiFuIF/releases/download/v0.3.1/YiFuIF-0.3.1-full-portable-windows-x64.zip"><img src="docs/assets/readme/download-ja.svg" width="140" alt="ダウンロード"></a>
+  <a href="https://github.com/xianyu1124/YiFuIF/releases/download/v0.3.3/YiFuIF-0.3.3-full-portable-windows-x64.zip"><img src="docs/assets/readme/download-ja.svg" width="140" alt="ダウンロード"></a>
   <a href="GUIDE.ja.md"><img src="docs/assets/readme/guide-ja.svg" width="140" alt="使い方"></a>
   <a href="GUIDE.ja.md#build"><img src="docs/assets/readme/build-ja.svg" width="140" alt="ビルド"></a>
   <a href="GUIDE.ja.md#help"><img src="docs/assets/readme/help-ja.svg" width="140" alt="よくある質問"></a>
@@ -17,9 +17,9 @@
 
 <p align="center"><a href="GUIDE.ja.md#captions"><img src="docs/assets/cover-ja.png" alt="英語と日本語の字幕サンプル。字幕スタイルを開く" width="886"></a></p>
 
-<p align="center"><strong>Windows x64</strong>　 ·　 v0.3.1</p>
+<p align="center"><strong>Windows x64</strong>　 ·　 v0.3.3</p>
 
-<p align="center"><a href="https://github.com/xianyu1124/YiFuIF/releases/download/v0.3.1/YiFuIF-0.3.1-full-portable-windows-x64.zip"><strong>Full 版 · NVIDIA ランタイム同梱</strong></a>　 ·　 <a href="https://github.com/xianyu1124/YiFuIF/releases/download/v0.3.1/YiFuIF-0.3.1-lite-portable-windows-x64.zip"><strong>Lite 版 · NVIDIA ランタイムなし</strong></a></p>
+<p align="center"><a href="https://github.com/xianyu1124/YiFuIF/releases/download/v0.3.3/YiFuIF-0.3.3-full-portable-windows-x64.zip"><strong>Full 版 · NVIDIA ランタイム同梱</strong></a>　 ·　 <a href="https://github.com/xianyu1124/YiFuIF/releases/download/v0.3.3/YiFuIF-0.3.3-lite-portable-windows-x64.zip"><strong>Lite 版 · NVIDIA ランタイムなし</strong></a></p>
 
 <p align="center">両エディションとも YouTube 用ツールを同梱し、CPU と NVIDIA GPU に対応します。AMD GPU による高速化には現在対応していません。</p>
 
@@ -44,14 +44,13 @@
 
 日本語と中国語、日本語と英語は、どちらの方向にもオフラインで直接翻訳できます。英語から中国語への翻訳にも対応しています。用語集は翻訳方向ごとに保存されます。日中翻訳では OPUS-MT、M2M100、NLLB を選べます。NLLB は非商用の研究目的に限り利用できます。
 
-## <img src="docs/assets/readme/spark.svg" width="32" align="absmiddle" alt=""> **主な変更点 · v0.3.1**
+## <img src="docs/assets/readme/spark.svg" width="32" align="absmiddle" alt=""> **主な変更点 · v0.3.3**
 
-- 既存モデルを優先します。一般的なキャッシュに加え、読み取り専用の検索先を指定できます。認識・翻訳モデルと拡張パッケージを検証して再利用し、不足分は必要に応じて取得します。
-- ログイン済みブラウザーの再生音声から直接字幕を生成できます。Cookie の書き出しは不要です。手動インポートは引き続き利用でき、ブラウザーの認証情報は読み取りません。
-- Full Portable に yt-dlp、FFmpeg、Deno、EJS、cuBLAS 12 を同梱しました。yt-dlp の個別更新と修復に対応します。CPU と NVIDIA GPU が利用可能です。AMD GPU での高速化には現在対応していません。
-- オンラインモデルの取得後に選択欄が重複する問題を修正しました。選択済みのモデルや手入力の ID を保持し、重複候補や変更前のキー・接続先の結果を除外します。
-- 遅延値を字幕の先頭行に揃え、「合計」の表示を削除しました。
-- YouTube 用ツールを残し、NVIDIA ランタイムを同梱しない Lite 版を追加しました。ローカルの cuBLAS を優先して検索し、フォルダーや公式 ZIP からの取り込み、必要に応じたダウンロードに対応します。
+- ベース URL 管理とパラメーター自動互換：よく使うサービスのプリセット・独自 URL 管理と末尾パス自動整形を追加。非対応パラメーターの HTTP 400 を自動フォールバックし、Google AI Studio のキー無効・地域制限・システム指示非対応を的確に判別します。
+- 字幕ウィンドウと右クリックメニューを刷新：10 秒無出力で全体の不透明度を 60% に下げ、30 秒で自動非表示・新規出力で再表示します。トレイと字幕の右クリックメニューを主画面統一の 2 倍スーパーサンプリング描画へ刷新し、残像を解消しました。
+- サイトログインと配信設定の最適化：ログイン済みブラウザーから Cookie を自動取得して暗号化保存し、通知音を拾わず配信 URL から直接字幕化できます。yt-dlp と YouTube コンポーネントのカードも統合し、見やすく整理しました。
+- モデル管理・外部バックアップ・更新画面を改善：モデル一覧は既定で 3 件に折りたたみ、評価と説明を高視認性の「?」ポップオーバーへ集約。アプリ外ディレクトリへの自動バックアップと更新前の自動スナップショットを既定で有効化し、更新・ロールバック画面をコンパクト化しました。
+- エラー通知と用語集の強化：赤字エラー通知に手動クローズと 10 秒自動消去を追加。オンライン・オフラインの両方で原文を変えずに訳文の後置置換に対応し、自己包含の重複展開を防止します。
 
 <p align="center">
   <a href="CHANGELOG.ja.md"><img src="docs/assets/readme/changes-ja.svg" width="140" alt="更新履歴"></a>

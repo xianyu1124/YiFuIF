@@ -22,6 +22,7 @@ pub struct State {
     previous: Value,
     pruning: bool,
     maintenance: Option<Instant>,
+    auto_check: bool,
 }
 
 fn execute(config: Value, bus: &Bus) -> io::Result<Value> {
@@ -61,7 +62,20 @@ fn execute(config: Value, bus: &Bus) -> io::Result<Value> {
     Ok(result)
 }
 
-fn prepare(config: Value, bus: &Bus) -> Value {
+fn prepare(mut config: Value, bus: &Bus) -> Value {
+    if !config["snapshot"].is_string() {
+        bus.send(EVENT, json!({"phase":"backup"}));
+        let backup_cfg = config
+            .as_object_mut()
+            .and_then(|m| m.remove("_backupCfg"))
+            .unwrap_or_else(|| json!({}));
+        match journal::backup_before_update(&backup_cfg, VERSION) {
+            Ok(dest) => {
+                journal::log("INFO", &format!("更新前已自动备份至 {}", dest.display()));
+            }
+            Err(_) => return json!({"state":"backupFailed"}),
+        }
+    }
     let preparing = match installer::begin(config["snapshot"].is_string()) {
         Ok(guard) => guard,
         Err(e) if e.kind() == io::ErrorKind::InvalidData => return json!({"state":"noBackup"}),
@@ -138,6 +152,7 @@ impl State {
     }
     fn view(&self) -> Value {
         json!({"kind":"updates","current":VERSION,"auto":self.prefs["auto"]!=false,
+            "autoInstall":self.prefs["autoInstall"]!=false,
             "result":self.result,"previous":self.previous,"retentionDays":retention(&self.prefs),
             "dismissed":self.prefs["seen"],"busy":self.busy,"progress":self.phase})
     }
@@ -201,6 +216,7 @@ impl App {
                 "invalid"
                     | "signature"
                     | "noBackup"
+                    | "backupFailed"
                     | "recoveryPending"
                     | "offline"
                     | "storage"
@@ -212,6 +228,7 @@ impl App {
         ) {
             self.log("WARN", &format!("更新未完成 · {}", result["state"]));
         }
+        let auto_checked = std::mem::take(&mut self.updates.auto_check);
         let outcome = match result["state"].as_str() {
             Some("installed") => Some(("INFO", "更新成功，软件已重新启动")),
             Some("reverted") => Some(("INFO", "手动回滚完成，软件已重新启动")),
@@ -227,6 +244,16 @@ impl App {
         if let Some((level, message)) = outcome {
             self.log(level, message);
             self.post(json!({"kind":"updateOutcome"}))
+        } else if auto_checked
+            && self.updates.result["state"] == "available"
+            && self.updates.prefs["auto"] != false
+            && self.updates.prefs["autoInstall"] != false
+            && !self.update_blocked()
+            && !self.updates.pruning
+            && !installer::overlaps_user_data(&self.cfg)
+        {
+            self.log("INFO", "检测到新版本，自动备份并开始自动更新");
+            self.update_action(&json!({"action":"install"}));
         }
     }
     pub fn update_on_ready(&mut self) {
@@ -283,6 +310,7 @@ impl App {
                 .checked
                 .is_none_or(|when| when.elapsed() >= Duration::from_secs(6 * 3600))
         {
+            self.updates.auto_check = true;
             self.update_action(&json!({"action":"check"}));
         }
     }
@@ -363,6 +391,11 @@ impl App {
                         return;
                     }
                     config["install"] = json!(true);
+                    if action == "install" {
+                        let p = journal::paths(&self.cfg);
+                        config["_backupCfg"] =
+                            json!({"recordDir": p["records"], "backupDir": p["backups"]});
+                    }
                 }
                 if action != "rollback" {
                     config["wanted"] = self.updates.result["digest"].clone();
@@ -378,9 +411,20 @@ impl App {
                 }
                 return;
             }
-            "auto" | "dismiss" => {
+            "auto" | "autoInstall" | "dismiss" => {
                 match action {
-                    "auto" if msg["enabled"].is_boolean() => prefs["auto"] = msg["enabled"].clone(),
+                    "auto" if msg["enabled"].is_boolean() => {
+                        prefs["auto"] = msg["enabled"].clone();
+                        if msg["enabled"] == false {
+                            prefs["autoInstall"] = json!(false);
+                        }
+                    }
+                    "autoInstall" if msg["enabled"].is_boolean() => {
+                        prefs["autoInstall"] = msg["enabled"].clone();
+                        if msg["enabled"] == true {
+                            prefs["auto"] = json!(true);
+                        }
+                    }
                     "dismiss" => prefs["seen"] = self.updates.result["tag"].clone(),
                     _ => return,
                 }
@@ -388,9 +432,12 @@ impl App {
                     self.update_result(json!({"state":"storage"}));
                     return;
                 }
-                if action != "auto" || msg["enabled"] != true {
+                if (action != "auto" && action != "autoInstall") || msg["enabled"] != true {
                     self.post(self.updates.view());
                     return;
+                }
+                if action == "autoInstall" {
+                    self.updates.auto_check = true;
                 }
             }
             _ => return,

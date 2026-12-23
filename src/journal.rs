@@ -35,12 +35,79 @@ pub fn stamp(ms: u64) -> String {
         ms % 1000
     )
 }
+fn normalize_path(path: &Path) -> PathBuf {
+    let mut existing = path.to_path_buf();
+    let mut tail = Vec::new();
+    while !existing.exists() {
+        let Some(name) = existing.file_name() else {
+            break;
+        };
+        tail.push(name.to_os_string());
+        let Some(parent) = existing.parent() else {
+            break;
+        };
+        existing = parent.to_path_buf();
+    }
+    let mut base = existing.canonicalize().unwrap_or(existing);
+    for part in tail.into_iter().rev() {
+        base.push(part);
+    }
+    PathBuf::from(
+        base.to_string_lossy()
+            .trim_start_matches(r"\\?\")
+            .to_lowercase(),
+    )
+}
+pub(crate) fn is_inside(path: &Path, root: &Path) -> bool {
+    normalize_path(path).starts_with(normalize_path(root))
+}
+pub fn inside_app_dir(path: &Path) -> bool {
+    let app = crate::worker::paths().1;
+    #[cfg(test)]
+    if is_inside(path, &data_dir()) {
+        return false;
+    }
+    is_inside(path, &app)
+}
+pub fn default_backup_dir() -> PathBuf {
+    #[cfg(test)]
+    {
+        return data_dir().join("Backups");
+    }
+    #[cfg(not(test))]
+    {
+        let app = crate::worker::paths().1;
+        for candidate in [
+            std::env::var_os("LOCALAPPDATA").map(|p| PathBuf::from(p).join("YiFuIF").join("Backups")),
+            std::env::var_os("USERPROFILE")
+                .map(|p| PathBuf::from(p).join("Documents").join("YiFuIF").join("Backups")),
+            std::env::var_os("APPDATA").map(|p| PathBuf::from(p).join("YiFuIF").join("Backups")),
+            app.parent().map(|p| p.join("YiFuIF-Backups")),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            if candidate.is_absolute() && !is_inside(&candidate, &app) {
+                return candidate;
+            }
+        }
+        PathBuf::from(r"C:\YiFuIF-Backups")
+    }
+}
 pub fn dir(cfg: &Value, backup: bool) -> PathBuf {
-    cfg[if backup { "backupDir" } else { "recordDir" }]
-        .as_str()
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute())
-        .unwrap_or_else(|| data_dir().join(if backup { "Backups" } else { "Records" }))
+    if backup {
+        cfg["backupDir"]
+            .as_str()
+            .map(PathBuf::from)
+            .filter(|p| p.is_absolute() && !inside_app_dir(p))
+            .unwrap_or_else(default_backup_dir)
+    } else {
+        cfg["recordDir"]
+            .as_str()
+            .map(PathBuf::from)
+            .filter(|p| p.is_absolute())
+            .unwrap_or_else(|| data_dir().join("Records"))
+    }
 }
 pub fn paths(cfg: &Value) -> Value {
     json!({"kind":"paths","data":data_dir(),"records":dir(cfg,false),"backups":dir(cfg,true)})
@@ -359,7 +426,7 @@ impl Journal {
                 }
             }
             let backup = dir(cfg, true);
-            if cfg["autoBackup"] == true && backup != primary {
+            if cfg["autoBackup"] != false && backup != primary {
                 self.mirror = Pair::new(&backup, &self.name, cfg).ok();
                 if self.mirror.is_none() {
                     warning = Some("备份目录不可写，已保留主文件")
@@ -612,6 +679,62 @@ pub fn backup(cfg: &Value) -> io::Result<usize> {
     }
     Ok(names.len())
 }
+/// Full safety backup into the external backup directory before every app update.
+/// Preserves subtitle records and encrypted settings outside the app directory.
+pub fn backup_before_update(cfg: &Value, version: &str) -> io::Result<PathBuf> {
+    let tag: String = version
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
+        .collect();
+    let folder_name = format!(
+        "PreUpdate-{}-{}",
+        if tag.is_empty() { "app" } else { &tag },
+        now().replace(' ', "_").replace([':', '.'], "-")
+    );
+    let dest = dir(cfg, true).join(folder_name);
+    fs::create_dir_all(&dest)?;
+    let names = catalog(cfg);
+    if !names.is_empty() {
+        let from = dir(cfg, false);
+        let rec_dest = dest.join("Records");
+        fs::create_dir_all(&rec_dest)?;
+        for n in &names {
+            for ext in ["md", "srt"] {
+                let name = format!("{n}.{ext}");
+                let src = from.join(&name);
+                if src
+                    .symlink_metadata()
+                    .is_ok_and(|m| m.file_type().is_file())
+                {
+                    fs::copy(&src, rec_dest.join(name))?;
+                }
+            }
+        }
+    }
+    let home = data_dir();
+    let data_dest = dest.join("Data");
+    let mut copied_data = false;
+    for name in ["settings.dat", "updates.dat", "youtube.dat"] {
+        let src = home.join(name);
+        if src
+            .symlink_metadata()
+            .is_ok_and(|m| m.file_type().is_file())
+        {
+            if !copied_data {
+                fs::create_dir_all(&data_dest)?;
+                copied_data = true;
+            }
+            fs::copy(&src, data_dest.join(name))?;
+        }
+    }
+    let meta = json!({
+        "version": version,
+        "created": now(),
+        "records": names.len()
+    });
+    fs::write(dest.join("backup-meta.json"), serde_json::to_vec_pretty(&meta)?)?;
+    Ok(dest)
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -776,5 +899,26 @@ mod tests {
         assert_eq!(backup(&cfg).unwrap(), 1);
         assert!(read(&cfg, "../secret").is_err());
         assert_eq!(stamp(3661245), "01:01:01,245");
+    }
+    #[test]
+    fn pre_update_backup_and_app_dir_guard() {
+        let root = data_dir().join("pre-update-test").join(stem());
+        let app = root.join("YiFuIF");
+        let rec = root.join("Records");
+        let bak = root.join("ExternalBackups");
+        fs::create_dir_all(&app).unwrap();
+        fs::create_dir_all(&rec).unwrap();
+        fs::create_dir_all(&bak).unwrap();
+        assert!(is_inside(&app.join("Backups"), &app));
+        assert!(is_inside(&app.join("Data").join("Backups"), &app));
+        assert!(!is_inside(&bak, &app));
+        let cfg = json!({"recordDir": rec, "backupDir": bak, "autoBackup": true});
+        let mut j = Journal::default();
+        j.push(json!({"a":"hi","b":"你好","start":0,"end":500}), &cfg).unwrap();
+        j.close();
+        let snapshot = backup_before_update(&cfg, "v0.3.1").unwrap();
+        assert!(snapshot.starts_with(&bak));
+        assert!(snapshot.join("backup-meta.json").is_file());
+        assert!(snapshot.join("Records").join(format!("{}.srt", j.name)).is_file());
     }
 }

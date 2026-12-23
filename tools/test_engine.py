@@ -697,6 +697,11 @@ class HardwareAndTermsTests(unittest.TestCase):
         for invalid in ('bad','a=a\nA=b','key=','='+'a'*100,'\tbad'):
             with self.assertRaises(run.UserError):
                 run.Glossary({'terms':invalid})
+        # Post-translation replacement fixes mistranslated slang without double-expanding self-containing values.
+        g_post=run.Glossary({'terms':'没有帽子=没骗人\nAI=AI人工智能\n草=笑死(草)\nGG=打得好'})
+        self.assertEqual(g_post.replace_output('这绝对是没有帽子，GG！'), '这绝对是没骗人，打得好！')
+        self.assertEqual(g_post.replace_output('我喜欢 AI人工智能，真是笑死(草)'), '我喜欢 AI人工智能，真是笑死(草)')
+        self.assertEqual(g_post.replace_output('我喜欢 AI，真是草'), '我喜欢 AI人工智能，真是笑死(草)')
 
     def test_large_dictionary_and_dense_sentences(self):
         terms=''.join(f'用語{i:05d}=术语{i:05d}🐈\n' for i in range(10000))
@@ -1372,6 +1377,213 @@ class StreamTests(unittest.TestCase):
                 with self.assertRaises(run.UserError):
                     tools.obtain('yt', ('1.0', row, []), lambda *args: None)
             self.assertEqual(list(Path(tmp).iterdir()), [])
+
+
+class CompatibilityAndBrowserCookieTests(unittest.TestCase):
+    def test_endpoint_normalization_preserves_security(self):
+        self.assertEqual(run.endpoint('https://api.deepseek.com/v1/chat/completions/', 'custom'), 'https://api.deepseek.com/v1')
+        self.assertEqual(run.endpoint('https://api.openai.com/v1/models', 'custom'), 'https://api.openai.com/v1')
+        self.assertEqual(run.endpoint('https://api.groq.com/openai/v1/audio/transcriptions', 'speech'), 'https://api.groq.com/openai/v1')
+        self.assertEqual(run.endpoint('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent', 'gemini'),
+                         'https://generativelanguage.googleapis.com/v1beta')
+        self.assertEqual(run.endpoint('https://generativelanguage.googleapis.com', 'gemini'),
+                         'https://generativelanguage.googleapis.com/v1beta')
+        self.assertEqual(run.endpoint('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', 'gemini'),
+                         'https://generativelanguage.googleapis.com/v1beta')
+        for bad in ('http://api.deepseek.com/v1/chat/completions', 'https://user@api.deepseek.com/v1'):
+            with self.assertRaises(run.UserError):
+                run.endpoint(bad, 'custom')
+
+    def test_gemini_http_400_classification_and_fallbacks(self):
+        # Google AI Studio returns HTTP 400 for invalid/expired keys and unsupported regions.
+        status, msg, param, hard, tags = run.classify_http_400(json.dumps({
+            'error': {'code': 400, 'message': 'API key not valid. Please pass a valid API key.',
+                      'status': 'INVALID_ARGUMENT', 'details': [{'reason': 'API_KEY_INVALID'}]}
+        }).encode())
+        self.assertEqual(status, 401)
+        self.assertIn('密钥无效', msg)
+        self.assertIsNone(param)
+        self.assertTrue(hard)
+        self.assertIn('API_KEY_INVALID', tags)
+
+        status, msg, param, hard, _ = run.classify_http_400(json.dumps({
+            'error': {'code': 400, 'message': 'User location is not supported for the API use.',
+                      'status': 'FAILED_PRECONDITION'}
+        }).encode())
+        self.assertEqual(status, 400)
+        self.assertIn('地区不支持', msg)
+        self.assertNotIn('高级参数', msg)
+        self.assertTrue(hard)
+
+        status, msg, param, hard, _ = run.classify_http_400(json.dumps({
+            'error': {'code': 400, 'message': 'Developer instruction is not enabled for models/gemma-3-27b-it.',
+                      'status': 'INVALID_ARGUMENT'}
+        }).encode())
+        self.assertEqual(param, 'system_instruction')
+        self.assertFalse(hard)
+
+        # Gemini/Gemma auto-merges system_instruction on 400 without blaming advanced params,
+        # and ignores thinking parts in favor of the final text part.
+        cfg = dict(service='gemini', geminiKey='test', geminiModel='gemini-2.5-flash-lite', to='zh', historySize=0)
+        agent = run.Online(cfg)
+        task = TranslationTask(None, (0, 1))
+        task.transcript = 'Hello'
+        seen = []
+
+        def fake_gemini(url, headers, body, **kw):
+            seen.append(json.loads(json.dumps(body)))
+            if 'system_instruction' in body:
+                err = run.UserError('400')
+                err.status = 400
+                err.unsupported_param = 'system_instruction'
+                err.hard_400 = False
+                raise err
+            return {'candidates': [{'content': {'parts': [{'thought': True, 'text': 'thinking'}, {'text': '你好'}]}}]}
+
+        with patch.object(run, 'request', side_effect=fake_gemini), patch.object(run, 'emit'):
+            self.assertEqual(agent.translate(task), '你好')
+            self.assertEqual(len(seen), 2)
+            self.assertIn('system_instruction', seen[0])
+            self.assertNotIn('system_instruction', seen[1])
+            self.assertTrue(agent.merge_system)
+
+        # Hard 400 (e.g. region restriction) fails immediately with the true message (no pointless retries).
+        agent2 = run.Online(cfg)
+        calls = []
+
+        def fake_geo_block(url, headers, body, **kw):
+            calls.append(url)
+            err = run.UserError('当前网络地区不支持该服务，请切换代理节点（如美国、日本或新加坡）')
+            err.status = 400
+            err.hard_400 = True
+            raise err
+
+        with patch.object(run, 'request', side_effect=fake_geo_block), patch.object(run, 'emit'):
+            with self.assertRaisesRegex(run.UserError, '地区不支持'):
+                agent2.translate(task)
+            self.assertEqual(len(calls), 1)
+
+        # Gemma models start with merge_system=True automatically.
+        gemma = run.Online(dict(cfg, geminiModel='gemma-3-27b-it'))
+        self.assertTrue(gemma.merge_system)
+
+        # Gemini list_models filters out non-text models and retries without pageSize on soft 400.
+        urls = []
+
+        def fake_list(url, headers, body, **kw):
+            urls.append(url)
+            if 'pageSize=' in url:
+                err = run.UserError('400')
+                err.status = 400
+                err.hard_400 = False
+                raise err
+            return {'models': [
+                {'name': 'models/gemini-2.5-flash', 'supportedGenerationMethods': ['generateContent']},
+                {'name': 'models/gemini-2.5-flash-preview-tts', 'supportedGenerationMethods': ['generateContent']},
+                {'name': 'models/gemini-2.5-flash-image', 'supportedGenerationMethods': ['generateContent']},
+            ]}
+
+        with patch.object(run, 'request', side_effect=fake_list):
+            self.assertEqual(run.list_models({'geminiKey': 'test'}, 'gemini'), ['gemini-2.5-flash'])
+            self.assertEqual(len(urls), 2)
+            self.assertTrue(urls[0].endswith('/models?pageSize=1000'))
+            self.assertTrue(urls[1].endswith('/models'))
+
+    def test_online_auto_downgrades_unsupported_400_params(self):
+        cfg = dict(service='custom', endpoint='https://api.example.test/v1', customKey='k', customModel='m',
+                   to='zh', temperature=0.7, reasoning='high', jsonResult=True, historySize=0)
+        agent = run.Online(cfg)
+        task = TranslationTask(None, (0, 1))
+        task.transcript = 'Hello'
+        seen_bodies = []
+
+        def fake_request(url, headers, body, **kw):
+            seen_bodies.append(json.loads(json.dumps(body)))
+            if 'reasoning_effort' in body:
+                err = run.UserError('400')
+                err.status = 400
+                err.unsupported_param = 'reasoning_effort'
+                raise err
+            if 'temperature' in body:
+                err = run.UserError('400')
+                err.status = 400
+                err.unsupported_param = None
+                raise err
+            if 'response_format' in body:
+                err = run.UserError('400')
+                err.status = 400
+                err.unsupported_param = 'response_format'
+                raise err
+            return {'choices': [{'message': {'content': '你好'}}]}
+
+        with patch.object(run, 'request', side_effect=fake_request), patch.object(run, 'emit'):
+            self.assertEqual(agent.translate(task), '你好')
+            self.assertEqual(len(seen_bodies), 4)
+            self.assertIn('reasoning_effort', seen_bodies[0])
+            self.assertNotIn('reasoning_effort', seen_bodies[1])
+            self.assertNotIn('temperature', seen_bodies[2])
+            self.assertNotIn('response_format', seen_bodies[3])
+            # Subsequent request uses the already-downgraded config in 1 call.
+            seen_bodies.clear()
+            self.assertEqual(agent.translate(task), '你好')
+            self.assertEqual(len(seen_bodies), 1)
+            self.assertFalse(agent.use_json)
+            self.assertEqual(agent.params, {})
+
+    def test_online_merges_system_role_on_400(self):
+        cfg = dict(service='custom', endpoint='https://api.example.test/v1', customKey='k', customModel='m',
+                   to='zh', historySize=0)
+        agent = run.Online(cfg)
+        task = TranslationTask(None, (0, 1))
+        task.transcript = 'Hi'
+        calls = []
+
+        def fake_request(url, headers, body, **kw):
+            calls.append(body['messages'])
+            if any(m['role'] == 'system' for m in body['messages']):
+                err = run.UserError('400')
+                err.status = 400
+                err.unsupported_param = 'system'
+                raise err
+            return {'choices': [{'message': {'content': '嗨'}}]}
+
+        with patch.object(run, 'request', side_effect=fake_request), patch.object(run, 'emit'):
+            self.assertEqual(agent.translate(task), '嗨')
+            self.assertEqual(len(calls), 2)
+            self.assertEqual(calls[1][0]['role'], 'user')
+            self.assertTrue(agent.merge_system)
+
+    def test_browser_cookie_extraction_scopes_and_errors(self):
+        from types import SimpleNamespace
+        cookie = lambda domain, name, value, expires=None: SimpleNamespace(
+            domain=domain, path='/', name=name, value=value, expires=expires
+        )
+        fake_jar = [
+            cookie('.youtube.com', 'SID', 'valid-token', 9999999999),
+            cookie('.youtube.com', 'OLD', 'expired', 1),
+            cookie('.other.test', 'SECRET', 'nope', 9999999999),
+        ]
+        with patch('yt_dlp.cookies.extract_cookies_from_browser', side_effect=[PermissionError('locked'), fake_jar]), \
+             patch.object(run, 'progress'):
+            res = run.extract_browser_cookies({'browser': 'auto'})
+            self.assertEqual(res['browser'], 'Chrome')
+            self.assertEqual(res['host'], 'youtube.com')
+            self.assertEqual(res['count'], 1)
+            self.assertIn('valid-token', res['body'])
+            self.assertNotIn('nope', res['body'])
+            self.assertNotIn('expired', res['body'])
+        # Logged-out YouTube cookies should be rejected instead of importing empty session.
+        logged_out_jar = [cookie('.youtube.com', 'PREF', 'tz=UTC', 9999999999)]
+        with patch('yt_dlp.cookies.extract_cookies_from_browser', return_value=logged_out_jar), \
+             patch.object(run, 'progress'):
+            with self.assertRaisesRegex(run.UserError, '尚未登录'):
+                run.extract_browser_cookies({'browser': 'firefox'})
+        # Locked browser reports actionable close hint.
+        with patch('yt_dlp.cookies.extract_cookies_from_browser', side_effect=PermissionError('locked')), \
+             patch.object(run, 'progress'):
+            with self.assertRaisesRegex(run.UserError, '数据库被占用'):
+                run.extract_browser_cookies({'browser': 'edge'})
+
 
 if __name__=='__main__':
     unittest.main()

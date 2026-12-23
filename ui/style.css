@@ -197,7 +197,7 @@ button[aria-pressed=true]:focus-visible{outline-offset:1px}
 #transcript .translated{font-weight:600;font-size:16px;color:var(--teal);margin-top:3px}
 #transcript .original{margin-top:5px}
 #transcript .empty{padding:50px 10px;text-align:center;line-height:2;color:var(--dim)}
-#records button{padding:0 13px}
+#records button:not(.helpBtn,.iconClose){padding:0 13px}
 @media(max-width:710px){
  nav{gap:3px}nav button{padding:0 6px}nav i{display:none}
  #logs i{display:none}
@@ -1197,3 +1197,187 @@ header nav button[aria-pressed=true]{background:#fff;color:#1456a8;box-shadow:0 
 #localSources .title button{white-space:normal;height:auto}
 #localSources .title h2{white-space:normal}
 #webActions[hidden]{display:none}
+
+/* Refined spacing, help popovers, collapsible lists, compact updates & merged streams */
+.helpCopy{display:none!important}
+.titleLead{display:inline-flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap}
+.helpBtn{
+ width:26px;height:26px;min-width:26px;min-height:26px;padding:0!important;border-radius:50%;
+ border:1.5px solid #8eb6e6;background:#eaf3ff;color:#1552a1;flex:none;gap:0;line-height:1;
+ box-shadow:0 1px 2px #14448016;
+ transition:background-color .15s,border-color .15s,color .15s,box-shadow .15s,transform .12s
+}
+.helpBtn i,.helpBtn svg{width:16px;height:16px}
+.helpBtn:hover:not(:disabled),.helpBtn[aria-expanded=true]{
+ background:var(--teal);border-color:var(--teal);color:#fff;
+ box-shadow:0 3px 10px #2064bb38;transform:translateY(-.5px)
+}
+.helpBtn:active:not(:disabled){background:var(--hover);border-color:var(--hover);color:#fff;transform:none}
+.helpBtn.guideBadgeBtn{
+ background:#ddecfc;border-color:#5a95de;color:#104894;
+ box-shadow:0 1px 3px #1b59a820
+}
+.helpBtn.guideBadgeBtn:hover:not(:disabled){background:var(--teal);border-color:var(--teal);color:#fff}
+#settingsContent .group .helpBtn,#settingsContent .helpBtn,.restorePanel .helpBtn,.versionPanel .helpBtn{
+ width:26px;height:26px;min-width:26px;min-height:26px;padding:0!important;border-radius:50%;flex:none
+}
+.iconClose{
+ width:28px;height:28px;min-width:28px;min-height:28px;padding:0;border:0;border-radius:8px;
+ background:transparent;color:currentColor;flex:none;opacity:.75
+}
+.iconClose i,.iconClose svg{width:15px;height:15px}
+.iconClose:hover:not(:disabled){opacity:1;background:#00000010;color:currentColor;border-color:transparent}
+#settingsContent .iconClose{width:28px;height:28px;min-width:28px;min-height:28px;padding:0}
+#dismissStatus{margin-left:4px;color:var(--red)}
+.toggleHelpRow{display:flex;align-items:center;gap:10px;min-width:0}
+.toggleHelpRow>.toggleBtn{flex:1;min-width:0}
+.inlineActionHelp{display:flex;align-items:center;gap:8px;min-width:0}
+.inlineActionHelp>.optAction{flex:1;min-width:0}
+.detailsFooter,.sectionFooterRow{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px}
+.sectionFooterRow:has(> :only-child){justify-content:flex-end}
+.chainLabel{display:block;margin-top:12px}
+.chainLabel input{margin-top:6px}
+
+/* Consistent spacing and button ergonomics across panels */
+#settingsContent .group{padding:18px 20px}
+#settingsContent .group .title{margin:0 0 14px;gap:10px}
+.settingsPage{gap:16px}
+.rowActions,.streamActions,.modelPick,.folderRow,.setupButtons,.helpLinks,.tools,.choices{gap:10px}
+.rowActions{margin-top:12px}
+#settingsContent .group button:not(.helpBtn,.iconClose,.textlink){padding:8px 14px;min-height:40px}
+#accounts .browserFields{margin-top:0}
+#accounts .rowActions{margin-top:14px}
+#accounts .rowActions button{flex:1 1 155px;min-height:40px}
+#accounts .sessionActions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.streamPrimary{color:#fff!important;background:var(--teal)!important;border-color:var(--teal)!important}
+.streamPrimary:hover:not(:disabled){background:var(--hover)!important;border-color:var(--hover)!important;color:#fff!important}
+@media(max-width:440px){#accounts .sessionActions{grid-template-columns:1fr}}
+#accounts .account{margin-top:14px}
+#storage .group{padding:16px 20px}
+#storage .folderRow{margin-top:4px}
+#storage .backup{margin-top:14px}
+#passBar{margin-top:12px;gap:10px}
+#passBar .toggleBtn{flex:0 1 auto;min-width:140px}
+
+/* Help popover */
+.helpPopover{
+ inset:auto;position:fixed;margin:0;padding:12px 14px;width:min(340px,calc(100vw - 24px));
+ max-height:min(280px,calc(100vh - 24px));overflow:auto;scrollbar-width:thin;
+ background:#fff;color:var(--ink);border:1px solid #c5daf4;border-radius:14px;
+ box-shadow:0 14px 36px -6px #1236642e,0 3px 10px #15396612;z-index:80
+}
+.helpPopHead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;color:#164c8f}
+.helpPopHead strong{font-size:13.5px}
+#helpPopBody{font-size:13px;line-height:1.65;color:#3d5674;overflow-wrap:anywhere}
+#helpPopBody p{margin:0;color:inherit;font-size:inherit;line-height:inherit}
+#helpPopBody p+p{margin-top:8px}
+
+/* Error toast (dismissible + 10s auto-dismiss) */
+#errorToast{
+ position:fixed;inset:auto 16px 86px auto;max-width:min(420px,calc(100vw - 32px));
+ display:flex;align-items:center;gap:10px;padding:11px 12px 11px 15px;z-index:75;
+ background:#fff5f5;color:#9d1f2d;border:1px solid #ebb6bd;border-radius:14px;
+ box-shadow:0 10px 28px #6d15201f;font-size:13px;line-height:1.5
+}
+#errorToastText{flex:1;min-width:0;overflow-wrap:anywhere;user-select:text}
+#modelFeedback.failed #closeFeedback{color:#952231}
+
+/* Collapsible model lists (3 shown by default) */
+.listExpandBtn{
+ width:100%;margin-top:10px;min-height:38px;border:1px dashed #b9d3f3;background:#f5f9ff;
+ color:#1a5aa6;font-size:13px;font-weight:600;border-radius:11px;gap:6px
+}
+.listExpandBtn i,.listExpandBtn svg{width:16px;height:16px;flex:none}
+.listExpandBtn:hover:not(:disabled){background:#e5f1ff;border-color:var(--teal);border-style:solid}
+
+/* Merged YouTube & Live stream tools card */
+.streamRows{display:grid;gap:0;background:#f6faff;border:1px solid #d9e7f8;border-radius:12px;padding:2px 14px;margin-bottom:14px}
+.streamRow{display:flex;align-items:center;justify-content:space-between;gap:8px 14px;padding:10px 0;flex-wrap:wrap;border-bottom:1px solid #e2edf9}
+.streamRow:last-child{border-bottom:0}
+.streamRow strong{font-size:13.5px;color:#34537a;font-weight:650;flex:none}
+.streamRow span{font-size:13.5px;text-align:right;overflow-wrap:anywhere}
+#streams .streamActions{margin-top:0;gap:10px}
+#streams .streamActions button{flex:1 1 130px;min-height:40px}
+#streams .statusHint{margin:10px 0 0;font-size:12.5px;color:var(--dim)}
+.streamQuickLinks{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:14px;padding-top:12px;border-top:1px solid #e3eefb}
+.streamQuickLinks .textlink{min-height:32px;padding:4px 6px;gap:6px;font-weight:550}
+
+/* Compact Software Update & Version Rollback layout */
+#updates .updateBody{display:grid;gap:12px}
+#updates .versionPanel,#updateDialog .versionPanel{padding:14px 16px;border-radius:15px}
+#updates .versionRow,#updateDialog .versionRow{gap:10px;justify-content:space-between;align-items:center}
+.versionActions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+:is(#updateDialog,#updates) .versionActions #installActions{margin-top:0}
+:is(#updateDialog,#updates) .versionActions button{min-height:36px;padding:6px 12px;font-size:13px}
+.updateSwitches{display:flex;align-items:center;flex-wrap:wrap;gap:6px 20px;margin-top:10px;padding-top:10px;border-top:1px solid #e1ecf9}
+.updateSwitches .updateAuto{margin-top:0;font-size:13px;min-height:30px;gap:7px}
+#autoInstallUpdates{appearance:auto;width:17px;height:17px;accent-color:var(--teal)}
+.restorePanel{margin-top:0;padding:13px 16px;border-radius:15px}
+.restorePanel .daysRow{font-size:13px;gap:6px}
+.restorePanel #retentionDays{width:66px;height:34px;font-size:13px}
+:is(#updateDialog,#updates) .restorePanel button:not(.helpBtn){min-height:34px;padding:5px 11px;font-size:13px}
+.mutedRow{margin-top:10px;padding-top:10px;border-top:1px solid #e4eef9;font-size:13px;color:var(--dim)}
+#snapshotRow{margin-top:10px;padding-top:10px}
+#releaseDetails{margin-top:0;border-radius:14px}
+#releaseDetails>summary{min-height:40px;padding:9px 12px;font-size:13.5px}
+
+/* Base URL presets & Endpoint Manager */
+.endpointHeader{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:12px;padding:10px 12px;background:#f4f9ff;border:1px solid #d8e7f8;border-radius:12px}
+.endpointHeader>span{font-size:12.5px;font-weight:650;color:#3c5b82;flex:0 1 auto;min-width:0}
+.endpointQuick{display:flex;align-items:center;flex-wrap:wrap;gap:6px;flex:1 0 100%;order:3;min-width:0}
+#localServers .endpointQuick button,.endpointQuick button{
+ flex:0 1 auto;min-height:28px!important;height:auto;padding:4px 10px!important;font-size:12px;border-radius:16px;
+ background:#fff;border:1px solid #c9ddf5;color:#205494;font-weight:550;white-space:normal
+}
+.endpointQuick button[aria-pressed=true]{background:#dbeaff;border-color:var(--teal);color:#12498f;font-weight:650}
+#localServers .endpointManageBtn,.endpointManageBtn{flex:0 0 auto;margin-left:auto;font-size:12.5px;min-height:28px!important;padding:2px 6px!important}
+#localServers{margin-top:12px}
+
+/* Model Guide & Endpoint Manager dialogs */
+#modelGuideDialog,#endpointDialog{
+ padding:0;border:1px solid var(--line);border-radius:20px;color:var(--ink);
+ width:min(560px,94vw);max-height:86vh;box-shadow:0 20px 60px #0d335c38;overflow:hidden
+}
+#modelGuideDialog[open],#endpointDialog[open]{display:flex;flex-direction:column}
+#modelGuideDialog::backdrop,#endpointDialog::backdrop{background:#0a234754}
+.dialogTop{display:flex;align-items:center;gap:9px;padding:12px 18px;background:#f3f8ff;border-bottom:1px solid #dfeaf8;color:#134682}
+.dialogTop h2{font-size:17px;margin:0}
+.dialogTop i{color:var(--teal)}
+.dialogTop .iconClose{margin-left:auto}
+.dialogBody{padding:16px 18px;overflow:auto;min-height:0;scrollbar-width:thin;display:grid;gap:12px}
+.guideTabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;background:#e4effd;border-radius:12px}
+.guideTabs button{min-height:36px;border:0;background:transparent;color:#3d5c80;font-size:13px;font-weight:600;border-radius:9px}
+.guideTabs button[aria-pressed=true]{background:#fff;color:var(--teal);box-shadow:0 1px 4px #18447a1a}
+#guideIntro{margin:0;font-size:12.5px;line-height:1.6;color:var(--dim)}
+#guideList{display:grid;gap:10px}
+.guideCard{padding:12px 14px;border:1px solid #d7e5f6;border-radius:13px;background:#f9fcff;display:grid;gap:5px}
+.guideCardHead{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.guideCardHead strong{font-size:14px;color:var(--ink)}
+.guideScore{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:650;color:#1d5ba8}
+.guideScore .stars{display:inline-block;color:transparent;background:linear-gradient(to right,#2363b5 var(--score),#cad9ea var(--score));background-clip:text;font:14px/1 'Segoe UI Symbol',sans-serif}
+.guideUsage{font-size:13px;color:#284c76;line-height:1.5}
+.guideMeta{display:flex;flex-wrap:wrap;gap:6px;margin-top:2px}
+.guideMeta span{font-size:12px;color:#476484;background:#e9f2fe;padding:2px 8px;border-radius:7px}
+
+.endpointSaveBox{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) auto;gap:8px;align-items:center}
+.endpointSaveBox input{height:40px;font-size:13px}
+.endpointSaveBox button{min-height:40px;padding:6px 14px;font-size:13px}
+#endpointDialog h3{margin:2px 0 8px;font-size:13px;color:var(--dim);font-weight:650}
+.endpointList{display:grid;gap:8px}
+.endpointItem{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border:1px solid #d7e5f6;border-radius:12px;background:#f9fcff;flex-wrap:wrap}
+.endpointItem>div:first-child{min-width:0;flex:1 1 180px}
+.endpointItem strong{display:block;font-size:13.5px;color:var(--ink)}
+.endpointItem code{display:block;font-size:12px;color:#476589;overflow-wrap:anywhere;margin-top:2px}
+.endpointItemActions{display:flex;gap:6px;flex:none}
+.endpointItemActions button{min-height:34px;padding:4px 11px;font-size:12.5px}
+.endpointItemActions .delBtn{color:#a53540;border-color:transparent;background:transparent}
+.endpointItemActions .delBtn:hover{background:#ffeff0;color:#91202c}
+
+@media(max-width:560px){
+ .endpointSaveBox{grid-template-columns:1fr}
+ #settingsContent .group{padding:14px}
+ .streamRow{flex-direction:column;align-items:flex-start}
+ .streamRow span{text-align:left}
+ .versionActions{width:100%}
+ .versionActions button{flex:1 1 auto}
+}

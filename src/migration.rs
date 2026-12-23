@@ -22,6 +22,7 @@ const TRANSLATION: &[u8] = b"YiFuIF-translation-v1";
 const FAILED: &str = "迁移失败，请检查目录权限、可用空间和文件占用";
 const CONFLICT: &str = "新目录有同名文件且内容不同，请换用其他目录";
 const UNSAFE: &str = "目录重叠、包含链接或文件异常，请选择独立的本地目录";
+const BACKUP_IN_APP: &str = "备份目录不能位于程序目录下，请选择程序目录外的独立文件夹";
 const WAIT: &str = "请先停止翻译并等待当前文件操作结束";
 const SAVING: &str = "新目录保存失败，已保留原目录";
 const DONE: &str = "迁移完成，已切换目录";
@@ -290,6 +291,9 @@ fn plan(kind: Kind, cfg: &Value, from: &Path, to: &Path, app: &Path) -> Result<P
     let (a, b) = (normalized(from), normalized(to));
     if a == b {
         return Err("已在使用此目录");
+    }
+    if kind == Kind::Backup && b.starts_with(normalized(app)) {
+        return Err(BACKUP_IN_APP);
     }
     if overlaps(&a, &b) || installer::overlap(app, &json!({"modelCache":to})) {
         return Err(UNSAFE);
@@ -778,7 +782,12 @@ mod tests {
     }
     #[test]
     fn sessions_exports_and_backup_sets_only() {
-        fixture(|app, a, b| {
+        fixture(|root, a, b| {
+            let app = root.join("program");
+            fs::create_dir(&app).unwrap();
+            let inside = app.join("Backups");
+            fs::create_dir(&inside).unwrap();
+            assert_eq!(plan(Kind::Backup, &json!({}), a, &inside, &app).err(), Some(BACKUP_IN_APP));
             for file in [
                 format!("{NAME}.srt"),
                 format!("{NAME}.txt"),
@@ -790,7 +799,7 @@ mod tests {
             }
             put(&a.join("notes.md"), b"leave");
             put(&a.join(NAME).join("song.srt"), b"leave");
-            let p = plan(Kind::Backup, &json!({}), a, b, app).unwrap();
+            let p = plan(Kind::Backup, &json!({}), a, b, &app).unwrap();
             assert_eq!(p.files.len(), 5);
             assert!(p.execute(b, |_| {}, || true).unwrap());
             assert!(a.join("notes.md").exists() && a.join(NAME).join("song.srt").exists());

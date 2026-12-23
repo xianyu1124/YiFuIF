@@ -21,7 +21,7 @@ const chapters={
         "先选识别，再选翻译",
         "在首页点「模型下载」，或打开「设置 → 模型管理」，按需下载识别和翻译模型。进度条旁的日志按钮可查看下载与校验情况。识别模型下载后，在「语音识别」选择要用的模型。在「硬件与 GPU」检测设备和测速。在「设置 → 模型管理 → 本地模型与组件」启用「优先复用本地文件」。程序只读查找常用缓存和最多 8 个指定的本地目录。可选择 Hugging Face 缓存根目录、单个模型目录、其他译浮if 的模型目录或扩展安装包目录。点击「重新查找」刷新列表。匹配的目录会标为「本地复用」，使用前会校验文件。移除路径不会删除模型。若文件不匹配，可更换目录或关闭复用后按需下载。",
         "离线语言对",
-        "日中、日英支持双向直译，另有英译中。每个方向有独立词典。日中可选 OPUS-MT、M2M100 或 NLLB。NLLB 仅限非商业研究。首次下载需要网络。 术语词典按翻译方向独立保存，支持批量粘贴，单方向容量为 8 MiB。",
+        "日中、日英支持双向直译，另有英译中。每个方向有独立词典。日中可选 OPUS-MT、M2M100 或 NLLB。NLLB 仅限非商业研究。首次下载需要网络。术语词典按翻译方向独立保存，支持批量粘贴（单方向上限 8 MiB），仅替换译文而不改动识别原文，在线与离线模式均支持译文后置替换。模型下载列表默认折叠显示 3 项，点击标题旁「?」可查看完整评分与推荐。",
         "NVIDIA 加速",
         "支持 CPU 和 NVIDIA 显卡，暂不支持 AMD 显卡加速。CPU 无需安装 NVIDIA 组件。Full 已内置 cuBLAS，Lite 使用 NVIDIA 加速时需兼容的显卡驱动和 cuBLAS 12.8.4.1。打开「设置 → 硬件与 GPU」。程序会检查自身目录、CUDA 12.8 安装位置、默认下载目录和已启用的本地搜索目录。发现候选组件后点「离线导入」，也可选解压目录、bin 文件夹或官方 ZIP。若未找到，请点「下载并安装」或「从 NVIDIA 下载 ZIP」后导入。仅接受与固定版本哈希匹配的完整文件。导入会复制到程序的 GPU 目录，需约 830 MB，原文件不变。联网安装请预留 1.5 GB。",
         "可选识别扩展",
@@ -47,7 +47,7 @@ const chapters={
         "位置、颜色和行数",
         "在「字幕样式」点「换个示例」预览长句和换行。原文和译文可分别设置字体、粗体、字号、颜色与对齐方式。可选 Windows 已安装的字体，或点文件夹按钮载入本地 TTF / OTF 文件（最多 32 MiB）。字体仅供本程序使用，请保留原文件。可选 1–10 组字幕，实际可见组数取决于屏幕高度、字号和换行。",
         "点不到字幕怎么办",
-        "拖到屏幕或窗口边缘松手即可吸附，按住 Shift 松手可暂时跳过。移到右上角会显示图钉。向上滚动回看历史，右键选择「返回最新字幕」「保持置顶」或「点击穿透」。穿透开启后，在托盘菜单或「字幕样式」中关闭。仅显示译文时仍保留双语记录。",
+        "拖到屏幕或窗口边缘松手即可吸附，按住 Shift 松手可暂时跳过。移到右上角会显示图钉。悬浮窗静默无输出 10 秒后整体变淡至 60%，30 秒后自动隐藏，有新输出时自动恢复显示。向上滚动回看历史，右键菜单采用与主界面统一的圆角风格，可选择「返回最新字幕」「保持置顶」「点击穿透」或「隐藏字幕窗」。穿透开启后，在托盘菜单或「字幕样式」中关闭。仅显示译文时仍保留双语记录。",
         "毫秒数代表什么",
         "左侧数值是从一句话的最后一帧音频进入程序，到该句字幕生成所用的时间，包含排队和推理，不含播放器缓冲和屏幕刷新。可在「字幕样式」中关闭。示例数值不代表实测性能。"
       ]
@@ -57,7 +57,7 @@ const chapters={
       "title": "配置在线服务",
       "steps": [
         "选择提供方",
-        "「语音识别」配置语音转写，「翻译服务」配置文本。选择官方接口或填写兼容服务的 HTTPS 基础地址，本机回环也支持 HTTP。点「获取模型列表」或输入模型 ID。",
+        "「语音识别」配置语音转写，「翻译服务」配置文本。支持一键填入常用服务商基础地址或自定义保存常用地址，并自动整理结尾路径。选择官方接口或填写兼容服务的 HTTPS 基础地址，本机回环也支持 HTTP。点「获取模型列表」或输入模型 ID。遇到模型不支持部分高级参数（HTTP 400）时会自动降级重试，并准确区分 Google AI Studio 的密钥无效、地区限制与指令差异。",
         "密钥与用量",
         "英文逗号分隔多把密钥可轮换使用。只有官方 OpenAI 转写可选择继承翻译密钥。更改兼容地址后需重填密钥。高级 JSON 不要填写密钥，重试可能增加费用。",
         "统一代理",
@@ -69,7 +69,7 @@ const chapters={
       "title": "回看与导出",
       "steps": [
         "保存一条可编辑的时间轴",
-        "每次会话自动保存 SRT 和 Markdown。时间从开始采集算起，中途加入直播时与视频时间轴可能有偏移。打开「导出与备份」可选记录与备份目录，也可点「导出字幕与文本」进入记录页。",
+        "每次会话自动保存 SRT 和 Markdown。时间从开始采集算起，中途加入直播时与视频时间轴可能有偏移。打开「导出与备份」可选记录与备份目录，默认开启自动备份且备份目录位于程序目录外的本地应用数据目录（避免卸载或删目录时连带清空备份），也可点「导出字幕与文本」进入记录页。",
         "剪辑、网页或纯文本",
         "「记录 → 导出字幕与文本」可选原文、译文或双语。剪辑用 SRT，网页用 VTT，纯正文用 TXT。「实时输出」可在采集时同步写 TXT，同名文件另存。",
         "发送给接收方",
@@ -87,7 +87,7 @@ const chapters={
         "哪些内容会离开电脑",
         "本地识别和离线翻译可以在模型备齐后断网使用。在线转写会发送音频，在线翻译会发送文字、提示词和选定上下文。网页上的预览使用固定例句，不访问麦克风。",
         "网站会话",
-        "在已登录的浏览器里播放有权观看的内容。在「直播链接」或「设置 → 网站登录」点「网页已在播放，听译电脑声音」。这会采集所选播放设备的全部音频，包括通知。程序不读取浏览器的 Cookie。直接解析需要登录的链接时，仍可手动导入自己的 Netscape 文件，仅保留匹配的 HTTPS 站点会话。导入会覆盖上次会话，保留期可设 1–365 天。",
+        "在「直播链接」或「设置 → 网站登录」可点击「沿用浏览器登录」自动采集本机已登录浏览器（Edge / Chrome / Firefox 等）中对应站点的 Cookie，并经 Windows 当前账户 DPAPI 加密写入本地会话，直接通过直播链接听译而不会录入系统通知音。也保留手动导入 Netscape 文件与「听译电脑声音」备选方案。仅保留匹配的 HTTPS 站点会话，保留期可设 1–365 天，且不会在日志中记录任何 Cookie 原文。",
         "反馈前先脱敏",
         "Windows 当前账户加密保护配置与会话。字幕、备份和日志是明文。调试窗口可能显示上下文，关闭调试会清除临时请求。反馈问题请只用虚构示例，勿发送 Data 或完整日志。"
       ]
@@ -121,7 +121,7 @@ const chapters={
         "检查和下载",
         "启动时及运行期间每 6 小时检查一次 GitHub。无需登录，可关闭自动检查。只有版本号更高、附带 Windows x64 便携包的正式版才会提示更新。",
         "保留旧版",
-        "从 v0.2.0 起，在「设置 → 软件更新」中检查新版。结束翻译后选择「一键更新并重启」。程序会验证发布信息的签名、文件大小和 SHA-256，保留设置、模型、词典与翻译记录。更新失败时自动恢复。可设置旧版保留天数，在备份有效期内手动回滚。"
+        "从 v0.2.0 起，在「设置 → 软件更新」中检查新版，可按需开启自动检查与空闲自动更新。每次安装更新前都会先在外部备份目录生成 PreUpdate 数据快照（含记录与配置），再验证发布信息的签名、文件大小和 SHA-256，保留设置、模型、词典与翻译记录。更新失败时自动恢复。可设置旧版保留天数，在备份有效期内手动回滚。"
       ]
     }
   ],
@@ -145,7 +145,7 @@ const chapters={
         "Recognition and translation are separate",
         "Select Download models on the home screen or open Settings → Model library. Download speech and translation models and use the log button beside the progress bar to check verification. Choose the active speech model under Speech recognition. Run hardware checks and benchmarks under Hardware & GPU. In Settings → Model library → Local models and components, enable Use local files first. YiFuIF checks common caches and up to eight selected folders without changing them. Choose a Hugging Face cache, an individual model folder, another YiFuIF model directory or a folder with extension packages. Select Rescan to refresh. Items marked Local are verified before use. Removing a path leaves the files in place. If verification fails, choose another folder or turn off local reuse and download the model.",
         "Offline directions",
-        "Japanese ↔ Chinese, Japanese ↔ English and English → Chinese work offline once installed. Each direction has a glossary. For Japanese ↔ Chinese choose OPUS-MT, M2M100 or NLLB. NLLB is for noncommercial research only. Each language direction has a separate glossary. Paste multiple entries at once, up to 8 MiB per direction.",
+        "Japanese ↔ Chinese, Japanese ↔ English and English → Chinese work offline once installed. Each direction has a separate glossary (up to 8 MiB, batch paste supported) that replaces translated output without altering recognized source text, including post-translation replacement in both online and offline modes. For Japanese ↔ Chinese choose OPUS-MT, M2M100 or NLLB (NLLB is for noncommercial research only). Model download lists show 3 items by default; click the \"?\" icon beside the heading to view full model ratings and guidance.",
         "NVIDIA acceleration",
         "CPU and NVIDIA GPUs are supported. AMD GPU acceleration is not available. CPU mode needs no NVIDIA files. Full includes cuBLAS. For GPU acceleration in Lite, use a compatible driver and cuBLAS 12.8.4.1. In Settings → Hardware & GPU, YiFuIF checks its own folders, CUDA 12.8 locations, the default Downloads folder and enabled local search folders. Choose Import offline when a match appears, or select the extracted folder, its bin folder or the official ZIP. You can also download and install in the app or get the ZIP directly from NVIDIA. Only files matching the pinned hashes are copied to the app’s GPU folder. Your originals are kept. Allow 830 MB for import or 1.5 GB for online installation.",
         "Optional speech engines",
@@ -171,7 +171,7 @@ const chapters={
         "Position, color and lines",
         "Select Next sample in Subtitles to check how longer lines wrap. Set the font, bold weight, size, color and alignment separately for each language. Choose an installed Windows font or use the folder button to load a local TTF or OTF file up to 32 MiB. The font stays private to the app. Keep the file in place. Select 1–10 pairs. The number that fits depends on the screen, font size and line breaks.",
         "When clicks go through",
-        "Release near a screen or window edge to snap. Hold Shift while releasing to bypass snapping. Hover in the upper right to reveal the pin. Scroll up to review history. Right-click for Return to live, Always on top or Click-through. Turn click-through off from the tray menu or Subtitles. Translation-only display keeps bilingual history.",
+        "Release near a screen or window edge to snap. Hold Shift while releasing to bypass snapping. Hover in the upper right to reveal the pin. After 10 seconds without new output the overlay dims to 60% opacity, and after 30 seconds it hides automatically until new captions arrive. Scroll up to review history, or open the unified right-click menu for Return to live, Always on top, Click-through or Hide subtitles. Turn click-through off from the tray menu or Subtitles. Translation-only display keeps bilingual history.",
         "What the milliseconds mean",
         "The number on the left measures time from receipt of the last audio frame to caption generation. It includes queuing and inference but excludes player buffering and display refresh. Hide it in caption settings. Preview numbers are examples."
       ]
@@ -181,7 +181,7 @@ const chapters={
       "title": "Online services",
       "steps": [
         "Choose the provider",
-        "Configure transcription under Speech recognition and text under Translation. Use the official service or an HTTPS base URL. Loopback services may use HTTP. Fetch the model list or enter its ID.",
+        "Configure transcription under Speech recognition and text under Translation. Use built-in or custom base URL presets with automatic path normalization, or enter an HTTPS base URL (HTTP allowed on loopback). Fetch the model list or enter an ID. Unsupported HTTP 400 parameters downgrade automatically, and Google AI Studio key, region, and instruction errors are reported accurately.",
         "Keys and usage",
         "Separate keys with commas to rotate requests. Only official OpenAI transcription can opt into the translation key. Re-enter the key after changing the endpoint. Keep secrets out of extra JSON. Retries can incur charges.",
         "One proxy setting",
@@ -193,7 +193,7 @@ const chapters={
       "title": "History and export",
       "steps": [
         "Keep an editable timeline",
-        "Each session saves SRT and Markdown. Timing starts at capture, so joining a live stream late can introduce an offset. In Export & backup, set the history and backup folders or choose Export captions and text to open History.",
+        "Each session saves SRT and Markdown. Timing starts at capture, so joining a live stream late can introduce an offset. In Export & backup, set the history and backup folders or choose Export captions and text to open History. Auto-backup is enabled by default and stores backups outside the app folder (under Local AppData) so removing the app never deletes backups.",
         "Editing, web or plain text",
         "Open History and choose source, translation or both. Export SRT for editing, VTT for the web or TXT for plain text. Live TXT can also be written during capture without overwriting files.",
         "Optional delivery",
@@ -211,7 +211,7 @@ const chapters={
         "What leaves this PC",
         "With weights installed, local recognition and translation can run offline. Cloud transcription sends audio. Cloud translation sends text, prompts and selected context. The website preview uses sample sentences and never accesses the microphone.",
         "Website sessions",
-        "Play authorized content in your signed-in browser. Under the stream URL or in the sign-in settings, select Already playing? Start with PC audio. This captures all audio on the selected playback device, including notifications. YiFuIF does not read browser cookies. For direct link access, you can still import your own Netscape file for a matching HTTPS site. One site session is kept at a time for 1–365 days.",
+        "Under Stream URL or Settings → Website login, click Use browser login to automatically collect matching HTTPS site cookies from your signed-in browser (Edge, Chrome, Firefox, etc.) and store them encrypted via Windows DPAPI for direct stream captioning without capturing system notifications. Manual Netscape import and PC audio capture remain available. One site session is kept at a time for 1–365 days, and raw cookie data is never written to logs.",
         "Before sharing diagnostics",
         "Windows user encryption protects settings and sessions. Captions, backups and logs are readable. Disable debugging to clear prompt previews. Use synthetic examples in reports and never share Data or raw logs."
       ]
@@ -245,7 +245,7 @@ const chapters={
         "Check and download",
         "The app checks GitHub at startup and every six hours while running. No sign-in is required. You can turn off automatic checks. Only newer stable releases with a Windows x64 package trigger a notification.",
         "Keep the previous version",
-        "Starting with v0.2.0, open Settings → Software updates and check for a new release. Stop translation before updating and restarting. The app verifies the signed release metadata, file size and SHA-256, then preserves your settings, models, glossaries and transcripts. It recovers automatically if an update fails. Set how many days to keep the previous version for manual rollback."
+        "Starting with v0.2.0, open Settings → Software updates to check for new releases or enable automatic idle updates. Before every update, YiFuIF automatically creates a PreUpdate snapshot (records and settings) in the external backup folder, verifies the signed release metadata, file size and SHA-256, and preserves your settings, models, glossaries and transcripts. It recovers automatically if an update fails. Set how many days to keep the previous version for manual rollback."
       ]
     }
   ],
@@ -269,7 +269,7 @@ const chapters={
         "認識と翻訳を個別に設定",
         "ホームの「モデルのダウンロード」または「設定 → モデル管理」から認識・翻訳モデルを取得します。進捗バー横のログボタンでダウンロードと検証の状況を確認できます。使用するモデルは「音声認識」で選択し、機器の確認と速度測定は「ハードウェアと GPU」で行います。「設定 → モデル管理 → ローカルモデルとコンポーネント」で「ローカルファイルを優先」をオンにします。一般的なキャッシュと指定した最大 8 件のフォルダーを読み取り専用で検索します。Hugging Face のキャッシュ、個別モデル、別の YiFuIF のモデル、拡張パッケージのフォルダーを指定し、「再検索」を押してください。ローカルモデルは使用前に検証されます。検索先から外してもファイルは残ります。検証に失敗した場合は検索先を変更するか、優先設定をオフにしてダウンロードしてください。",
         "オフラインの言語ペア",
-        "日中・日英の双方向と英中に対応します。初回ダウンロード後はオフラインで利用でき、方向ごとに辞書を持てます。日中は OPUS-MT、M2M100、NLLB から選択できます。NLLB は非商用研究に限ります。 用語集は翻訳方向ごとに保存されます。複数の項目をまとめて貼り付けられます。上限は各方向 8 MiB です。",
+        "日中・日英の双方向と英中に対応します。初回ダウンロード後はオフラインで利用でき、方向ごとに辞書（各上限 8 MiB、一括貼り付け対応）を保存できます。用語集は認識原文を変更せず訳文のみを置換し、オンライン・オフラインの両方で訳文の後置置換に対応します。日中は OPUS-MT、M2M100、NLLB（非商用研究のみ）から選択できます。モデル一覧は既定で 3 件に折りたたまれ、見出し横の「?」から評価と推奨を確認できます。",
         "NVIDIA で高速化",
         "CPU と NVIDIA GPU に対応します。AMD GPU による高速化は未対応です。CPU では NVIDIA のファイルは不要です。Full 版は cuBLAS を同梱しています。Lite 版で GPU を使うには、対応ドライバーと cuBLAS 12.8.4.1 が必要です。「設定 → ハードウェアと GPU」でアプリ内、CUDA 12.8 のインストール先、標準のダウンロードフォルダー、有効なローカル検索先を確認します。候補が見つかったら「オフラインで取り込む」を選択します。展開先、bin フォルダー、公式 ZIP を手動で選択することもできます。アプリ内でダウンロードしてインストールするか、NVIDIA から ZIP を取得して取り込めます。ハッシュが一致したファイルだけをアプリの GPU フォルダーにコピーし、元のファイルは保持します。取り込みには約 830 MB、オンラインでのインストールには 1.5 GB の空き容量が必要です。",
         "オプションの認識エンジン",
@@ -295,7 +295,7 @@ const chapters={
         "位置・色・行数",
         "「字幕」で「次の例文」を押すと、長文の折り返しを確認できます。原文と訳文ごとに書体、太字、サイズ、色、配置を設定できます。Windows のフォントを選ぶか、フォルダーボタンから 32 MiB 以下の TTF / OTF を読み込みます。アプリ内のみで使用するため、元ファイルは移動しないでください。表示は 1〜10 組から選べます。画面の高さや文字サイズ、折り返しによって表示できる組数が変わります。",
         "クリックできないとき",
-        "画面やウィンドウの端でドラッグを終えると吸着します。Shift キーを押したまま離すと吸着を一時的に無効にできます。右上にポインターを合わせるとピンが現れます。ホイールで履歴を確認し、右クリックで「最新の字幕に戻る」「最前面に固定」「クリック透過」を選べます。透過はトレイメニューまたは「字幕」で解除できます。訳文のみを表示しても対訳の履歴は残ります。",
+        "画面やウィンドウの端でドラッグを終えると吸着します。Shift キーを押したまま離すと吸着を一時的に無効にできます。右上にポインターを合わせるとピンが現れます。無出力が 10 秒続くと全体の不透明度が 60% に下がり、30 秒で自動非表示になり、新規出力で自動復帰します。ホイールで履歴を確認し、主画面統一の右クリックメニューから「最新の字幕に戻る」「最前面に固定」「クリック透過」「字幕を隠す」を選べます。透過はトレイメニューまたは「字幕」で解除できます。訳文のみを表示しても対訳の履歴は残ります。",
         "ミリ秒表示の意味",
         "左端の数値は、各発話の最後の音声フレームを受け取ってから字幕を生成するまでの時間です。処理待ちと推論の時間を含み、プレーヤーのバッファリングや画面の更新時間は含みません。字幕の設定で非表示にできます。プレビューの値は一例です。"
       ]
@@ -305,7 +305,7 @@ const chapters={
       "title": "オンラインサービス",
       "steps": [
         "サービスを選択",
-        "「音声認識」で文字起こし、「翻訳サービス」でテキスト翻訳を設定します。公式サービスか HTTPS のベース URL を指定し、一覧からモデルを選ぶか ID を入力します。ローカルループバックは HTTP も使えます。",
+        "「音声認識」で文字起こし、「翻訳サービス」でテキスト翻訳を設定します。定番サービスのプリセットや独自ベース URL の管理・末尾パス自動整形に対応します。公式サービスか HTTPS のベース URL を指定し（ローカルループバックは HTTP 可）、一覧からモデルを選ぶか ID を入力します。非対応パラメーターによる HTTP 400 は自動で標準設定にフォールバックし、Google AI Studio のキー無効・地域制限も正確に通知します。",
         "キーと使用量",
         "キーは半角カンマで区切ると順番に使われます。公式 OpenAI の文字起こしのみ翻訳キーを引き継げます。URL 変更後はキーを再入力します。追加 JSON に秘密情報を入れないでください。再試行で料金が発生する場合があります。",
         "共通プロキシ",
@@ -317,7 +317,7 @@ const chapters={
       "title": "履歴と書き出し",
       "steps": [
         "編集用のタイムライン",
-        "セッションごとに SRT と Markdown を自動保存します。時刻は取り込み開始が基準です。配信途中からの場合は元動画とずれることがあります。「書き出し・バックアップ」で保存先を設定し、「字幕・テキストの書き出し」から履歴を開けます。",
+        "セッションごとに SRT と Markdown を自動保存します。時刻は取り込み開始が基準です。配信途中からの場合は元動画とずれることがあります。「書き出し・バックアップ」で保存先を設定し、「字幕・テキストの書き出し」から履歴を開けます。自動バックアップは既定で有効で、アプリ削除時に消えないようアプリ外のローカルアプリデータ配下に保存されます。",
         "編集・Web・テキスト",
         "「履歴」の書き出しで原文、訳文、両方から選べます。編集には SRT、Web には VTT、テキストには TXT を使います。リアルタイム TXT は既存のファイルを上書きしません。",
         "外部送信",
@@ -335,7 +335,7 @@ const chapters={
         "外部へ送る内容",
         "モデルの取得後はローカル認識と翻訳をオフラインで使えます。クラウド認識は音声を、翻訳は文章・指示・選択した文脈を送信します。紹介ページの例文にマイクは使いません。",
         "サイトのセッション",
-        "ログイン済みのブラウザーで視聴権限のあるコンテンツを再生し、配信 URL の下またはサイトログインの設定で「再生中の PC 音声で開始」を選びます。通知音を含め、選択した出力デバイスのすべての音声が対象です。ブラウザーの Cookie は読み取りません。URL を直接処理する場合は本人の Netscape ファイルを手動で読み込めます。対象の HTTPS サイト 1 件のセッションを 1～365 日間保持します。",
+        "配信 URL の下または「設定 → サイトログイン」から「ブラウザーのログインを自動取得」を実行すると、ログイン済みブラウザー（Edge・Chrome・Firefox 等）の対象サイト Cookie を取得し、Windows DPAPI で暗号化保存します。通知音を拾わずに配信 URL から直接字幕を生成でき、手動の Netscape ファイル読み込みや PC 音声取り込みも併用できます。対象の HTTPS サイト 1 件のセッションを 1～365 日間保持し、Cookie 生データはログに記録しません。",
         "報告する前に",
         "設定とセッションは Windows ユーザー単位で暗号化します。字幕、バックアップ、ログは平文です。デバッグを切ると一時的なリクエスト表示が消えます。報告には架空の例を使い、Data や完全なログを共有しないでください。"
       ]
@@ -369,7 +369,7 @@ const chapters={
         "更新の確認とダウンロード",
         "起動時と起動中は 6 時間ごとに GitHub を確認します。ログインは不要です。自動確認はオフにできます。Windows x64 版の ZIP が付いた新しい正式版があるときに通知します。",
         "旧版を残す",
-        "v0.2.0 以降は「設定 → ソフトウェア更新」で新しいバージョンを確認できます。翻訳を停止してから更新し、再起動してください。リリース情報の署名、ファイルサイズ、SHA-256 を検証し、設定、モデル、用語集、翻訳履歴を保持します。更新に失敗した場合は自動で復旧します。旧版の保存日数を設定すると、保存期間中は手動で元に戻せます。"
+        "v0.2.0 以降は「設定 → ソフトウェア更新」で新しいバージョンを確認でき、待機中の自動更新も設定できます。すべての更新前に外部バックアップフォルダーへ PreUpdate スナップショット（履歴と設定）を自動作成してから、リリース情報の署名、ファイルサイズ、SHA-256 を検証し、設定・モデル・用語集・翻訳履歴を保持します。更新に失敗した場合は自動で復旧します。旧版の保存日数を設定すると、保存期間中は手動で元に戻せます。"
       ]
     }
   ]
