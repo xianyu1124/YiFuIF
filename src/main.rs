@@ -4,6 +4,7 @@ mod installer;
 #[cfg(test)]
 mod integration;
 mod journal;
+mod menu;
 mod migration;
 mod models;
 mod overlay;
@@ -57,6 +58,10 @@ fn examples() -> &'static [[String; 3]; 10] {
 const STARTUP: usize = 63;
 const EXPIRY: usize = 64;
 const GUARD: usize = 65;
+const IDLE_DIM: usize = 68;
+const IDLE_HIDE: usize = 69;
+const IDLE_DIM_MS: u32 = 10_000;
+const IDLE_HIDE_AFTER_DIM_MS: u32 = 20_000; // 10s dim + 20s = 30s total silence
 const EXPORT_ID: u64 = u64::MAX - 2;
 const WEBVIEW_URL: &str = "https://developer.microsoft.com/en-us/microsoft-edge/webview2/";
 fn official_page(page: &str) -> Option<&'static str> {
@@ -258,7 +263,6 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESU
             window_icons(h, 0);
             DefWindowProcW(h, msg, w, l)
         }
-        WM_DRAWITEM | WM_MEASUREITEM if w == 0 && tray::draw_menu(h, msg, l) => 1,
         WM_ACTIVATE => {
             PostMessageW(h, WAKE, if w as u16 == 0 { MEMORY } else { RESTORE }, 0);
             DefWindowProcW(h, msg, w, l)
@@ -406,11 +410,38 @@ impl App {
             json!({"kind":"catalog","items":journal::catalog(&self.cfg),"current":self.book.name}),
         );
     }
+    unsafe fn disarm_overlay_idle(&mut self) {
+        KillTimer(self.h, IDLE_DIM);
+        KillTimer(self.h, IDLE_HIDE);
+        self.overlay.idle_dimmed = false;
+        self.overlay.idle_hidden = false;
+    }
+    unsafe fn arm_overlay_idle(&mut self) {
+        KillTimer(self.h, IDLE_DIM);
+        KillTimer(self.h, IDLE_HIDE);
+        if self.overlay.visible && !self.overlay.idle_hidden && self.book.offset == 0 {
+            SetTimer(self.h, IDLE_DIM, IDLE_DIM_MS, None);
+        }
+    }
+    unsafe fn wake_overlay(&mut self) {
+        let was_hidden = self.overlay.idle_hidden;
+        self.overlay.idle_dimmed = false;
+        self.overlay.idle_hidden = false;
+        self.arm_overlay_idle();
+        if was_hidden && self.overlay.visible {
+            self.post(json!({"kind":"visible","show":true}));
+        }
+    }
     unsafe fn scroll(&mut self, step: i32) {
         let before = self.book.offset;
         self.book.scroll(step);
         if self.book.offset == before {
             return;
+        }
+        if self.book.offset > 0 {
+            self.disarm_overlay_idle();
+        } else {
+            self.wake_overlay();
         }
         if before == 0 && self.overlay.visible {
             let r = bounds(self.overlay.hwnd);
@@ -535,11 +566,17 @@ impl App {
     }
     unsafe fn show(&mut self, visible: bool) {
         self.overlay.visible = visible;
+        if visible {
+            self.wake_overlay();
+        } else {
+            self.disarm_overlay_idle();
+        }
         self.draw();
         self.post(json!({"kind":"visible","show":self.overlay.visible}));
     }
     unsafe fn finish(&mut self, text: &str, error: bool) {
         KillTimer(self.h, STARTUP);
+        self.disarm_overlay_idle();
         self.book.close();
         self.pending_lines.clear();
         self.id += 1;
@@ -632,6 +669,11 @@ impl App {
                         self.pending_lines.push(msg.clone());
                     }
                     if self.book.offset == 0 && self.cfg["translationOnly"] != true {
+                        if msg["discard"] != true
+                            && msg["a"].as_str().is_some_and(|s| !s.trim().is_empty())
+                        {
+                            self.wake_overlay();
+                        }
                         self.overlay.animate = fresh;
                         self.draw();
                     }
@@ -648,6 +690,7 @@ impl App {
                     }
                     self.latest = Some(msg.clone());
                     if self.book.offset == 0 {
+                        self.wake_overlay();
                         self.overlay.animate = fresh;
                         self.overlay.complete = !fresh && self.pending_lines.is_empty();
                         self.draw();
@@ -768,7 +811,7 @@ impl App {
             "ready" => {
                 PANEL_READY.store(true, std::sync::atomic::Ordering::Release);
                 KillTimer(self.h, GUARD);
-                self.post(json!({"kind":"init","config":settings::public(&self.cfg),"books":settings::dictionaries(&self.cfg),"show":self.overlay.visible,"state":self.status,"latest":self.latest,"active":self.active,"tab":self.tab,"recent":self.book.recent,"offset":self.book.offset}));
+                self.post(json!({"kind":"init","config":settings::public(&self.cfg),"books":settings::dictionaries(&self.cfg),"show":self.overlay.visible && !self.overlay.idle_hidden,"state":self.status,"latest":self.latest,"active":self.active,"tab":self.tab,"recent":self.book.recent,"offset":self.book.offset}));
                 self.sync_fonts(true);
                 if let Some(change) = &self.migration {
                     self.post(change.progress.clone());
@@ -970,10 +1013,15 @@ impl App {
                 self.post(session::info(&self.cfg))
             }
             "config" => {
-                if self.tab == "style" && !self.overlay.visible {
-                    self.overlay.temporary = true;
+                if self.tab == "style" && (!self.overlay.visible || self.overlay.idle_hidden) {
+                    if !self.overlay.visible {
+                        self.overlay.temporary = true;
+                    }
                     self.show(true);
                 } else {
+                    if self.overlay.visible && !self.overlay.idle_hidden {
+                        self.wake_overlay();
+                    }
                     self.draw()
                 }
             }
@@ -991,7 +1039,8 @@ impl App {
             }
             "toggle" => {
                 self.overlay.temporary = false;
-                self.show(!self.overlay.visible)
+                let next = !self.overlay.visible || self.overlay.idle_hidden;
+                self.show(next)
             }
             "center" => {
                 self.overlay.temporary = false;
@@ -1149,12 +1198,25 @@ unsafe fn run() -> Result<(), String> {
             match msg.wParam {
                 SCROLL => app.scroll(msg.lParam as i32),
                 LIVE => app.scroll(0),
-                OVERLAY_MENU => app
-                    .tray
-                    .subtitle_menu(app.cfg["pin"] != false, app.book.offset > 0),
-                PIN_HOVER if app.overlay.visible => app.paint(),
+                OVERLAY_MENU => {
+                    if app.overlay.visible && !app.overlay.idle_hidden {
+                        app.wake_overlay();
+                        app.paint();
+                    }
+                    app.tray
+                        .subtitle_menu(app.cfg["pin"] != false, app.book.offset > 0)
+                }
+                PIN_HOVER if app.overlay.visible => {
+                    if app.overlay.idle_dimmed && overlay::is_hovered() {
+                        app.wake_overlay();
+                    }
+                    app.paint();
+                }
                 PIN => {
                     app.cfg["pin"] = json!(app.cfg["pin"] == false);
+                    if app.overlay.visible && !app.overlay.idle_hidden {
+                        app.wake_overlay();
+                    }
                     app.draw();
                     app.save_later();
                     app.post(json!({"kind":"pin","pin":app.cfg["pin"]}));
@@ -1163,6 +1225,9 @@ unsafe fn run() -> Result<(), String> {
                     let r = bounds(sub);
                     app.overlay.pos = Some((r.left, r.top));
                     app.overlay.anchor_size = Some((r.right - r.left, r.bottom - r.top));
+                    if app.overlay.visible && !app.overlay.idle_hidden {
+                        app.wake_overlay();
+                    }
                     app.save_later();
                     app.draw();
                 }
@@ -1185,7 +1250,7 @@ unsafe fn run() -> Result<(), String> {
                 tray::OPEN => restore(h),
                 tray::MENU => app.tray.popup(
                     app.job.is_some(),
-                    app.overlay.visible,
+                    app.overlay.visible && !app.overlay.idle_hidden,
                     app.cfg["pin"] != false,
                     app.cfg["passThrough"] == true,
                 ),
@@ -1199,7 +1264,8 @@ unsafe fn run() -> Result<(), String> {
                 tray::STOP if app.job.is_some() => app.finish("已停止", false),
                 tray::SHOW => {
                     app.overlay.temporary = false;
-                    app.show(!app.overlay.visible)
+                    let next = !app.overlay.visible || app.overlay.idle_hidden;
+                    app.show(next)
                 }
                 VIEW => {
                     app.sync_view()?;
@@ -1254,6 +1320,32 @@ unsafe fn run() -> Result<(), String> {
             if app.overlay.page + 1 < app.overlay.pages {
                 app.overlay.page += 1;
                 app.paint();
+            }
+        } else if msg.hwnd == h && msg.message == WM_TIMER && msg.wParam == IDLE_DIM {
+            KillTimer(h, IDLE_DIM);
+            if app.overlay.visible && !app.overlay.idle_hidden && app.book.offset == 0 {
+                if overlay::is_hovered() || app.tray.menu_open() {
+                    SetTimer(h, IDLE_DIM, 2_000, None);
+                } else {
+                    app.overlay.idle_dimmed = true;
+                    app.paint();
+                    SetTimer(h, IDLE_HIDE, IDLE_HIDE_AFTER_DIM_MS, None);
+                }
+            }
+        } else if msg.hwnd == h && msg.message == WM_TIMER && msg.wParam == IDLE_HIDE {
+            KillTimer(h, IDLE_HIDE);
+            if app.overlay.visible
+                && app.overlay.idle_dimmed
+                && !app.overlay.idle_hidden
+                && app.book.offset == 0
+            {
+                if overlay::is_hovered() || app.tray.menu_open() {
+                    SetTimer(h, IDLE_HIDE, 2_000, None);
+                } else {
+                    app.overlay.idle_hidden = true;
+                    app.paint();
+                    app.post(json!({"kind":"visible","show":false}));
+                }
             }
         } else {
             TranslateMessage(&msg);

@@ -22,7 +22,7 @@
   <a href="#privacy"><img src="docs/assets/readme/privacy-en.svg" width="244" alt="Data and privacy"></a>
 </p>
 
-<p align="center"><strong>Windows x64　·　v0.3.1</strong></p>
+<p align="center"><strong>Windows x64　·　v0.3.3</strong></p>
 
 <a id="quick"></a>
 
@@ -50,7 +50,7 @@ Select Download models on the home screen or open Settings → Model library. Do
 
 ### Offline directions
 
-Japanese ↔ Chinese, Japanese ↔ English and English → Chinese work offline once installed. Each direction has a glossary. For Japanese ↔ Chinese choose OPUS-MT, M2M100 or NLLB. NLLB is for noncommercial research only. Each language direction has a separate glossary. Paste multiple entries at once, up to 8 MiB per direction.
+Japanese ↔ Chinese, Japanese ↔ English and English → Chinese work offline once installed. Each direction has a separate glossary (up to 8 MiB, batch paste supported) that replaces translated output without altering recognized source text, including post-translation replacement in both online and offline modes. For Japanese ↔ Chinese choose OPUS-MT, M2M100 or NLLB (NLLB is for noncommercial research only). Model download lists show 3 items by default; click the "?" icon beside the heading to view full model ratings and guidance.
 
 ### NVIDIA acceleration
 
@@ -95,7 +95,7 @@ Select Next sample in Subtitles to check how longer lines wrap. Set the font, bo
 
 ### When clicks go through
 
-Release near a screen or window edge to snap. Hold Shift while releasing to bypass snapping. Hover in the upper right to reveal the pin. Scroll up to review history. Right-click for Return to live, Always on top or Click-through. Turn click-through off from the tray menu or Subtitles. Translation-only display keeps bilingual history.
+Release near a screen or window edge to snap. Hold Shift while releasing to bypass snapping. Hover in the upper right to reveal the pin. After 10 seconds without new output the overlay dims to 60% opacity, and after 30 seconds it hides automatically until new captions arrive. Scroll up to review history, or open the unified right-click menu for Return to live, Always on top, Click-through or Hide subtitles. Turn click-through off from the tray menu or Subtitles. Translation-only display keeps bilingual history.
 
 ### What the milliseconds mean
 
@@ -107,7 +107,7 @@ The number on the left measures time from receipt of the last audio frame to cap
 
 ### Choose the provider
 
-Configure transcription under Speech recognition and text under Translation. Use the official service or an HTTPS base URL. Loopback services may use HTTP. Fetch the model list or enter its ID.
+Configure transcription under Speech recognition and text under Translation. Use built-in or custom base URL presets with automatic path normalization, or enter an HTTPS base URL (HTTP allowed on loopback). Fetch the model list or enter an ID. Unsupported HTTP 400 parameters downgrade automatically, and Google AI Studio key, region, and instruction errors are reported accurately.
 
 ### Keys and usage
 
@@ -123,7 +123,7 @@ Use Proxy at the top to switch modes. Settings → Proxy applies to streams, dow
 
 ### Keep an editable timeline
 
-Each session saves SRT and Markdown. Timing starts at capture, so joining a live stream late can introduce an offset. In Export & backup, set the history and backup folders or choose Export captions and text to open History.
+Each session saves SRT and Markdown. Timing starts at capture, so joining a live stream late can introduce an offset. In Export & backup, set the history and backup folders or choose Export captions and text to open History. Auto-backup is enabled by default and stores backups outside the app folder (under Local AppData) so removing the app never deletes backups.
 
 ### Editing, web or plain text
 
@@ -217,7 +217,7 @@ The app checks GitHub at startup and every six hours while running. No sign-in i
 
 ### Keep the previous version
 
-Starting with v0.2.0, open Settings → Software updates and check for a new release. Stop translation before updating and restarting. The app verifies the signed release metadata, file size and SHA-256, then preserves your settings, models, glossaries and transcripts. It recovers automatically if an update fails. Set how many days to keep the previous version for manual rollback.
+Starting with v0.2.0, open Settings → Software updates to check for new releases or enable automatic idle updates. Before every update, YiFuIF automatically creates a PreUpdate snapshot (records and settings) in the external backup folder, verifies the signed release metadata, file size and SHA-256, and preserves your settings, models, glossaries and transcripts. It recovers automatically if an update fails. Set how many days to keep the previous version for manual rollback.
 
 <p align="center">
   <a href="README.en.md"><img src="docs/assets/readme/home-en.svg" width="140" alt="Overview"></a>

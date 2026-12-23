@@ -39,9 +39,15 @@ const icons={
  magnet:'M4 4h5v9a3 3 0 0 0 6 0V4h5v9a8 8 0 0 1-16 0zM4 8h5m6 0h5',
  center:'M3 8V5h4m10 0h4v3M3 16v3h4m10 0h4v-3M7 12h10v4H7z',
  play:'M6 4Q6 2 8 3l13 8q2 1 0 2L8 21q-2 1-2-1z',
- stop:'M5 5h14v14H5z', right:'m9 6 6 6-6 6'
+ stop:'M5 5h14v14H5z', right:'m9 6 6 6-6 6',
+ help:'M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3m.1 4h.01',
+ star:'m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9Z',
+ chevronDown:'m6 9 6 6 6-6', chevronUp:'m18 15-6-6-6 6'
 };
-function svg(key){return '<svg aria-hidden="true" viewBox="0 0 24 24" fill="'+(['play','stop'].includes(key)?'currentColor':'none')+'" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="'+icons[key]+'"/></svg>'}
+function svg(key){
+ if(key==='help')return '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none"><path d="M8.85 8.75a3.3 3.3 0 0 1 6.35 1.2c0 2.05-2.6 2.6-3.05 4a1.6 1.6 0 0 0-.15.65" stroke="currentColor" stroke-width="2.65" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="18.9" r="1.65" fill="currentColor"/></svg>';
+ return '<svg aria-hidden="true" viewBox="0 0 24 24" fill="'+(['play','stop'].includes(key)?'currentColor':'none')+'" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="'+icons[key]+'"/></svg>'
+}
 all('[data-i]').forEach(i=>i.innerHTML=svg(i.dataset.i));
 function forest(selector,count,front){
  let x=41;const rand=()=>((x=(x*16807)%2147483647)/2147483647);
@@ -309,7 +315,8 @@ function updateControls(){
  $('[data-fetch=benchmark]').disabled=busy||running;
  describeHardware();storage();translationLibrary();
 }
-let lastModelTask=null,storageStamp='';
+let lastModelTask=null,storageStamp='',speechListExpanded=false,pairListExpanded=false;
+const COLLAPSED_MODEL_LIMIT=3;
 function libraryView(id){
  for(const button of all('[data-library]')){
   const selected=button.dataset.library===id;
@@ -354,21 +361,43 @@ function advice(id,extension=false){
    (vram&&!extension?tr('可选显存')+' '+vram+' GB':tr('仅用 CPU'));
  box.append(stars,body,cost);return box
 }
+function updateExpandToggle(btn,expanded,total){
+ if(!btn)return;
+ const extra=total-COLLAPSED_MODEL_LIMIT;
+ btn.hidden=extra<=0;
+ if(btn.hidden)return;
+ btn.setAttribute('aria-expanded',String(expanded));
+ btn.innerHTML='<span>'+(expanded?tr('收起模型列表'):tr('展开其余 {count} 个模型').replace('{count}',extra))+'</span><i>'+svg(expanded?'chevronUp':'chevronDown')+'</i>'
+}
 function storage(){
  sourceStatus();
  const locked=moving||busy||running;
  const current=cfg.asr==='local'?cfg.mode:'';
  const pendingId=busy&&lastModelTask?.task==='downloadModel'?lastModelTask.target:null;
- const stamp=JSON.stringify([locale,inventory,freeSpace,locked,current,running,pendingId]);
+ const stamp=JSON.stringify([locale,inventory,freeSpace,locked,current,running,pendingId,speechListExpanded]);
  if(stamp===storageStamp)return;
  storageStamp=stamp;
  let total=0;
- const nodes=[];
- for(const [id,label] of Object.entries(modelNames)){
+ const entries=Object.entries(modelNames).filter(([id])=>id!=='folder'&&inventory[id]);
+ for(const [id] of entries){
   const m=inventory[id];
-  if(!m||id==='folder')continue;
+  total+=(m.bytes||0)+(m.partial||0);
+ }
+ // Keep the active or currently downloading model visible inside the top 3 when collapsed.
+ const ordered=entries.slice();
+ const priorityId=pendingId||current;
+ if(priorityId){
+  const idx=ordered.findIndex(([id])=>id===priorityId);
+  if(idx>=COLLAPSED_MODEL_LIMIT){
+   const [picked]=ordered.splice(idx,1);
+   ordered.splice(COLLAPSED_MODEL_LIMIT-1,0,picked)
+  }
+ }
+ const visible=speechListExpanded?ordered:ordered.slice(0,COLLAPSED_MODEL_LIMIT);
+ const nodes=[];
+ for(const [id,label] of visible){
+  const m=inventory[id];
   const used=(m.bytes||0)+(m.partial||0);
-  total+=used;
   const row=document.createElement('div'),info=document.createElement('div');
   const title=document.createElement('strong'),detail=document.createElement('small');
   row.className='pairRow';row.dataset.speech=id;
@@ -394,11 +423,12 @@ function storage(){
     if(m.managed&&m.partial)action('清理未完成下载','remove',()=>command('removeModel',{mode:id,partial:true}))
    }else detail.textContent+=' · '+tr('受保护')
   }
-  info.append(title,detail,advice(id));row.append(info,actions);nodes.push(row)
+  info.append(title,detail);row.append(info,actions);nodes.push(row)
  }
  $('#speechNote').textContent=tr(running?'停止翻译后可管理模型。':'下载完成后不会自动切换识别模型。');
  $('#storageSummary').textContent=tr('已占用')+' '+sizeText(total)+(freeSpace?tr(' · 可用 ')+sizeText(freeSpace):'');
- $('#cacheList').replaceChildren(...nodes)
+ $('#cacheList').replaceChildren(...nodes);
+ updateExpandToggle($('#toggleSpeechList'),speechListExpanded,ordered.length)
 }
 const termEncoder=new TextEncoder(),termLimit=8*1024*1024;
 let termCheck=null,termTimer=0,bufferedTerms=null,termRevision=0;
@@ -528,11 +558,8 @@ function describeModel(){
  const asr=asrLabel(cfg);
  const ext=extensionAsr(cfg.asr);
  $('#extension').hidden=!ext;
- const adviceSlot=$('#asrAdvice');adviceSlot.hidden=!local&&!ext;
- if(!adviceSlot.hidden)adviceSlot.replaceChildren(advice(local?cfg.mode:cfg.asr==='hf'?null:cfg.whisperModel,ext));
- const textSlot=$('#textAdvice');
- textSlot.hidden=!(pack||offline&&directPair());
- if(!textSlot.hidden)textSlot.replaceChildren(advice(pack?null:selectedTranslation(direction())));
+ $('#asrAdvice').hidden=true;
+ $('#textAdvice').hidden=true;
  modelInput('hfModel').parentElement.hidden=cfg.asr!=='hf';
  modelInput('whisperModel').parentElement.hidden=cfg.asr==='hf';
  $('[data-bool=simulFaster]').hidden=cfg.asr!=='simul';
@@ -566,11 +593,82 @@ function describeModel(){
  $('#serviceNote').hidden=!$('#serviceNote').textContent;
  updateControls();
 }
-function validBase(value){
+const DEFAULT_GEMINI_ENDPOINT='https://generativelanguage.googleapis.com/v1beta';
+function normalizeBaseUrl(value,kind='custom'){
+ let base=(value||'').trim().replace(/\/+$/,'');
+ if(!base)return '';
+ if(kind==='gemini'){
+  base=base.replace(/\/openai(?:\/(?:chat\/completions|completions|responses|models))?$/i,'');
+  base=base.replace(/\/models(?:\/[^/]+(?::[a-zA-Z]+)?)?$/i,'');
+  try{
+   const u=new URL(base);
+   if(u.hostname==='generativelanguage.googleapis.com'&&(!u.pathname||u.pathname==='/'))base=base.replace(/\/+$/,'')+'/v1beta';
+  }catch{}
+ }else{
+  base=base.replace(/\/(?:chat\/completions|completions|responses|audio\/transcriptions|audio\/translations|models)$/i,'');
+ }
+ return base.replace(/\/+$/,'')
+}
+function canonicalEndpoint(field,value){
+ const kind=field==='geminiEndpoint'?'gemini':field==='speechEndpoint'?'speech':'custom';
+ const clean=normalizeBaseUrl(value,kind);
+ if(field==='geminiEndpoint'&&!clean)return DEFAULT_GEMINI_ENDPOINT;
+ return clean
+}
+function validBase(value,kind='custom'){
  try{
-  const base=value.trim(),u=new URL(base);
+  const base=normalizeBaseUrl(value,kind),u=new URL(base);
   return !/[\\\s?#@]/.test(base)&&/^https?:\/\//i.test(base)&&!!u.hostname&&u.port!=='0'&&!u.username&&!u.password&&(u.protocol==='https:'||['127.0.0.1','localhost','[::1]'].includes(u.hostname))
  }catch{return false}
+}
+const builtinEndpoints={
+ custom:[
+  {name:'DeepSeek',url:'https://api.deepseek.com/v1',quick:true},
+  {name:'OpenRouter',url:'https://openrouter.ai/api/v1',quick:true},
+  {name:'Ollama',url:'http://127.0.0.1:11434/v1',quick:true},
+  {name:'LM Studio',url:'http://127.0.0.1:1234/v1',quick:true},
+  {name:'硅基流动',url:'https://api.siliconflow.cn/v1'},
+  {name:'通义千问',url:'https://dashscope.aliyuncs.com/compatible-mode/v1'},
+  {name:'智谱 GLM',url:'https://open.bigmodel.cn/api/paas/v4'},
+  {name:'豆包 Ark',url:'https://ark.cn-beijing.volces.com/api/v3'},
+  {name:'Groq',url:'https://api.groq.com/openai/v1'},
+  {name:'Moonshot',url:'https://api.moonshot.cn/v1'}
+ ],
+ speech:[
+  {name:'本机 Whisper',url:'http://127.0.0.1:8000/v1',quick:true},
+  {name:'Groq',url:'https://api.groq.com/openai/v1',quick:true},
+  {name:'硅基流动',url:'https://api.siliconflow.cn/v1',quick:true},
+  {name:'OpenAI',url:'https://api.openai.com/v1'}
+ ],
+ gemini:[
+  {name:'官方默认',url:'https://generativelanguage.googleapis.com/v1beta',quick:true}
+ ]
+};
+const endpointFieldFor=kind=>({custom:'endpoint',speech:'speechEndpoint',gemini:'geminiEndpoint'})[kind];
+const endpointModelFor=kind=>({custom:'customModel',speech:'speechModel',gemini:'geminiModel'})[kind];
+function applyEndpoint(kind,url){
+ const field=endpointFieldFor(kind),modelKey=endpointModelFor(kind);
+ const clean=normalizeBaseUrl(url,kind);
+ if(!field||!clean)return;
+ resetEndpoint(field,clean);
+ if(cfg[field]!==clean&&kind!=='gemini')cfg[modelKey]='';
+ cfg[field]=clean;commit()
+}
+function renderEndpointQuick(){
+ for(const box of all('[data-endpoint-quick]')){
+  const kind=box.dataset.endpointQuick,field=endpointFieldFor(kind);
+  const current=canonicalEndpoint(field,cfg[field]||'');
+  const savedList=(cfg.endpointPresets||[]).filter(x=>x.kind===kind).slice(0,2);
+  const quickBuiltin=(builtinEndpoints[kind]||[]).filter(x=>x.quick);
+  const combined=[...savedList,...quickBuiltin.filter(b=>!savedList.some(s=>s.url===b.url))];
+  box.replaceChildren(...combined.map(item=>{
+   const b=document.createElement('button');
+   b.type='button';b.textContent=tr(item.name);b.title=item.url;
+   b.setAttribute('aria-pressed',String(current===canonicalEndpoint(field,item.url)));
+   b.onclick=()=>applyEndpoint(kind,item.url);
+   return b
+  }))
+ }
 }
 const modelMenus=new Map();
 function clearList(id){
@@ -579,7 +677,7 @@ function clearList(id){
  if(id==='gpt'&&cfg.inheritKey&&!saved('asrKey'))clearList('asr')
 }
 function resetEndpoint(k,value){
- if(value===cfg[k])return;
+ if(k==='geminiEndpoint'?canonicalEndpoint(k,value)===canonicalEndpoint(k,cfg[k]):value===cfg[k])return;
  const id={endpoint:'custom',speechEndpoint:'speech',cqUrl:'cq',geminiEndpoint:'gemini'}[k],key=id==='cq'?'cqToken':id+'Key';
  clearList(id);
  if(cfg[key]!==''){
@@ -619,6 +717,36 @@ for(const button of all('[data-stream]'))button.onclick=()=>{
 $('#streamShortcut').onclick=()=>{chooseTab('engine');section('streams')};
 
 const modelJobs=['streamInstall','streamUpdate','downloadModel','prepare','prepareTranslation','asrInstall'];
+let feedbackTimer=0,errorToastTimer=0,moveErrorTimer=0;
+function clearFeedbackTimer(){if(feedbackTimer){clearTimeout(feedbackTimer);feedbackTimer=0}}
+function hideModelFeedback(){clearFeedbackTimer();$('#modelFeedback').hidden=true}
+function scheduleFeedbackDismiss(){
+ clearFeedbackTimer();
+ feedbackTimer=setTimeout(()=>{$('#modelFeedback').hidden=true;feedbackTimer=0},10000)
+}
+function clearErrorToast(restoreStatus=false){
+ if(errorToastTimer){clearTimeout(errorToastTimer);errorToastTimer=0}
+ $('#errorToast').hidden=true;
+ if(restoreStatus){
+  $('.status').classList.remove('error');
+  $('#dismissStatus').hidden=true;
+  $('#message').textContent=running?tr('正在识别'):tr('就绪');
+  if(!running&&lastState.error)lastState={running:false,text:tr('就绪'),error:false}
+ }
+}
+function showErrorAlert(text){
+ const message=tr(text);
+ $('.status').classList.add('error');
+ $('#dismissStatus').hidden=false;
+ const fb=$('#modelFeedback');
+ const sameVisible=!fb.hidden&&fb.classList.contains('failed')&&fb.querySelector('span').textContent===message&&fb.offsetWidth>0;
+ if(!sameVisible){
+  $('#errorToastText').textContent=message;
+  $('#errorToast').hidden=false;
+ }
+ if(errorToastTimer)clearTimeout(errorToastTimer);
+ errorToastTimer=setTimeout(()=>clearErrorToast(true),10000)
+}
 function renderTask(msg,current){
  const model=modelJobs.includes(current);
  const box=$('#modelFeedback'),meter=box.querySelector('progress');
@@ -642,7 +770,10 @@ function renderTask(msg,current){
  if(value===null||!busy)meter.removeAttribute('value');
  else meter.value=value;
  $('#cancelTask').hidden=!busy;
+ $('#closeFeedback').hidden=busy||box.hidden;
  $('#modelLog').hidden=!model||box.hidden;
+ if(!busy&&msg.error&&!box.hidden)scheduleFeedbackDismiss();
+ else clearFeedbackTimer();
 }
 function taskState(msg){
  const alreadyBusy=busy;
@@ -681,16 +812,27 @@ function taskState(msg){
  updateControls()
 }
 function modelFeedback(text){
- notice(text);
  const box=$('#modelFeedback');box.hidden=false;box.classList.add('failed');
  box.querySelector('span').textContent=text;$('#cancelTask').hidden=true;
+ $('#closeFeedback').hidden=false;
  $('#modelLog').hidden=true;box.querySelector('progress').hidden=true;
+ scheduleFeedbackDismiss();
+ notice(text);
 }
 function taskStart(task,candidate=null){
  if(moving)return notice('请等待目录迁移完成');
  if(busy)return;
  const address=task==='speech'?'speechEndpoint':task==='custom'?'endpoint':'';
- if(address&&!validBase(cfg[address])){modelInput(address).focus();return modelFeedback(tr('请填写 HTTPS 或本机 HTTP 基础地址'))}
+ if(address){
+  const kind=task==='speech'?'speech':'custom';
+  const cleaned=normalizeBaseUrl(cfg[address],kind);
+  if(cleaned&&cleaned!==cfg[address]){cfg[address]=cleaned;modelInput(address).value=cleaned;send('config',true)}
+  if(!validBase(cfg[address],kind)){modelInput(address).focus();return modelFeedback(tr('请填写 HTTPS 或本机 HTTP 基础地址'))}
+ }
+ if(task==='gemini'&&cfg.geminiEndpoint){
+  const cleaned=normalizeBaseUrl(cfg.geminiEndpoint,'gemini');
+  if(cleaned&&cleaned!==cfg.geminiEndpoint){cfg.geminiEndpoint=cleaned;modelInput('geminiEndpoint').value=cleaned;send('config',true)}
+ }
  if(['gpt','gemini','asr'].includes(task)&&!saved(task+'Key')&&!(task==='asr'&&cfg.inheritKey&&saved('gptKey'))){modelInput(task+'Key').focus();return modelFeedback(tr('请先填写密钥'))}
  if(task==='benchmark'&&inventory[cfg.mode]?.ready===false)return modelFeedback(tr('请下载并试载模型后再测试'));
  if(!candidate&&(task==='prepare'||task==='benchmark')&&cfg.mode==='folder'&&!cfg.modelDir)return modelFeedback(tr('请先选择识别模型目录'));
@@ -737,7 +879,7 @@ function initModels(){
  $('#profileName').onkeydown=e=>{if(e.key==='Enter'&&!e.ctrlKey)$('#confirmProfile').click()};
 }
 
-const cfg={...modelDefaults,...appearance,reuseLocal:true,uiLanguage:'zh',proxyMode:"system",proxy:"http://127.0.0.1:7890",autoBackup:false,streamReconnect:true,useSession:false,keepDays:7,panelFade:0,tray:true,source:'system',url:'',file:'',mode:'tiny',from:'en',to:'zh',pace:'normal',asr:'local',service:'local',asrKey:'',asrModel:'whisper-1',geminiKey:'',geminiModel:'gemini-2.5-flash-lite',gptKey:'',gptModel:'gpt-4o-mini',customKey:'',endpoint:'http://127.0.0.1:11434/v1',customModel:''};
+const cfg={...modelDefaults,...appearance,reuseLocal:true,uiLanguage:'zh',endpointPresets:[],proxyMode:"system",proxy:"http://127.0.0.1:7890",autoBackup:true,streamReconnect:true,useSession:false,keepDays:7,panelFade:0,tray:true,source:'system',url:'',file:'',mode:'tiny',from:'en',to:'zh',pace:'normal',asr:'local',service:'local',asrKey:'',asrModel:'whisper-1',geminiKey:'',geminiModel:'gemini-2.5-flash-lite',gptKey:'',gptModel:'gpt-4o-mini',customKey:'',endpoint:'http://127.0.0.1:11434/v1',customModel:''};
 const serviceNames=localized({local:'本地离线',pack:'本地模型包',gpt:'OpenAI',gemini:'Gemini',custom:'兼容接口',off:'仅转写'});
 const lang=localized({auto:'自动检测',en:'英语',zh:'简体中文',ja:'日语',ko:'韩语',fr:'法语',de:'德语',es:'西班牙语',ru:'俄语',it:'意大利语',pt:'葡萄牙语',th:'泰语',vi:'越南语',id:'印尼语',yue:'繁体中文'});
 const languageNames={"en":"english","zh":"chinese","de":"german","es":"spanish","ru":"russian","ko":"korean","fr":"french","ja":"japanese","pt":"portuguese","tr":"turkish","pl":"polish","ca":"catalan","nl":"dutch","ar":"arabic","sv":"swedish","it":"italian","id":"indonesian","hi":"hindi","fi":"finnish","vi":"vietnamese","he":"hebrew","uk":"ukrainian","el":"greek","ms":"malay","cs":"czech","ro":"romanian","da":"danish","hu":"hungarian","ta":"tamil","no":"norwegian","th":"thai","ur":"urdu","hr":"croatian","bg":"bulgarian","lt":"lithuanian","la":"latin","mi":"maori","ml":"malayalam","cy":"welsh","sk":"slovak","te":"telugu","fa":"persian","lv":"latvian","bn":"bengali","sr":"serbian","az":"azerbaijani","sl":"slovenian","kn":"kannada","et":"estonian","mk":"macedonian","br":"breton","eu":"basque","is":"icelandic","hy":"armenian","ne":"nepali","mn":"mongolian","bs":"bosnian","kk":"kazakh","sq":"albanian","sw":"swahili","gl":"galician","mr":"marathi","pa":"punjabi","si":"sinhala","km":"khmer","sn":"shona","yo":"yoruba","so":"somali","af":"afrikaans","oc":"occitan","ka":"georgian","be":"belarusian","tg":"tajik","sd":"sindhi","gu":"gujarati","am":"amharic","yi":"yiddish","lo":"lao","uz":"uzbek","fo":"faroese","ht":"haitian creole","ps":"pashto","tk":"turkmen","nn":"nynorsk","mt":"maltese","sa":"sanskrit","lb":"luxembourgish","my":"myanmar","bo":"tibetan","tl":"tagalog","mg":"malagasy","as":"assamese","tt":"tatar","haw":"hawaiian","ln":"lingala","ha":"hausa","ba":"bashkir","jw":"javanese","su":"sundanese","yue":"cantonese"};
@@ -1237,6 +1379,7 @@ scrollView.addEventListener('scroll',()=>{
 window.addEventListener('resize',clearFoldSpace);
 function chooseTab(id){
  clearFoldSpace();
+ if(typeof closeHelpPopover==='function')closeHelpPopover();
  if(id!=='engine')closeFinder();
  if(!['main','engine','style','records'].includes(id))return;
  if(!drawer.hidden&&$('main').offsetHeight===0)toggleLog(false);
@@ -1426,17 +1569,19 @@ function translationLibrary(){
  }
  // The library remains accessible when another translation service is in use.
  const pendingId=busy&&lastModelTask?.task==='prepareTranslation'?lastModelTask.target:null;
- const stamp=JSON.stringify([locale,key,translationModels,locked,freeSpace,running,pendingId]);
+ const stamp=JSON.stringify([locale,key,translationModels,locked,freeSpace,running,pendingId,pairListExpanded]);
  if(stamp===pairStamp)return;
  pairStamp=stamp;
  const list=$('#pairList');list.replaceChildren();
  $('#pairTotal').textContent='';
- if(!translationModels)return;
+ if(!translationModels){updateExpandToggle($('#togglePairList'),pairListExpanded,0);return}
  const rows=Object.entries(translationModels);
  const total=rows.reduce((n,[,item])=>n+item.bytes,0);
  $('#pairTotal').textContent=tr('已占用')+' '+sizeText(total)+(freeSpace?tr(' · 可用 ')+sizeText(freeSpace):'');
- for(const id of [...downloads].sort((a,b)=>Number(b===key)-Number(a===key))){
-   const m=translationModels[id];if(!m)continue;
+ const ordered=[...downloads].filter(id=>translationModels[id]).sort((a,b)=>Number(b===pendingId||b===key)-Number(a===pendingId||a===key));
+ const visible=pairListExpanded?ordered:ordered.slice(0,COLLAPSED_MODEL_LIMIT);
+ for(const id of visible){
+   const m=translationModels[id];
    const row=document.createElement('div'),info=document.createElement('div');
    row.className='pairRow';row.dataset.pair=id;
    row.setAttribute('aria-busy',String(pendingId===id));
@@ -1451,7 +1596,7 @@ function translationLibrary(){
    if(m.ready&&m.legacy)detail.textContent+=' · '+tr('沿用旧版');
    if(id==='nllb')detail.textContent+=' · '+tr('仅限非商业研究');
    if(directFields[id])detail.textContent+=' · OPUS-MT';
-   info.append(title,detail,advice(id));row.append(info);
+   info.append(title,detail);row.append(info);
    const actions=document.createElement('div');actions.className='pairActions';
    function action(label,op,click){
     const btn=document.createElement('button');btn.dataset.op=op;
@@ -1466,7 +1611,8 @@ function translationLibrary(){
    if(!m.managed&&m.bytes)detail.textContent+=' · '+tr('受保护');
    row.append(actions);list.append(row)
  }
- $('#pairNote').textContent=tr(running?'停止翻译后可管理模型。':'删除双向模型会影响日中两个方向，词典和字幕会保留。')
+ $('#pairNote').textContent=tr(running?'停止翻译后可管理模型。':'删除双向模型会影响日中两个方向，词典和字幕会保留。');
+ updateExpandToggle($('#togglePairList'),pairListExpanded,ordered.length)
 }
 function updateBook(){
  const id=direction();
@@ -1560,7 +1706,7 @@ const settingIndex=[
  ['services','#advancedTranslation','翻译指令与高级参数','json top prompt 温度 提示词 参数 上下文 模型'],
  ['dictionary','#terms','术语词典','glossary dictionary 词库 词典 字典 单词 英日 日英 辞書'],
  ['library','#localSources','本地模型与组件','hf hub cache 本地搜索 复用 导入 模型目录 locate existing cache 検索 キャッシュ'],
- ['accounts','#listenMember','沿用浏览器登录','会员 网页 登录 浏览器 browser playback ログイン'],
+ ['accounts','#listenMember','沿用浏览器登录','会员 网页 登录 浏览器 cookie browser cookies ログイン'],
  ['accounts','#membership','YouTube 会员','cookie 会话 登录 会员 youtube'],
  ['storage','#recordPath','翻译记录','srt md 路径 时间轴 字幕 保存'],
  ['storage','#backupPath','字幕备份','backups 同步 保存 目录 备份'],
@@ -1639,6 +1785,10 @@ function updateLanguage(){
  if(sessions.options[0])sessions.options[0].text=tr('本次字幕');
  if($('#profileSelect').options[0])$('#profileSelect').options[0].text=tr($('#profileSelect').options.length>1?tr('套用模型方案'):tr('我的方案'));
  if(inventory.tiny)storage();
+ renderEndpointQuick();
+ if(modelGuideDialog.open)renderModelGuide(activeGuideTab);
+ if(endpointDialog.open)renderEndpointDialog();
+ closeHelpPopover();
  drawLog();renderRecords();closeFinder()
 }
 function refresh(){
@@ -1687,6 +1837,7 @@ function refresh(){
  all('[data-bool]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.bool==='saveTranslatedSrt'?srtOn:cfg[b.dataset.bool]));
  $('#webActions').hidden=cfg.source!=='url';
  for(const b of all('#listenWeb,#listenMember,#playMember,#browserPlay'))b.disabled=running||busy||moving||benchmarking;
+ renderEndpointQuick();
  $('#fileRow').hidden=cfg.source!=='file';$('#urlRow').hidden=cfg.source!=='url';
  $('#swap').disabled=cfg.from==='auto'||cfg.to==='yue'||(!targets[cfg.from]&&!directPair())||cfg.service==='off';
  modelInput('to').disabled=cfg.service==='off'||cfg.service==='pack';
@@ -1709,13 +1860,19 @@ function refresh(){
 function state(s){
  lastState=s;running=s.running;if(running)demoIndex=null;
  $('#message').textContent=tr(s.text);
- $('.status').classList.toggle('error',!!s.error);
+ if(s.error)showErrorAlert(s.text);
+ else clearErrorToast(false),$('.status').classList.remove('error'),$('#dismissStatus').hidden=true;
  $('#start').disabled=(moving||benchmarking)&&!running;$('#start').classList.toggle('stop',running);
  $('#start i').innerHTML=svg(running?'stop':'play');
  refresh()
 }
 function commit(){refresh();send('config',true);if(!running && lastState.error)state({running:false,text:tr('就绪')})}
-function notice(text,error=true){$('#message').textContent=tr(text);$('.status').classList.toggle('error',error);$('#start').disabled=(moving||benchmarking)&&!running}
+function notice(text,error=true){
+ $('#message').textContent=tr(text);
+ if(error)showErrorAlert(text);
+ else clearErrorToast(false),$('.status').classList.remove('error'),$('#dismissStatus').hidden=true;
+ $('#start').disabled=(moving||benchmarking)&&!running
+}
 function validate(){
  const issue=setupIssue();
  if(issue?.block&&issue.action!=='prepare'){
@@ -1735,7 +1892,11 @@ function validate(){
  if(cfg.pace==='manual'&&(cfg.minAudio>cfg.targetAudio||cfg.targetAudio>cfg.maxAudio))return alertField('slicing','[data-key=targetAudio]','分段长度需满足最短 ≤ 目标 ≤ 最长');
  const invalid=all('#audio input[type=number],#slicing input[type=number]').find(el=>!el.closest('#manualSlicing[hidden]')&&(!el.value||!el.validity.valid));
  if(invalid)return alertField(invalid.closest('.settingsPage').id,'[data-key='+invalid.dataset.key+']','请检查数值范围');
- if(cfg.service==='gemini'&&cfg.geminiEndpoint&&!validBase(cfg.geminiEndpoint))return alertField('services','[data-key=geminiEndpoint]','请检查 Gemini 基础地址');
+ if(cfg.service==='gemini'&&cfg.geminiEndpoint){
+  const clean=normalizeBaseUrl(cfg.geminiEndpoint,'gemini');
+  if(clean!==cfg.geminiEndpoint){cfg.geminiEndpoint=clean;modelInput('geminiEndpoint').value=clean}
+  if(!validBase(cfg.geminiEndpoint,'gemini'))return alertField('services','[data-key=geminiEndpoint]','请检查 Gemini 基础地址')
+ }
  if(['custom','gpt'].includes(cfg.service)&&cfg.extraBody.trim()){
   try{const extra=JSON.parse(cfg.extraBody);if(!extra||typeof extra!=='object'||Array.isArray(extra))throw Error()}
   catch{return alertField('services','[data-key=extraBody]','扩展请求体须为 JSON 对象')}
@@ -1760,13 +1921,18 @@ function validate(){
  }
  const required=neededModel();
  if(required&&translationModels?.[required]?.ready===false){
-  chooseTab('engine');section('library');
+  pairListExpanded=true;pairStamp='';translationLibrary();
+  chooseTab('engine');section('library');libraryView('packLibrary');
   $('#pairList [data-pair="'+required+'"] button')?.focus();
   notice(tr('请先下载或修复翻译模型')+' · '+translationName(required));
   return false
  }
  if(cfg.service==='pack'&&!cfg.packDir)return fail(tr('请选择本地翻译包目录'),'engine');
- if(cfg.asr==='speech'&&!validBase(cfg.speechEndpoint))return fail(tr('请填写有效的转写地址'),'engine','speechEndpoint');
+ if(cfg.asr==='speech'){
+  const clean=normalizeBaseUrl(cfg.speechEndpoint,'speech');
+  if(clean!==cfg.speechEndpoint){cfg.speechEndpoint=clean;modelInput('speechEndpoint').value=clean}
+  if(!validBase(cfg.speechEndpoint,'speech'))return fail(tr('请填写有效的转写地址'),'engine','speechEndpoint');
+ }
  if(['api','speech'].includes(cfg.asr)){
   const k=cfg.asr==='api'?'asrModel':'speechModel';
   if(!cfg[k].trim())return fail(tr('请填写识别模型名称'),'engine',k)
@@ -1776,7 +1942,11 @@ function validate(){
  if(cfg.asr!=='local'&&cfg.service==='local'&&cfg.from!=='en'&&!directPair())return fail(tr('请为接口识别选择支持离线直译的语言对。'),'main','from');
  if(['gpt','gemini'].includes(cfg.service)&&!saved(cfg.service+'Key'))return fail(tr('请填写翻译服务密钥'),'engine',cfg.service+'Key');
  if(['custom','gpt','gemini'].includes(cfg.service)&&!cfg[cfg.service+'Model'].trim())return fail(tr('请填写翻译模型名称'),'engine',cfg.service+'Model');
- if(cfg.service==='custom'&&!validBase(cfg.endpoint))return fail(tr('请使用 HTTPS 或本机服务地址'),'engine','endpoint');
+ if(cfg.service==='custom'){
+  const clean=normalizeBaseUrl(cfg.endpoint,'custom');
+  if(clean!==cfg.endpoint){cfg.endpoint=clean;modelInput('endpoint').value=clean}
+  if(!validBase(cfg.endpoint,'custom'))return fail(tr('请使用 HTTPS 或本机服务地址'),'engine','endpoint');
+ }
  return true
 }
 all('[data-tab]').forEach(b=>b.onclick=()=>chooseTab(b.dataset.tab));
@@ -1877,11 +2047,166 @@ $('#modeHint').onclick=$('#modelShortcut').onclick=()=>{chooseTab('engine');sect
 const dayInput=$('[data-key=keepDays]');
 dayInput.onchange=()=>{if(dayInput.validity.valid&&dayInput.value){cfg.keepDays=Number(dayInput.value);send('config',true)}else dayInput.value=cfg.keepDays};
 dayInput.onblur=()=>dayInput.value=cfg.keepDays;
+for(const [field,kind] of [['endpoint','custom'],['speechEndpoint','speech'],['geminiEndpoint','gemini']]){
+ const input=modelInput(field);
+ input?.addEventListener('change',()=>{
+  const raw=input.value,clean=normalizeBaseUrl(raw,kind);
+  if(clean&&clean!==raw.trim()){
+   resetEndpoint(field,clean);cfg[field]=clean;input.value=clean;
+   renderEndpointQuick();pending();send('config',true);
+   notice(tr('已自动整理基础地址'),false)
+  }else renderEndpointQuick()
+ })
+}
 $('#playMember').onclick=$('#browserPlay').onclick=()=>send('browserPlay',true);
 $('#listenWeb').onclick=$('#listenMember').onclick=()=>{
  if(running||busy||moving||benchmarking)return;
  cfg.source='system';chooseTab('main');commit();
  if(!running&&!$('#start').disabled)$('#start').click()
+};
+$('#toggleSpeechList').onclick=()=>{speechListExpanded=!speechListExpanded;storageStamp='';storage()};
+$('#togglePairList').onclick=()=>{pairListExpanded=!pairListExpanded;pairStamp='';translationLibrary()};
+$('#closeFeedback').onclick=hideModelFeedback;
+$('#closeErrorToast').onclick=$('#dismissStatus').onclick=()=>clearErrorToast(true);
+
+// Unified `?` help popover
+const helpPopover=$('#helpPopover'),helpPopBody=$('#helpPopBody'),helpPopTitle=$('#helpPopTitle');
+let helpTrigger=null;
+function closeHelpPopover(focus=false){
+ if(!helpTrigger)return;
+ const prev=helpTrigger;helpTrigger=null;
+ prev.setAttribute('aria-expanded','false');
+ if('hidePopover' in helpPopover&&helpPopover.matches(':popover-open'))helpPopover.hidePopover();
+ else helpPopover.hidden=true;
+ if(focus)prev.focus({preventScroll:true})
+}
+function openHelpPopover(btn){
+ if(helpTrigger===btn){closeHelpPopover(true);return}
+ closeHelpPopover();
+ const ids=(btn.dataset.helpFor||'').trim().split(/\s+/).filter(Boolean);
+ const paragraphs=ids.map(id=>document.getElementById(id)?.textContent?.trim()).filter(Boolean);
+ if(!paragraphs.length)return;
+ const heading=btn.closest('.title,.versionRow,.toggleHelpRow,.group')?.querySelector('h2,b,.toggleBtn')?.textContent?.trim();
+ helpPopTitle.textContent=heading||tr('说明');
+ helpPopBody.replaceChildren(...paragraphs.map(text=>{const p=document.createElement('p');p.textContent=text;return p}));
+ helpTrigger=btn;btn.setAttribute('aria-expanded','true');
+ if('showPopover' in helpPopover){helpPopover.hidden=false;helpPopover.showPopover()}
+ else helpPopover.hidden=false;
+ const r=btn.getBoundingClientRect(),w=helpPopover.offsetWidth||300,h=helpPopover.offsetHeight||120;
+ const below=innerHeight-r.bottom-12,above=r.top-12,up=below<h&&above>below;
+ Object.assign(helpPopover.style,{
+  left:Math.max(12,Math.min(r.left-w/2+r.width/2,innerWidth-w-12))+'px',
+  top:up?'auto':Math.max(12,r.bottom+8)+'px',
+  bottom:up?Math.max(12,innerHeight-r.top+8)+'px':'auto'
+ });
+}
+for(const btn of all('[data-help-for]'))btn.onclick=e=>{e.stopPropagation();openHelpPopover(btn)};
+$('#closeHelpPop').onclick=()=>closeHelpPopover(true);
+document.addEventListener('pointerdown',e=>{
+ if(helpTrigger&&!helpPopover.contains(e.target)&&!e.target.closest('[data-help-for]'))closeHelpPopover()
+},true);
+window.addEventListener('resize',()=>closeHelpPopover());
+scrollView.addEventListener('scroll',()=>closeHelpPopover(),{passive:true});
+
+// Model ratings & recommendations dialog
+const modelGuideDialog=$('#modelGuideDialog');
+let activeGuideTab='speech';
+function renderModelGuide(kind){
+ activeGuideTab=kind==='translation'?'translation':'speech';
+ for(const b of all('[data-guide-tab]'))b.setAttribute('aria-pressed',String(b.dataset.guideTab===activeGuideTab));
+ $('#guideIntro').textContent=tr('星级综合考虑实时性、资源占用和适用场景。内存为单模型规划估算，非实测下限。识别与翻译同时运行需相加。');
+ const rows=activeGuideTab==='speech'
+  ?Object.entries(modelNames).filter(([id])=>id!=='folder').map(([id,label])=>({id,label,size:inventory[id]?.size}))
+  :[
+   {id:'ja-zh',label:'OPUS-MT · '+tr('按方向直译'),size:translationModels?.['ja-zh']?.download},
+   {id:'m2m',label:sharedNames.m2m+' · '+tr('日中双向'),size:translationModels?.m2m?.download},
+   {id:'nllb',label:sharedNames.nllb+' · '+tr('日中双向'),size:translationModels?.nllb?.download}
+  ];
+ $('#guideList').replaceChildren(...rows.map(({id,label,size})=>{
+  const profile=modelAdvice[directions.includes(id)?'opus':id.replace(/\.en$/,'')];
+  const card=document.createElement('div');card.className='guideCard';
+  if(!profile)return card;
+  const [score,ram,vram,load,usage]=profile;
+  const head=document.createElement('div');head.className='guideCardHead';
+  const title=document.createElement('strong');title.textContent=label;
+  const rating=document.createElement('span');rating.className='guideScore';
+  const stars=document.createElement('span');stars.className='stars';stars.style.setProperty('--score',score*20+'%');stars.textContent='★★★★★';stars.setAttribute('aria-hidden','true');
+  const num=document.createElement('span');num.textContent=score+'/5';
+  rating.append(stars,num);head.append(title,rating);
+  const desc=document.createElement('div');desc.className='guideUsage';
+  desc.textContent=(id.endsWith('.en')?tr('英语专用')+' · ':'')+tr(usage);
+  const meta=document.createElement('div');meta.className='guideMeta';
+  const tags=[tr(['负载低','负载中等','负载高'][load]),tr('建议至少预留')+' '+ram+' GB RAM',vram?tr('可选显存')+' '+vram+' GB':tr('仅用 CPU')];
+  if(size)tags.push(tr('下载量')+' '+modelSize(size));
+  for(const text of tags){const tag=document.createElement('span');tag.textContent=text;meta.append(tag)}
+  card.append(head,desc,meta);return card
+ }))
+}
+for(const btn of all('[data-guide]'))btn.onclick=()=>{
+ closeHelpPopover();renderModelGuide(btn.dataset.guide);
+ if(!modelGuideDialog.open)modelGuideDialog.showModal()
+};
+for(const b of all('[data-guide-tab]'))b.onclick=()=>renderModelGuide(b.dataset.guideTab);
+$('#closeModelGuide').onclick=()=>modelGuideDialog.close();
+modelGuideDialog.addEventListener('click',e=>{if(e.target===modelGuideDialog)modelGuideDialog.close()});
+
+// Base URL preset & custom endpoint manager dialog
+const endpointDialog=$('#endpointDialog');
+let activeEndpointKind='custom';
+function renderEndpointDialog(){
+ const kind=activeEndpointKind,field=endpointFieldFor(kind);
+ const current=canonicalEndpoint(field,cfg[field]||'');
+ const savedList=(cfg.endpointPresets||[]).filter(x=>x.kind===kind);
+ $('#savedEndpointSection').hidden=!savedList.length;
+ const makeItem=(item,removable)=>{
+  const row=document.createElement('div');row.className='endpointItem';
+  const info=document.createElement('div');
+  const name=document.createElement('strong');name.textContent=removable?item.name:tr(item.name);
+  const code=document.createElement('code');code.textContent=item.url;
+  info.append(name,code);
+  const acts=document.createElement('div');acts.className='endpointItemActions';
+  const use=document.createElement('button');use.type='button';
+  use.textContent=current===canonicalEndpoint(field,item.url)?tr('当前使用'):tr('填入');
+  use.disabled=current===canonicalEndpoint(field,item.url);
+  use.onclick=()=>{applyEndpoint(kind,item.url);endpointDialog.close()};
+  acts.append(use);
+  if(removable){
+   const del=document.createElement('button');del.type='button';del.className='delBtn';del.textContent=tr('删除');
+   del.onclick=()=>{
+    cfg.endpointPresets=(cfg.endpointPresets||[]).filter(x=>!(x.kind===kind&&x.url===item.url&&x.name===item.name));
+    commit();renderEndpointDialog()
+   };
+   acts.append(del)
+  }
+  row.append(info,acts);return row
+ };
+ $('#savedEndpointList').replaceChildren(...savedList.map(item=>makeItem(item,true)));
+ $('#builtinEndpointList').replaceChildren(...(builtinEndpoints[kind]||[]).map(item=>makeItem(item,false)))
+}
+for(const btn of all('[data-endpoint-manager]'))btn.onclick=()=>{
+ closeHelpPopover();
+ activeEndpointKind=btn.dataset.endpointManager||'custom';
+ const field=endpointFieldFor(activeEndpointKind);
+ $('#endpointSaveName').value='';
+ $('#endpointSaveUrl').value=normalizeBaseUrl(cfg[field]||'',activeEndpointKind);
+ renderEndpointDialog();
+ if(!endpointDialog.open)endpointDialog.showModal();
+ $('#endpointSaveName').focus()
+};
+$('#closeEndpointDialog').onclick=()=>endpointDialog.close();
+endpointDialog.addEventListener('click',e=>{if(e.target===endpointDialog)endpointDialog.close()});
+$('#saveEndpointBtn').onclick=()=>{
+ const kind=activeEndpointKind;
+ const name=$('#endpointSaveName').value.trim();
+ const clean=normalizeBaseUrl($('#endpointSaveUrl').value,kind);
+ if(!name){$('#endpointSaveName').focus();return notice(tr('请填写地址名称'))}
+ if(!validBase(clean,kind)){$('#endpointSaveUrl').focus();return notice(tr('请填写 HTTPS 或本机 HTTP 基础地址'))}
+ const list=(cfg.endpointPresets||[]).filter(x=>!(x.kind===kind&&x.url===clean));
+ if(list.length>=24)return notice(tr('最多保存 24 个常用地址'));
+ cfg.endpointPresets=[{name:name.slice(0,64),url:clean,kind},...list];
+ applyEndpoint(kind,clean);
+ $('#endpointSaveName').value='';$('#endpointSaveUrl').value=clean;
+ renderEndpointDialog();notice(tr('已保存并填入基础地址'),false)
 };
 $('#rescanLocal').onclick=()=>command('chooseDir',{target:'refreshSearch'});
 $('#swap').onclick=()=>chooseRoute(cfg.to,cfg.from);
@@ -1897,10 +2222,10 @@ $('#start').onclick=()=>{
  latest=null;$('#start').disabled=true;send('start',true);
 };
 document.addEventListener('keydown',e=>{
- if(e.defaultPrevented||e.isComposing||closeApp.open||e.target.matches('input.hasSuggestions')&&e.key==='Escape')return;
+ if(e.defaultPrevented||e.isComposing||closeApp.open||modelGuideDialog.open||endpointDialog.open||e.target.matches('input.hasSuggestions')&&e.key==='Escape')return;
  if(CSS.supports('selector(select:open)')&&document.querySelector('select:open'))return;
  if(e.ctrlKey&&e.key==='Enter')$('#start').click();
- if(e.key==='Escape'){if(!drawer.hidden)toggleLog(false);else chooseTab('main')}
+ if(e.key==='Escape'){if(helpTrigger)closeHelpPopover(true);else if(!drawer.hidden)toggleLog(false);else chooseTab('main')}
 });
 
 const command=(kind,extra={})=>postPanel({kind,...extra});
@@ -1945,6 +2270,7 @@ const railObserver=new ResizeObserver(([entry])=>{
 railObserver.observe($('main'));
 function section(name,scroll=true){
  if(scroll)clearFoldSpace();
+ if(typeof closeHelpPopover==='function')closeHelpPopover();
  if(!$('#'+name)?.classList.contains('settingsPage'))return;
  const leavingUpdates=sectionName==='updates'&&name!=='updates';
  sectionName=name;
@@ -1998,7 +2324,14 @@ function renderMove(){
 function handleMove(msg){
  const changed=moving!==msg.busy;
  moving=msg.busy;moveStatus=msg;
+ if(moveErrorTimer){clearTimeout(moveErrorTimer);moveErrorTimer=0}
  renderMove();
+ if(!moving&&msg.error){
+  moveErrorTimer=setTimeout(()=>{
+   if(!moving&&moveStatus?.error){moveStatus=null;for(const box of all('[data-move]'))box.hidden=true}
+   moveErrorTimer=0
+  },10000)
+ }
  if(!changed)return;
  for(const b of all('[data-folder]'))b.disabled=moving||busy;
  $('#backup').disabled=moving;
@@ -2155,6 +2488,7 @@ $('#exportNow').onclick=()=>{
  if(moving)return notice('请等待目录迁移完成');
  if(exporting)return;
  exporting=true;hint();
+ $('#exportHint').hidden=false;
  $('#exportHint').textContent=tr('正在导出…');
  command('export',{name:sessions.value,format:$('#exportType').value,lines:$('#exportLines').value})
 };
@@ -2186,39 +2520,36 @@ function sessionInfo(expires){
 
 // Only the installed version ships in the client. Earlier releases live in CHANGELOG*.md.
 const currentRelease=[
- "0.3.1",
+ "0.3.3",
  [
-  "本地模型优先。自动查找常用缓存，可添加只读搜索目录。匹配的识别模型、翻译模型和扩展安装包通过校验后复用，缺失时按需下载。",
-  "已登录网页可直接听译电脑声音，无需导出 Cookie。保留手动导入，程序不会读取浏览器登录凭据。",
-  "完整便携包内置 yt-dlp、FFmpeg、Deno、EJS 和 cuBLAS 12，保留独立更新与修复。支持 CPU 和 NVIDIA GPU，暂不支持 AMD 显卡加速。",
-  "修复获取在线模型后出现两个选择框的问题。保留已选模型与自定义 ID，去除重复项，忽略旧密钥或地址的过期结果。",
-  "悬浮窗左侧延迟与首行字幕对齐，移除「总计」字样。",
-  "新增 Lite 轻量版，保留 YouTube 组件，移除内置 NVIDIA 运行库。优先检测本地 cuBLAS，支持离线导入文件夹或官方 ZIP，也可按需下载。"
+  "基础地址自助管理与参数自动兼容：内置常用服务商快捷预设与自定义地址管理，自动整理结尾路径；遇到模型不支持部分高级参数（HTTP 400）自动降级重试，精准区分 Google AI Studio 密钥无效、地区限制与模型指令差异。",
+  "悬浮窗与交互体验全面升级：静止无输出 10 秒整体变淡至 60%、30 秒自动隐藏并有输出唤醒；重制托盘与悬浮窗右键菜单，采用 2× 超采样抗锯齿绘制，与主界面统一且消除系统淡出重影。",
+  "直播与 YouTube 组件合并到同一张卡片。登录后可直接听译网页播放的电脑声音，也可手动导入本人账号的会话文件。",
+  "模型管理、备份与更新流程升级：模型下载默认折叠显示 3 项，模型评价与说明收纳至高清晰「?」弹窗；默认开启自动备份且禁止放在程序目录内，每次软件更新前自动生成 PreUpdate 快照；软件更新与回滚页面更紧凑。",
+  "错误提示与术语词典增强：红字异常弹窗支持手动关闭及 10 秒自动消失；在线与离线翻译均支持译文后置自动替换，且不改动识别原文、不重复嵌套自包含词条。"
  ],
  [
-  "Use existing models first. Search common caches and add read-only folders. Matching speech models, translation models and extension packages are verified before reuse. Download missing files on demand.",
-  "Start captioning audio already playing in a signed-in browser. No cookie export is needed. Manual imports remain available. YiFuIF does not read browser credentials.",
-  "Full Portable includes yt-dlp, FFmpeg, Deno, EJS and cuBLAS 12. Independent yt-dlp updates and repairs remain available. CPU and NVIDIA GPUs are supported. AMD GPU acceleration is not yet supported.",
-  "Fetching online models now uses a single searchable field. It preserves the selection and custom IDs, removes duplicates and ignores results from previous keys or endpoints.",
-  "The latency value now aligns with the first caption line. Removed the Total label.",
-  "New Lite edition with YouTube tools and no bundled NVIDIA runtime. It checks for local cuBLAS files first. Import a folder or the official ZIP offline, or download on demand."
+  "Base URL presets & automatic parameter fallback: added built-in and custom base URL management with automatic path normalization; automatically downgrades unsupported HTTP 400 parameters and distinguishes Google AI Studio key, region, and system-instruction errors.",
+  "Upgraded floating overlay & context menus: dims to 60% opacity after 10 seconds of silence and auto-hides after 30 seconds until new captions arrive; replaced both tray and overlay right-click menus with a unified 2x supersampled menu free of OS fade ghosting.",
+  "Live streaming and YouTube tools now share one panel. Play a signed-in page and caption system audio, or manually import your own session file.",
+  "Model library, external backups & compact updates: collapses model download lists to 3 items by default with crisp \"?\" popovers for ratings and help; enables auto-backup outside the app directory, runs automatic PreUpdate snapshots before every update, and compacts the Software updates & rollback view.",
+  "Dismissible alerts & post-translation glossary: red error alerts support manual close and 10-second auto-dismiss; glossary entries now also replace translated output in offline mode without modifying recognized source text or duplicating self-containing targets."
  ],
  [
-  "既存モデルを優先します。一般的なキャッシュに加え、読み取り専用の検索先を指定できます。認識・翻訳モデルと拡張パッケージを検証して再利用し、不足分は必要に応じて取得します。",
-  "ログイン済みブラウザーの再生音声から直接字幕を生成できます。Cookie の書き出しは不要です。手動インポートは引き続き利用でき、ブラウザーの認証情報は読み取りません。",
-  "Full Portable に yt-dlp、FFmpeg、Deno、EJS、cuBLAS 12 を同梱しました。yt-dlp の個別更新と修復に対応します。CPU と NVIDIA GPU が利用可能です。AMD GPU での高速化には現在対応していません。",
-  "オンラインモデルの取得後に選択欄が重複する問題を修正しました。選択済みのモデルや手入力の ID を保持し、重複候補や変更前のキー・接続先の結果を除外します。",
-  "遅延値を字幕の先頭行に揃え、「合計」の表示を削除しました。",
-  "YouTube 用ツールを残し、NVIDIA ランタイムを同梱しない Lite 版を追加しました。ローカルの cuBLAS を優先して検索し、フォルダーや公式 ZIP からの取り込み、必要に応じたダウンロードに対応します。"
+  "ベース URL 管理とパラメーター自動互換：よく使うサービスのプリセット・独自 URL 管理と末尾パス自動整形を追加。非対応パラメーターの HTTP 400 を自動フォールバックし、Google AI Studio のキー無効・地域制限・システム指示非対応を的確に判別します。",
+  "字幕ウィンドウと右クリックメニューを刷新：10 秒無出力で全体の不透明度を 60% に下げ、30 秒で自動非表示・新規出力で再表示します。トレイと字幕の右クリックメニューを主画面統一の 2 倍スーパーサンプリング描画へ刷新し、残像を解消しました。",
+  "配信と YouTube の設定を一つのカードにまとめました。ログイン済みのページを再生して PC の音声に字幕を付けるか、ご自身のセッションファイルを手動で取り込めます。",
+  "モデル管理・外部バックアップ・更新画面を改善：モデル一覧は既定で 3 件に折りたたみ、評価と説明を高視認性の「?」ポップオーバーへ集約。アプリ外ディレクトリへの自動バックアップと更新前の自動スナップショットを既定で有効化し、更新・ロールバック画面をコンパクト化しました。",
+  "エラー通知と用語集の強化：赤字エラー通知に手動クローズと 10 秒自動消去を追加。オンライン・オフラインの両方で原文を変えずに訳文の後置置換に対応し、自己包含の重複展開を防止します。"
  ]
 ];
 const updateDialog=$('#updateDialog');
 const updateCommand=(action,extra={})=>moving?notice('请等待目录迁移完成'):command('updates',{action,...extra});
-let updates={auto:true},downloadRequested=false,renderedLanguage;
-const updatePhases={rollback:'正在校验本地备份…',install:'正在准备更新…',download:'正在下载更新…',verify:'正在校验更新包…',extract:'正在解压更新…',inspect:'正在核对程序文件…',restart:'已校验，即将自动重启…',startup:'正在检查程序能否正常启动…'};
-const updateMessages={signature:'发布者数字签名缺失或无效，已停止更新。',noBackup:'备份已过期、损坏或不可用，当前版本未更改。',recoveryPending:'请退出并重新打开程序，以完成上次更新的恢复。',reverted:'回滚完成，已自动重启。',installed:'更新成功，已自动重启。',rollback:'更新未完成，已恢复旧版。请检查运行日志。',inUse:'请先结束翻译或等待模型、备份和导出任务完成，再点击更新。',overlap:'保存路径与程序文件夹重叠，请先将数据移到独立目录。',current:'你正在使用最新版本。',empty:'暂无正式发布的版本。',access:'暂时无法读取 GitHub 发布信息，请稍后重试。',offline:'请检查网络和代理，稍后重试。',invalid:'更新信息或文件校验失败，未安装。',changed:'发布内容已变化，请重新检查。',saved:'已校验。请退出程序，将压缩包解压到新目录。保留旧版，确认运行正常后再迁移数据。',storage:'请检查保存目录权限和剩余空间。',runtime:'更新组件不可用，请检查便携包是否完整。'};
+let updates={auto:true,autoInstall:false},downloadRequested=false,renderedLanguage;
+const updatePhases={backup:'正在更新前备份数据…',rollback:'正在校验本地备份…',install:'正在准备更新…',download:'正在下载更新…',verify:'正在校验更新包…',extract:'正在解压更新…',inspect:'正在核对程序文件…',restart:'已校验，即将自动重启…',startup:'正在检查程序能否正常启动…'};
+const updateMessages={signature:'发布者数字签名缺失或无效，已停止更新。',noBackup:'备份已过期、损坏或不可用，当前版本未更改。',backupFailed:'更新前自动备份失败，请检查外部备份目录权限和空间，已取消更新。',recoveryPending:'请退出并重新打开程序，以完成上次更新的恢复。',reverted:'回滚完成，已自动重启。',installed:'更新成功，已自动重启。',rollback:'更新未完成，已恢复旧版。请检查运行日志。',inUse:'请先结束翻译或等待模型、备份和导出任务完成，再点击更新。',overlap:'保存路径与程序文件夹重叠，请先将数据移到独立目录。',current:'你正在使用最新版本。',empty:'暂无正式发布的版本。',access:'暂时无法读取 GitHub 发布信息，请稍后重试。',offline:'请检查网络和代理，稍后重试。',invalid:'更新信息或文件校验失败，未安装。',changed:'发布内容已变化，请重新检查。',saved:'已校验。请退出程序，将压缩包解压到新目录。保留旧版，确认运行正常后再迁移数据。',storage:'请检查保存目录权限和剩余空间。',runtime:'更新组件不可用，请检查便携包是否完整。'};
 function renderUpdates(){
- const {result,busy,auto,dismissed,current}=updates;
+ const {result,busy,auto,autoInstall=false,dismissed,current}=updates;
  const {tag,state,notes,size}=result||{};
  const available=state==='available';
  const label=available?tr('发现新版本')+' · '+tag:'';
@@ -2238,14 +2569,15 @@ function renderUpdates(){
  if(measured)progress.value=percent;else progress.removeAttribute('value');
  const pendingText=tr(updatePhases[phase]||(downloadRequested?'正在下载并校验…':'正在检查 GitHub…'));
  $('#updateState').textContent=busy?pendingText+(measured?' '+percent+'%':''):available?label+' · '+sizeText(size):tr(updateMessages[state]||'');
- $('#updateState').classList.toggle('updateFailure',!busy&&['signature','noBackup','recoveryPending','invalid','rollback','storage','inUse','offline','overlap','runtime','access'].includes(state));
+ $('#updateState').classList.toggle('updateFailure',!busy&&['signature','noBackup','backupFailed','recoveryPending','invalid','rollback','storage','inUse','offline','overlap','runtime','access'].includes(state));
  renderRestore();
  $('#autoUpdates').checked=auto;
+ $('#autoInstallUpdates').checked=auto&&autoInstall===true;
  $('#installActions').hidden=!available||busy;
  $('#installNote').hidden=!available||busy;
  $('#checkRelease').hidden=available||!!updatePhases[phase];
  $('#openRelease').hidden=state!=='saved';
- for(const id of ['checkRelease','fetchRelease','installRelease','autoUpdates'])$('#'+id).disabled=!!busy;
+ for(const id of ['checkRelease','fetchRelease','installRelease','autoUpdates','autoInstallUpdates'])$('#'+id).disabled=!!busy;
  const localNotes=notes?.split(/^## (zh|en|ja)\s*$/m);
  const segment=localNotes?.indexOf(locale);
  $('#remoteNotes').textContent=available&&notes?(segment>0?localNotes[segment+1]:notes).trim():'';
@@ -2273,6 +2605,7 @@ function renderRestore(){
  $('#saveRetention').hidden=retentionInput.valueAsNumber===retentionDays;
  for(const el of [retentionInput,$('#saveRetention'),$('#rollbackRelease'),$('#confirmRestore')])el.disabled=!!busy;
  $('#snapshotRow').hidden=!previous;
+ $('#noSnapshot').hidden=!!previous;
  $('#rollbackRelease').hidden=!!restoreRequest||!previous?.id||!!previous.expired;
  $('#previousVersion').textContent=previous?.invalid?tr('无法验证本地备份'):previous?.tag?tr('上一个版本')+' · '+previous.tag:'';
  $('#previousExpiry').textContent=previous?.expired?tr('备份已过期'):previous?.expires?
@@ -2352,6 +2685,7 @@ updateDialog.onclose=()=>{
 };
 $('#laterUpdate').onclick=()=>updateCommand('dismiss');
 $('#autoUpdates').onchange=e=>updateCommand('auto',{enabled:e.target.checked});
+$('#autoInstallUpdates').onchange=e=>updateCommand('autoInstall',{enabled:e.target.checked});
 $('#checkRelease').onclick=checkForUpdates;
 $('#installRelease').onclick=()=>{
  if(updates.busy||updates.result?.state!=='available')return;
@@ -2413,6 +2747,7 @@ window.receive=msg=>{
   case 'catalog':catalog(msg.items);break;
   case 'exported':
    exporting=false;hint();
+   $('#exportHint').hidden=false;
    $('#exportHint').textContent=msg.file?tr('已导出')+' · '+msg.dir+'\\'+msg.file:tr('未能导出，请检查记录内容、目录权限和剩余空间。');
    break;
   case 'passThrough':cfg.passThrough=msg.enabled;refresh();break;
@@ -2441,7 +2776,10 @@ window.receive=msg=>{
   case 'caption':{
    const fresh=!drafts.delete(msg.seq);
    addCaption(msg);latest=msg;if(!offset)preview(!drafts.size,fresh);
-  }$('#message').textContent=tr(msg.warn)||tr('正在识别');$('.status').classList.toggle('error',!!msg.warn);break;
+  }
+  if(msg.warn){$('#message').textContent=tr(msg.warn);showErrorAlert(msg.warn)}
+  else{$('#message').textContent=tr('正在识别');clearErrorToast(false);$('.status').classList.remove('error');$('#dismissStatus').hidden=true}
+  break;
  }
 };
 refresh();chooseTab('main');send('ready');

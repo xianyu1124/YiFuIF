@@ -204,11 +204,11 @@ pub(super) unsafe fn motion_enabled() -> bool {
     enabled != 0
 }
 
-pub(super) unsafe fn present(hwnd: HWND, dc: HDC, size: SIZE, dst: *const POINT) {
+pub(super) unsafe fn present(hwnd: HWND, dc: HDC, size: SIZE, dst: *const POINT, alpha: u8) {
     let blend = BLENDFUNCTION {
         BlendOp: AC_SRC_OVER as _,
         BlendFlags: 0,
-        SourceConstantAlpha: 255,
+        SourceConstantAlpha: alpha,
         AlphaFormat: AC_SRC_ALPHA as _,
     };
     UpdateLayeredWindow(

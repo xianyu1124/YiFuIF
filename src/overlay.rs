@@ -2,6 +2,7 @@ use crate::{wide, MOVED, PIN, WAKE};
 #[path = "caption.rs"]
 mod caption;
 pub const FRAME: usize = 71;
+pub const IDLE_DIM_ALPHA: u8 = 153; // 60% overall opacity when idle >= 10s
 use serde_json::Value;
 use std::{cell::Cell, mem::size_of, ptr::null_mut};
 use windows_sys::Win32::{
@@ -390,10 +391,16 @@ pub unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
     }
 }
 
+pub fn is_hovered() -> bool {
+    HOT.get() || DRAG.get().is_some()
+}
+
 pub struct Overlay {
     pub hwnd: HWND,
     pub visible: bool,
     pub temporary: bool,
+    pub idle_dimmed: bool,
+    pub idle_hidden: bool,
     pub animate: bool,
     pub complete: bool,
     leading: Option<caption::Leading>,
@@ -554,6 +561,8 @@ impl Overlay {
             hwnd,
             visible: false,
             temporary: false,
+            idle_dimmed: false,
+            idle_hidden: false,
             animate: false,
             complete: false,
             leading: None,
@@ -570,11 +579,13 @@ impl Overlay {
     pub unsafe fn frame(&mut self) {
         if let Some(effect) = self.effect.as_mut() {
             let done = effect.frame(effect.start.elapsed().as_millis().min(1000) as u32);
+            let alpha = if self.idle_dimmed { IDLE_DIM_ALPHA } else { 255 };
             caption::present(
                 self.hwnd,
                 effect.surface.dc,
                 effect.surface.size,
                 std::ptr::null(),
+                alpha,
             );
             if done {
                 self.effect = None;
@@ -601,13 +612,14 @@ impl Overlay {
         if style != changed {
             SetWindowLongW(self.hwnd, GWL_EXSTYLE, changed as i32);
         }
-        if !self.visible || pass {
+        let hidden = !self.visible || self.idle_hidden;
+        if hidden || pass {
             end_drag(self.hwnd, false);
             HOT.set(false);
             PRESS.set(false);
             reset_wheel(self.hwnd);
         }
-        if !self.visible {
+        if hidden {
             self.leading = None;
             ShowWindow(self.hwnd, SW_HIDE);
             return;
@@ -982,6 +994,11 @@ impl Overlay {
                 rows.len(),
             ));
         }
+        let constant_alpha = if self.idle_dimmed {
+            IDLE_DIM_ALPHA
+        } else {
+            255
+        };
         if (animate || complete) && SetTimer(OWNER.get(), FRAME, 16, None) != 0 {
             let mut fx = caption::Transition::new(
                 surface,
@@ -1000,11 +1017,11 @@ impl Overlay {
             fx.frame(0);
             self.effect = Some(fx);
         } else {
-            caption::present(self.hwnd, dc, size, &dst);
+            caption::present(self.hwnd, dc, size, &dst, constant_alpha);
             drop(surface);
         }
         if self.effect.is_some() {
-            caption::present(self.hwnd, dc, size, &dst);
+            caption::present(self.hwnd, dc, size, &dst, constant_alpha);
         }
         let is_top = GetWindowLongW(self.hwnd, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST != 0;
         if is_top != pinned {

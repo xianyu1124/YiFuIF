@@ -365,6 +365,7 @@ const html=read('index.html').replace('<!--ICON-->',read('icon.svg')).replace('/
    assert.ok(await p.isVisible('#updates'));
    assert.ok(await p.isDisabled('#checkRelease'));
    assert.ok(!await p.isChecked('#autoUpdates'));
+   assert.ok(!await p.isChecked('#autoInstallUpdates'));
    await p.evaluate(()=>window.receive({kind:'updates',auto:false,busy:false,result:{state:'current'}}));
    assert.equal(await p.innerText('#updateState'),await p.evaluate(()=>tr('你正在使用最新版本。')));
    await p.evaluate(()=>section('general'));
@@ -460,10 +461,20 @@ const html=read('index.html').replace('<!--ICON-->',read('icon.svg')).replace('/
   Object.assign(cfg,{uiLanguage:'zh',asr:'api',mode:'tiny'});chooseTab('main');refresh();
  },speech);
  await click('#libraryShortcut');
+ assert.equal(await p.locator('[data-speech]').count(),3);
+ assert.ok(await p.isVisible('#toggleSpeechList'));
+ await click('#toggleSpeechList');
  assert.equal(await p.locator('[data-speech]').count(),11);
  assert.equal(await p.locator('[data-speech] [data-op=download]').count(),10);
  assert.ok(await p.isVisible('[data-speech=medium] [data-op=remove]'));
  assert.equal(await p.locator('[data-speech=tiny] button').count(),0);
+ await click('#speechGuideBtn');
+ assert.ok(await p.isVisible('#modelGuideDialog'));
+ assert.equal(await p.locator('#guideList .guideCard').count(),11);
+ await click('[data-guide-tab=translation]');
+ assert.equal(await p.locator('#guideList .guideCard').count(),3);
+ await click('#closeModelGuide');
+ assert.ok(!await p.isVisible('#modelGuideDialog'));
  await click('[data-speech=small] [data-op=download]');
  const req=await p.evaluate(()=>actions.at(-1));
  assert.deepEqual(req,{kind:'modelTask',task:'downloadModel',token:req.token,mode:'small'});
@@ -486,6 +497,9 @@ const html=read('index.html').replace('<!--ICON-->',read('icon.svg')).replace('/
  await click('[data-speech=small] [data-op=download]');
  await p.evaluate(()=>window.receive({kind:'modelStatus',busy:false,error:true,target:'small',task:'downloadModel',text:'文件校验失败，请重试下载'}));
  assert.ok(await p.isVisible('#modelFeedback.failed'));
+ assert.ok(await p.isVisible('#closeFeedback'));
+ await click('#closeFeedback');
+ assert.ok(await p.isHidden('#modelFeedback'));
  await click('[data-speech=small] [data-op=download]');
  await transfer();
  for(const language of ['zh','ja','en']){
@@ -549,7 +563,7 @@ const html=read('index.html').replace('<!--ICON-->',read('icon.svg')).replace('/
  const bigBook=Array.from({length:10000},(_,n)=>'用語'+n+'=翻译'+n+'🐈').join('\n');
  const edit=p.locator('#terms');
  await edit.focus();
- await p.keyboard.press('Control+a');
+ await p.keyboard.press('ControlOrMeta+a');
  const beforePaste=await edit.inputValue();
  await p.keyboard.insertText(bigBook);
  assert.ok(await edit.inputValue()===bigBook);
@@ -575,11 +589,11 @@ const html=read('index.html').replace('<!--ICON-->',read('icon.svg')).replace('/
  assert.match(await p.innerText('#termStatus'),/10000/);
  await p.evaluate(()=>{actions.length=0;send('config',true)});
  assert.equal(await p.evaluate(()=>actions.some(m=>m.kind==='termChunk')),false);
- await edit.focus();await edit.press('Control+End');await p.keyboard.insertText('\n用語9999=重复');
+ await edit.focus();await edit.press(process.platform==='darwin'?'Meta+ArrowDown':'Control+End');await p.keyboard.insertText('\n用語9999=重复');
  await edit.blur();
  assert.equal(await edit.getAttribute('aria-invalid'),'true');
  assert.match(await p.innerText('#termStatus'),/10001/);
- await edit.focus();await edit.press('Control+a');await p.keyboard.insertText(bigBook);
+ await edit.focus();await edit.press('ControlOrMeta+a');await p.keyboard.insertText(bigBook);
  await edit.blur();
  await p.evaluate(()=>{section('storage')});
  assert.equal(await p.innerText('#sectionTitle h2'),'导出与备份');
@@ -662,7 +676,29 @@ const html=read('index.html').replace('<!--ICON-->',read('icon.svg')).replace('/
  assert.equal(await p.evaluate(()=>actions.at(-1).target),'searchDirs');
  await click('[data-bool=reuseLocal]');
  assert.equal(await p.evaluate(()=>inventory.small.ready),false);
- await p.evaluate(()=>{chooseTab('engine');section('accounts');actions=[]});
+ // Verify base URL auto-normalization, endpoint manager, ? help popover, and dismissible error toast.
+ await p.evaluate(()=>{chooseTab('engine');section('services');cfg.service='custom';refresh()});
+ await p.locator('[data-key=endpoint]').fill('https://api.deepseek.com/v1/chat/completions');
+ await p.locator('[data-key=endpoint]').dispatchEvent('change');
+ assert.equal(await p.evaluate(()=>cfg.endpoint),'https://api.deepseek.com/v1');
+ await click('[data-endpoint-manager=custom]');
+ assert.ok(await p.isVisible('#endpointDialog'));
+ await p.locator('#endpointSaveName').fill('My Relay');
+ await p.locator('#endpointSaveUrl').fill('https://relay.example.test/v1/chat/completions');
+ await click('#saveEndpointBtn');
+ assert.equal(await p.evaluate(()=>cfg.endpoint),'https://relay.example.test/v1');
+ await click('#closeEndpointDialog');
+ await click('#translation > .title .helpBtn[data-help-for]');
+ assert.ok(await p.isVisible('#helpPopover'));
+ await click('#closeHelpPop');
+ assert.ok(await p.isHidden('#helpPopover'));
+ await p.evaluate(()=>notice('测试错误弹窗',true));
+ assert.ok(await p.isVisible('#errorToast'));
+ await click('#closeErrorToast');
+ assert.ok(await p.isHidden('#errorToast'));
+ assert.equal(await p.evaluate(()=>$('.status').classList.contains('error')),false);
+ // The endpoint test deliberately leaves a custom provider without a model.
+ await p.evaluate(()=>{cfg.service='local';chooseTab('engine');section('accounts');refresh();actions=[]});
  await click('#listenMember');
  assert.equal(await p.evaluate(()=>cfg.source),'system');
  assert.equal(await p.evaluate(()=>actions.filter(x=>x.kind==='start').length),1,await p.locator('#message').textContent());

@@ -215,6 +215,7 @@ fn worker_config(c: &Value) -> Value {
             "ytSession",
             "ytExpiry",
             "position",
+            "endpointPresets",
         ] {
             map.remove(k);
         }
