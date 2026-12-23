@@ -1379,7 +1379,7 @@ class StreamTests(unittest.TestCase):
             self.assertEqual(list(Path(tmp).iterdir()), [])
 
 
-class CompatibilityAndBrowserCookieTests(unittest.TestCase):
+class OnlineCompatibilityTests(unittest.TestCase):
     def test_endpoint_normalization_preserves_security(self):
         self.assertEqual(run.endpoint('https://api.deepseek.com/v1/chat/completions/', 'custom'), 'https://api.deepseek.com/v1')
         self.assertEqual(run.endpoint('https://api.openai.com/v1/models', 'custom'), 'https://api.openai.com/v1')
@@ -1393,6 +1393,11 @@ class CompatibilityAndBrowserCookieTests(unittest.TestCase):
         for bad in ('http://api.deepseek.com/v1/chat/completions', 'https://user@api.deepseek.com/v1'):
             with self.assertRaises(run.UserError):
                 run.endpoint(bad, 'custom')
+
+    def test_http_400_only_logs_known_error_codes(self):
+        body = {'error': {'type': 'not_for_logs', 'code': 'credential987',
+                          'details': [{'reason': 'not_public', 'fieldViolations': [{'field': 'private'}]}]}}
+        self.assertEqual(run.classify_http_400(json.dumps(body).encode())[-1], [])
 
     def test_gemini_http_400_classification_and_fallbacks(self):
         # Google AI Studio returns HTTP 400 for invalid/expired keys and unsupported regions.
@@ -1489,6 +1494,34 @@ class CompatibilityAndBrowserCookieTests(unittest.TestCase):
             self.assertTrue(urls[0].endswith('/models?pageSize=1000'))
             self.assertTrue(urls[1].endswith('/models'))
 
+    def test_gemini_rejects_thought_only_and_ignores_non_text_parts(self):
+        agent = run.Online(dict(service='gemini', geminiKey='test', geminiModel='gemini-test',
+                                to='zh', historySize=0))
+        task = TranslationTask(None, (0,1))
+        task.transcript = 'Hello'
+        parts = [{'text':'private','thought':True}]
+        with patch.object(run,'request',return_value={'candidates':[{'content':{'parts':parts}}]}):
+            with self.assertRaisesRegex(run.UserError, '未返回可用译文'):
+                agent.translate(task)
+            parts.extend([{'text':'你'}, {'text':'好'}, {'inlineData':{}}])
+            self.assertEqual(agent.translate(task),'你好')
+
+    def test_repeated_parameter_rejection_has_a_safe_error(self):
+        cfg = dict(service='custom', customKey='test', customModel='demo', to='zh',
+                   endpoint='https://example.test/v1', historySize=0)
+        agent = run.Online(cfg)
+        agent.params = dict(a=1,b=1,c=1,d=1)
+        task = TranslationTask(None, (0,1))
+        task.transcript = 'Hello'
+        def reject(url,headers,body,**kwargs):
+            exc = run.UserError('rejected')
+            exc.status=400
+            exc.unsupported_param=next(iter(agent.params))
+            raise exc
+        with patch.object(run,'request',side_effect=reject),patch.object(run,'emit'):
+            with self.assertRaisesRegex(run.UserError,'自动兼容'):
+                agent.translate(task)
+
     def test_online_auto_downgrades_unsupported_400_params(self):
         cfg = dict(service='custom', endpoint='https://api.example.test/v1', customKey='k', customModel='m',
                    to='zh', temperature=0.7, reasoning='high', jsonResult=True, historySize=0)
@@ -1552,37 +1585,6 @@ class CompatibilityAndBrowserCookieTests(unittest.TestCase):
             self.assertEqual(len(calls), 2)
             self.assertEqual(calls[1][0]['role'], 'user')
             self.assertTrue(agent.merge_system)
-
-    def test_browser_cookie_extraction_scopes_and_errors(self):
-        from types import SimpleNamespace
-        cookie = lambda domain, name, value, expires=None: SimpleNamespace(
-            domain=domain, path='/', name=name, value=value, expires=expires
-        )
-        fake_jar = [
-            cookie('.youtube.com', 'SID', 'valid-token', 9999999999),
-            cookie('.youtube.com', 'OLD', 'expired', 1),
-            cookie('.other.test', 'SECRET', 'nope', 9999999999),
-        ]
-        with patch('yt_dlp.cookies.extract_cookies_from_browser', side_effect=[PermissionError('locked'), fake_jar]), \
-             patch.object(run, 'progress'):
-            res = run.extract_browser_cookies({'browser': 'auto'})
-            self.assertEqual(res['browser'], 'Chrome')
-            self.assertEqual(res['host'], 'youtube.com')
-            self.assertEqual(res['count'], 1)
-            self.assertIn('valid-token', res['body'])
-            self.assertNotIn('nope', res['body'])
-            self.assertNotIn('expired', res['body'])
-        # Logged-out YouTube cookies should be rejected instead of importing empty session.
-        logged_out_jar = [cookie('.youtube.com', 'PREF', 'tz=UTC', 9999999999)]
-        with patch('yt_dlp.cookies.extract_cookies_from_browser', return_value=logged_out_jar), \
-             patch.object(run, 'progress'):
-            with self.assertRaisesRegex(run.UserError, '尚未登录'):
-                run.extract_browser_cookies({'browser': 'firefox'})
-        # Locked browser reports actionable close hint.
-        with patch('yt_dlp.cookies.extract_cookies_from_browser', side_effect=PermissionError('locked')), \
-             patch.object(run, 'progress'):
-            with self.assertRaisesRegex(run.UserError, '数据库被占用'):
-                run.extract_browser_cookies({'browser': 'edge'})
 
 
 if __name__=='__main__':

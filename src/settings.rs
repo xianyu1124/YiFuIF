@@ -186,10 +186,6 @@ pub fn accept(prev: &Value, raw: &Value) -> Option<Value> {
         }
         let valid = match key {
             "uiLanguage" => matches!(v.as_str(), Some("zh" | "en" | "ja")),
-            "cookieBrowser" => matches!(
-                v.as_str(),
-                Some("auto" | "edge" | "chrome" | "firefox" | "brave" | "vivaldi" | "opera" | "chromium")
-            ),
             "endpointPresets" => v.as_array().is_some_and(|items| {
                 items.len() <= 24
                     && items.iter().all(|item| {
@@ -482,20 +478,17 @@ mod tests {
         }
     }
     #[test]
-    fn cookie_browser_and_endpoint_presets() {
+    fn endpoint_presets() {
         let cfg = accept(
             &json!({}),
             &json!({
-                "cookieBrowser": "firefox",
                 "endpointPresets": [
                     {"name": "DeepSeek", "url": "https://api.deepseek.com/v1", "kind": "custom"}
                 ]
             }),
         )
         .unwrap();
-        assert_eq!(cfg["cookieBrowser"], "firefox");
         assert_eq!(cfg["endpointPresets"].as_array().unwrap().len(), 1);
-        assert!(accept(&json!({}), &json!({"cookieBrowser": "unknown"})).is_none());
         assert!(accept(
             &json!({}),
             &json!({"endpointPresets": [{"name": "", "url": "https://a.test", "kind": "custom"}]})

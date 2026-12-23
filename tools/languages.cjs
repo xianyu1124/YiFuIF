@@ -365,6 +365,7 @@ const html=read('index.html').replace('<!--ICON-->',read('icon.svg')).replace('/
    assert.ok(await p.isVisible('#updates'));
    assert.ok(await p.isDisabled('#checkRelease'));
    assert.ok(!await p.isChecked('#autoUpdates'));
+   assert.ok(!await p.isChecked('#autoInstallUpdates'));
    await p.evaluate(()=>window.receive({kind:'updates',auto:false,busy:false,result:{state:'current'}}));
    assert.equal(await p.innerText('#updateState'),await p.evaluate(()=>tr('你正在使用最新版本。')));
    await p.evaluate(()=>section('general'));
@@ -675,12 +676,6 @@ const html=read('index.html').replace('<!--ICON-->',read('icon.svg')).replace('/
  assert.equal(await p.evaluate(()=>actions.at(-1).target),'searchDirs');
  await click('[data-bool=reuseLocal]');
  assert.equal(await p.evaluate(()=>inventory.small.ready),false);
- await p.evaluate(()=>{chooseTab('engine');section('accounts');actions=[]});
- await click('#collectCookies');
- assert.equal(await p.evaluate(()=>cfg.source),'url');
- assert.equal(await p.evaluate(()=>actions.at(-1).task),'browserCookies');
- assert.equal(await p.evaluate(()=>actions.some(x=>x.kind==='start'||x.kind==='browserPlay')),false);
- await p.evaluate(()=>window.receive({kind:'modelStatus',task:'browserCookies',busy:false,text:'已取消'}));
  // Verify base URL auto-normalization, endpoint manager, ? help popover, and dismissible error toast.
  await p.evaluate(()=>{chooseTab('engine');section('services');cfg.service='custom';refresh()});
  await p.locator('[data-key=endpoint]').fill('https://api.deepseek.com/v1/chat/completions');
@@ -702,6 +697,12 @@ const html=read('index.html').replace('<!--ICON-->',read('icon.svg')).replace('/
  await click('#closeErrorToast');
  assert.ok(await p.isHidden('#errorToast'));
  assert.equal(await p.evaluate(()=>$('.status').classList.contains('error')),false);
+ // The endpoint test deliberately leaves a custom provider without a model.
+ await p.evaluate(()=>{cfg.service='local';chooseTab('engine');section('accounts');refresh();actions=[]});
+ await click('#listenMember');
+ assert.equal(await p.evaluate(()=>cfg.source),'system');
+ assert.equal(await p.evaluate(()=>actions.filter(x=>x.kind==='start').length),1,await p.locator('#message').textContent());
+ assert.equal(await p.evaluate(()=>actions.some(x=>x.kind==='importSession'||x.kind==='browserPlay')),false);
  console.log('Layouts',count,'errors',errors.length,JSON.stringify(errors.slice(0,15)),'untranslated',Array.from(leaks).slice(0,20));
  fs.writeFileSync(out+'/issues.json',JSON.stringify(errors,null,2));
  assert.equal(errors.length,0);

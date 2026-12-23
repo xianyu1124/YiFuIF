@@ -716,7 +716,7 @@ for(const button of all('[data-stream]'))button.onclick=()=>{
 };
 $('#streamShortcut').onclick=()=>{chooseTab('engine');section('streams')};
 
-const modelJobs=['streamInstall','streamUpdate','downloadModel','prepare','prepareTranslation','asrInstall','browserCookies'];
+const modelJobs=['streamInstall','streamUpdate','downloadModel','prepare','prepareTranslation','asrInstall'];
 let feedbackTimer=0,errorToastTimer=0,moveErrorTimer=0;
 function clearFeedbackTimer(){if(feedbackTimer){clearTimeout(feedbackTimer);feedbackTimer=0}}
 function hideModelFeedback(){clearFeedbackTimer();$('#modelFeedback').hidden=true}
@@ -771,7 +771,7 @@ function renderTask(msg,current){
  else meter.value=value;
  $('#cancelTask').hidden=!busy;
  $('#closeFeedback').hidden=busy||box.hidden;
- $('#modelLog').hidden=!model||box.hidden||current==='browserCookies';
+ $('#modelLog').hidden=!model||box.hidden;
  if(!busy&&msg.error&&!box.hidden)scheduleFeedbackDismiss();
  else clearFeedbackTimer();
 }
@@ -839,11 +839,6 @@ function taskStart(task,candidate=null){
  if(task==='pack'&&!cfg.packDir)return modelFeedback(tr('请先选择翻译包目录'));
  contextToken={task,token:++token,candidate,original:cfg.mode};
  if(task==='formats')contextToken.url=cfg.url;
- if(task==='browserCookies'&&candidate&&typeof candidate==='object'){
-  contextToken.browser=candidate.browser||cfg.cookieBrowser||'auto';
-  contextToken.forLink=!!candidate.forLink;
-  contextToken.candidate=null;
- }
  taskState({busy:true,text:tr('正在准备…')});
  command('modelTask',{...contextToken,config:cfg});
  if(task!=='streamInfo'&&!modelMenus.has(task))$('#modelFeedback').scrollIntoView({block:'nearest'});
@@ -884,7 +879,7 @@ function initModels(){
  $('#profileName').onkeydown=e=>{if(e.key==='Enter'&&!e.ctrlKey)$('#confirmProfile').click()};
 }
 
-const cfg={...modelDefaults,...appearance,reuseLocal:true,uiLanguage:'zh',cookieBrowser:'auto',endpointPresets:[],proxyMode:"system",proxy:"http://127.0.0.1:7890",autoBackup:true,streamReconnect:true,useSession:false,keepDays:7,panelFade:0,tray:true,source:'system',url:'',file:'',mode:'tiny',from:'en',to:'zh',pace:'normal',asr:'local',service:'local',asrKey:'',asrModel:'whisper-1',geminiKey:'',geminiModel:'gemini-2.5-flash-lite',gptKey:'',gptModel:'gpt-4o-mini',customKey:'',endpoint:'http://127.0.0.1:11434/v1',customModel:''};
+const cfg={...modelDefaults,...appearance,reuseLocal:true,uiLanguage:'zh',endpointPresets:[],proxyMode:"system",proxy:"http://127.0.0.1:7890",autoBackup:true,streamReconnect:true,useSession:false,keepDays:7,panelFade:0,tray:true,source:'system',url:'',file:'',mode:'tiny',from:'en',to:'zh',pace:'normal',asr:'local',service:'local',asrKey:'',asrModel:'whisper-1',geminiKey:'',geminiModel:'gemini-2.5-flash-lite',gptKey:'',gptModel:'gpt-4o-mini',customKey:'',endpoint:'http://127.0.0.1:11434/v1',customModel:''};
 const serviceNames=localized({local:'本地离线',pack:'本地模型包',gpt:'OpenAI',gemini:'Gemini',custom:'兼容接口',off:'仅转写'});
 const lang=localized({auto:'自动检测',en:'英语',zh:'简体中文',ja:'日语',ko:'韩语',fr:'法语',de:'德语',es:'西班牙语',ru:'俄语',it:'意大利语',pt:'葡萄牙语',th:'泰语',vi:'越南语',id:'印尼语',yue:'繁体中文'});
 const languageNames={"en":"english","zh":"chinese","de":"german","es":"spanish","ru":"russian","ko":"korean","fr":"french","ja":"japanese","pt":"portuguese","tr":"turkish","pl":"polish","ca":"catalan","nl":"dutch","ar":"arabic","sv":"swedish","it":"italian","id":"indonesian","hi":"hindi","fi":"finnish","vi":"vietnamese","he":"hebrew","uk":"ukrainian","el":"greek","ms":"malay","cs":"czech","ro":"romanian","da":"danish","hu":"hungarian","ta":"tamil","no":"norwegian","th":"thai","ur":"urdu","hr":"croatian","bg":"bulgarian","lt":"lithuanian","la":"latin","mi":"maori","ml":"malayalam","cy":"welsh","sk":"slovak","te":"telugu","fa":"persian","lv":"latvian","bn":"bengali","sr":"serbian","az":"azerbaijani","sl":"slovenian","kn":"kannada","et":"estonian","mk":"macedonian","br":"breton","eu":"basque","is":"icelandic","hy":"armenian","ne":"nepali","mn":"mongolian","bs":"bosnian","kk":"kazakh","sq":"albanian","sw":"swahili","gl":"galician","mr":"marathi","pa":"punjabi","si":"sinhala","km":"khmer","sn":"shona","yo":"yoruba","so":"somali","af":"afrikaans","oc":"occitan","ka":"georgian","be":"belarusian","tg":"tajik","sd":"sindhi","gu":"gujarati","am":"amharic","yi":"yiddish","lo":"lao","uz":"uzbek","fo":"faroese","ht":"haitian creole","ps":"pashto","tk":"turkmen","nn":"nynorsk","mt":"maltese","sa":"sanskrit","lb":"luxembourgish","my":"myanmar","bo":"tibetan","tl":"tagalog","mg":"malagasy","as":"assamese","tt":"tatar","haw":"hawaiian","ln":"lingala","ha":"hausa","ba":"bashkir","jw":"javanese","su":"sundanese","yue":"cantonese"};
@@ -1711,7 +1706,7 @@ const settingIndex=[
  ['services','#advancedTranslation','翻译指令与高级参数','json top prompt 温度 提示词 参数 上下文 模型'],
  ['dictionary','#terms','术语词典','glossary dictionary 词库 词典 字典 单词 英日 日英 辞書'],
  ['library','#localSources','本地模型与组件','hf hub cache 本地搜索 复用 导入 模型目录 locate existing cache 検索 キャッシュ'],
- ['accounts','#collectCookies','沿用浏览器登录','会员 网页 登录 浏览器 cookie browser cookies ログイン'],
+ ['accounts','#listenMember','沿用浏览器登录','会员 网页 登录 浏览器 cookie browser cookies ログイン'],
  ['accounts','#membership','YouTube 会员','cookie 会话 登录 会员 youtube'],
  ['storage','#recordPath','翻译记录','srt md 路径 时间轴 字幕 保存'],
  ['storage','#backupPath','字幕备份','backups 同步 保存 目录 备份'],
@@ -1841,7 +1836,7 @@ function refresh(){
  all('[data-choice]').forEach(group=>group.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',(group.dataset.choice==='mode'&&(api||!['tiny','base','small'].includes(cfg.mode))?'custom':cfg[group.dataset.choice])===b.dataset.val)));
  all('[data-bool]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.bool==='saveTranslatedSrt'?srtOn:cfg[b.dataset.bool]));
  $('#webActions').hidden=cfg.source!=='url';
- for(const b of all('#collectCookies,#collectHostCookies,#quickCollectCookies,#quickHostCookies'))b.disabled=running||busy||moving||benchmarking;
+ for(const b of all('#listenWeb,#listenMember,#playMember,#browserPlay'))b.disabled=running||busy||moving||benchmarking;
  renderEndpointQuick();
  $('#fileRow').hidden=cfg.source!=='file';$('#urlRow').hidden=cfg.source!=='url';
  $('#swap').disabled=cfg.from==='auto'||cfg.to==='yue'||(!targets[cfg.from]&&!directPair())||cfg.service==='off';
@@ -2063,17 +2058,12 @@ for(const [field,kind] of [['endpoint','custom'],['speechEndpoint','speech'],['g
   }else renderEndpointQuick()
  })
 }
-function collectBrowserCookies(forLink=false){
+$('#playMember').onclick=$('#browserPlay').onclick=()=>send('browserPlay',true);
+$('#listenWeb').onclick=$('#listenMember').onclick=()=>{
  if(running||busy||moving||benchmarking)return;
- if(forLink&&(cfg.source!=='url'||!/^https:\/\/\S+$/i.test(cfg.url.trim()))){
-  chooseTab('main');modelInput('url').focus();
-  notice(tr('请先在首页填写有效的 HTTPS 直播链接'));return
- }
- if(tab!=='engine'||sectionName!=='accounts'){chooseTab('engine');section('accounts')}
- taskStart('browserCookies',{browser:cfg.cookieBrowser||'auto',forLink})
-}
-$('#collectCookies').onclick=$('#quickCollectCookies').onclick=()=>collectBrowserCookies(false);
-$('#collectHostCookies').onclick=$('#quickHostCookies').onclick=()=>collectBrowserCookies(true);
+ cfg.source='system';chooseTab('main');commit();
+ if(!running&&!$('#start').disabled)$('#start').click()
+};
 $('#toggleSpeechList').onclick=()=>{speechListExpanded=!speechListExpanded;storageStamp='';storage()};
 $('#togglePairList').onclick=()=>{pairListExpanded=!pairListExpanded;pairStamp='';translationLibrary()};
 $('#closeFeedback').onclick=hideModelFeedback;
@@ -2534,32 +2524,32 @@ const currentRelease=[
  [
   "基础地址自助管理与参数自动兼容：内置常用服务商快捷预设与自定义地址管理，自动整理结尾路径；遇到模型不支持部分高级参数（HTTP 400）自动降级重试，精准区分 Google AI Studio 密钥无效、地区限制与模型指令差异。",
   "悬浮窗与交互体验全面升级：静止无输出 10 秒整体变淡至 60%、30 秒自动隐藏并有输出唤醒；重制托盘与悬浮窗右键菜单，采用 2× 超采样抗锯齿绘制，与主界面统一且消除系统淡出重影。",
-  "网站登录与直播页面优化：支持自动采集本机已登录浏览器的网站 Cookie 并加密导入，直接通过直播链接听译而不录入系统通知音；合并 yt-dlp 与 YouTube 组件卡片，布局更简洁。",
+  "直播与 YouTube 组件合并到同一张卡片。登录后可直接听译网页播放的电脑声音，也可手动导入本人账号的会话文件。",
   "模型管理、备份与更新流程升级：模型下载默认折叠显示 3 项，模型评价与说明收纳至高清晰「?」弹窗；默认开启自动备份且禁止放在程序目录内，每次软件更新前自动生成 PreUpdate 快照；软件更新与回滚页面更紧凑。",
   "错误提示与术语词典增强：红字异常弹窗支持手动关闭及 10 秒自动消失；在线与离线翻译均支持译文后置自动替换，且不改动识别原文、不重复嵌套自包含词条。"
  ],
  [
   "Base URL presets & automatic parameter fallback: added built-in and custom base URL management with automatic path normalization; automatically downgrades unsupported HTTP 400 parameters and distinguishes Google AI Studio key, region, and system-instruction errors.",
   "Upgraded floating overlay & context menus: dims to 60% opacity after 10 seconds of silence and auto-hides after 30 seconds until new captions arrive; replaced both tray and overlay right-click menus with a unified 2x supersampled menu free of OS fade ghosting.",
-  "Streamlined website login & Live/YouTube layout: automatically collects signed-in browser cookies (encrypted via Windows DPAPI) for direct stream captioning without capturing system notifications; merged yt-dlp and YouTube tool cards into a cleaner layout.",
+  "Live streaming and YouTube tools now share one panel. Play a signed-in page and caption system audio, or manually import your own session file.",
   "Model library, external backups & compact updates: collapses model download lists to 3 items by default with crisp \"?\" popovers for ratings and help; enables auto-backup outside the app directory, runs automatic PreUpdate snapshots before every update, and compacts the Software updates & rollback view.",
   "Dismissible alerts & post-translation glossary: red error alerts support manual close and 10-second auto-dismiss; glossary entries now also replace translated output in offline mode without modifying recognized source text or duplicating self-containing targets."
  ],
  [
   "ベース URL 管理とパラメーター自動互換：よく使うサービスのプリセット・独自 URL 管理と末尾パス自動整形を追加。非対応パラメーターの HTTP 400 を自動フォールバックし、Google AI Studio のキー無効・地域制限・システム指示非対応を的確に判別します。",
   "字幕ウィンドウと右クリックメニューを刷新：10 秒無出力で全体の不透明度を 60% に下げ、30 秒で自動非表示・新規出力で再表示します。トレイと字幕の右クリックメニューを主画面統一の 2 倍スーパーサンプリング描画へ刷新し、残像を解消しました。",
-  "サイトログインと配信設定の最適化：ログイン済みブラウザーから Cookie を自動取得して暗号化保存し、通知音を拾わず配信 URL から直接字幕化できます。yt-dlp と YouTube コンポーネントのカードも統合し、見やすく整理しました。",
+  "配信と YouTube の設定を一つのカードにまとめました。ログイン済みのページを再生して PC の音声に字幕を付けるか、ご自身のセッションファイルを手動で取り込めます。",
   "モデル管理・外部バックアップ・更新画面を改善：モデル一覧は既定で 3 件に折りたたみ、評価と説明を高視認性の「?」ポップオーバーへ集約。アプリ外ディレクトリへの自動バックアップと更新前の自動スナップショットを既定で有効化し、更新・ロールバック画面をコンパクト化しました。",
   "エラー通知と用語集の強化：赤字エラー通知に手動クローズと 10 秒自動消去を追加。オンライン・オフラインの両方で原文を変えずに訳文の後置置換に対応し、自己包含の重複展開を防止します。"
  ]
 ];
 const updateDialog=$('#updateDialog');
 const updateCommand=(action,extra={})=>moving?notice('请等待目录迁移完成'):command('updates',{action,...extra});
-let updates={auto:true,autoInstall:true},downloadRequested=false,renderedLanguage;
+let updates={auto:true,autoInstall:false},downloadRequested=false,renderedLanguage;
 const updatePhases={backup:'正在更新前备份数据…',rollback:'正在校验本地备份…',install:'正在准备更新…',download:'正在下载更新…',verify:'正在校验更新包…',extract:'正在解压更新…',inspect:'正在核对程序文件…',restart:'已校验，即将自动重启…',startup:'正在检查程序能否正常启动…'};
 const updateMessages={signature:'发布者数字签名缺失或无效，已停止更新。',noBackup:'备份已过期、损坏或不可用，当前版本未更改。',backupFailed:'更新前自动备份失败，请检查外部备份目录权限和空间，已取消更新。',recoveryPending:'请退出并重新打开程序，以完成上次更新的恢复。',reverted:'回滚完成，已自动重启。',installed:'更新成功，已自动重启。',rollback:'更新未完成，已恢复旧版。请检查运行日志。',inUse:'请先结束翻译或等待模型、备份和导出任务完成，再点击更新。',overlap:'保存路径与程序文件夹重叠，请先将数据移到独立目录。',current:'你正在使用最新版本。',empty:'暂无正式发布的版本。',access:'暂时无法读取 GitHub 发布信息，请稍后重试。',offline:'请检查网络和代理，稍后重试。',invalid:'更新信息或文件校验失败，未安装。',changed:'发布内容已变化，请重新检查。',saved:'已校验。请退出程序，将压缩包解压到新目录。保留旧版，确认运行正常后再迁移数据。',storage:'请检查保存目录权限和剩余空间。',runtime:'更新组件不可用，请检查便携包是否完整。'};
 function renderUpdates(){
- const {result,busy,auto,autoInstall=true,dismissed,current}=updates;
+ const {result,busy,auto,autoInstall=false,dismissed,current}=updates;
  const {tag,state,notes,size}=result||{};
  const available=state==='available';
  const label=available?tr('发现新版本')+' · '+tag:'';
@@ -2582,7 +2572,7 @@ function renderUpdates(){
  $('#updateState').classList.toggle('updateFailure',!busy&&['signature','noBackup','backupFailed','recoveryPending','invalid','rollback','storage','inUse','offline','overlap','runtime','access'].includes(state));
  renderRestore();
  $('#autoUpdates').checked=auto;
- $('#autoInstallUpdates').checked=auto&&autoInstall!==false;
+ $('#autoInstallUpdates').checked=auto&&autoInstall===true;
  $('#installActions').hidden=!available||busy;
  $('#installNote').hidden=!available||busy;
  $('#checkRelease').hidden=available||!!updatePhases[phase];

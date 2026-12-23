@@ -76,8 +76,8 @@
   <div id="fileRow" class="extra"><input data-key="file" aria-label="音视频路径" placeholder="选择本地音频或视频" readonly><button id="pick">浏览文件</button></div>
   <div id="urlRow" class="extra"><input maxlength="16384" data-key="url" aria-label="直播链接" type="url" placeholder="粘贴直播或视频链接"><button id="streamShortcut" title="直播组件" aria-label="直播组件"><i data-i="tune"></i></button><button id="member">网站登录</button></div>
   <div id="webActions" hidden>
-    <button class="textlink" id="quickCollectCookies"><i data-i="globe"></i>自动采集浏览器 Cookie</button>
-    <button class="textlink" id="quickHostCookies"><i data-i="link"></i>按当前链接域名采集</button>
+    <button class="textlink" id="browserPlay">打开 YouTube 链接并切换电脑声音</button>
+    <button class="textlink" id="listenWeb">网页已在播放，听译电脑声音</button>
   </div>
   <div class="title"><h2>翻译方向</h2><button id="useEngine" class="textlink"></button></div>
   <div class="languages">
@@ -631,22 +631,10 @@
   <div id="accounts" class="settingsPage" hidden>
     <section class="group">
       <div class="title">
-        <div class="titleLead"><h2><i data-i="globe"></i>沿用浏览器登录</h2><button type="button" class="helpBtn" data-help-for="browserCookieHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
+        <div class="titleLead"><h2><i data-i="globe"></i>沿用浏览器登录</h2><button type="button" class="helpBtn" data-help-for="playbackHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
       </div>
-      <p id="browserCookieHelp" class="helpCopy">自动采集本机已登录浏览器的网站 Cookie 并加密导入程序，直接通过直播链接听译，不会采集电脑其他声音和通知。</p>
-      <div class="fields browserFields">
-        <label class="full">浏览器来源<select data-key="cookieBrowser" aria-label="浏览器来源">
-          <option value="auto">自动检测（Edge / Chrome / Firefox）</option>
-          <option value="edge">Microsoft Edge</option>
-          <option value="chrome">Google Chrome</option>
-          <option value="firefox">Mozilla Firefox</option>
-          <option value="brave">Brave</option>
-          <option value="vivaldi">Vivaldi</option>
-          <option value="opera">Opera</option>
-          <option value="chromium">Chromium</option>
-        </select></label>
-      </div>
-      <div class="rowActions"><button id="collectCookies" class="streamPrimary">自动采集并导入 Cookie</button><button id="collectHostCookies">按当前链接域名采集</button></div>
+      <p id="playbackHelp" class="helpCopy">在已登录的浏览器里播放有权观看的内容，再开始听译。无需导出 Cookie。会采集所选输出设备的全部声音，包括通知。</p>
+      <div class="rowActions"><button id="playMember">打开 YouTube 链接并切换电脑声音</button><button id="listenMember" class="streamPrimary">网页已在播放，听译电脑声音</button></div>
     </section>
     <section class="group">
       <div class="title">
@@ -658,7 +646,7 @@
         <button class="toggleBtn" data-bool="useSession">直播链接使用会话<span aria-hidden="true"></span></button>
         <label>保留天数<input type="number" step="1" min="1" max="365" data-key="keepDays"></label>
       </div>
-      <p id="sessionHelp" class="helpCopy">默认采集或导入 YouTube 会话。其他站点请在首页输入 HTTPS 直播链接后按域名采集或导入。仅保留对应域名的 Cookie，覆盖上次会话。</p>
+      <p id="sessionHelp" class="helpCopy">默认导入 YouTube 会话。其他站点请在首页输入 HTTPS 直播链接，选择按域名导入。仅保留对应域名的 Cookie，覆盖上次会话。</p>
     </section>
   </div>
   <div id="network" class="settingsPage" hidden>
@@ -772,7 +760,7 @@
    <progress id="updateProgress" hidden max="100" aria-label="更新进度"></progress>
    <div class="updateSwitches">
      <label class="updateAuto"><input id="autoUpdates" type="checkbox" checked>自动检查更新</label>
-     <label class="updateAuto"><input id="autoInstallUpdates" type="checkbox" checked>自动备份并更新</label>
+     <label class="updateAuto"><input id="autoInstallUpdates" type="checkbox">自动备份并更新</label>
    </div>
    <p id="installNote" class="helpCopy" hidden>更新前会自动备份设置与字幕到外部备份目录，校验通过后重启。启动失败时自动恢复旧版。</p>
    <p id="updateAutoHelp" class="helpCopy">启动时及每 6 小时检查 GitHub。开启自动更新后，检测到新版且未在翻译时会先自动备份再升级。</p>

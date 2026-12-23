@@ -70,8 +70,8 @@ fn prepare(mut config: Value, bus: &Bus) -> Value {
             .and_then(|m| m.remove("_backupCfg"))
             .unwrap_or_else(|| json!({}));
         match journal::backup_before_update(&backup_cfg, VERSION) {
-            Ok(dest) => {
-                journal::log("INFO", &format!("更新前已自动备份至 {}", dest.display()));
+            Ok(_) => {
+                journal::log("INFO", "更新前数据快照已保存");
             }
             Err(_) => return json!({"state":"backupFailed"}),
         }
@@ -152,7 +152,7 @@ impl State {
     }
     fn view(&self) -> Value {
         json!({"kind":"updates","current":VERSION,"auto":self.prefs["auto"]!=false,
-            "autoInstall":self.prefs["autoInstall"]!=false,
+            "autoInstall":self.prefs["autoInstall"]==true,
             "result":self.result,"previous":self.previous,"retentionDays":retention(&self.prefs),
             "dismissed":self.prefs["seen"],"busy":self.busy,"progress":self.phase})
     }
@@ -247,7 +247,7 @@ impl App {
         } else if auto_checked
             && self.updates.result["state"] == "available"
             && self.updates.prefs["auto"] != false
-            && self.updates.prefs["autoInstall"] != false
+            && self.updates.prefs["autoInstall"] == true
             && !self.update_blocked()
             && !self.updates.pruning
             && !installer::overlaps_user_data(&self.cfg)
@@ -305,6 +305,7 @@ impl App {
         }
         if !cfg!(test)
             && self.updates.prefs["auto"] != false
+            && !self.updates.busy
             && self
                 .updates
                 .checked
@@ -476,6 +477,15 @@ mod tests {
         for days in [1, 14, 365] {
             assert_eq!(retention(&json!({"retentionDays":days})), days);
         }
+    }
+    #[test]
+    fn automatic_install_requires_explicit_consent() {
+        let mut state = State::default();
+        assert_eq!(state.view()["autoInstall"], false);
+        state.prefs = json!({"auto":true});
+        assert_eq!(state.view()["autoInstall"], false);
+        state.prefs["autoInstall"] = json!(true);
+        assert_eq!(state.view()["autoInstall"], true);
     }
     #[test]
     fn view_exposes_preferences_but_no_other_settings() {

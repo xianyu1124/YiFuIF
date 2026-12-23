@@ -327,7 +327,6 @@ impl App {
 // session, prompt, inactive keys or profile data are needed for these jobs.
 pub(super) fn config(c: &Value, task: &str) -> Option<Value> {
     let keys: &[&str] = match task {
-        "browserCookies" => &["url", "cookieBrowser"],
         "formats" if c["source"] == "url" => &["source", "url", "useSession"],
         "asrInstall" if matches!(c["asr"].as_str(), Some("native" | "hf" | "simul")) => &[
             "asr",
@@ -365,12 +364,7 @@ pub(super) fn config(c: &Value, task: &str) -> Option<Value> {
         .chain(["proxyMode", "proxy"].into_iter().filter(|_| {
             !matches!(
                 task,
-                "benchmark"
-                    | "removeTranslation"
-                    | "streamInfo"
-                    | "streamRemove"
-                    | "streamReset"
-                    | "browserCookies"
+                "benchmark" | "removeTranslation" | "streamInfo" | "streamRemove" | "streamReset"
             )
         }))
     {
@@ -512,7 +506,7 @@ impl App {
         }
     }
 
-    pub unsafe fn model_event(&mut self, id: u64, mut msg: Value) {
+    pub unsafe fn model_event(&mut self, id: u64, msg: Value) {
         if id == PROBE {
             if matches!(msg["kind"].as_str(), Some("error" | "done")) {
                 self.probe_done(&msg["hardware"])
@@ -526,46 +520,16 @@ impl App {
             self.log("DEBUG", msg["text"].as_str().unwrap_or(""));
             return;
         }
-        let session_body = if self.models.latest["task"] == "browserCookies" {
-            msg.as_object_mut().and_then(|map| map.remove("sessionBody"))
-        } else {
-            None
-        };
         let busy = msg["kind"] == "progress";
         let cancelled = msg["kind"] == "cancelled";
-        let mut error = msg["kind"] == "error";
+        let error = msg["kind"] == "error";
         let mut status = self.models.latest.clone();
         status["busy"] = json!(busy);
         status["error"] = json!(error);
         status["text"] = msg["text"].clone();
         status["cancelled"] = json!(cancelled);
-        if let Some(body) = session_body.and_then(|v| v.as_str().map(str::to_owned)) {
-            let scope_url = if self.models.latest["forLink"] == true {
-                self.cfg["url"].as_str().unwrap_or("")
-            } else {
-                ""
-            };
-            match crate::session::import_text(&body, scope_url) {
-                Ok(host) => {
-                    self.cfg["useSession"] = json!(true);
-                    self.save_later();
-                    self.post(json!({"kind":"useSession","enabled":true}));
-                    self.post(crate::session::info(&self.cfg));
-                    let browser = msg["browser"].as_str().unwrap_or("浏览器");
-                    let count = msg["cookieCount"].as_u64().unwrap_or(0);
-                    status["text"] = json!(format!(
-                        "已从 {browser} 自动采集并加密导入 {host} 会话（{count} 条）"
-                    ));
-                }
-                Err(_) => {
-                    error = true;
-                    status["error"] = json!(true);
-                    status["text"] = json!("采集到的 Cookie 格式无效或已过期，请先在浏览器重新登录后重试");
-                }
-            }
-        }
         let label = status["target"].as_str().map(str::to_owned);
-        let text = status["text"].as_str().unwrap_or("模型操作结束").to_owned();
+        let text = msg["text"].as_str().unwrap_or("模型操作结束");
         let mut log_event = !busy || label.is_some();
         if busy {
             SetTimer(self.h, TIMER, 600_000, None);
@@ -747,26 +711,6 @@ impl App {
                 }
             }
         }
-        if task == "browserCookies" {
-            let browser = msg["browser"]
-                .as_str()
-                .or_else(|| self.cfg["cookieBrowser"].as_str())
-                .unwrap_or("auto");
-            if !matches!(
-                browser,
-                "auto" | "edge" | "chrome" | "firefox" | "brave" | "vivaldi" | "opera" | "chromium"
-            ) {
-                self.post(json!({"kind":"modelStatus","busy":false,"error":true,"text":"不支持所选浏览器","task":task}));
-                return;
-            }
-            let for_link = msg["forLink"] == true;
-            if for_link && self.cfg["url"].as_str().unwrap_or("").trim().is_empty() {
-                self.post(json!({"kind":"modelStatus","busy":false,"error":true,"text":"请先在首页填写直播链接","task":task}));
-                return;
-            }
-            input["browser"] = json!(browser);
-            input["forLink"] = json!(for_link);
-        }
         if task == "downloadModel" {
             let Some(id) = speech_download(&msg["mode"]) else {
                 self.post(json!({"kind":"modelStatus","busy":false,"error":true,
@@ -808,7 +752,7 @@ impl App {
             input["accelerator"] = json!("auto");
         }
         self.models.id = (self.models.id + 1) | TASK;
-        self.models.latest = json!({"kind":"modelStatus","busy":true,"task":task,"text":"正在准备…","token":msg["token"],"forLink":msg["forLink"] == true});
+        self.models.latest = json!({"kind":"modelStatus","busy":true,"task":task,"text":"正在准备…","token":msg["token"]});
         self.models.milestones = Milestones::default();
         if let Some(id) = model_label(task, &input) {
             self.models.latest["target"] = json!(id);

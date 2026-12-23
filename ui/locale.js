@@ -1,5 +1,7 @@
 'use strict';
 const labels={
+ "模型未返回可用译文，请更换模型或重试":["No translation was returned. Retry or switch models.", "翻訳結果がありません。再試行するかモデルを変更してください。"],
+ "模型参数自动兼容未成功，请检查模型与服务配置":["Automatic parameter adjustment failed. Check the model and provider settings.", "パラメーターの自動調整に失敗しました。モデルとサービスの設定を確認してください。"],
  "查看说明":["Show details", "説明を表示"],
  "关闭说明":["Close details", "説明を閉じる"],
  "说明":["Details", "説明"],
@@ -37,20 +39,6 @@ const labels={
  "填写基础地址，自动整理路径，通常以 /v1 结尾":["Enter base URL (auto-cleaned, usually ends with /v1)", "ベース URL を入力（自動整形、通常 /v1 末尾）"],
  "展开其余 {count} 个模型":["Show {count} more models", "残り {count} 件のモデルを表示"],
  "收起模型列表":["Collapse list", "リストを折りたたむ"],
- "自动采集浏览器 Cookie":["Auto-collect browser cookies", "ブラウザーの Cookie を自動取得"],
- "自动采集并导入 Cookie":["Auto-collect & import cookies", "Cookie を自動取得して取り込む"],
- "按当前链接域名采集":["Collect for current link host", "現在のリンクのドメインで取得"],
- "浏览器来源":["Browser source", "取得元のブラウザー"],
- "自动检测（Edge / Chrome / Firefox）":["Auto-detect (Edge / Chrome / Firefox)", "自動検出（Edge / Chrome / Firefox）"],
- "请先在首页填写有效的 HTTPS 直播链接":["Enter a valid HTTPS stream URL on the home tab first.", "先にホーム画面で有効な HTTPS の配信 URL を入力してください。"],
- "自动采集本机已登录浏览器的网站 Cookie 并加密导入程序，直接通过直播链接听译，不会采集电脑其他声音和通知。":["Reads signed-in cookies from your local browser and encrypts them into YiFuIF for direct stream captioning, without capturing PC audio or notifications.", "ローカルブラウザーのログイン済み Cookie を自動取得して暗号化保存します。配信 URL から直接字幕を生成するため、PC の通知音などは取り込みません。"],
- "默认采集或导入 YouTube 会话。其他站点请在首页输入 HTTPS 直播链接后按域名采集或导入。仅保留对应域名的 Cookie，覆盖上次会话。":["Defaults to YouTube. For other sites, enter an HTTPS stream URL on the home tab and collect or import by host. Only matching cookies are kept and replace the previous session.", "既定では YouTube が対象です。他のサイトはホームで HTTPS の配信 URL を入力し、ドメイン指定で取得または取り込んでください。該当ドメインのみ保存し、前回のセッションを上書きします。"],
- "浏览器正在运行导致 Cookie 数据库被占用，请先完全关闭对应浏览器后重试，或改用 Firefox / 手动导入":["The browser cookie database is locked while running. Close that browser completely and retry, or use Firefox / manual import.", "ブラウザー起動中のため Cookie データベースが使用中です。ブラウザーを完全に閉じて再試行するか、Firefox または手動インポートをご利用ください。"],
- "该浏览器启用了应用绑定加密，暂无法直接读取 Cookie，请尝试 Firefox 或手动导入 Cookie 文件":["This browser uses app-bound encryption and cannot be read directly. Try Firefox or manual cookie file import.", "このブラウザーはアプリ保護暗号化が有効なため直接読み取れません。Firefox または Cookie ファイルの手動インポートをお試しください。"],
- "检测到浏览器但尚未登录 YouTube，请先在浏览器登录账号后重试":["Browser found, but you are not signed in to YouTube. Sign in first and retry.", "ブラウザーは検出されましたが YouTube に未ログインです。ログイン後に再試行してください。"],
- "未在浏览器中找到目标网站的可用会话，请确认已登录或手动导入 Cookie 文件":["No usable session found for this site in local browsers. Sign in first or import a cookie file.", "ブラウザー内に該当サイトの有効なセッションが見つかりません。ログインするか、Cookie ファイルを手動で取り込んでください。"],
- "采集到的 Cookie 格式无效或已过期，请先在浏览器重新登录后重试":["Collected cookies are invalid or expired. Sign in again in your browser and retry.", "取得した Cookie は無効または期限切れです。ブラウザーで再ログインしてから再試行してください。"],
- "不支持所选浏览器":["Unsupported browser selected.", "未対応のブラウザーです。"],
  "YouTube 与直播组件":["YouTube & stream tools", "YouTube・配信用ツール"],
  "已内置 yt-dlp、Deno 和 EJS。可单独更新 yt-dlp，恢复内置版时会一并还原配套组件。":["yt-dlp, Deno and EJS are bundled. You can update yt-dlp separately; restoring the bundled version also restores its tools.", "yt-dlp、Deno、EJS が同梱されています。yt-dlp は個別に更新でき、内蔵版に戻すと関連ツールも復元されます。"],
  "独立目录":["External folder", "独立フォルダー"],
@@ -1149,12 +1137,6 @@ function tr(value){
  if(match)return ja?'完了 · '+match[1]+' 文':'Finished · '+match[1]+' lines';
  match=key.match(/^待安装或修复 · (\d+) 个组件$/);
  if(match)return ja?match[1]+' 件の導入・修復が必要':match[1]+' components to install or repair';
- match=key.match(/^正在采集 (.+) Cookie…$/);
- if(match)return ja?match[1]+' の Cookie を取得中…':'Collecting cookies from '+match[1]+'…';
- match=key.match(/^已从 (.+) 自动采集并加密导入 (.+) 会话（(\d+) 条）$/);
- if(match)return ja?match[1]+' から '+match[2]+' のセッション（'+match[3]+' 件）を自動取得して暗号化保存しました':'Imported '+match[3]+' cookies for '+match[2]+' from '+match[1]+' (encrypted).';
- match=key.match(/^已从 (.+) 自动采集 (.+) 会话$/);
- if(match)return ja?match[1]+' から '+match[2]+' のセッションを自動取得しました':'Collected '+match[2]+' session from '+match[1];
  const packMsg={'校验翻译模型':['Checking model','翻訳モデルを確認中'],'翻译模型就绪':['Translation ready','翻訳モデルの準備完了'],'解压翻译模型':['Extracting model','翻訳モデルを展開中'],'已删除翻译模型':['Model removed','翻訳モデルを削除しました'],'请在「翻译服务」下载或修复翻译模型':['Open Translation to download or repair','「翻訳サービス」で取得または修復してください']};
  const prefix=key.split(' · ')[0];
  if(Object.hasOwn(packMsg,prefix))return key.replace(prefix,packMsg[prefix][ja?1:0]);

@@ -122,30 +122,23 @@ pub fn clear() -> io::Result<()> {
 pub fn days(cfg: &Value) -> u64 {
     cfg["keepDays"].as_u64().unwrap_or(7).clamp(1, 365)
 }
-pub fn import_text(text: &str, url: &str) -> io::Result<String> {
-    if text.len() > 2_097_152 {
-        return Err(io::ErrorKind::InvalidInput.into());
-    }
+pub fn import(p: &Path, url: &str) -> io::Result<()> {
     let host = if url.is_empty() {
         "youtube.com".into()
     } else {
         scope(url).ok_or(io::ErrorKind::InvalidInput)?
     };
-    let at = epoch();
-    let body = selected(text, at, &host).ok_or(io::ErrorKind::InvalidData)?;
-    let data = json!({"created":at,"body":body,"host":host});
-    let tmp = data_dir().join("youtube.new");
-    fs::create_dir_all(data_dir())?;
-    fs::write(&tmp, worker::protect(&serde_json::to_vec(&data)?, true)?)?;
-    fs::rename(tmp, path())?;
-    Ok(host)
-}
-pub fn import(p: &Path, url: &str) -> io::Result<()> {
     let meta = p.metadata()?;
     if !meta.is_file() || meta.len() > 2_097_152 {
         return Err(io::ErrorKind::InvalidInput.into());
     }
-    import_text(&fs::read_to_string(p)?, url).map(|_| ())
+    let at = epoch();
+    let body = selected(&fs::read_to_string(p)?, at, &host).ok_or(io::ErrorKind::InvalidData)?;
+    let data = json!({"created":at,"body":body,"host":host});
+    let tmp = data_dir().join("youtube.new");
+    fs::create_dir_all(data_dir())?;
+    fs::write(&tmp, worker::protect(&serde_json::to_vec(&data)?, true)?)?;
+    fs::rename(tmp, path())
 }
 fn load(cfg: &Value) -> Option<(u64, String, String)> {
     let bytes = fs::read(path()).ok()?;

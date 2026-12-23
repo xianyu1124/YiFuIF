@@ -116,14 +116,14 @@ def classify_http_400(raw_err):
                     reason = item.get('reason')
                     if isinstance(reason, str) and re.fullmatch(r'[A-Za-z0-9_.-]{1,64}', reason):
                         tags.append(reason)
-                    violations = item.get('fieldViolations')
-                    if isinstance(violations, list):
-                        for v in violations[:4]:
-                            field_name = v.get('field') if isinstance(v, dict) else None
-                            if isinstance(field_name, str) and re.fullmatch(r'[A-Za-z0-9_.\[\]-]{1,64}', field_name):
-                                tags.append('field:' + field_name)
     low = raw_err.lower()
     tag_set = {t.upper() for t in tags}
+    # A compatible service can echo credentials in any error field. Log known codes only.
+    tags = [code for code in (
+        'API_KEY_INVALID', 'API_KEY_EXPIRED', 'API_KEY_SERVICE_BLOCKED', 'SERVICE_DISABLED',
+        'BILLING_DISABLED', 'FAILED_PRECONDITION', 'INVALID_ARGUMENT', 'PERMISSION_DENIED',
+        'UNAUTHENTICATED', 'RESOURCE_EXHAUSTED', 'NOT_FOUND', 'UNSUPPORTED_PARAMETER',
+    ) if code in tag_set]
 
     if 'API_KEY_EXPIRED' in tag_set or b'api key expired' in low:
         return 401, '密钥已过期，请在服务商后台重新生成密钥', None, True, tags
@@ -504,9 +504,10 @@ class Online:
                         body['generationConfig'] = params
                     response = request(f'{self.endpoint}/models/{model}:generateContent', headers,body,**args)
                     parts = response['candidates'][0]['content']['parts']
-                    text = next((p['text'] for p in reversed(parts)
-                                 if isinstance(p, dict) and isinstance(p.get('text'), str) and not p.get('thought')),
-                                parts[-1]['text'])
+                    text = ''.join(p['text'] for p in parts if isinstance(p, dict)
+                                   and not p.get('thought') and isinstance(p.get('text'), str))
+                    if not text.strip():
+                        raise UserError('模型未返回可用译文，请更换模型或重试')
                 else:
                     messages = ([{'role':'user','content':system+'\n\n'+user}] if self.merge_system else
                                 [{'role':'system','content':system},{'role':'user','content':user}])
@@ -524,6 +525,8 @@ class Online:
                     raise
                 if action == 'json':
                     system = system.replace('\nOutput the answer in json format, key is translation.', '')
+        else:
+            raise UserError('模型参数自动兼容未成功，请检查模型与服务配置')
         if self.cfg.get('debugMode'):
             usage=response.get('usageMetadata',{}) if self.service=='gemini' else output.get('usage',{})
             if isinstance(usage,dict):
@@ -945,144 +948,8 @@ def transfer_progress(key, received, total):
          received=received,total=total)
 
 
-BROWSER_ORDER = ('edge', 'chrome', 'firefox', 'brave', 'vivaldi', 'opera', 'chromium')
-BROWSER_LABELS = {
-    'edge': 'Edge', 'chrome': 'Chrome', 'firefox': 'Firefox',
-    'brave': 'Brave', 'vivaldi': 'Vivaldi', 'opera': 'Opera', 'chromium': 'Chromium',
-}
-YT_AUTH_COOKIES = {
-    'SID', 'HSID', 'SSID', 'APISID', 'SAPISID',
-    '__Secure-1PSID', '__Secure-3PSID', '__Secure-1PAPISID', '__Secure-3PAPISID', 'LOGIN_INFO',
-}
-
-
-def cookie_scope(url):
-    text = (url or '').strip()
-    if not text:
-        return 'youtube.com'
-    if '\\' in text or '"' in text or any(c.isspace() or ord(c) < 32 for c in text):
-        raise UserError('请先填写有效的 HTTPS 直播链接')
-    parts = urllib.parse.urlsplit(text)
-    host = (parts.hostname or '').lower()
-    if parts.scheme != 'https' or not host or '.' not in host or '@' in parts.netloc:
-        raise UserError('请先填写有效的 HTTPS 直播链接')
-    if host == 'youtu.be' or host == 'youtube.com' or host.endswith('.youtube.com'):
-        return 'youtube.com'
-    return host
-
-
-def format_netscape_cookies(jar, host, now=None):
-    at = int(time.time() if now is None else now)
-    rows = []
-    names = set()
-    for c in jar:
-        raw_domain = (getattr(c, 'domain', '') or '').strip().lower()
-        path = (getattr(c, 'path', '') or '/').strip()
-        name = getattr(c, 'name', '') or ''
-        value = getattr(c, 'value', '') or ''
-        if not raw_domain or not name or not value or not path.startswith('/'):
-            continue
-        if any(ord(ch) < 32 or ord(ch) == 127 for ch in (raw_domain + path + name + value)):
-            continue
-        if not all(ch.isalnum() or ch in '-.' for ch in raw_domain):
-            continue
-        if host == 'youtube.com':
-            if not (raw_domain == 'youtube.com' or raw_domain.endswith('.youtube.com')):
-                continue
-            out_domain = raw_domain
-            sub = 'TRUE' if raw_domain.startswith('.') else 'FALSE'
-        else:
-            if raw_domain.lstrip('.') != host:
-                continue
-            out_domain = host
-            sub = 'FALSE'
-        exp = 0 if c.expires is None else int(c.expires)
-        if exp > 0 and exp <= at:
-            continue
-        rows.append(f'{out_domain}\t{sub}\t{path}\tTRUE\t{exp}\t{name}\t{value}\n')
-        names.add(name)
-    if not rows:
-        return '', 0, names
-    return '# Netscape HTTP Cookie File\n' + ''.join(rows), len(rows), names
-
-
-def extract_browser_cookies(cfg):
-    from yt_dlp.cookies import extract_cookies_from_browser
-    browser = (cfg.get('browser') or 'auto').strip().lower()
-    if browser != 'auto' and browser not in BROWSER_ORDER:
-        raise UserError('不支持所选浏览器，请选择 Edge、Chrome 或 Firefox')
-    host = cookie_scope(cfg.get('url') if cfg.get('forLink') else '')
-    targets = BROWSER_ORDER if browser == 'auto' else (browser,)
-    locked = []
-    encrypted = []
-    logged_out = []
-
-    class QuietLogger:
-        def __init__(self):
-            self.saw_decrypt_fail = False
-        def debug(self, msg):
-            if 'could not be decrypted' in str(msg).lower() or 'v20' in str(msg).lower():
-                self.saw_decrypt_fail = True
-        def info(self, msg):
-            self.debug(msg)
-        def warning(self, msg, **_):
-            self.debug(msg)
-        def error(self, msg):
-            self.debug(msg)
-
-    for name in targets:
-        progress(f'正在采集 {BROWSER_LABELS[name]} Cookie…')
-        logger = QuietLogger()
-        try:
-            jar = extract_cookies_from_browser(name, logger=logger)
-        except PermissionError:
-            locked.append(BROWSER_LABELS[name])
-            continue
-        except (FileNotFoundError, OSError, ValueError):
-            continue
-        except Exception as exc:
-            msg = str(exc).lower()
-            if 'permission' in msg or 'could not copy' in msg or 'being used' in msg:
-                locked.append(BROWSER_LABELS[name])
-            elif 'decrypt' in msg or 'dpapi' in msg or 'v20' in msg or 'key' in msg:
-                encrypted.append(BROWSER_LABELS[name])
-            continue
-        body, count, names = format_netscape_cookies(jar, host)
-        if count:
-            if host == 'youtube.com' and not (names & YT_AUTH_COOKIES):
-                logged_out.append(BROWSER_LABELS[name])
-                continue
-            return {
-                'browser': BROWSER_LABELS[name],
-                'host': host,
-                'count': count,
-                'body': body,
-            }
-        if logger.saw_decrypt_fail:
-            encrypted.append(BROWSER_LABELS[name])
-
-    if locked:
-        raise UserError('浏览器正在运行导致 Cookie 数据库被占用，请先完全关闭对应浏览器后重试，或改用 Firefox / 手动导入')
-    if encrypted:
-        raise UserError('该浏览器启用了应用绑定加密，暂无法直接读取 Cookie，请尝试 Firefox 或手动导入 Cookie 文件')
-    if logged_out:
-        raise UserError('检测到浏览器但尚未登录 YouTube，请先在浏览器登录账号后重试')
-    raise UserError('未在浏览器中找到目标网站的可用会话，请确认已登录或手动导入 Cookie 文件')
-
-
 def model_task(cfg):
     provider = cfg['_task']
-    if provider == 'browserCookies':
-        result = extract_browser_cookies(cfg)
-        emit(
-            'done',
-            text=f"已从 {result['browser']} 自动采集 {result['host']} 会话",
-            sessionBody=result['body'],
-            browser=result['browser'],
-            cookieHost=result['host'],
-            cookieCount=result['count'],
-        )
-        return
     if provider.startswith('stream') or provider == 'formats':
         import stream_tools
         if provider == 'formats':

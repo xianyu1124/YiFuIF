@@ -153,7 +153,7 @@ With weights installed, local recognition and translation can run offline. Cloud
 
 ### Website sessions
 
-Under Stream URL or Settings → Website login, click Use browser login to automatically collect matching HTTPS site cookies from your signed-in browser (Edge, Chrome, Firefox, etc.) and store them encrypted via Windows DPAPI for direct stream captioning without capturing system notifications. Manual Netscape import and PC audio capture remain available. One site session is kept at a time for 1–365 days, and raw cookie data is never written to logs.
+Play authorized content in your signed-in browser. Under the stream URL or in the sign-in settings, select Already playing? Start with PC audio. This captures all audio on the selected playback device, including notifications. YiFuIF does not read browser cookies. For direct link access, you can still import your own Netscape file for a matching HTTPS site. One site session is kept at a time for 1–365 days.
 
 ### Before sharing diagnostics
 

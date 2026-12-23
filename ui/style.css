@@ -1245,7 +1245,6 @@ header nav button[aria-pressed=true]{background:#fff;color:#1456a8;box-shadow:0 
 .rowActions,.streamActions,.modelPick,.folderRow,.setupButtons,.helpLinks,.tools,.choices{gap:10px}
 .rowActions{margin-top:12px}
 #settingsContent .group button:not(.helpBtn,.iconClose,.textlink){padding:8px 14px;min-height:40px}
-#accounts .browserFields{margin-top:0}
 #accounts .rowActions{margin-top:14px}
 #accounts .rowActions button{flex:1 1 155px;min-height:40px}
 #accounts .sessionActions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}

@@ -78,6 +78,8 @@ pub fn default_backup_dir() -> PathBuf {
     {
         let app = crate::worker::paths().1;
         for candidate in [
+            app.parent().filter(|p| p.parent().is_some() && !p.to_string_lossy().to_ascii_lowercase().starts_with("c:"))
+                .map(|p| p.join("YiFuIF-Backups")),
             std::env::var_os("LOCALAPPDATA").map(|p| PathBuf::from(p).join("YiFuIF").join("Backups")),
             std::env::var_os("USERPROFILE")
                 .map(|p| PathBuf::from(p).join("Documents").join("YiFuIF").join("Backups")),
@@ -231,7 +233,7 @@ impl Pair {
             let name = if serial == 0 {
                 stamp.to_owned()
             } else {
-                format!("{stamp}-{serial:03}")
+                format!("{:.28}-{serial:03}", stamp)
             };
             if path.join(format!("{name}.srt")).symlink_metadata().is_ok() {
                 continue;
@@ -427,7 +429,7 @@ impl Journal {
             }
             let backup = dir(cfg, true);
             if cfg["autoBackup"] != false && backup != primary {
-                self.mirror = Pair::new(&backup, &self.name, cfg).ok();
+                self.mirror = Pair::unique(&backup, &self.name, cfg).ok().map(|(_, files)| files);
                 if self.mirror.is_none() {
                     warning = Some("备份目录不可写，已保留主文件")
                 }
@@ -679,62 +681,73 @@ pub fn backup(cfg: &Value) -> io::Result<usize> {
     }
     Ok(names.len())
 }
-/// Full safety backup into the external backup directory before every app update.
-/// Preserves subtitle records and encrypted settings outside the app directory.
+// Snapshot only application-owned files. Reject links and existing destinations.
+fn snapshot_file(src: &Path, dest: &Path) -> io::Result<()> {
+    use std::os::windows::fs::MetadataExt;
+    use windows_sys::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT;
+    let meta = fs::symlink_metadata(src)?;
+    if !meta.is_file() || meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    let mut input = File::open(src)?;
+    let mut output = File::create_new(dest)?;
+    if io::copy(&mut input, &mut output)? != meta.len() {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    output.sync_all()
+}
+
 pub fn backup_before_update(cfg: &Value, version: &str) -> io::Result<PathBuf> {
-    let tag: String = version
-        .chars()
-        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
-        .collect();
-    let folder_name = format!(
-        "PreUpdate-{}-{}",
+    let tag: String = version.chars()
+        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_')).collect();
+    let folder_name = format!("PreUpdate-{}-{}",
         if tag.is_empty() { "app" } else { &tag },
-        now().replace(' ', "_").replace([':', '.'], "-")
-    );
-    let dest = dir(cfg, true).join(folder_name);
-    fs::create_dir_all(&dest)?;
-    let names = catalog(cfg);
-    if !names.is_empty() {
-        let from = dir(cfg, false);
-        let rec_dest = dest.join("Records");
-        fs::create_dir_all(&rec_dest)?;
-        for n in &names {
-            for ext in ["md", "srt"] {
-                let name = format!("{n}.{ext}");
-                let src = from.join(&name);
-                if src
-                    .symlink_metadata()
-                    .is_ok_and(|m| m.file_type().is_file())
-                {
-                    fs::copy(&src, rec_dest.join(name))?;
-                }
-            }
-        }
-    }
+        now().replace(' ', "_").replace([':', '.'], "-"));
+    let base = dir(cfg, true);
+    let records = dir(cfg, false);
     let home = data_dir();
-    let data_dest = dest.join("Data");
-    let mut copied_data = false;
-    for name in ["settings.dat", "updates.dat", "youtube.dat"] {
-        let src = home.join(name);
-        if src
-            .symlink_metadata()
-            .is_ok_and(|m| m.file_type().is_file())
-        {
-            if !copied_data {
-                fs::create_dir_all(&data_dest)?;
-                copied_data = true;
+    for folder in [&base, &records, &home] {
+        crate::migration::check_dirs(folder).map_err(|_| io::ErrorKind::InvalidInput)?;
+    }
+    fs::create_dir_all(&base)?;
+    let dest = base.join(folder_name);
+    fs::create_dir(&dest)?;
+    let rec_dest = dest.join("Records");
+    fs::create_dir(&rec_dest)?;
+    let mut count = 0;
+    // Do not use the best-effort history list: an unreadable folder must
+    // stop an update rather than being mistaken for an empty archive.
+    if records.try_exists()? {
+        for item in fs::read_dir(&records)? {
+            let item = item?;
+            let name = item.file_name();
+            if !name.to_str().is_some_and(crate::migration::record_name) {
+                continue;
             }
-            fs::copy(&src, data_dest.join(name))?;
+            snapshot_file(&item.path(), &rec_dest.join(&name))?;
+            if item.path().extension().is_some_and(|e| e == "srt")
+                && item.path().file_stem().and_then(|s| s.to_str()).is_some_and(valid)
+            {
+                count += 1;
+            }
         }
     }
-    let meta = json!({
-        "version": version,
-        "created": now(),
-        "records": names.len()
-    });
-    fs::write(dest.join("backup-meta.json"), serde_json::to_vec_pretty(&meta)?)?;
+    // The website login has a separate expiry policy. Never archive a session.
+    let data_dest = dest.join("Data");
+    fs::create_dir(&data_dest)?;
+    for name in ["settings.dat", "updates.dat"] {
+        let src = home.join(name);
+        if src.try_exists()? {
+            snapshot_file(&src, &data_dest.join(name))?;
+        }
+    }
+    let meta = json!({"version":version,"created":now(),"records":count});
+    let mut marker = File::create_new(dest.join("backup-meta.json"))?;
+    marker.write_all(&serde_json::to_vec_pretty(&meta)?)?;
+    marker.sync_all()?;
     Ok(dest)
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -901,6 +914,17 @@ mod tests {
         assert_eq!(stamp(3661245), "01:01:01,245");
     }
     #[test]
+    fn concurrent_mirrors_do_not_overwrite_the_first_session() {
+        let path = data_dir().join("mirror-test").join(stem());
+        let name = stem();
+        let mut sessions = std::collections::HashSet::new();
+        for key in [name.clone(), name.clone(), format!("{name}-001")] {
+            let (saved, _) = Pair::unique(&path, &key, &json!({})).unwrap();
+            assert!(valid(&saved) && sessions.insert(saved));
+        }
+        assert_eq!(sessions.len(), 3);
+    }
+    #[test]
     fn pre_update_backup_and_app_dir_guard() {
         let root = data_dir().join("pre-update-test").join(stem());
         let app = root.join("YiFuIF");
@@ -916,7 +940,14 @@ mod tests {
         let mut j = Journal::default();
         j.push(json!({"a":"hi","b":"你好","start":0,"end":500}), &cfg).unwrap();
         j.close();
-        let snapshot = backup_before_update(&cfg, "v0.3.1").unwrap();
+        fs::write(rec.join("unrelated.md"), b"private").unwrap();
+        let translated = format!("{}-translated.srt", j.name);
+        fs::write(rec.join(&translated), b"caption").unwrap();
+        let snapshot = backup_before_update(&cfg, env!("CARGO_PKG_VERSION")).unwrap();
+        assert!(snapshot.join("Records").join(translated).is_file());
+        assert!(!snapshot.join("Records/unrelated.md").exists());
+        assert!(!snapshot.join("Data/youtube.dat").exists());
+        assert!(backup_before_update(&json!({"recordDir":rec.join("unrelated.md"),"backupDir":bak}),"test").is_err());
         assert!(snapshot.starts_with(&bak));
         assert!(snapshot.join("backup-meta.json").is_file());
         assert!(snapshot.join("Records").join(format!("{}.srt", j.name)).is_file());

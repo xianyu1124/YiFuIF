@@ -87,7 +87,7 @@ const chapters={
         "哪些内容会离开电脑",
         "本地识别和离线翻译可以在模型备齐后断网使用。在线转写会发送音频，在线翻译会发送文字、提示词和选定上下文。网页上的预览使用固定例句，不访问麦克风。",
         "网站会话",
-        "在「直播链接」或「设置 → 网站登录」可点击「沿用浏览器登录」自动采集本机已登录浏览器（Edge / Chrome / Firefox 等）中对应站点的 Cookie，并经 Windows 当前账户 DPAPI 加密写入本地会话，直接通过直播链接听译而不会录入系统通知音。也保留手动导入 Netscape 文件与「听译电脑声音」备选方案。仅保留匹配的 HTTPS 站点会话，保留期可设 1–365 天，且不会在日志中记录任何 Cookie 原文。",
+        "在已登录的浏览器里播放有权观看的内容。在「直播链接」或「设置 → 网站登录」点「网页已在播放，听译电脑声音」。这会采集所选播放设备的全部音频，包括通知。程序不读取浏览器的 Cookie。直接解析需要登录的链接时，仍可手动导入自己的 Netscape 文件，仅保留匹配的 HTTPS 站点会话。导入会覆盖上次会话，保留期可设 1–365 天。",
         "反馈前先脱敏",
         "Windows 当前账户加密保护配置与会话。字幕、备份和日志是明文。调试窗口可能显示上下文，关闭调试会清除临时请求。反馈问题请只用虚构示例，勿发送 Data 或完整日志。"
       ]
@@ -211,7 +211,7 @@ const chapters={
         "What leaves this PC",
         "With weights installed, local recognition and translation can run offline. Cloud transcription sends audio. Cloud translation sends text, prompts and selected context. The website preview uses sample sentences and never accesses the microphone.",
         "Website sessions",
-        "Under Stream URL or Settings → Website login, click Use browser login to automatically collect matching HTTPS site cookies from your signed-in browser (Edge, Chrome, Firefox, etc.) and store them encrypted via Windows DPAPI for direct stream captioning without capturing system notifications. Manual Netscape import and PC audio capture remain available. One site session is kept at a time for 1–365 days, and raw cookie data is never written to logs.",
+        "Play authorized content in your signed-in browser. Under the stream URL or in the sign-in settings, select Already playing? Start with PC audio. This captures all audio on the selected playback device, including notifications. YiFuIF does not read browser cookies. For direct link access, you can still import your own Netscape file for a matching HTTPS site. One site session is kept at a time for 1–365 days.",
         "Before sharing diagnostics",
         "Windows user encryption protects settings and sessions. Captions, backups and logs are readable. Disable debugging to clear prompt previews. Use synthetic examples in reports and never share Data or raw logs."
       ]
@@ -335,7 +335,7 @@ const chapters={
         "外部へ送る内容",
         "モデルの取得後はローカル認識と翻訳をオフラインで使えます。クラウド認識は音声を、翻訳は文章・指示・選択した文脈を送信します。紹介ページの例文にマイクは使いません。",
         "サイトのセッション",
-        "配信 URL の下または「設定 → サイトログイン」から「ブラウザーのログインを自動取得」を実行すると、ログイン済みブラウザー（Edge・Chrome・Firefox 等）の対象サイト Cookie を取得し、Windows DPAPI で暗号化保存します。通知音を拾わずに配信 URL から直接字幕を生成でき、手動の Netscape ファイル読み込みや PC 音声取り込みも併用できます。対象の HTTPS サイト 1 件のセッションを 1～365 日間保持し、Cookie 生データはログに記録しません。",
+        "ログイン済みのブラウザーで視聴権限のあるコンテンツを再生し、配信 URL の下またはサイトログインの設定で「再生中の PC 音声で開始」を選びます。通知音を含め、選択した出力デバイスのすべての音声が対象です。ブラウザーの Cookie は読み取りません。URL を直接処理する場合は本人の Netscape ファイルを手動で読み込めます。対象の HTTPS サイト 1 件のセッションを 1～365 日間保持します。",
         "報告する前に",
         "設定とセッションは Windows ユーザー単位で暗号化します。字幕、バックアップ、ログは平文です。デバッグを切ると一時的なリクエスト表示が消えます。報告には架空の例を使い、Data や完全なログを共有しないでください。"
       ]

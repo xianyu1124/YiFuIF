@@ -64,7 +64,7 @@ fn inspect(path: &Path, dir: bool) -> Result<Option<u64>> {
     }
 }
 
-fn check_dirs(path: &Path) -> Result<()> {
+pub(crate) fn check_dirs(path: &Path) -> Result<()> {
     if !path.is_absolute()
         || path
             .components()
@@ -260,7 +260,7 @@ impl Plan {
 
 // Export names consist of a session stem, an optional line selector and
 // a second timestamp. A user's own .md/.srt files do not qualify.
-fn record_name(name: &str) -> bool {
+pub(crate) fn record_name(name: &str) -> bool {
     let Some((stem, ext)) = name.rsplit_once('.') else {
         return false;
     };
@@ -300,6 +300,13 @@ fn plan(kind: Kind, cfg: &Value, from: &Path, to: &Path, app: &Path) -> Result<P
     }
     for other in [Kind::Models, Kind::Records, Kind::Backup] {
         if kind != other {
+            // A legacy in-app backup may still exist even when the backup
+            // writer now uses the external default. Protect both locations.
+            if let Some(path) = cfg[other.key()].as_str().map(Path::new).filter(|p| p.is_absolute()) {
+                if overlaps(&normalized(path), &b) {
+                    return Err(UNSAFE);
+                }
+            }
             let other = normalized(&other.source(cfg));
             if overlaps(&other, &b) || other == a {
                 return Err(UNSAFE);
