@@ -14,6 +14,14 @@
 
 The first stable release is v0.1.0.
 
+## <img src="docs/assets/readme/spark.svg" width="30" align="absmiddle" alt=""> **v0.4.0**
+
+- Choose Sky Blue, Morning Forest, Sunset Orange or Midnight Dark. The title bar and context menus follow the theme. A progress indicator shows what is loading at startup.
+- Use sliders for caption groups, CPU threads and translation settings. Type in a dropdown to filter options. Fields that accept custom values keep entries outside the list.
+- Switch between bilingual, source-only and translation-only captions without losing bilingual history. Fade and wipe effects now replay correctly, with a preview button to try them.
+- Download models under Speech recognition or Translation. Save recognition presets and find audio, YouTube sign-in and performance settings in their respective sections. Gemini uses Google’s endpoint and asks before switching from a previously configured relay.
+- Improved matching for large glossaries and scheduling for offline translation. Recognition can continue while translations run. Source captions appear first and translations follow in order.
+
 ## <img src="docs/assets/readme/spark.svg" width="30" align="absmiddle" alt=""> **v0.3.3**
 
 - Base URL presets & automatic parameter fallback: added built-in and custom base URL management with automatic path normalization; automatically downgrades unsupported HTTP 400 parameters and distinguishes Google AI Studio key, region, and system-instruction errors.

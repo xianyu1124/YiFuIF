@@ -22,7 +22,7 @@
   <a href="#privacy"><img src="docs/assets/readme/privacy-en.svg" width="244" alt="Data and privacy"></a>
 </p>
 
-<p align="center"><strong>Windows x64　·　v0.3.3</strong></p>
+<p align="center"><strong>Windows x64　·　v0.4.0</strong></p>
 
 <a id="quick"></a>
 
@@ -46,7 +46,7 @@ Play speech you have permission to use, start translation and show the overlay. 
 
 ### Recognition and translation are separate
 
-Select Download models on the home screen or open Settings → Model library. Download speech and translation models and use the log button beside the progress bar to check verification. Choose the active speech model under Speech recognition. Run hardware checks and benchmarks under Hardware & GPU. In Settings → Model library → Local models and components, enable Use local files first. YiFuIF checks common caches and up to eight selected folders without changing them. Choose a Hugging Face cache, an individual model folder, another YiFuIF model directory or a folder with extension packages. Select Rescan to refresh. Items marked Local are verified before use. Removing a path leaves the files in place. If verification fails, choose another folder or turn off local reuse and download the model.
+Select Download models on the home screen, or go to Settings and open Speech recognition or Translation. The log button beside the progress bar shows download and verification details. Choose the active speech model under Speech recognition. Run hardware checks and benchmarks under Performance & GPU. In Settings → Storage & export → Local models and components, enable Use local files first. YiFuIF checks common caches and up to eight selected folders without changing them. Choose a Hugging Face cache, an individual model folder, another YiFuIF model directory or a folder with extension packages. Select Rescan to refresh. Items marked Local are verified before use. Removing a path leaves the files in place. If verification fails, choose another folder or turn off local reuse and download the model.
 
 ### Offline directions
 
@@ -54,7 +54,7 @@ Japanese ↔ Chinese, Japanese ↔ English and English → Chinese work offline 
 
 ### NVIDIA acceleration
 
-CPU and NVIDIA GPUs are supported. AMD GPU acceleration is not available. CPU mode needs no NVIDIA files. Full includes cuBLAS. For GPU acceleration in Lite, use a compatible driver and cuBLAS 12.8.4.1. In Settings → Hardware & GPU, YiFuIF checks its own folders, CUDA 12.8 locations, the default Downloads folder and enabled local search folders. Choose Import offline when a match appears, or select the extracted folder, its bin folder or the official ZIP. You can also download and install in the app or get the ZIP directly from NVIDIA. Only files matching the pinned hashes are copied to the app’s GPU folder. Your originals are kept. Allow 830 MB for import or 1.5 GB for online installation.
+CPU and NVIDIA GPUs are supported. AMD GPU acceleration is not available. CPU mode needs no NVIDIA files. Full includes cuBLAS. For GPU acceleration in Lite, use a compatible driver and cuBLAS 12.8.4.1. In Settings → Performance & GPU, YiFuIF checks its own folders, CUDA 12.8 locations, the default Downloads folder and enabled local search folders. Choose Import offline when a match appears, or select the extracted folder, its bin folder or the official ZIP. You can also download and install in the app or get the ZIP directly from NVIDIA. Only files matching the pinned hashes are copied to the app’s GPU folder. Your originals are kept. Allow 830 MB for import or 1.5 GB for online installation.
 
 ### Optional speech engines
 
@@ -79,7 +79,7 @@ Audio settings remember playback and microphone devices separately. Refresh the 
 
 Enter an authorized stream URL on Home, then list formats under Audio. Keep ba/wa* or choose a yt-dlp format code. An HLS interval of 0 disables refresh throttling.
 
-The portable build includes yt-dlp, FFmpeg, Deno and EJS. No extra setup is needed. Open Settings → Live & YouTube to check for and install yt-dlp updates separately. Updates are stored in StreamTools. Stop translation to restore the bundled version or repair missing tools. Live streams retry after 1, 2, 4, 8 and 16 seconds. The counter resets after 30 seconds of audio. Some content may be lost during an outage. Check sign-in and regional restrictions separately.
+The portable build includes yt-dlp, FFmpeg, Deno and EJS. No extra setup is needed. Open Settings → YouTube & login to check for and install yt-dlp updates separately. Updates are stored in StreamTools. Stop translation to restore the bundled version or repair missing tools. Live streams retry after 1, 2, 4, 8 and 16 seconds. The counter resets after 30 seconds of audio. Some content may be lost during an outage. Check sign-in and regional restrictions separately.
 
 ### Balance delay and cut-offs
 
@@ -95,7 +95,7 @@ Select Next sample in Subtitles to check how longer lines wrap. Set the font, bo
 
 ### When clicks go through
 
-Release near a screen or window edge to snap. Hold Shift while releasing to bypass snapping. Hover in the upper right to reveal the pin. After 10 seconds without new output the overlay dims to 60% opacity, and after 30 seconds it hides automatically until new captions arrive. Scroll up to review history, or open the unified right-click menu for Return to live, Always on top, Click-through or Hide subtitles. Turn click-through off from the tray menu or Subtitles. Translation-only display keeps bilingual history.
+Release near a screen or window edge to snap. Hold Shift while releasing to bypass snapping. Hover in the upper right to reveal the pin. After 10 seconds without new output the overlay dims to 60% opacity, and after 30 seconds it hides automatically until new captions arrive. Scroll up to review history, or open the unified right-click menu for Return to live, Always on top, Click-through or Hide subtitles. Turn click-through off from the tray menu or Subtitles. In Subtitles, switch between Bilingual, Source only and Translation only. All three modes keep bilingual history.
 
 ### What the milliseconds mean
 
@@ -115,7 +115,7 @@ Separate keys with commas to rotate requests. Only official OpenAI transcription
 
 ### One proxy setting
 
-Use Proxy at the top to switch modes. Settings → Proxy applies to streams, downloads, APIs, chat delivery and updates. Use system settings, a direct connection, or an HTTP, HTTPS or SOCKS address with a port. Keep TLS checks enabled. Manage sessions under Website login.
+Use Proxy at the top to switch modes. Settings → Proxy applies to streams, downloads, APIs, chat delivery and updates. Use system settings, a direct connection, or an HTTP, HTTPS or SOCKS address with a port. Keep TLS checks enabled. Manage sessions under YouTube & login.
 
 <a id="export"></a>
 
@@ -123,7 +123,7 @@ Use Proxy at the top to switch modes. Settings → Proxy applies to streams, dow
 
 ### Keep an editable timeline
 
-Each session saves SRT and Markdown. Timing starts at capture, so joining a live stream late can introduce an offset. In Export & backup, set the history and backup folders or choose Export captions and text to open History. Auto-backup is enabled by default and stores backups outside the app folder (under Local AppData) so removing the app never deletes backups.
+Each session saves SRT and Markdown. Timing starts at capture, so joining a live stream late can introduce an offset. In Storage & export, set the history and backup folders or choose Export captions and text to open History. Auto-backup is enabled by default and stores backups outside the app folder. On drives other than C, YiFuIF prefers a sibling folder named YiFuIF-Backups when possible. Check the selected path in settings.
 
 ### Editing, web or plain text
 
@@ -137,7 +137,7 @@ Under Chat delivery, enable CQHTTP, Discord or Telegram only if you intend to sh
 
 ### Create a translation-only SRT
 
-Choose a local audio or video file, set the source and target languages and enable translation. In Settings → Export & backup, turn on Auto-save translated SRT and optionally enter result.srt. Set the recording folder before you start. Each translated cue is saved with its time range regardless of the overlay or TXT settings. Missing translations are skipped. Bilingual history stays intact. For online translation, enable Retry temporary errors once under Translation.
+Choose a local audio or video file, set the source and target languages and enable translation. In Settings → Storage & export, turn on Auto-save translated SRT and optionally enter result.srt. Set the recording folder before you start. Each translated cue is saved with its time range regardless of the overlay or TXT settings. Missing translations are skipped. Bilingual history stays intact. For online translation, enable Retry temporary errors once under Translation.
 
 ### Configure chat delivery
 
@@ -153,7 +153,7 @@ With weights installed, local recognition and translation can run offline. Cloud
 
 ### Website sessions
 
-Play authorized content in your signed-in browser. Under the stream URL or in the sign-in settings, select Already playing? Start with PC audio. This captures all audio on the selected playback device, including notifications. YiFuIF does not read browser cookies. For direct link access, you can still import your own Netscape file for a matching HTTPS site. One site session is kept at a time for 1–365 days.
+Play authorized content in your signed-in browser. Under the stream URL or in Settings → YouTube & login, select Already playing? Start with PC audio. This captures all audio on the selected playback device, including notifications. YiFuIF does not read browser cookies. For direct link access, you can still import your own Netscape file for a matching HTTPS site. One site session is kept at a time for 1–365 days.
 
 ### Before sharing diagnostics
 

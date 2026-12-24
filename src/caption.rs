@@ -74,6 +74,10 @@ pub(super) unsafe fn wrap<'a>(
     if source.is_empty() {
         return rows;
     }
+    if source == "\u{200b}" {
+        rows.push(source);
+        return rows;
+    }
     let f = font(face, size, weight);
     let old = SelectObject(dc, f);
     for paragraph in source.lines() {
@@ -178,15 +182,17 @@ pub(super) unsafe fn draw(
     let f = font(face, size * factor, weight);
     let old = SelectObject(dc, f);
     for line in lines {
-        let units = wide(line);
-        area.bottom = area.top + step;
-        DrawTextW(
-            dc,
-            units.as_ptr(),
-            -1,
-            &mut area,
-            align | DT_SINGLELINE | DT_NOPREFIX | DT_VCENTER,
-        );
+        if !line.is_empty() && !line.chars().all(|c| c == '\u{200b}') {
+            let units = wide(line);
+            area.bottom = area.top + step;
+            DrawTextW(
+                dc,
+                units.as_ptr(),
+                -1,
+                &mut area,
+                align | DT_SINGLELINE | DT_NOPREFIX | DT_VCENTER,
+            );
+        }
         area.top += step;
     }
     SelectObject(dc, old);
@@ -294,13 +300,22 @@ pub(super) struct Transition {
 }
 
 impl Transition {
-    pub unsafe fn new(surface: Surface, bg: u32, top: i32, inset: i32, wipe: bool) -> Self {
+    pub unsafe fn new(
+        surface: Surface,
+        bg: u32,
+        top: i32,
+        left_inset: i32,
+        right_inset: i32,
+        wipe: bool,
+    ) -> Self {
         let width = surface.size.cx as usize;
+        let x0 = (left_inset.max(0) as usize).min(width);
+        let x1 = width.saturating_sub(right_inset.max(0) as usize).max(x0);
         let mut pixels = Vec::new();
         let mut left = width;
         let mut right = 0;
         for y in top..surface.size.cy {
-            for x in inset as usize..width - inset as usize {
+            for x in x0..x1 {
                 let i = y as usize * width + x;
                 let color = *surface.data.add(i);
                 if color != bg {
@@ -341,7 +356,7 @@ impl Transition {
             let w = self.surface.size.cx as usize;
             let dst = std::slice::from_raw_parts_mut(self.surface.data, r.target.len());
             let h = dst.len() / w;
-            let remaining = 1. - elapsed.min(180) as f32 / 180.;
+            let remaining = 1. - elapsed.min(240) as f32 / 240.;
             let shift = (r.distance as f32 * remaining * remaining).round() as usize;
             for y in r.pad..h - r.pad {
                 let x = r.pad.min(6);
@@ -363,10 +378,10 @@ impl Transition {
             }
             return shift == 0;
         }
-        let duration = if self.wipe { 240 } else { 108 };
+        let duration = if self.wipe { 560 } else { 420 };
         let t = elapsed.min(duration) * 256 / duration;
-        // Start at half contrast so a new line is visible on the first paint.
-        let fade = 256 - (256 - t) * (256 - t) / 512;
+        // Smooth ease-out starting from 0 so fade blooms cleanly on every replay.
+        let fade = 256 - (256 - t) * (256 - t) / 256;
         let width = self.surface.size.cx as usize;
         for &(i, target) in &self.pixels {
             let alpha = if self.wipe {
@@ -427,11 +442,11 @@ mod tests {
                 size: SIZE { cx: 8, cy: 8 },
             };
             unsafe {
-                let mut fx = Transition::new(surface, bg, 4, 1, wipe);
+                let mut fx = Transition::new(surface, bg, 4, 1, 1, wipe);
                 assert!(!fx.frame(0));
-                assert_eq!(data[33], if wipe { bg } else { mix(bg, expected[33], 128) });
+                assert_eq!(data[33], bg);
                 assert_eq!(data[..32], expected[..32]);
-                assert!(!fx.frame(90));
+                assert!(!fx.frame(140));
                 assert_ne!(data[33], bg);
                 if wipe {
                     assert_eq!(data[38], bg)
@@ -439,7 +454,7 @@ mod tests {
                     assert_eq!(data[38], data[33])
                 }
                 assert_eq!(data[39], expected[39]);
-                assert!(fx.frame(320));
+                assert!(fx.frame(600));
                 assert_eq!(data, expected);
             }
         }

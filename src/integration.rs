@@ -74,7 +74,7 @@ fn desktop_pipeline() {
         let sub = window(true);
         let (tx, rx) = mpsc::channel();
         let bus = Bus { hwnd: h as _, tx };
-        let mut ui = Some(panel(h, bus.clone()).unwrap());
+        let mut ui = Some(panel(h, bus.clone(), None).unwrap());
         let start = Instant::now();
         let mut msg = MSG::default();
         let mut job = None;
@@ -196,7 +196,7 @@ fn desktop_pipeline() {
                         println!("{}: {}", book.name, contents);
                         ui.take();
                         restored = true;
-                        ui = Some(panel(h, bus.clone()).unwrap());
+                        ui = Some(panel(h, bus.clone(), None).unwrap());
                     }
                     _ => {}
                 }

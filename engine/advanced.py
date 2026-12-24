@@ -103,11 +103,13 @@ def output_text(cfg,src,dst,start,end):
         def stamp(ms):
             return f'{ms//3600000:02}:{ms//60000%60:02}:{ms//1000%60:02}.{ms%1000:03}'
         lines.append(stamp(start)+' --> '+stamp(end))
-    if not cfg.get('translationOnly') or cfg.get('service')=='off':
+    only_b=bool(cfg.get('translationOnly') and cfg.get('service')!='off')
+    only_a=bool(cfg.get('sourceOnly') and not only_b)
+    if not only_b:
         lines.append(src)
-    if dst:
+    if dst and not only_a:
         lines.append(dst)
-    return '\n'.join(lines) if dst or not cfg.get('translationOnly') or cfg.get('service')=='off' else ''
+    return '\n'.join(lines) if (not only_b or dst) else ''
 
 def channels(cfg,endpoint):
     routes=[]

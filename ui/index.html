@@ -7,6 +7,29 @@
 <style>/*STYLE*/</style>
 </head>
 <body>
+<div id="bootSplash" role="status" aria-live="polite">
+  <div class="bootCard">
+    <div class="bootEmblem" aria-hidden="true">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="56" height="56" shape-rendering="crispEdges">
+        <path fill="#2866be" d="M8 1h24v1h3v2h2v2h1v3h1v20h-1v3h-2v2h-2v1h-3v1H17v1h-3v1h-3v1H7v-6H5v-1H3v-2H2v-3H1V9h1V6h1V4h2V2h3Z"/>
+        <path fill="#8dd6ff" d="M8 2h24v1h3v2h2v4h1v17h-1v3h-2v2h-3v1H16v1h-3v1h-3v1H9v-4H6v-2H4v-3H3V8h1V5h2V3h2Z"/>
+        <path fill="#caefff" d="M8 2h24v1H8zM5 5h2v2H5zM3 8h1v9H3z"/>
+        <path fill="#243f73" d="M8 8h4v1h2v2h3v1h6v-1h3V9h2V8h4v10h1v2h1v6h-2v2h-3v2H11v-2H8v-2H6v-6h1v-2h1Z"/>
+        <path fill="#fffcf6" d="M10 10h2v1h2v2h3v1h6v-1h3v-2h2v-1h2v9h1v2h1v4h-2v2h-3v1H13v-1h-3v-2H8v-4h1v-2h1Z"/>
+        <path fill="#ffc787" d="M10 10h2v1h2v2h3v1h2v2h-2v1h-2v1h-5zM28 10h2v8h-4v-2h-2v-3h2v-2h2Z"/>
+        <path fill="#ff99a3" d="M11 12h1v1h2v2h-3zm18 0h-1v1h-2v2h3zM10 23h4v2h-4zm16 0h4v2h-4z"/>
+        <path fill="#23395f" d="M13 19h4v4h-4zm10 0h4v4h-4zm-4 3h2v2h-2zm-2 2h2v1h-2zm4 0h2v1h-2z"/>
+        <path fill="white" d="M13 19h2v2h-2zm10 0h2v2h-2zM4 15h1v2H4zm30-8h2v2h-2z"/>
+        <path fill="#2866be" d="M5 17h4v9H5v-1H4v-7h1zm26 0h4v1h1v7h-1v1h-4z"/>
+        <path fill="#dbfaff" d="M6 18h2v6H6zm26 0h2v6h-2z"/>
+        <path fill="#fff6ac" d="M19 4h2v2h2v2h-2v2h-2V8h-2V6h2z"/>
+      </svg>
+    </div>
+    <div class="bootTitle">译浮<b>if</b></div>
+    <div class="bootTrack" aria-hidden="true"><div id="bootBarFill"></div></div>
+    <div class="bootMeta"><span id="bootStage">正在加载界面…</span><span id="bootPct">24%</span></div>
+  </div>
+</div>
 <header>
   <div class="brand"><!--ICON--><span>译浮<b>if</b></span></div>
   <div class="proxyShortcut">
@@ -100,37 +123,56 @@
   <p id="remoteHint" hidden>当前通过接口识别语音，点击模型名称可切回本地。</p>
 </section>
 <section id="style" class="tab" hidden>
-  <div class="title textTools">
-    <div class="titleLead"><h2>字幕文字</h2><button type="button" class="helpBtn" data-help-for="fontHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
-    <button id="nextExample" class="textlink"><i data-i="refresh"></i>换个示例</button>
-    <button data-bool="translationOnly" id="translationOnly" title="只改变悬浮窗和预览，保留双语记录">仅显示译文</button>
-    <button class="textlink" id="reset">恢复默认</button>
-  </div>
-  <div id="types"></div>
-  <p id="fontHelp" class="helpCopy">可选系统字体，或点击文件夹按钮载入本地 TTF、OTF 字体。</p>
-  <div class="title">
-    <div class="titleLead"><h2>悬浮窗</h2><button type="button" class="helpBtn" data-help-for="overlayTip" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
-  </div>
-  <p id="overlayTip" class="helpCopy">滚轮回看，右键打开菜单。移到右上角可见图钉。静止无输出 10 秒后整体变淡至 60%，30 秒后自动隐藏，有新字幕时自动重新显示。</p>
-  <div class="palette"><span>背景颜色</span><div id="tones" role="group" aria-label="背景预设"></div><input type="color" data-key="bg" aria-label="自定义背景颜色" title="自定义背景颜色"><button data-bool="showLatency" id="latency" title="左侧毫秒数从本段末帧进入程序算起。原文出现时显示识别耗时，译文出现后包含翻译耗时。不含直播平台缓冲。"><i data-i="timer"></i>显示延迟</button></div>
-  <div class="pairs">
-    <label>显示组数<select data-key="pairs" aria-label="显示组数"><option value="1">1 组</option><option value="2">2 组</option><option value="3">3 组</option><option value="4">4 组</option><option value="5">5 组</option><option value="6">6 组</option><option value="7">7 组</option><option value="8">8 组</option><option value="9">9 组</option><option value="10">10 组</option></select></label>
-    <label>字幕动效<select data-key="motion" aria-label="字幕动效"><option value="fade">柔和渐显</option><option value="wipe">向右展开</option><option value="off">直接显示</option></select></label>
-  </div>
-  <div class="ranges">
-    <label>背景透明度 <output id="opacityValue"></output><input type="range" min="0" max="100" step="1" data-key="opacity"></label>
-    <div class="widthMode"><div>悬浮窗宽度 <output id="widthValue"></output></div><button data-bool="autoWidth" aria-pressed="true" title="切换自适应或手动宽度">自适应</button><input aria-label="悬浮窗宽度" type="range" min="380" max="1600" step="20" data-key="width"></div>
-  </div>
-  <div class="tools">
-    <button data-bool="pin"><i data-i="pin"></i>保持置顶</button>
-    <button data-bool="snap"><i data-i="magnet"></i>边缘吸附</button>
-    <button id="center"><i data-i="center"></i>底部居中</button>
-  </div>
-  <div id="passBar">
-    <button data-bool="passThrough" class="toggleBtn">点击穿透<span></span></button>
-    <button type="button" class="helpBtn" data-help-for="passHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
-    <p id="passHelp" class="helpCopy">隐藏图钉，让鼠标操作下方窗口。可在此处或托盘菜单关闭。</p>
-  </div>
+  <section class="group styleCard" id="styleTextCard">
+    <div class="title textTools">
+      <div class="titleLead"><h2><i data-i="type"></i>字幕文字</h2><button type="button" class="helpBtn" data-help-for="fontHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
+      <div class="styleHeadActions">
+        <button id="nextExample" class="textlink"><i data-i="refresh"></i>换个示例</button>
+        <button id="captionDisplayMode" data-cycle="captionDisplay" title="点击切换：双语显示 → 仅显示原文 → 仅显示译文（保留双语记录）">双语显示</button>
+        <button class="textlink" id="reset">恢复默认</button>
+      </div>
+    </div>
+    <div id="types"></div>
+    <p id="fontHelp" class="helpCopy">可选系统字体，或点击文件夹按钮载入本地 TTF、OTF 字体。</p>
+  </section>
+  <section class="group styleCard" id="styleOverlayCard">
+    <div class="title">
+      <div class="titleLead"><h2><i data-i="window"></i>悬浮窗</h2><button type="button" class="helpBtn" data-help-for="overlayTip" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
+      <button data-bool="showLatency" id="latency" title="左侧毫秒数从本段末帧进入程序算起。原文出现时显示识别耗时，译文出现后包含翻译耗时。不含直播平台缓冲。"><i data-i="timer"></i>显示延迟</button>
+    </div>
+    <p id="overlayTip" class="helpCopy">滚轮回看，右键打开菜单。移到右上角可见图钉。静止无输出 10 秒后整体变淡至 60%，30 秒后自动隐藏，有新字幕时自动重新显示。</p>
+    <div class="palette"><span>背景颜色</span><div id="tones" role="group" aria-label="背景预设"></div><input type="color" data-key="bg" aria-label="自定义背景颜色" title="自定义背景颜色"></div>
+    <div class="styleGrid">
+      <label class="rangeField pairRange">
+        <span class="rangeHead"><span>显示组数</span><output id="pairsValue"></output></span>
+        <input type="range" min="1" max="10" step="1" data-key="pairs" aria-label="显示组数">
+      </label>
+      <div class="rangeField motionField">
+        <div class="rangeHead"><span>字幕动效</span><button type="button" id="replayMotion" class="miniAction" title="预览字幕动效"><i data-i="play"></i>预览</button></div>
+        <select data-key="motion" aria-label="字幕动效"><option value="fade">柔和渐显</option><option value="wipe">向右展开</option><option value="off">直接显示</option></select>
+      </div>
+      <label class="rangeField">
+        <span class="rangeHead"><span>背景透明度</span><output id="opacityValue"></output></span>
+        <input type="range" min="0" max="100" step="1" data-key="opacity" aria-label="背景透明度">
+      </label>
+      <div class="rangeField widthMode">
+        <div class="rangeHead"><span>悬浮窗宽度</span><div class="widthHeadRight"><output id="widthValue"></output><button data-bool="autoWidth" aria-pressed="true" title="切换自适应或手动宽度">自适应</button></div></div>
+        <input aria-label="悬浮窗宽度" type="range" min="380" max="1600" step="20" data-key="width">
+      </div>
+    </div>
+    <div class="styleFooterRow">
+      <div id="passBar" class="toggleHelpRow">
+        <button data-bool="passThrough" class="toggleBtn">点击穿透<span></span></button>
+        <button type="button" class="helpBtn" data-help-for="passHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
+        <p id="passHelp" class="helpCopy">隐藏图钉，让鼠标操作下方窗口。可在此处或托盘菜单关闭。</p>
+      </div>
+      <div class="tools">
+        <button data-bool="pin"><i data-i="pin"></i>保持置顶</button>
+        <button data-bool="snap"><i data-i="magnet"></i>边缘吸附</button>
+        <button id="center"><i data-i="center"></i>底部居中</button>
+      </div>
+    </div>
+  </section>
 </section>
 <section id="records" class="tab" hidden>
   <div class="recordTools">
@@ -164,17 +206,14 @@
       <div id="sectionList">
         <button data-section="general" aria-controls="general"><i data-i="tune"></i>常用设置</button>
         <button data-section="network" aria-controls="network"><i data-i="network"></i>网络代理</button>
-        <button data-section="streams" aria-controls="streams"><i data-i="play"></i>直播与 YouTube</button>
-        <button data-section="audio" aria-controls="audio"><i data-i="audio"></i>音频输入</button>
-        <button data-section="slicing" aria-controls="slicing"><i data-i="timer"></i>字幕断句</button>
-        <button data-section="library" aria-controls="library"><i data-i="library"></i>模型管理</button>
+        <button data-section="streams" aria-controls="streams"><i data-i="play"></i>YouTube 与登录</button>
+        <button data-section="audio" aria-controls="audio"><i data-i="audio"></i>音频与断句</button>
         <button data-section="models" aria-controls="models"><i data-i="mic"></i>语音识别</button>
         <button data-section="services" aria-controls="services"><i data-i="globe"></i>翻译服务</button>
         <button data-section="dictionary" aria-controls="dictionary"><i data-i="book"></i>术语词典</button>
         <button data-section="push" aria-controls="push"><i data-i="send"></i>聊天推送</button>
-        <button data-section="storage" aria-controls="storage"><i data-i="folder"></i>导出与备份</button>
-        <button data-section="accounts" aria-controls="accounts"><i data-i="link"></i>网站登录</button>
-        <button data-section="performance" aria-controls="performance"><i data-i="activity"></i>硬件与 GPU</button>
+        <button data-section="storage" aria-controls="storage"><i data-i="folder"></i>存储与导出</button>
+        <button data-section="performance" aria-controls="performance"><i data-i="activity"></i>性能与加速</button>
       </div>
       <button data-section="updates" aria-controls="updates"><i data-i="refresh"></i>软件更新</button>
     </div>
@@ -195,6 +234,10 @@
   <section class="group" id="uiLocale">
     <div class="title"><h2><i data-i="globe"></i>界面语言</h2><small>Language</small></div>
     <div class="choices" data-choice="uiLanguage" aria-label="界面语言"><button data-val="zh" lang="zh-CN">简体中文</button><button data-val="en" lang="en">English</button><button data-val="ja" lang="ja">日本語</button></div>
+  </section>
+  <section class="group" id="uiThemePanel">
+    <div class="title"><h2><i data-i="palette"></i>界面主题</h2><small>Theme</small></div>
+    <div class="choices themeChoices" data-choice="uiTheme" aria-label="界面主题"><button data-val="sky"><span class="themeSwatch swatch-sky" aria-hidden="true"></span>晴空蓝</button><button data-val="forest"><span class="themeSwatch swatch-forest" aria-hidden="true"></span>晨雾翠</button><button data-val="amber"><span class="themeSwatch swatch-amber" aria-hidden="true"></span>暖阳橙</button><button data-val="dark"><span class="themeSwatch swatch-dark" aria-hidden="true"></span>暗夜墨</button></div>
   </section>
   <section class="group">
   <div class="title"><h2><i data-i="monitor"></i>窗口与托盘</h2></div>
@@ -217,30 +260,89 @@
       <small id="streamSize"></small>
     </div>
     <p id="streamToolsHelp" class="helpCopy">已内置 yt-dlp、Deno 和 EJS。可单独更新 yt-dlp，恢复内置版时会一并还原配套组件。</p>
-    <div class="streamRows">
+    <div class="streamRows streamStatusGrid">
       <div class="streamRow"><strong>yt-dlp</strong><span id="ytVersion" role="status">待检测</span></div>
       <div class="streamRow"><strong>YouTube 组件</strong><span id="ytTools" role="status">待检测</span></div>
     </div>
     <div class="streamActions">
       <button data-stream="streamCheck">检查 yt-dlp 更新</button>
-      <button data-stream="streamUpdate" class="streamPrimary">一键更新</button>
+      <button data-stream="streamUpdate" class="streamPrimary" disabled>一键更新</button>
       <button data-stream="streamInstall" class="streamPrimary" hidden>一键修复</button>
       <button data-stream="streamReset" hidden>恢复内置版</button>
       <button data-stream="streamRemove" hidden>移除独立组件</button>
     </div>
     <p id="streamStop" class="statusHint" hidden>停止翻译后可更改组件</p>
+    <div class="streamSubRow" id="streamBehaviorGroup">
+      <div class="streamReconnectWrap">
+        <button class="toggleBtn compactToggle" data-bool="streamReconnect">直播断线重连<span aria-hidden="true"></span></button>
+        <button type="button" class="helpBtn" data-help-for="reconnectHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
+      </div>
+      <p id="reconnectHelp" class="helpCopy">断流后最多重试 5 次，恢复时继续使用已加载的模型。</p>
+      <div class="streamQuickLinks">
+       <button class="textlink" data-go="audio" data-target="streamOptions"><i data-i="audio"></i>直播格式</button>
+       <button class="textlink" data-go="network"><i data-i="network"></i>网络代理</button>
+      </div>
+    </div>
    </section>
-   <section class="group" id="streamBehaviorGroup">
-    <div class="toggleHelpRow">
-      <button class="toggleBtn" data-bool="streamReconnect">直播断线重连<span aria-hidden="true"></span></button>
-      <button type="button" class="helpBtn" data-help-for="reconnectHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
+   <section class="group" id="sessionGroup">
+    <div class="title">
+      <div class="titleLead"><h2><i data-i="link"></i>网站登录与会话</h2><button type="button" class="helpBtn" data-help-for="sessionHelp playbackHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
+      <small id="membership">未导入会话</small>
     </div>
-    <p id="reconnectHelp" class="helpCopy">断流后最多重试 5 次，恢复时继续使用已加载的模型。</p>
-    <div class="streamQuickLinks">
-     <button class="textlink" data-go="audio" data-target="streamOptions"><i data-i="audio"></i>直播格式</button>
-     <button class="textlink" data-go="network"><i data-i="network"></i>网络代理</button>
-     <button class="textlink" data-go="accounts"><i data-i="link"></i>网站登录</button>
+    <div class="loginBlock">
+      <div class="loginSubHead"><strong>Cookie 会话（支持直播链接直译）</strong></div>
+      <div class="rowActions sessionActions"><button id="importSession" class="streamPrimary">导入 Cookie 文件</button><button id="importHost">按链接域名导入</button><button id="youtube">打开 YouTube</button><button id="clearSession">清除会话</button></div>
+      <div class="displayRow account">
+        <button class="toggleBtn" data-bool="useSession">直播链接使用会话<span aria-hidden="true"></span></button>
+        <label>保留天数<input type="number" step="1" min="1" max="365" data-key="keepDays"></label>
+      </div>
+      <p id="sessionHelp" class="helpCopy">默认导入 YouTube 会话。其他站点请在首页输入 HTTPS 直播链接，选择按域名导入。仅保留对应域名的 Cookie，覆盖上次会话。</p>
     </div>
+    <div class="loginBlock browserLoginBlock">
+      <div class="loginSubHead"><strong>沿用浏览器登录（听译电脑声音）</strong><button type="button" class="helpBtn" data-help-for="playbackHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
+      <p id="playbackHelp" class="helpCopy">在已登录的浏览器里播放有权观看的内容，再开始听译。无需导出 Cookie。会采集所选输出设备的全部声音，包括通知。</p>
+      <div class="rowActions browserActions"><button id="playMember">打开 YouTube 链接并切换电脑声音</button><button id="listenMember">网页已在播放，听译电脑声音</button></div>
+    </div>
+      <details id="cookieGuide" class="cookieGuide">
+        <summary>如何手动导出 Cookie 文件（含图文与工具引导）</summary>
+        <div class="cookieGuideBody">
+          <div class="cookieVisualSteps">
+            <article class="cookieStepCard">
+              <div class="cookieArt">
+                <button type="button" class="shotBtn" data-zoom-shot="step1" aria-label="放大查看步骤 1 截图"><img id="cookieShot1" class="cookieShot" alt="安装 Get cookies.txt LOCALLY 扩展截图" src="data:image/webp;base64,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"></button>
+              </div>
+              <div class="cookieStepText">
+                <div class="cookieStepHead"><span class="stepNum">1</span><strong>安装开源导出扩展</strong></div>
+                <p>下图仅为示意。请自行核对第三方扩展的来源和权限。会话文件可用于登录，请勿分享或上传。</p>
+              </div>
+            </article>
+            <article class="cookieStepCard">
+              <div class="cookieArt">
+                <button type="button" class="shotBtn" data-zoom-shot="step2" aria-label="放大查看步骤 2 截图"><img id="cookieShot2" class="cookieShot" alt="在扩展中选择 Netscape 并导出 cookies.txt 截图" src="data:image/webp;base64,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"></button>
+              </div>
+              <div class="cookieStepText">
+                <div class="cookieStepHead"><span class="stepNum">2</span><strong>登录网站并导出 Netscape 格式</strong></div>
+                <p>在浏览器打开并登录 YouTube 或目标直播站（建议在无痕窗口登录后导出，可减少 Cookie 提前失效），点右上角扩展图标，确认格式为 Netscape 后点击 Export 保存 cookies.txt。</p>
+              </div>
+            </article>
+            <article class="cookieStepCard">
+              <div class="cookieArt">
+                <button type="button" class="shotBtn" data-zoom-shot="step3" aria-label="放大查看步骤 3 截图"><img id="cookieShot3" class="cookieShot" alt="在译浮if 网站会话页面导入并开启会话截图" src="data:image/webp;base64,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"></button>
+              </div>
+              <div class="cookieStepText">
+                <div class="cookieStepHead"><span class="stepNum">3</span><strong>导入译浮if 并开启会话</strong></div>
+                <p>YouTube 点击上方「导入 Cookie 文件」；其他站点请先在首页填写 HTTPS 直播链接，再点「按链接域名导入」，最后打开「直播链接使用会话」。导入后建议删除下载目录中的明文文件。</p>
+              </div>
+            </article>
+          </div>
+          <div class="cookieToolLinks">
+            <button type="button" data-help="cookiesChrome"><i data-i="globe"></i>Chrome / Edge 商店</button>
+            <button type="button" data-help="cookiesFirefox"><i data-i="globe"></i>Firefox 扩展商店</button>
+            <button type="button" data-help="cookiesGithub"><i data-i="link"></i>GitHub 开源项目</button>
+          </div>
+          <p class="cookieFormatNote">格式要求：Netscape 纯文本文件（首行为 # Netscape HTTP Cookie File 或 # HTTP Cookie File），不超过 2 MB。程序仅筛选并加密保留目标域名的有效 Cookie。</p>
+        </div>
+      </details>
    </section>
   </div>
   <div id="audio" class="settingsPage" hidden>
@@ -255,10 +357,31 @@
     </div>
     <p id="deviceNote" class="helpCopy" role="status">按播放设备和输入设备分别保存。</p>
   </section>
-  <section class="group">
-   <details id="streamOptions" open>
+  <section class="group" id="slicingPanel">
+    <div class="title">
+      <div class="titleLead"><h2><i data-i="timer"></i>字幕节奏与断句</h2><button type="button" class="helpBtn" data-help-for="paceHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
+    </div>
+    <div class="choices" data-choice="pace"><button data-val="fast">快速短句</button><button data-val="normal">自然断句</button><button data-val="long">完整长句</button><button data-val="manual">自定义断句</button></div>
+    <div id="manualSlicing" class="optBox" hidden>
+      <div class="optFields">
+        <label class="">最短时长（秒）<input data-key="minAudio" type="number" min="0.032" max="30" step="any"></label>
+        <label class="">目标时长（秒）<input data-key="targetAudio" type="number" min="0.1" max="60" step="any"></label>
+        <label class="">最长时长（秒）<input data-key="maxAudio" type="number" min="0.1" max="60" step="any"></label>
+        <label class="">连续静音（秒）<input data-key="silence" type="number" min="0.032" max="10" step="any"></label>
+        <label class="">保留前缀（秒）<input data-key="prefix" type="number" min="0" max="5" step="any"></label>
+        <label class="">语音阈值 · VAD<input data-key="vad" type="number" min="0" max="1" step="any"></label>
+        <button class="toggleBtn" data-bool="dynamicSilence">动态静音阈值<span></span></button>
+        <button class="toggleBtn" data-bool="dynamicVad">动态 VAD 阈值<span></span></button>
+      </div>
+      <p id="sliceIssue" role="alert" hidden>分段长度需满足最短 ≤ 目标 ≤ 最长</p>
+      <button id="resetSlice" class="textlink">恢复上游默认值</button>
+    </div>
+    <p id="paceHelp" class="helpCopy">自然断句会等待短语接续，长句停顿时更快出字幕。快速模式可能拆开一句话。</p>
+  </section>
+  <section class="group" id="streamOptionsGroup">
+   <details id="streamOptions">
     <summary>直播格式与采集间隔</summary>
-    <div class="optFields">
+    <div class="optFields audioStreamFields">
       <label class="">设备采集间隔（秒）<input data-key="deviceInterval" type="number" min="0.032" max="1" step="any"></label>
       <label class="">HLS 刷新间隔（秒）<input data-key="manifestInterval" type="number" min="0" max="60" step="any"></label>
       <label class="">音频格式代码<input data-key="streamFormat" maxlength="256" placeholder="ba/wa*"></label>
@@ -270,29 +393,6 @@
     </div>
     <p id="streamOptHelp" class="helpCopy">先在首页填写直播链接。格式支持 yt-dlp 语法，HLS 设为 0 可关闭限频。</p>
    </details>
-  </section>
-  </div>
-  <div id="slicing" class="settingsPage" hidden>
-  <section class="group">
-  <div class="title">
-    <div class="titleLead"><h2><i data-i="audio"></i>字幕节奏</h2><button type="button" class="helpBtn" data-help-for="paceHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
-  </div>
-  <div class="choices" data-choice="pace"><button data-val="fast">快速短句</button><button data-val="normal">自然断句</button><button data-val="long">完整长句</button><button data-val="manual">自定义断句</button></div>
-  <div id="manualSlicing" class="optBox" hidden>
-    <div class="optFields">
-      <label class="">最短时长（秒）<input data-key="minAudio" type="number" min="0.032" max="30" step="any"></label>
-      <label class="">目标时长（秒）<input data-key="targetAudio" type="number" min="0.1" max="60" step="any"></label>
-      <label class="">最长时长（秒）<input data-key="maxAudio" type="number" min="0.1" max="60" step="any"></label>
-      <label class="">连续静音（秒）<input data-key="silence" type="number" min="0.032" max="10" step="any"></label>
-      <label class="">保留前缀（秒）<input data-key="prefix" type="number" min="0" max="5" step="any"></label>
-      <label class="">语音阈值 · VAD<input data-key="vad" type="number" min="0" max="1" step="any"></label>
-      <button class="toggleBtn" data-bool="dynamicSilence">动态静音阈值<span></span></button>
-      <button class="toggleBtn" data-bool="dynamicVad">动态 VAD 阈值<span></span></button>
-    </div>
-    <p id="sliceIssue" role="alert" hidden>分段长度需满足最短 ≤ 目标 ≤ 最长</p>
-    <button id="resetSlice" class="textlink">恢复上游默认值</button>
-  </div>
-  <p id="paceHelp" class="helpCopy">自然断句会等待短语接续，长句停顿时更快出字幕。快速模式可能拆开一句话。</p>
   </section>
   </div>
   <div id="dictionary" class="settingsPage" hidden>
@@ -328,10 +428,16 @@
     <div class="titleLead"><h2><i data-i="mic"></i>语音识别</h2><button type="button" class="helpBtn" data-help-for="asrTipHelp asrNote" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button><button type="button" class="helpBtn guideBadgeBtn" data-guide="speech" aria-label="查看模型评价与推荐" title="模型评价与推荐"><i data-i="star"></i></button></div>
     <small id="asrTag"></small>
   </div>
-  <div class="choices" data-choice="asr">
-    <button data-val="local">本地识别</button><button data-val="api">OpenAI</button><button data-val="speech">兼容接口</button>
-    <button data-val="native">原生 Whisper</button><button data-val="simul">SimulStreaming</button><button data-val="hf">HF ASR</button>
-  </div>
+  <label class="providerField">识别方式
+    <select data-key="asr" aria-label="语音识别">
+      <option value="local">本地识别</option>
+      <option value="api">OpenAI</option>
+      <option value="speech">自定义接口</option>
+      <option value="native">原生 Whisper</option>
+      <option value="simul">SimulStreaming</option>
+      <option value="hf">HF ASR</option>
+    </select>
+  </label>
   <div id="extension" class="optBox" hidden>
     <div class="optFields">
       <label>Whisper 型号<select data-key="whisperModel"><option value="tiny">tiny</option><option value="tiny.en">tiny.en</option><option value="base">base</option><option value="base.en">base.en</option><option value="small">small</option><option value="small.en">small.en</option><option value="medium">medium</option><option value="medium.en">medium.en</option><option value="large-v1">large-v1</option><option value="large-v2">large-v2</option><option value="large-v3">large-v3</option><option value="turbo">turbo</option></select></label>
@@ -346,15 +452,15 @@
   </div>
   <div id="localModel">
     <p id="asrTipHelp" class="modelTip helpCopy">本地实时识别会先显示草稿，再修正原文并补上翻译。仅保存定稿。</p>
-    <div class="modelLinks">
-    <button class="pageLink" data-go="performance"><i data-i="activity"></i>硬件与 GPU<i data-i="right"></i></button>
-    <button class="pageLink" data-go="library" data-target="modelFiles"><i data-i="download"></i>模型下载<i data-i="right"></i></button>
-    </div>
-    <div class="fields">
-      <label class="full">Faster-Whisper 模型<select data-key="mode" aria-label="本地识别模型"></select></label>
+    <div class="modelInlineField">
+      <label for="localModeSelect">Faster-Whisper 模型</label>
+      <div class="modelDropRow" id="installBar">
+        <select id="localModeSelect" data-key="mode" aria-label="本地识别模型"></select>
+        <button id="prepareModel" data-fetch="prepare">校验模型</button>
+      </div>
+      <small id="localState"></small>
     </div>
     <div id="localPath" hidden><code id="modelPath"></code><button data-folder="modelDir">选模型目录</button></div>
-    <div class="modelPick" id="installBar"><span id="localState"></span><button id="prepareModel" data-fetch="prepare">校验模型</button></div>
   </div>
   <div class="fields" id="api">
     <div class="toggleHelpRow full">
@@ -374,18 +480,41 @@
     </div>
     <label class="full">OpenAI 兼容地址<input type="url" maxlength="2048" data-key="speechEndpoint" placeholder="填写基础地址，自动整理路径，通常以 /v1 结尾"></label>
     <label>识别密钥<input type="password" maxlength="4096" autocomplete="off" data-key="speechKey" placeholder="本机服务可留空"></label>
-    <label>兼容识别模型<input data-key="speechModel" maxlength="256" placeholder="输入模型 ID 或获取列表" list="speechModels"><datalist id="speechModels"></datalist></label>
+    <label>自定义识别模型<input data-key="speechModel" maxlength="256" placeholder="输入模型 ID 或获取列表" list="speechModels"><datalist id="speechModels"></datalist></label>
     <div class="modelPick full"><button data-fetch="speech">获取模型列表</button></div>
   </div>
   <div id="asrAdvice" hidden></div><p id="asrNote" class="helpCopy"></p>
   <details id="asrDetails">
     <summary>识别参数与术语</summary>
+    <div class="asrPresetBar">
+      <select id="asrPresetSelect" aria-label="识别参数方案"><option value="">默认识别参数</option></select>
+      <button type="button" id="saveAsrPreset">存为方案</button>
+      <button type="button" id="deleteAsrPreset" hidden>删除</button>
+      <button type="button" class="helpBtn" data-help-for="asrPresetHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
+    </div>
+    <div id="asrPresetEditor" class="optBox" hidden>
+      <div class="asrPresetFields">
+        <input id="asrPresetName" maxlength="48" aria-label="识别方案名称" placeholder="方案名，例如：日语直播">
+        <select id="asrPresetLang" aria-label="关联原文语言"></select>
+        <div class="asrPresetEditorBtns">
+          <button type="button" id="confirmAsrPreset" class="streamPrimary">保存</button>
+          <button type="button" id="cancelAsrPreset">取消</button>
+        </div>
+      </div>
+    </div>
+    <p id="asrPresetHelp" class="helpCopy">可为日语、英语等不同语种保存多套识别参数与术语方案。关联原文语言后，切换语言时会自动切换到对应方案，避免不同语种的术语和过滤器冲突。</p>
     <div class="fields" id="compute">
-      <label>CPU 线程<select data-key="threads"><option value="0">自动</option><option>1</option><option>2</option><option>4</option><option>6</option><option>8</option><option>12</option><option>16</option></select></label>
-      <label>搜索宽度<select data-key="beam"><option value="1">1 · 最快</option><option value="3">3 · 均衡</option><option value="5">5 · 精细</option></select></label>
+      <label class="rangeField">
+        <span class="rangeHead"><span>CPU 线程</span><output id="threadsValue"></output></span>
+        <input type="range" min="0" max="16" step="1" data-key="threads" aria-label="CPU 线程">
+      </label>
+      <label class="rangeField">
+        <span class="rangeHead"><span>搜索宽度</span><output id="beamValue"></output></span>
+        <input type="range" min="1" max="5" step="1" data-key="beam" aria-label="搜索宽度">
+      </label>
     </div>
     <div class="fields"><label class="full">识别术语<input data-key="keywords" maxlength="300" placeholder="人名、品牌、专有名词"></label></div>
-    <div class="modelToggles">
+    <div class="modelToggles compactToggles" id="asrToggles">
       <button class="toggleBtn" data-bool="asrContext">参考上一句<span></span></button>
       <button class="toggleBtn" data-bool="languageFilter">按语言过滤<span></span></button>
       <button class="toggleBtn" data-bool="filterSymbols">过滤符号与音符<span></span></button>
@@ -400,27 +529,88 @@
     <p id="asrParamHelp" class="helpCopy">填写过滤器顺序后替代上方三个过滤开关，按逗号分隔。增加线程或搜索宽度会提高负载。接口识别会将术语和开启的上下文随语音发送。</p>
   </details>
   </section>
+  <section class="group collapseGroup" id="modelFiles">
+    <details id="speechFilesDetails">
+      <summary class="modelFoldSummary">
+        <span class="summaryLead"><i data-i="download"></i><span>本地识别模型</span></span>
+        <small id="storageSummary"></small>
+      </summary>
+      <div class="modelFoldBody">
+        <div class="modelDropHead">
+          <label for="speechManageSelect">选择模型下载或管理</label>
+          <button type="button" class="helpBtn" id="speechGuideBtn" data-guide="speech" aria-label="查看模型评价与推荐" title="模型评价与推荐"><i data-i="help"></i></button>
+        </div>
+        <div class="modelDropRow">
+          <select id="speechManageSelect" aria-label="本地识别模型"></select>
+          <div id="speechManageActions" class="pairActions"></div>
+        </div>
+        <small id="speechManageDetail" class="modelManageDetail"></small>
+        <p id="speechNote" class="helpCopy">下载完成后可在本页直接点击「使用」切换识别模型。</p>
+        <p id="speechRatingTip" class="modelTip helpCopy">星级综合考虑实时性、资源占用和适用场景。内存为单模型规划估算，非实测下限。识别与翻译同时运行需相加。</p>
+        <p id="speechCleanHelp" class="helpCopy">仅可清理译浮if管理的可选识别模型和未完成下载。内置与外部模型受保护。</p>
+        <div class="sectionFooterRow">
+          <button class="textlink" data-go="storage" data-target="modelLocation">模型下载位置与本地复用<i data-i="right"></i></button>
+          <button type="button" class="helpBtn" data-help-for="speechNote speechCleanHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
+        </div>
+      </div>
+    </details>
+  </section>
   </div>
   <div id="performance" class="settingsPage" hidden>
-  <section id="machine" class="group">
-    <div class="title"><h2><i data-i="activity"></i>本机推荐</h2><button id="refreshMachine" class="textlink">重新检测</button></div>
-    <div class="machineRow"><div><strong id="suggestion">检测处理器、内存与显卡…</strong><small id="hardwareDetail" role="status"></small></div>
-    <button id="recommend" disabled>应用推荐</button></div>
-    <div id="gpuNotice" class="setupIssue" hidden>
-      <div><strong id="gpuTitle"></strong><p id="gpuMessage"></p></div>
-      <div class="setupButtons"><button id="installGPU">一键安装</button><button id="settingsCPU">使用 CPU</button></div>
-    </div>
-    <div id="cudaSource" hidden>
-      <p id="cudaSourceHint" class="helpCopy" role="status"></p>
-      <div class="helpLinks">
-        <button id="cudaFolder">选择组件目录</button>
-        <button id="cudaZip">导入 ZIP</button>
-        <button class="textlink" data-help="cublas">从 NVIDIA 下载 ZIP</button>
-        <button type="button" class="helpBtn" data-help-for="cudaSourceHint" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
+  <section class="group" id="localCompute">
+   <div class="title">
+     <div class="titleLead"><h2><i data-i="activity"></i>速度测试</h2><button type="button" class="helpBtn" data-help-for="perfIntroHelp machineHelp acceleratorSupport gpuQuantHelp cudaEdition" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
+     <button id="refreshMachine" class="textlink">重新检测</button>
+   </div>
+   <p id="perfIntroHelp" class="helpCopy">用于检测本机硬件并一键推荐本地识别配置、切换 CPU / NVIDIA 显卡加速，以及实测识别速度与排查运行环境。</p>
+   <p id="machineHelp" class="helpCopy">自动读取本机处理器、内存和 NVIDIA 显卡信息，给出兼顾速度与准确度的默认模型与加速方案，点击「应用推荐」即可套用。</p>
+   <p id="acceleratorSupport" class="helpCopy">支持 CPU 和 NVIDIA 显卡。暂不支持 AMD 显卡加速，使用 AMD 显卡的电脑请选择 CPU。</p>
+   <div id="machine" class="perfRecommendBox">
+     <div class="machineRow"><div><strong id="suggestion">检测处理器、内存与显卡…</strong><small id="hardwareDetail" role="status"></small></div>
+     <button id="recommend" disabled>应用推荐</button></div>
+     <div id="suggestUpgrade"><p id="optionalModel" hidden></p><button class="textlink" id="upgradeModel" hidden>下载并切换</button></div>
+     <div id="gpuNotice" class="setupIssue" hidden>
+       <div><strong id="gpuTitle"></strong><p id="gpuMessage"></p></div>
+       <div class="setupButtons"><button id="installGPU">一键安装</button><button id="settingsCPU">使用 CPU</button></div>
+     </div>
+     <div id="cudaSource" hidden>
+       <p id="cudaSourceHint" class="helpCopy" role="status"></p>
+       <div class="helpLinks">
+         <button id="cudaFolder">选择组件目录</button>
+         <button id="cudaZip">导入 ZIP</button>
+         <button class="textlink" data-help="cublas">从 NVIDIA 下载 ZIP</button>
+         <button type="button" class="helpBtn" data-help-for="cudaSourceHint" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
+       </div>
+     </div>
+   </div>
+   <div id="computeOff" hidden>
+    <p>选择本地识别后，可设置加速方式并测试模型性能。</p>
+    <button class="pageLink" data-go="models"><i data-i="mic"></i>语音识别<i data-i="right"></i></button>
+   </div>
+   <div id="benchPanel">
+    <div class="choices" data-choice="accelerator" aria-label="识别加速方式"><button data-val="auto">自动</button><button data-val="cpu">CPU</button><button data-val="cuda" aria-describedby="acceleratorSupport">NVIDIA 显卡</button></div>
+    <div id="gpuSettings" class="perfSubBox">
+      <div class="toggleHelpRow">
+        <button class="toggleBtn" data-bool="gpuInt8" id="gpuQuant">节省显存 · INT8<span></span></button>
+        <button type="button" class="helpBtn" data-help-for="gpuQuantHelp cudaEdition" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
       </div>
+      <p id="gpuQuantHelp" class="helpCopy">默认 FP16。量化可能影响识别结果，不支持时沿用 FP16。</p>
+      <div class="gpuStateRow">
+        <p id="gpuHint"></p>
+        <button class="textlink" id="checkGPU">检查依赖</button>
+      </div>
+      <p id="cudaEdition" class="helpCopy" hidden></p>
     </div>
+    <div class="perfSubBox benchSubBox">
+      <div class="modelPick"><button data-fetch="benchmark">开始测速</button><span id="benchNote">随附样本 · 3 轮识别</span></div>
+      <div id="benchResults" hidden role="status"></div>
+      <details id="benchCompare" hidden><summary>最近测速对比</summary><div id="scores"></div><p class="helpCopy" id="benchCompareHelp">固定英文样本，统计后两轮平均耗时。私有内存为测速进程占用，不含独立显存。</p></details>
+    </div>
+   </div>
+  </section>
+  <section class="group" id="readinessCard">
     <details id="readiness">
-      <summary>环境与依赖检查</summary>
+      <summary>运行环境与依赖检查</summary>
       <div id="healthRows"></div>
       <div class="helpLinks">
         <button id="checkAll">完整复检</button>
@@ -430,90 +620,8 @@
         <button class="textlink" data-help="app">程序目录</button>
         <button type="button" class="helpBtn" data-help-for="readinessHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
       </div>
-      <p id="readinessHelp" class="helpCopy">通常只需显卡驱动和程序内的运行库。完整 CUDA Toolkit 为可选项。</p>
+      <p id="readinessHelp" class="helpCopy">用于排查显卡驱动、CUDA 运行库、语音组件与 FFmpeg 是否齐全。通常只需显卡驱动和程序内的运行库，完整 CUDA Toolkit 为可选项。</p>
     </details>
-    <div id="suggestUpgrade"><p id="optionalModel" hidden></p><button class="textlink" id="upgradeModel" hidden>下载并切换</button></div>
-  </section>
-  <section class="group" id="localCompute">
-   <div class="title">
-     <div class="titleLead"><h2><i data-i="activity"></i>识别加速方式</h2><button type="button" class="helpBtn" data-help-for="acceleratorSupport" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
-   </div>
-    <p id="acceleratorSupport" class="helpCopy">支持 CPU 和 NVIDIA 显卡。暂不支持 AMD 显卡加速，使用 AMD 显卡的电脑请选择 CPU。</p>
-   <div id="computeOff" hidden>
-    <p>选择本地识别后，可设置加速方式并测试模型性能。</p>
-    <button class="pageLink" data-go="models"><i data-i="mic"></i>语音识别<i data-i="right"></i></button>
-   </div>
-  <div id="benchPanel">
-    <div class="choices" data-choice="accelerator" aria-label="识别加速方式"><button data-val="auto">自动</button><button data-val="cpu">CPU</button><button data-val="cuda" aria-describedby="acceleratorSupport">NVIDIA</button></div>
-    <div class="modelPick"><button data-fetch="benchmark">性能测试</button><span id="benchNote">随附样本 · 3 轮识别</span></div>
-    <div id="benchResults" hidden role="status"></div>
-    <details id="benchCompare" hidden><summary>最近测速对比</summary><div id="scores"></div><p class="helpCopy" id="benchCompareHelp">固定英文样本，统计后两轮平均耗时。私有内存为测速进程占用，不含独立显存。</p></details>
-    <details id="gpuSettings" open><summary>GPU 与运行库</summary>
-      <div class="toggleHelpRow">
-        <button class="toggleBtn" data-bool="gpuInt8" id="gpuQuant">节省显存 · INT8<span></span></button>
-        <button type="button" class="helpBtn" data-help-for="gpuQuantHelp cudaEdition" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
-      </div>
-      <p id="gpuQuantHelp" class="helpCopy">默认 FP16。量化可能影响识别结果，不支持时沿用 FP16。</p>
-      <p id="gpuHint"></p>
-      <p id="cudaEdition" class="helpCopy" hidden></p>
-      <button class="textlink" id="checkGPU">检查依赖</button>
-    </details>
-  </div>
-  </section>
-  </div>
-  <div id="library" class="settingsPage" hidden>
-  <div id="libraryViews" role="group" aria-label="模型管理">
-    <button data-library="modelFiles" aria-pressed="true" aria-controls="modelFiles"><i data-i="mic"></i>识别模型</button>
-    <button data-library="packLibrary" aria-pressed="false" aria-controls="packLibrary"><i data-i="swap"></i>翻译模型</button>
-    <button data-library="modelLocation" aria-pressed="false" aria-controls="modelLocation"><i data-i="folder"></i>下载位置</button>
-  </div>
-  <section class="group" id="localSources">
-    <div class="title">
-      <div class="titleLead"><h2><i data-i="folder"></i>本地模型与组件</h2><button type="button" class="helpBtn" data-help-for="localSourcesHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
-      <button id="rescanLocal" class="textlink">重新查找</button>
-    </div>
-    <p id="localStatus" role="status"></p>
-    <div class="rowActions">
-      <button class="toggleBtn" data-bool="reuseLocal">优先复用本地文件<span></span></button>
-      <button data-folder="searchDirs">添加搜索目录</button>
-    </div>
-    <div id="sourcePaths"></div>
-    <p id="localSourcesHelp" class="helpCopy">只读查找常用缓存和指定目录，使用前校验文件。可选择模型目录或扩展安装包目录。移除路径不会删除文件。</p>
-  </section>
-  <section id="modelLocation" class="group" hidden>
-    <div class="title">
-      <div class="titleLead"><h2><i data-i="folder"></i>模型下载位置</h2><button type="button" class="helpBtn" data-help-for="modelLocationHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
-    </div>
-    <div class="folderRow"><code id="cachePath">程序目录 / Data / models</code><button data-folder="modelCache">更改</button><button data-open="modelCache">打开</button></div>
-    <div class="moveStatus" data-move="modelCache" role="status" hidden><span></span><progress max="100" aria-label="正在迁移并校验文件"></progress></div>
-    <p id="modelLocationHelp" class="helpCopy">更改位置时，会迁移已下载的识别和翻译模型及未完成的下载。内置和外部模型保留原位。</p>
-  </section>
-  <section class="group" id="modelFiles">
-    <div class="title">
-      <div class="titleLead"><h2><i data-i="download"></i>模型下载</h2><button type="button" class="helpBtn" id="speechGuideBtn" data-guide="speech" aria-label="查看模型评价与推荐" title="模型评价与推荐"><i data-i="help"></i></button></div>
-      <small id="storageSummary"></small>
-    </div>
-    <p id="speechNote" class="helpCopy">下载完成后不会自动切换识别模型。</p>
-    <p id="speechRatingTip" class="modelTip helpCopy">星级综合考虑实时性、资源占用和适用场景。内存为单模型规划估算，非实测下限。识别与翻译同时运行需相加。</p>
-    <div id="cacheList"></div>
-    <button type="button" class="listExpandBtn" id="toggleSpeechList" hidden></button>
-    <div class="sectionFooterRow">
-      <button class="textlink" data-go="models">选择识别模型<i data-i="right"></i></button>
-      <button type="button" class="helpBtn" data-help-for="speechNote speechCleanHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
-    </div>
-    <p id="speechCleanHelp" class="helpCopy">仅可清理译浮if管理的可选识别模型和未完成下载。内置与外部模型受保护。</p>
-  </section>
-  <section id="packLibrary" class="group" hidden>
-   <div class="title">
-     <div class="titleLead"><h2><i data-i="download"></i>模型下载</h2><button type="button" class="helpBtn" id="packGuideBtn" data-guide="translation" aria-label="查看模型评价与推荐" title="模型评价与推荐"><i data-i="help"></i></button></div>
-     <small id="pairTotal"></small>
-   </div>
-   <div id="pairList"></div>
-   <button type="button" class="listExpandBtn" id="togglePairList" hidden></button>
-   <div class="sectionFooterRow">
-     <button type="button" class="helpBtn" data-help-for="pairNote" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
-   </div>
-   <p id="pairNote" class="helpCopy"></p>
   </section>
   </div>
   <div id="services" class="settingsPage" hidden>
@@ -522,23 +630,27 @@
     <div class="titleLead"><h2><i data-i="swap"></i>翻译服务</h2><button type="button" class="helpBtn" data-help-for="serviceNote keyHelpText securityNote" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button><button type="button" class="helpBtn guideBadgeBtn" data-guide="translation" aria-label="查看模型评价与推荐" title="模型评价与推荐"><i data-i="star"></i></button></div>
     <small id="route"></small>
   </div>
-  <div class="choices" data-choice="service">
-    <button data-val="local">离线翻译</button><button data-val="pack">本地模型包</button><button data-val="gpt">OpenAI</button>
-    <button data-val="gemini">Gemini</button><button data-val="custom">兼容接口</button><button data-val="off">仅转写</button>
-  </div>
+  <label class="providerField">翻译方式
+    <select data-key="service" aria-label="翻译服务">
+      <option value="local">离线翻译</option>
+      <option value="pack">本地模型包</option>
+      <option value="gpt">OpenAI</option>
+      <option value="gemini">Gemini</option>
+      <option value="custom">自定义接口</option>
+      <option value="off">仅转写</option>
+    </select>
+  </label>
   <div id="offlineModel"><strong id="offlineName"></strong><p id="offlineText"></p></div>
   <div id="directSettings" hidden>
     <div class="title">
       <div class="titleLead"><h2>日中直译模型</h2><button type="button" class="helpBtn" data-help-for="directDetail" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
       <small id="directDirection"></small>
     </div>
-    <div id="directOptions" role="group" aria-label="日中直译模型">
-      <button data-direct="opus"><strong>OPUS-MT</strong><small></small></button>
-      <button data-direct="m2m"><strong>M2M100</strong><small></small></button>
-      <button data-direct="nllb"><strong>NLLB</strong><small></small></button>
+    <div class="modelDropRow">
+      <select id="directSelect" aria-label="日中直译模型"></select>
+      <button id="directInstall" class="streamPrimary" hidden></button>
     </div>
     <p id="directDetail" class="helpCopy"></p>
-    <button id="directInstall" hidden></button>
     <div id="textBackend" hidden>
       <button data-bool="textCpu" aria-pressed="false">翻译只用 CPU</button>
       <button type="button" class="helpBtn" data-help-for="textBackendHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
@@ -556,12 +668,10 @@
     <div class="modelPick full"><button data-fetch="gpt">获取模型列表</button></div>
   </div>
   <div class="fields" id="gemini">
-    <div class="endpointHeader full">
-      <span>常用 Gemini 地址</span>
-      <div class="endpointQuick" data-endpoint-quick="gemini"></div>
-      <button type="button" class="textlink endpointManageBtn" data-endpoint-manager="gemini"><i data-i="tune"></i>管理地址</button>
+    <div id="legacyGemini" class="full" hidden>
+      <p>旧版 Gemini 使用了第三方地址，已暂停请求。请改用自定义接口，或清除旧地址和密钥后切换到 Google 官方服务。</p>
+      <button type="button" id="useGoogle">清除旧地址和密钥，使用 Google</button>
     </div>
-    <label class="full">Gemini 基础地址<input data-key="geminiEndpoint" maxlength="2048" placeholder="https://generativelanguage.googleapis.com/v1beta"></label>
     <label>翻译密钥<input type="password" maxlength="4096" autocomplete="off" data-key="geminiKey" placeholder="Google API Key"></label>
     <label>Gemini 模型<input data-key="geminiModel" maxlength="256" placeholder="输入模型 ID 或获取列表" list="geminiModels"><datalist id="geminiModels"><option>gemini-2.5-flash-lite</option><option>gemini-2.5-flash</option></datalist></label>
     <div class="modelPick full"><button data-fetch="gemini">获取模型列表</button></div>
@@ -574,27 +684,47 @@
   <div class="fields" id="custom">
     <label class="full">OpenAI 兼容地址<input type="url" maxlength="2048" data-key="endpoint" placeholder="填写基础地址，自动整理路径，通常以 /v1 结尾"></label>
     <label>翻译密钥<input type="password" maxlength="4096" autocomplete="off" data-key="customKey" placeholder="本机服务可留空"></label>
-    <label>兼容翻译模型<input data-key="customModel" maxlength="256" placeholder="输入模型 ID 或获取列表" list="customModels"><datalist id="customModels"></datalist></label>
+    <label>自定义翻译模型<input data-key="customModel" maxlength="256" placeholder="输入模型 ID 或获取列表" list="customModels"><datalist id="customModels"></datalist></label>
     <div class="modelPick full"><button data-fetch="custom">获取模型列表</button></div>
   </div>
   <p id="serviceNote" class="helpCopy"></p>
   <div id="keyHelp" class="helpCopy"><p id="keyHelpText">多个密钥用英文逗号分隔，最多 32 个。按顺序轮换，密钥失效、无权限或限流时自动切换。</p></div>
   <details id="advancedTranslation">
     <summary>翻译指令与高级参数</summary>
-    <div class="fields">
+    <div class="fields advParamFields">
       <label class="full">补充翻译指令<input data-key="instruction" maxlength="1000" placeholder="例如：保留人名，使用口语表达"></label>
-      <label>上下文<select data-key="historySize"></select></label>
-      <label>请求超时<select data-key="timeout"></select></label>
-      <label>温度<select data-key="temperature"></select></label>
-      <label>Top P<select data-key="topP"></select></label>
-      <label id="geminiK">Top K<select data-key="topK"></select></label>
+      <label class="rangeField">
+        <span class="rangeHead"><span>上下文</span><output id="historySizeValue"></output></span>
+        <input type="range" min="0" max="20" step="1" data-key="historySize" aria-label="上下文">
+      </label>
+      <label class="rangeField">
+        <span class="rangeHead"><span>请求超时</span><output id="timeoutValue"></output></span>
+        <input type="range" min="5" max="120" step="1" data-key="timeout" aria-label="请求超时">
+      </label>
+      <label class="rangeField">
+        <span class="rangeHead"><span>温度</span><output id="temperatureValue"></output></span>
+        <input type="range" min="-0.05" max="2" step="0.05" data-key="temperature" aria-label="温度">
+      </label>
+      <label class="rangeField">
+        <span class="rangeHead"><span>Top P</span><output id="topPValue"></output></span>
+        <input type="range" min="0" max="1" step="0.05" data-key="topP" aria-label="Top P">
+      </label>
+      <label id="geminiK" class="rangeField">
+        <span class="rangeHead"><span>Top K</span><output id="topKValue"></output></span>
+        <input type="range" min="0" max="100" step="1" data-key="topK" aria-label="Top K">
+      </label>
     </div>
-    <div class="modelToggles">
+    <div class="modelToggles compactToggles advToggles">
       <button class="toggleBtn" data-bool="jsonResult">JSON 输出<span></span></button>
       <button class="toggleBtn" data-bool="retry">临时失败重试一次<span></span></button>
+      <span class="toggleInlineHelp">
+        <button class="toggleBtn" data-bool="debugMode">调试请求与用量<span></span></button>
+        <button type="button" class="helpBtn" data-help-for="debugModeHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
+      </span>
     </div>
+    <p id="debugModeHelp" class="helpCopy">调试时，提示词和字幕仅在当前日志窗口显示，令牌用量写入日志。</p>
     <details id="precisionSettings"><summary>手动填写采样与超时</summary>
-     <div class="optFields">
+     <div class="optFields precisionFields">
       <label>上下文<input data-exact="historySize" type="number" min="0" max="100" step="1" required></label>
       <label>请求超时<input data-exact="timeout" type="number" min="1" max="300" step="1" required></label>
       <label>温度<input data-exact="temperature" type="number" min="0" max="2" step="any"></label>
@@ -612,11 +742,6 @@
         <label class="spanAll">扩展请求体 · JSON<textarea data-key="extraBody" rows="3" maxlength="2048" spellcheck="false" placeholder='{"enable_thinking": false}'></textarea></label>
       </div>
     </div>
-    <div class="toggleHelpRow">
-      <button class="toggleBtn" data-bool="debugMode">调试请求与用量<span></span></button>
-      <button type="button" class="helpBtn" data-help-for="debugModeHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
-    </div>
-    <p id="debugModeHelp" class="helpCopy">调试时，提示词和字幕仅在当前日志窗口显示，令牌用量写入日志。</p>
     <div class="detailsFooter">
       <button class="textlink restore" id="resetOnline">恢复翻译参数</button>
       <button type="button" class="helpBtn" data-help-for="onlineParamHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
@@ -625,29 +750,31 @@
   </details>
   </section>
 
-    <button class="pageLink" data-go="library" data-target="packLibrary"><i data-i="library"></i>管理翻译模型<i data-i="right"></i></button>
+  <section id="packLibrary" class="group collapseGroup">
+   <details id="pairLibraryDetails">
+     <summary class="modelFoldSummary">
+       <span class="summaryLead"><i data-i="download"></i><span>离线翻译模型</span></span>
+       <small id="pairTotal"></small>
+     </summary>
+     <div class="modelFoldBody">
+       <div class="modelDropHead">
+         <label for="pairManageSelect">选择模型下载或管理</label>
+         <button type="button" class="helpBtn" id="packGuideBtn" data-guide="translation" aria-label="查看模型评价与推荐" title="模型评价与推荐"><i data-i="help"></i></button>
+       </div>
+       <div class="modelDropRow">
+         <select id="pairManageSelect" aria-label="离线翻译模型"></select>
+         <div id="pairManageActions" class="pairActions"></div>
+       </div>
+       <small id="pairManageDetail" class="modelManageDetail"></small>
+       <div class="sectionFooterRow">
+         <button class="textlink" data-go="storage" data-target="modelLocation">模型下载位置与本地复用<i data-i="right"></i></button>
+         <button type="button" class="helpBtn" data-help-for="pairNote" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
+       </div>
+       <p id="pairNote" class="helpCopy"></p>
+     </div>
+   </details>
+  </section>
   <p id="securityNote" class="security helpCopy">密钥由当前 Windows 账户加密保存。运行中更改模型后，点击「应用切换」。</p>
-  </div>
-  <div id="accounts" class="settingsPage" hidden>
-    <section class="group">
-      <div class="title">
-        <div class="titleLead"><h2><i data-i="globe"></i>沿用浏览器登录</h2><button type="button" class="helpBtn" data-help-for="playbackHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
-      </div>
-      <p id="playbackHelp" class="helpCopy">在已登录的浏览器里播放有权观看的内容，再开始听译。无需导出 Cookie。会采集所选输出设备的全部声音，包括通知。</p>
-      <div class="rowActions"><button id="playMember">打开 YouTube 链接并切换电脑声音</button><button id="listenMember" class="streamPrimary">网页已在播放，听译电脑声音</button></div>
-    </section>
-    <section class="group">
-      <div class="title">
-        <div class="titleLead"><h2><i data-i="link"></i>网站会话</h2><button type="button" class="helpBtn" data-help-for="sessionHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
-        <small id="membership">未导入会话</small>
-      </div>
-      <div class="rowActions sessionActions"><button id="youtube">打开 YouTube</button><button id="importSession">导入 Cookie 文件</button><button id="importHost">按链接域名导入</button><button id="clearSession">清除会话</button></div>
-      <div class="displayRow account">
-        <button class="toggleBtn" data-bool="useSession">直播链接使用会话<span aria-hidden="true"></span></button>
-        <label>保留天数<input type="number" step="1" min="1" max="365" data-key="keepDays"></label>
-      </div>
-      <p id="sessionHelp" class="helpCopy">默认导入 YouTube 会话。其他站点请在首页输入 HTTPS 直播链接，选择按域名导入。仅保留对应域名的 Cookie，覆盖上次会话。</p>
-    </section>
   </div>
   <div id="network" class="settingsPage" hidden>
     <section class="group" id="proxyPanel">
@@ -687,7 +814,7 @@
     </div>
     <div class="optFields">
       <button class="toggleBtn" data-bool="outputTime">附加时间戳<span></span></button>
-      <button class="toggleBtn" data-bool="translationOnly">仅显示译文<span></span></button>
+      <button class="cycleBtn" data-cycle="captionDisplay" title="点击切换：双语显示 → 仅显示原文 → 仅显示译文（保留双语记录）"><span>显示内容</span><strong data-cycle-label>双语显示</strong></button>
     </div>
     <p id="pushFormatHelp" class="helpCopy">时间戳也用于 TXT。仅显示译文会同步影响悬浮窗和 TXT，双语记录不变。</p>
     <button class="textlink" data-go="network" data-target="proxyPanel">网络代理<i data-i="right"></i></button>
@@ -730,12 +857,33 @@
       <div class="rowActions backup"><button class="toggleBtn" data-bool="autoBackup">新字幕同步备份<span aria-hidden="true"></span></button><button id="backup">立即备份全部记录</button></div>
       <p id="backupDirHelp" class="helpCopy">备份目录独立保存在程序目录外，避免程序目录被删除时丢失数据。更改目录会迁移已有备份，且每次软件更新前都会自动先备份一次。</p>
     </section>
+    <section id="modelLocation" class="group">
+      <div class="title">
+        <div class="titleLead"><h2><i data-i="folder"></i>模型下载位置</h2><button type="button" class="helpBtn" data-help-for="modelLocationHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
+      </div>
+      <div class="folderRow"><code id="cachePath">程序目录 / Data / models</code><button data-folder="modelCache">更改</button><button data-open="modelCache">打开</button></div>
+      <div class="moveStatus" data-move="modelCache" role="status" hidden><span></span><progress max="100" aria-label="正在迁移并校验文件"></progress></div>
+      <p id="modelLocationHelp" class="helpCopy">更改位置时，会迁移已下载的识别和翻译模型及未完成的下载。内置和外部模型保留原位。</p>
+    </section>
+    <section class="group" id="localSources">
+      <div class="title">
+        <div class="titleLead"><h2><i data-i="folder"></i>本地模型与组件</h2><button type="button" class="helpBtn" data-help-for="localSourcesHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
+        <button id="rescanLocal" class="textlink">重新查找</button>
+      </div>
+      <p id="localStatus" role="status"></p>
+      <div class="rowActions">
+        <button class="toggleBtn" data-bool="reuseLocal">优先复用本地文件<span></span></button>
+        <button data-folder="searchDirs">添加搜索目录</button>
+      </div>
+      <div id="sourcePaths"></div>
+      <p id="localSourcesHelp" class="helpCopy">只读查找常用缓存和指定目录，使用前校验文件。可选择模型目录或扩展安装包目录。移除路径不会删除文件。</p>
+    </section>
     <section class="group">
       <div class="title">
         <div class="titleLead"><h2><i data-i="monitor"></i>程序数据</h2><button type="button" class="helpBtn" data-help-for="dataDirHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
       </div>
       <code id="dataPath">程序目录 / Data</code>
-      <p id="dataDirHelp" class="helpCopy">设置、会话和日志保存在这里。可选模型的下载目录在「模型管理」中更改。安装目录不可写时使用当前用户的本地目录。</p>
+      <p id="dataDirHelp" class="helpCopy">设置、会话和日志保存在这里。可选模型的下载目录可在上方「模型下载位置」中更改。安装目录不可写时使用当前用户的本地目录。</p>
     </section>
   </div>
   <div id="updates" class="settingsPage" hidden>
@@ -855,6 +1003,10 @@
   <h2 id="closeQuestion">关闭译浮if？</h2>
   <p>最小化后仍会继续翻译。退出将停止当前任务。</p>
   <form method="dialog"><button value="cancel">取消</button><button value="quit">退出程序</button><button value="minimize" autofocus>最小化</button></form>
+</dialog>
+<dialog id="shotZoomDialog" aria-labelledby="shotZoomTitle">
+ <div class="dialogTop"><i data-i="book"></i><h2 id="shotZoomTitle">步骤截图</h2><button type="button" class="iconClose" id="closeShotZoom" aria-label="关闭窗口"><i data-i="close"></i></button></div>
+ <div class="shotZoomBody"><img id="shotZoomImg" alt=""></div>
 </dialog>
 <dialog id="updateDialog" aria-labelledby="updateTitle">
  <div class="updateTop"><i data-i="book"></i><h2 id="updateTitle">软件更新</h2><button id="closeUpdates" aria-label="关闭更新窗口" autofocus>×</button></div>

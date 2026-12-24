@@ -402,6 +402,7 @@ pub struct Overlay {
     pub idle_dimmed: bool,
     pub idle_hidden: bool,
     pub animate: bool,
+    pub roll: bool,
     pub complete: bool,
     leading: Option<caption::Leading>,
     effect: Option<caption::Transition>,
@@ -465,7 +466,7 @@ unsafe fn longest<'a>(
     let f = font(face, size, weight);
     let prev = SelectObject(dc, f);
     let mut width = 0;
-    for line in lines.filter(|s| !s.is_empty()) {
+    for line in lines.filter(|s| !s.is_empty() && s.as_str() != "\u{200b}") {
         let chars = wide(line);
         let mut measured = SIZE::default();
         GetTextExtentPoint32W(dc, chars.as_ptr(), (chars.len() - 1) as _, &mut measured);
@@ -564,6 +565,7 @@ impl Overlay {
             idle_dimmed: false,
             idle_hidden: false,
             animate: false,
+            roll: false,
             complete: false,
             leading: None,
             effect: None,
@@ -576,9 +578,12 @@ impl Overlay {
             pages: 1,
         }
     }
+    pub fn clear_leading(&mut self) {
+        self.leading = None;
+    }
     pub unsafe fn frame(&mut self) {
         if let Some(effect) = self.effect.as_mut() {
-            let done = effect.frame(effect.start.elapsed().as_millis().min(1000) as u32);
+            let done = effect.frame(effect.start.elapsed().as_millis().min(1500) as u32);
             let alpha = if self.idle_dimmed { IDLE_DIM_ALPHA } else { 255 };
             caption::present(
                 self.hwnd,
@@ -599,6 +604,7 @@ impl Overlay {
         }
         let animate =
             std::mem::take(&mut self.animate) && c["motion"] != "off" && caption::motion_enabled();
+        let roll = std::mem::take(&mut self.roll);
         let complete =
             std::mem::take(&mut self.complete) && c["motion"] != "off" && caption::motion_enabled();
         MAGNET.set(c["snap"] != false);
@@ -983,14 +989,14 @@ impl Overlay {
         let outgoing = self
             .leading
             .take()
-            .filter(|old| animate && old.rows >= rows.len() && !dragging);
-        if c["motion"] != "off" && !dragging {
+            .filter(|old| animate && roll && rows.len() > 1 && old.rows >= rows.len() && !dragging);
+        if rows.len() > 1 && c["motion"] != "off" && !dragging {
             self.leading = Some(caption::Leading::capture(
                 buf,
                 w,
                 h,
                 px(14),
-                if rows.len() == 1 { h - px(14) } else { second },
+                second,
                 rows.len(),
             ));
         }
@@ -1008,6 +1014,7 @@ impl Overlay {
                 } else {
                     newest
                 },
+                inset,
                 right,
                 c["motion"] == "wipe",
             );
