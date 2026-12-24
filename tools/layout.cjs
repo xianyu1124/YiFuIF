@@ -51,7 +51,7 @@ fs.mkdirSync(out,{recursive:true});
           if(t==='installing')taskState({busy:true,task:'gpuInstall',text:'下载 cuBLAS · 35% · 197.3 / 563.7 MB'})
         }
         if(t==='hardware'||t==='cache'){
-          chooseTab('engine');section(t==='cache'?'library':'performance');
+          chooseTab('engine');section(t==='cache'?'models':'performance');
           cfg.lastBenchmark={mode:'tiny',device:'cpu',speed:19.89,average:251,first:291,load:517,memory:166};
           refresh()
         }
@@ -137,20 +137,24 @@ fs.mkdirSync(out,{recursive:true});
    assert.equal(await page.locator('.lineB').textContent(),'下一句');
    assert.equal(await page.locator('.lineA').textContent(),'New');
    assert.equal(await page.locator('#sample .latencyValue').textContent(),'138 ms');
-   await page.locator('#translationOnly').click();
+   await page.locator('#captionDisplayMode').click();
+   assert.equal(await page.locator('.lineA').textContent(),'New');
+   assert.equal(await page.locator('.lineB').count(),0);
+   await page.locator('#captionDisplayMode').click();
    assert.equal(await page.locator('.lineA').count(),0);
    assert.equal(await page.locator('.lineB').textContent(),'下一句');
    assert.equal(await page.locator('#sample .latencyValue').textContent(),'138 ms');
-   await page.locator('#translationOnly').click();
+   await page.locator('#captionDisplayMode').click();
    await page.locator('#latency').click();
    assert.equal(await page.locator('.lineA').textContent(),'New');
+   assert.equal(await page.locator('.lineB').textContent(),'下一句');
    await page.locator('#latency').click();
    await page.locator('[data-tab=engine]').click();
    await page.locator('[data-section=services]').click();
    await page.locator('[data-key=endpoint]').fill('https://example.net/v1');
    assert.equal(await page.evaluate(()=>cfg.customKey),'');
    // The editable field is the only picker, even after a keyed provider replies.
-   await page.locator('[data-choice=service] [data-val=gemini]').click();
+   await page.locator('select[data-key=service]').selectOption('gemini');
    const model=page.locator('[data-key=geminiModel]');
    const geminiMenu=page.locator('#geminiModelsMenu');
    await model.fill('my-custom-model');
@@ -165,9 +169,9 @@ fs.mkdirSync(out,{recursive:true});
    await page.keyboard.press('ArrowDown');
    await page.keyboard.press('Enter');
    assert.deepEqual(await page.evaluate(()=>[cfg.geminiModel,cfg.geminiKey]),['example-a',null]);
-   await page.locator('[data-choice=service] [data-val=custom]').click();
+   await page.locator('select[data-key=service]').selectOption('custom');
    await page.locator('[data-section=models]').click();
-   await page.locator('[data-choice=asr] [data-val=speech]').click();
+   await page.locator('select[data-key=asr]').selectOption('speech');
    await page.evaluate(()=>{cfg.speechKey=null;refresh()});
    await page.locator('[data-key=speechEndpoint]').fill('http://127.0.0.1:8001/v1');
    assert.equal(await page.evaluate(()=>cfg.speechKey),'');
@@ -175,7 +179,7 @@ fs.mkdirSync(out,{recursive:true});
    await page.evaluate(()=>window.receive({kind:'modelStatus',task:'speech',token:contextToken.token,busy:false,models:['test-asr'],text:'test'}));
    await page.locator('#speechModelsMenu [role=option]').click();
    assert.equal(await page.evaluate(()=>cfg.speechModel),'test-asr');
-   await page.locator('[data-choice=asr] [data-val=local]').click();
+   await page.locator('select[data-key=asr]').selectOption('local');
    await page.locator('[data-key=mode]').selectOption('large-v3');
    assert.match(await page.locator('#localState').innerText(),/待下载/);
    await page.locator('#start').click();

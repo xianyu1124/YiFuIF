@@ -4,12 +4,12 @@
   <a href="README.ja.md"><img src="docs/assets/readme/lang-ja-active.svg" width="91" alt="日本語"></a>
 </p>
 
-<h1 align="center"><img src="docs/assets/readme/brand.svg" alt="译浮if" width="354"><br><strong>リアルタイム対訳字幕</strong></h1>
+<h1 align="center"><img src="docs/assets/readme/brand.svg" alt="译浮if" width="354"><br><strong>Windows 向けリアルタイム対訳字幕</strong></h1>
 
-<p align="center">配信や講義を見ながら、原文と訳文を上下に並べて読めます。必要なモデルをダウンロードすれば、オフラインでも使えます。</p>
+<p align="center">配信・会議・動画視聴向けの軽量デスクトップ字幕アプリ。オフライン音声認識＆翻訳、4 種類のテーマ、履歴検索、タイムコード付き字幕書き出しに対応します。</p>
 
 <p align="center">
-  <a href="https://github.com/xianyu1124/YiFuIF/releases/download/v0.3.3/YiFuIF-0.3.3-full-portable-windows-x64.zip"><img src="docs/assets/readme/download-ja.svg" width="140" alt="ダウンロード"></a>
+  <a href="https://github.com/xianyu1124/YiFuIF/releases/download/v0.4.0/YiFuIF-0.4.0-full-portable-windows-x64.zip"><img src="docs/assets/readme/download-ja.svg" width="140" alt="ダウンロード"></a>
   <a href="GUIDE.ja.md"><img src="docs/assets/readme/guide-ja.svg" width="140" alt="使い方"></a>
   <a href="GUIDE.ja.md#build"><img src="docs/assets/readme/build-ja.svg" width="140" alt="ビルド"></a>
   <a href="GUIDE.ja.md#help"><img src="docs/assets/readme/help-ja.svg" width="140" alt="よくある質問"></a>
@@ -17,21 +17,42 @@
 
 <p align="center"><a href="GUIDE.ja.md#captions"><img src="docs/assets/cover-ja.png" alt="英語と日本語の字幕サンプル。字幕スタイルを開く" width="886"></a></p>
 
-<p align="center"><strong>Windows x64</strong>　 ·　 v0.3.3</p>
+## エディションとダウンロード · v0.4.0（Windows x64）
 
-<p align="center"><a href="https://github.com/xianyu1124/YiFuIF/releases/download/v0.3.3/YiFuIF-0.3.3-full-portable-windows-x64.zip"><strong>Full 版 · NVIDIA ランタイム同梱</strong></a>　 ·　 <a href="https://github.com/xianyu1124/YiFuIF/releases/download/v0.3.3/YiFuIF-0.3.3-lite-portable-windows-x64.zip"><strong>Lite 版 · NVIDIA ランタイムなし</strong></a></p>
+| エディション | ダウンロード | 同梱コンポーネント | おすすめの対象 |
+| --- | --- | --- | --- |
+| **Full 版** | [YiFuIF-0.4.0-full-portable-windows-x64.zip](https://github.com/xianyu1124/YiFuIF/releases/download/v0.4.0/YiFuIF-0.4.0-full-portable-windows-x64.zip) | YouTube ツール + NVIDIA CUDA ランタイム（cuBLAS 12） | すぐに使いたい NVIDIA GPU ユーザー |
+| **Lite 版** | [YiFuIF-0.4.0-lite-portable-windows-x64.zip](https://github.com/xianyu1124/YiFuIF/releases/download/v0.4.0/YiFuIF-0.4.0-lite-portable-windows-x64.zip) | YouTube ツール（NVIDIA ランタイムなし・ローカル CUDA 検出／取込対応） | 軽量構成を好む CPU／既存 CUDA ユーザー |
 
-<p align="center">両エディションとも YouTube 用ツールを同梱し、CPU と NVIDIA GPU に対応します。AMD GPU による高速化には現在対応していません。</p>
+> CPU と NVIDIA GPU に対応しています（AMD GPU 高速化には現在未対応）。v0.2.0 以降は「設定 → ソフトウェア更新」から自動バックアップ付きで更新できます。v0.1.0 からの更新は[手動インストール](GUIDE.ja.md#updates)をご利用ください。
 
-**v0.1.0 をお使いの方へ**　[今回は手動で更新してください](GUIDE.ja.md#updates)。次回からは「設定 → ソフトウェア更新」で更新できます。
+## 主な機能
 
-## <img src="docs/assets/readme/start.svg" width="32" align="absmiddle" alt=""> **3 ステップで始める**
+| カテゴリ | 内容 |
+| --- | --- |
+| **マルチ音源＆低遅延認識** | PC 音声・マイク・ローカルファイル・YouTube 配信に対応。Faster-Whisper ローカル認識やオンライン／カスタム API を選べ、言語別の認識パラメーター保存にも対応。 |
+| **オフライン直訳＆高速用語集** | 日中・日英の双方向＆英→中のオフライン直訳（OPUS-MT / M2M100 / 非商用 NLLB）に加え Gemini・OpenAI・カスタム API に対応。Radix-Trie 用語集が訳文をミリ秒単位で自動置換。 |
+| **字幕窓カスタマイズ＆ 4 テーマ** | スカイブルー／フォレスト／サンセット／ダークの 4 テーマを搭載。二言語・原文のみ・訳文のみの単一ボタン循環切替、滑らかなモーション、無音時自動フェード＆非表示、クリック透過、ClearType 右クリックメニューに対応。 |
+| **履歴・書き出し・通知** | ホイールでの履歴遡り、SRT / Markdown 自動保存、SRT / VTT / TXT 書き出し、Discord / Telegram / CQHTTP 転送、アプリ外ディレクトリへの自動バックアップを搭載。 |
 
-1. **アプリを起動する**　ポータブル版の ZIP を書き込み可能なフォルダーに展開し、**YiFuIF.exe** を起動します。ソースからビルドする場合は上の「ビルド」をご覧ください。
-2. **音声と言語を選ぶ**　PC で再生中の音声を入力に選び、翻訳方向を「英語 → 日本語」にします。音声認識には付属の Tiny を使い、案内に従って英日翻訳モデルをダウンロードします。
-3. **字幕を表示する**　翻訳を開始し、字幕ウィンドウを開きます。上にスクロールして履歴を確認し、右クリックから「最新の字幕に戻る」を選択します。
+## <img src="docs/assets/readme/start.svg" width="30" align="absmiddle" alt=""> 3 ステップで始める
 
-## <img src="docs/assets/readme/nav.svg" width="32" align="absmiddle" alt=""> **機能から探す**
+1. **展開して起動**：ポータブル ZIP を書き込み可能なフォルダーへ展開し、**YiFuIF.exe** を起動します。
+2. **音源と言語を選択**：「リアルタイム翻訳」で「PC の音声」と翻訳方向（例：英語 → 日本語）を選び、案内に従ってモデル取得または API 設定を行います。
+3. **字幕ウィンドウを表示**：「翻訳開始」から「字幕を表示」をオンに。上スクロールで履歴を確認し、右クリックから最前面固定・クリック透過・最新へ戻る操作が可能です。
+
+## <img src="docs/assets/readme/spark.svg" width="30" align="absmiddle" alt=""> v0.4.0 の主な更新
+
+- **4 種類の高コントラストテーマ＆起動白画面の解消**：4 テーマと Windows タイトルバー／ClearType 右クリックメニューを連動。全アイコンを高精細化し、起動時の白画面を解消して進捗バー付き起動アニメーションを実装。
+- **スライダー＆枠内あいまい検索ドロップダウン**：数値設定を滑らかなグラデーションスライダーへ刷新。ドロップダウンは枠内直接入力検索＆カスタム接続先フォールバックに対応し、二重矢印・白枠重なり・クリック固まりを解消。
+- **字幕スタイル再設計・単一ボタン 3 モード切替・モーション修正**：字幕スタイルを 2 カード構成へ整理し、「二言語表示 → 原文のみ → 訳文のみ」を 1 ボタンで循環切替。モーション速度調整とプレビュー再生ボタン追加に加え、字幕窓で初回しか動かない不具合を修正。
+- **設定画面統合＆高速化**：モデル管理・音声と区切り・YouTube とログイン（実機スクリーンショット付き Cookie 手順）・速度テストを整理。Radix-Trie 用語集と原文優先のリアルタイム字幕出力で応答速度を大幅に向上。
+
+<p align="center">
+  <a href="CHANGELOG.ja.md"><img src="docs/assets/readme/changes-ja.svg" width="140" alt="更新履歴"></a>
+</p>
+
+## <img src="docs/assets/readme/nav.svg" width="30" align="absmiddle" alt=""> ガイドと画面プレビュー
 
 <p align="center">
   <a href="GUIDE.ja.md#models"><img src="docs/assets/readme/models-ja.svg" width="244" alt="モデルと GPU · オフラインと高速化"></a>
@@ -42,41 +63,25 @@
   <a href="GUIDE.ja.md#privacy"><img src="docs/assets/readme/privacy-ja.svg" width="244" alt="データと保護 · セッション・保存・ログ"></a>
 </p>
 
-日本語と中国語、日本語と英語は、どちらの方向にもオフラインで直接翻訳できます。英語から中国語への翻訳にも対応しています。用語集は翻訳方向ごとに保存されます。日中翻訳では OPUS-MT、M2M100、NLLB を選べます。NLLB は非商用の研究目的に限り利用できます。
-
-## <img src="docs/assets/readme/spark.svg" width="32" align="absmiddle" alt=""> **主な変更点 · v0.3.3**
-
-- ベース URL 管理とパラメーター自動互換：よく使うサービスのプリセット・独自 URL 管理と末尾パス自動整形を追加。非対応パラメーターの HTTP 400 を自動フォールバックし、Google AI Studio のキー無効・地域制限・システム指示非対応を的確に判別します。
-- 字幕ウィンドウと右クリックメニューを刷新：10 秒無出力で全体の不透明度を 60% に下げ、30 秒で自動非表示・新規出力で再表示します。トレイと字幕の右クリックメニューを主画面統一の 2 倍スーパーサンプリング描画へ刷新し、残像を解消しました。
-- 配信と YouTube の設定を一つのカードにまとめました。ログイン済みのページを再生して PC の音声に字幕を付けるか、ご自身のセッションファイルを手動で取り込めます。
-- モデル管理・外部バックアップ・更新画面を改善：モデル一覧は既定で 3 件に折りたたみ、評価と説明を高視認性の「?」ポップオーバーへ集約。アプリ外ディレクトリへの自動バックアップと更新前の自動スナップショットを既定で有効化し、更新・ロールバック画面をコンパクト化しました。
-- エラー通知と用語集の強化：赤字エラー通知に手動クローズと 10 秒自動消去を追加。オンライン・オフラインの両方で原文を変えずに訳文の後置置換に対応し、自己包含の重複展開を防止します。
-
-<p align="center">
-  <a href="CHANGELOG.ja.md"><img src="docs/assets/readme/changes-ja.svg" width="140" alt="更新履歴"></a>
-</p>
-
-
-## <img src="docs/assets/readme/screen.svg" width="32" align="absmiddle" alt=""> **字幕と履歴**
-
-| 字幕スタイル | 履歴と出力 |
+| 字幕スタイル | 履歴と書き出し |
 | :---: | :---: |
 | [![字幕スタイル](docs/assets/style-ja.png)](GUIDE.ja.md#captions) | [![履歴と出力](docs/assets/logs-ja.png)](GUIDE.ja.md#export) |
 
-左端の数値は字幕の処理時間です。訳文のみを表示しても、履歴には原文、訳文、時刻が残ります。クラウドサービスやチャット転送を使う前に、送信先と共有の可否を確認してください。
+> ソース取得後はローカルで [製品紹介](docs/index.html) や [検索できるガイド](docs/guide.html) を開けます。
 
-ソースの取得後、[製品紹介](docs/index.html) と [検索できるガイド](docs/guide.html) をローカルで開けます。GitHub 上では「使い方」からご覧ください。
+## <img src="docs/assets/readme/credits.svg" width="30" align="absmiddle" alt=""> ライセンスと謝辞
 
-## <img src="docs/assets/readme/credits.svg" width="32" align="absmiddle" alt=""> **ライセンスと謝辞**
+本作の新規コードには **[Apache-2.0](LICENSES.md#apache)** を適用し、上流から移植したコードには元の **[MIT](LICENSES.md#mit)** ライセンスを保持しています。各モデル・ランタイム・ライブラリには個別の利用条件が適用されます。
 
-ベースプロジェクト [ionic-bond/stream-translator-gpt](https://github.com/ionic-bond/stream-translator-gpt/tree/4729ff87a3742c657fb122cb11e67ae8f4c0b964)
-
-Rust / WebView2 / Python
-
-[Apache-2.0](LICENSES.md#apache)　·　[MIT](LICENSES.md#mit)
+| 分類 | 主なプロジェクト | 用途 |
+| --- | --- | --- |
+| **上流プロジェクト** | [stream-translator-gpt](https://github.com/ionic-bond/stream-translator-gpt/tree/4729ff87a3742c657fb122cb11e67ae8f4c0b964) · [stream-translator](https://github.com/fortypercnt/stream-translator) | 配信取得・VAD 区切り・文脈翻訳の基盤（MIT） |
+| **認識・翻訳モデル** | [Faster-Whisper](https://github.com/SYSTRAN/faster-whisper) · [CTranslate2](https://github.com/OpenNMT/CTranslate2) · [Silero VAD](https://github.com/snakers4/silero-vad) · [OPUS-MT](https://github.com/Helsinki-NLP/OPUS-MT) · [Argos Translate](https://github.com/argosopentech/argospm-index) · [M2M100](https://huggingface.co/facebook/m2m100_418M) · [NLLB](https://huggingface.co/facebook/nllb-200-distilled-600M) | ローカル音声認識・音声区間検出・オフライン翻訳モデル |
+| **デスクトップ・メディア** | [Wry](https://github.com/tauri-apps/wry) · WebView2 · [windows-sys](https://github.com/microsoft/windows-rs) · [yt-dlp](https://github.com/yt-dlp/yt-dlp) · [Deno](https://github.com/denoland/deno) · [FFmpeg](https://ffmpeg.org/) · NVIDIA cuBLAS | Rust / WebView2 / Python ホスト、メディア処理、GPU 高速化 |
 
 <p align="center">
-  <a href="TERMS.md#ja"><img src="docs/assets/readme/agreement.svg" width="22" align="absmiddle" alt=""> <strong>利用規約</strong></a>
-  <a href="SECURITY.md#ja"><img src="docs/assets/readme/secure.svg" width="22" align="absmiddle" alt=""> <strong>セキュリティ</strong></a>
-  <a href="NOTICE.md#ja"><img src="docs/assets/readme/credits.svg" width="22" align="absmiddle" alt=""> <strong>謝辞</strong></a>
+  <a href="NOTICE.md#ja"><img src="docs/assets/readme/credits.svg" width="20" align="absmiddle" alt=""> <strong>謝辞とサードパーティ一覧</strong></a>　·　
+  <a href="LICENSES.md"><img src="docs/assets/readme/agreement.svg" width="20" align="absmiddle" alt=""> <strong>ライセンス</strong></a>　·　
+  <a href="TERMS.md#ja"><img src="docs/assets/readme/agreement.svg" width="20" align="absmiddle" alt=""> <strong>利用規約</strong></a>　·　
+  <a href="SECURITY.md#ja"><img src="docs/assets/readme/secure.svg" width="20" align="absmiddle" alt=""> <strong>セキュリティ</strong></a>
 </p>

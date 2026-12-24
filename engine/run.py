@@ -184,6 +184,22 @@ def classify_http_400(raw_err):
     return 400, '接口拒绝了请求（HTTP 400），请检查密钥、模型名称、接口地址或代理地区', None, False, tags
 
 
+_SSL_LOCK = threading.Lock()
+_SSL_CONTEXTS = {}
+
+
+def _ssl_context(insecure=False):
+    ctx = _SSL_CONTEXTS.get(insecure)
+    if ctx is None:
+        with _SSL_LOCK:
+            ctx = _SSL_CONTEXTS.get(insecure)
+            if ctx is None:
+                import ssl
+                ctx = ssl._create_unverified_context() if insecure else ssl.create_default_context()
+                _SSL_CONTEXTS[insecure] = ctx
+    return ctx
+
+
 def request(url, headers, body, *, timeout=20, insecure=False):
     headers = dict(headers)
     if body is not None and not isinstance(body, bytes):
@@ -192,10 +208,10 @@ def request(url, headers, body, *, timeout=20, insecure=False):
     req = urllib.request.Request(url, data=body, headers=headers)
     try:
         handlers = [NoRedirect]
-        if insecure:
-            import ssl
-            handlers.append(urllib.request.HTTPSHandler(context=ssl._create_unverified_context()))
-        if urllib.parse.urlsplit(url).hostname in ('127.0.0.1','localhost','::1'):
+        parsed = urllib.parse.urlsplit(url)
+        if parsed.scheme == 'https':
+            handlers.append(urllib.request.HTTPSHandler(context=_ssl_context(insecure)))
+        if parsed.hostname in ('127.0.0.1','localhost','::1'):
             handlers.append(urllib.request.ProxyHandler({}))
         with urllib.request.build_opener(*handlers).open(req, timeout=timeout) as r:
             payload = r.read(1_048_577)
@@ -243,7 +259,7 @@ def endpoint(value, service=''):
                 or (u.scheme != 'https' and not (u.scheme == 'http' and u.hostname in ('127.0.0.1','localhost','::1')))):
             raise ValueError
     except ValueError:
-        raise UserError('兼容接口须为 HTTPS 或本机 HTTP 地址，不能包含凭据或查询参数') from None
+        raise UserError('自定义接口须为 HTTPS 或本机 HTTP 地址，不能包含凭据或查询参数') from None
     if service in ('custom', 'speech'):
         base = re.sub(
             r'/(?:chat/completions|completions|responses|audio/transcriptions|audio/translations|models)$',
@@ -1141,13 +1157,13 @@ def split_audio(frames, tasks, pace, slicer=None, on_speech=None, stream_timeout
         first=True
         last_frame_ns = None
         seq=0
-        next_preview=.8
+        next_preview=.55
         def enqueue_segment():
             nonlocal seq,next_preview
             task = TranslationTask(*slicer.slice())
             task.seq=seq
             seq+=1
-            next_preview=.8
+            next_preview=.55
             task.final_frame_ns = last_frame_ns
             tasks.put(task)
         while True:
@@ -1193,7 +1209,7 @@ def split_audio(frames, tasks, pace, slicer=None, on_speech=None, stream_timeout
                   and not slicer.continuous_no_speech_count and tasks.empty() and frames.qsize()<4):
                 # Snapshot only. Never mutate VAD, context or the final audio.
                 import numpy as np
-                next_preview=slicer.speech_count*FRAME_DURATION+.9
+                next_preview=slicer.speech_count*FRAME_DURATION+.65
                 snapshot=np.concatenate(slicer.prefix_audio_buffer+slicer.audio_buffer)
                 preview=TranslationTask(snapshot,(slicer.last_slice_second,slicer.counter*FRAME_DURATION))
                 preview.seq,preview.draft,preview.final_frame_ns=seq,True,last_frame_ns
@@ -1334,7 +1350,7 @@ def run(cfg):
         warm_recognizer(transcriber, language)
         progress('正在识别')
     count, last = 0, 0
-    def publish(task):
+    def publish(task, direct_key=None):
         nonlocal count,last
         warning=''
         if online:
@@ -1347,6 +1363,13 @@ def run(cfg):
                 warning = str(exc)
             except Exception:
                 warning = '翻译响应异常，请检查模型设置'
+        elif pack:
+            task.translation = glossary.replace_output(glossary.apply(task.transcript,pack,cfg['to']))
+        elif direct_key is not None:
+            source_text = getattr(task, 'transcript_for_zh', None)
+            task.translation = glossary.replace_output(
+                translate(direct_key, task.transcript if source_text is None else source_text)
+            )
         if len(task.translation or '')>8192:
             task.translation=''
             warning='译文过长，请检查术语词典和模型输出'
@@ -1359,11 +1382,12 @@ def run(cfg):
         last = time.monotonic()
         count += 1
 
-    # Keep remote requests ordered for translation context. Bound the backlog,
-    # allow recognition to continue during a slow network response.
+    # Keep translation ordered for context while letting ASR continue
+    # immediately so source captions appear on the overlay without stalling.
     from collections import deque
     inflight=deque()
-    network_pool=ThreadPoolExecutor(1) if online else None
+    async_translate=bool(online or pack or (offline and not cfg.get('_textCuda')))
+    translate_pool=ThreadPoolExecutor(1) if async_translate else None
     drafted=None
     preview_cost=0
     while True:
@@ -1428,12 +1452,18 @@ def run(cfg):
             emit('partial',seq=task.seq,a=task.transcript,draft=False,latencyMs=task.asr_ms)
         if cfg.get('asrContext'):
             previous = task.transcript[-240:]
-        if pack:
-            task.translation = glossary.replace_output(glossary.apply(task.transcript,pack,cfg['to']))
+        direct_key=None
+        use_pool=False
+        if online or pack:
+            use_pool=True
         elif offline:
             direct=pair or direct_pack(cfg,spoken)
             if direct:
-                task.translation=glossary.replace_output(translate(direct,task.transcript))
+                if translate_pool:
+                    direct_key=direct
+                    use_pool=True
+                else:
+                    task.translation=glossary.replace_output(translate(direct,task.transcript))
             elif spoken==cfg['to']:
                 task.translation=glossary.replace_output(task.transcript)
             elif cfg['to']=='ja' or (spoken=='ja' and cfg['to']=='zh'):
@@ -1446,20 +1476,27 @@ def run(cfg):
                 transcriber,english,_=recognize(cfg,transcriber,task.audio,language=spoken,task='translate',
                                                  beam_size=beam,temperature=0,without_timestamps=True)
                 english=single_line(english)
-                task.translation=glossary.replace_output(translate('en-zh',english) if cfg['to']=='zh' else english)
+                if cfg['to']=='zh' and translate_pool:
+                    task.transcript_for_zh=english
+                    direct_key='en-zh'
+                    use_pool=True
+                else:
+                    task.translation=glossary.replace_output(translate('en-zh',english) if cfg['to']=='zh' else english)
         if transcriber:
             transcriber.release_segment()
-        if network_pool:
+        if use_pool and translate_pool:
             task.audio=None
-            inflight.append(network_pool.submit(publish,task))
+            inflight.append(translate_pool.submit(publish,task,direct_key))
             if len(inflight)>=4:
                 inflight.popleft().result()
         else:
+            while inflight:
+                inflight.popleft().result()
             publish(task)
     while inflight:
         inflight.popleft().result()
-    if network_pool:
-        network_pool.shutdown()
+    if translate_pool:
+        translate_pool.shutdown()
     publisher.close()
     if cfg['source'] in ('mic','system'):
         raise UserError('音频设备已断开，请检查默认设备并重新开始')

@@ -41,6 +41,7 @@ pub struct Tray {
     pub added: bool,
     v4: bool,
     locale: usize,
+    theme: usize,
     menu: menu::PopupMenu,
 }
 impl Tray {
@@ -68,6 +69,7 @@ impl Tray {
             added: false,
             v4: false,
             locale: 0,
+            theme: 0,
             menu: menu::PopupMenu::new(h),
         };
         this.update(false);
@@ -75,6 +77,14 @@ impl Tray {
     }
     pub fn menu_open(&self) -> bool {
         self.menu.is_open()
+    }
+    pub fn theme(&mut self, theme: Option<&str>) {
+        self.theme = match theme {
+            Some("forest") => 1,
+            Some("amber") => 2,
+            Some("dark") => 3,
+            _ => 0,
+        };
     }
     pub unsafe fn language(&mut self, language: Option<&str>, running: bool) {
         self.locale = match language {
@@ -127,7 +137,7 @@ impl Tray {
             menu::Item::action(SHOW, "\u{e7b3}", ["隐藏字幕窗", "Hide subtitles", "字幕を隠す"][l]),
             menu::Item::action(OPEN, "\u{e8a7}", ["打开译浮if", "Open 译浮if", "译浮if を開く"][l]),
         ];
-        self.menu.open(items, l, false);
+        self.menu.open(items, l, self.theme, false);
     }
     pub unsafe fn popup(&self, running: bool, shown: bool, pinned: bool, pass: bool) {
         let l = self.locale;
@@ -167,7 +177,7 @@ impl Tray {
             menu::Item::action(QUIT, "\u{e7e8}", ["退出译浮if", "Quit 译浮if", "译浮if を終了"][l])
                 .danger(),
         );
-        self.menu.open(items, l, true);
+        self.menu.open(items, l, self.theme, true);
     }
 }
 impl Drop for Tray {

@@ -70,13 +70,167 @@ fn official_page(page: &str) -> Option<&'static str> {
         "cublas"=>Some("https://developer.download.nvidia.com/compute/cuda/redist/libcublas/windows-x86_64/libcublas-windows-x86_64-12.8.4.1-archive.zip"),
         "cuda"=>Some("https://developer.nvidia.com/cuda-12-8-1-download-archive"),
         "vc"=>Some("https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist?view=msvc-170"),
+        "cookiesChrome"=>Some("https://chromewebstore.google.com/detail/get-cookiestxt-locally/cclelndahbckbenkjhflpdbgdldlbecc"),
+        "cookiesFirefox"=>Some("https://addons.mozilla.org/firefox/addon/get-cookies-txt-locally/"),
+        "cookiesGithub"=>Some("https://github.com/kairi003/Get-cookies.txt-LOCALLY"),
         _=>None,
     }
 }
 // Group 101 is the sole icon resource in build.rs. Load it from our module.
 const APP_ICON: *const u16 = 101usize as *const u16;
 static PANEL_READY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static BOOT_THEME: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
 
+fn theme_index(theme: Option<&str>) -> u8 {
+    match theme {
+        Some("forest") => 1,
+        Some("amber") => 2,
+        Some("dark") => 3,
+        _ => 0,
+    }
+}
+fn theme_name(idx: u8) -> &'static str {
+    match idx {
+        1 => "forest",
+        2 => "amber",
+        3 => "dark",
+        _ => "sky",
+    }
+}
+// (bg_rgb, accent_rgb, ink_rgb, track_rgb) matching ui/style.css exact tokens
+fn theme_surface(idx: u8) -> ((u8, u8, u8), (u8, u8, u8), (u8, u8, u8), (u8, u8, u8)) {
+    match idx {
+        1 => ((241, 240, 235), (13, 122, 95), (21, 36, 31), (214, 224, 219)),
+        2 => ((243, 236, 228), (217, 87, 12), (38, 25, 17), (226, 209, 191)),
+        3 => ((13, 19, 32), (59, 142, 245), (238, 244, 253), (44, 63, 94)),
+        _ => ((242, 247, 255), (26, 86, 219), (19, 38, 66), (212, 227, 246)),
+    }
+}
+fn rgb_colorref((r, g, b): (u8, u8, u8)) -> u32 {
+    (r as u32) | ((g as u32) << 8) | ((b as u32) << 16)
+}
+unsafe fn paint_boot_surface(h: HWND, dc: HDC) {
+    let mut rc = RECT::default();
+    GetClientRect(h, &mut rc);
+    let (bg, accent, ink, track) =
+        theme_surface(BOOT_THEME.load(std::sync::atomic::Ordering::Relaxed));
+    let bg_brush = CreateSolidBrush(rgb_colorref(bg));
+    FillRect(dc, &rc, bg_brush);
+    DeleteObject(bg_brush as _);
+    if PANEL_READY.load(std::sync::atomic::Ordering::Acquire) {
+        return;
+    }
+    let dpi = GetDpiForWindow(h).max(96) as i32;
+    let px = |n: i32| (n * dpi + 48) / 96;
+    let cx = (rc.left + rc.right) / 2;
+    let cy = (rc.top + rc.bottom) / 2;
+    let icon_sz = px(56);
+    let icon = LoadImageW(
+        GetModuleHandleW(null_mut()),
+        APP_ICON,
+        IMAGE_ICON,
+        icon_sz,
+        icon_sz,
+        LR_DEFAULTCOLOR,
+    );
+    if !icon.is_null() {
+        DrawIconEx(
+            dc,
+            cx - icon_sz / 2,
+            cy - px(62),
+            icon as _,
+            icon_sz,
+            icon_sz,
+            0,
+            null_mut(),
+            DI_NORMAL,
+        );
+        DestroyIcon(icon as _);
+    }
+    let face = wide("Microsoft YaHei UI");
+    let mut lf = LOGFONTW {
+        lfHeight: -px(20),
+        lfWeight: 700,
+        lfCharSet: DEFAULT_CHARSET as _,
+        lfOutPrecision: OUT_DEFAULT_PRECIS as _,
+        lfClipPrecision: CLIP_DEFAULT_PRECIS as _,
+        lfQuality: CLEARTYPE_NATURAL_QUALITY as _,
+        lfPitchAndFamily: (DEFAULT_PITCH | FF_DONTCARE) as _,
+        ..Default::default()
+    };
+    let n = face.len().min(lf.lfFaceName.len());
+    lf.lfFaceName[..n].copy_from_slice(&face[..n]);
+    let font = CreateFontIndirectW(&lf);
+    let prev = SelectObject(dc, font as _);
+    SetBkMode(dc, TRANSPARENT as _);
+    SetTextColor(dc, rgb_colorref(ink));
+    let mut title_rc = RECT {
+        left: rc.left,
+        top: cy + px(4),
+        right: rc.right,
+        bottom: cy + px(34),
+    };
+    DrawTextW(
+        dc,
+        w!("译浮if"),
+        -1,
+        &mut title_rc,
+        DT_SINGLELINE | DT_CENTER | DT_VCENTER,
+    );
+    SelectObject(dc, prev);
+    DeleteObject(font as _);
+
+    // Subtle initial loading bar track & accent lead before WebView2 takes over smoothly
+    let bar_w = px(208);
+    let bar_h = px(6).max(4);
+    let bar_l = cx - bar_w / 2;
+    let bar_t = cy + px(44);
+    let track_brush = CreateSolidBrush(rgb_colorref(track));
+    let accent_brush = CreateSolidBrush(rgb_colorref(accent));
+    let prev_pen = SelectObject(dc, GetStockObject(NULL_PEN));
+    let prev_brush = SelectObject(dc, track_brush as _);
+    RoundRect(dc, bar_l, bar_t, bar_l + bar_w, bar_t + bar_h, bar_h, bar_h);
+    SelectObject(dc, accent_brush as _);
+    RoundRect(
+        dc,
+        bar_l,
+        bar_t,
+        bar_l + (bar_w * 22 / 100),
+        bar_t + bar_h,
+        bar_h,
+        bar_h,
+    );
+    SelectObject(dc, prev_brush);
+    SelectObject(dc, prev_pen);
+    DeleteObject(track_brush as _);
+    DeleteObject(accent_brush as _);
+}
+
+unsafe fn apply_window_theme(h: HWND, theme: Option<&str>) {
+    BOOT_THEME.store(theme_index(theme), std::sync::atomic::Ordering::Relaxed);
+    if h.is_null() {
+        return;
+    }
+    let dark: i32 = if theme == Some("dark") { 1 } else { 0 };
+    let _ = DwmSetWindowAttribute(
+        h,
+        DWMWA_USE_IMMERSIVE_DARK_MODE as _,
+        (&dark as *const i32).cast(),
+        4,
+    );
+    let caption_bgr: u32 = match theme {
+        Some("dark") => 0x002c_1c14,   // #141c2c
+        Some("forest") => 0x00f7_fafb, // #fbfaf7
+        Some("amber") => 0x00f8_fcff,  // #fffcf8
+        _ => 0x00ff_ffff,              // #ffffff
+    };
+    let _ = DwmSetWindowAttribute(
+        h,
+        DWMWA_CAPTION_COLOR as _,
+        (&caption_bgr as *const u32).cast(),
+        4,
+    );
+}
 unsafe fn panel_opacity(h: HWND, fade: i64) {
     let style = GetWindowLongW(h, GWL_EXSTYLE) as u32;
     let alpha = ((100 - fade.clamp(0, 40)) * 255 / 100) as u8;
@@ -154,19 +308,23 @@ impl Bus {
     }
 }
 
-fn panel(h: HWND, bus: Bus) -> wry::Result<WebView> {
+fn panel(h: HWND, bus: Bus, theme: Option<&str>) -> wry::Result<WebView> {
     let terms = std::cell::RefCell::new(settings::TermBuffer::default());
     let mut context = wry::WebContext::new(Some(data_dir().join("WebView")));
+    let idx = theme_index(theme);
+    let ((r, g, b), _, _, _) = theme_surface(idx);
+    let html_tag = format!("<html lang=\"zh-CN\" data-theme=\"{}\">", theme_name(idx));
     WebViewBuilder::new_with_web_context(&mut context)
         .with_html(
             include_str!("../ui/index.html")
+                .replacen("<html lang=\"zh-CN\">", &html_tag, 1)
                 .replace("/*STYLE*/", include_str!("../ui/style.css"))
                 .replace("<!--ICON-->", include_str!("../ui/icon.svg"))
                 .replace("/*LANGUAGE*/", include_str!("../ui/locale.js"))
                 .replace("/*EXAMPLES*/", include_str!("../ui/examples.json"))
                 .replace("/*APP*/", include_str!("../ui/app.js")),
         )
-        .with_background_color((242, 247, 255, 255))
+        .with_background_color((r, g, b, 255))
         .with_incognito(true)
         .with_navigation_handler({
             // WebView2's NavigateToString can report a data URL for the initial navigation.
@@ -204,6 +362,7 @@ fn panel(h: HWND, bus: Bus) -> wry::Result<WebView> {
                             | "history"
                             | "scroll"
                             | "previewExample"
+                            | "previewMotion"
                             | "fonts"
                             | "pickFont"
                             | "importSession"
@@ -259,6 +418,19 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESU
         return 0;
     }
     match msg {
+        WM_ERASEBKGND => {
+            paint_boot_surface(h, w as HDC);
+            1
+        }
+        WM_PAINT => {
+            let mut ps = PAINTSTRUCT::default();
+            let dc = BeginPaint(h, &mut ps);
+            if !dc.is_null() {
+                paint_boot_surface(h, dc);
+            }
+            EndPaint(h, &ps);
+            0
+        }
         WM_NCDESTROY => {
             window_icons(h, 0);
             DefWindowProcW(h, msg, w, l)
@@ -296,9 +468,16 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESU
         WM_GETMINMAXINFO => {
             let mm = &mut *(l as *mut MINMAXINFO);
             let dpi = GetDpiForWindow(h).max(96) as i32;
+            let mut rect = RECT::default();
+            if GetWindowRect(h, &mut rect) == 0 || rect.right <= rect.left {
+                rect = RECT::default();
+            }
+            let mon = overlay::work(&rect);
+            let max_w = (mon.right - mon.left).max(480);
+            let max_h = (mon.bottom - mon.top).max(480);
             mm.ptMinTrackSize = POINT {
-                x: 390 * dpi / 96,
-                y: 406 * dpi / 96,
+                x: (720 * dpi / 96).min(max_w),
+                y: (580 * dpi / 96).min(max_h),
             };
             0
         }
@@ -319,14 +498,14 @@ unsafe fn window(overlay: bool) -> HWND {
         lpszClassName: class,
         hCursor: LoadCursorW(null_mut(), IDC_ARROW),
         hIcon: LoadIconW(instance, APP_ICON),
-        hbrBackground: GetStockObject(WHITE_BRUSH) as _,
+        hbrBackground: null_mut(),
         ..Default::default()
     };
     RegisterClassW(&wc);
     let monitor = overlay::work(&RECT::default());
     let dpi = GetDpiForSystem() as i32;
-    let width = (776 * dpi / 96).min(monitor.right - monitor.left);
-    let height = (738 * dpi / 96).min(monitor.bottom - monitor.top - 16);
+    let width = (860 * dpi / 96).min(monitor.right - monitor.left);
+    let height = (748 * dpi / 96).min(monitor.bottom - monitor.top - 16);
     let (ex, style) = if overlay {
         (
             WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
@@ -352,12 +531,9 @@ unsafe fn window(overlay: bool) -> HWND {
     );
     if !overlay && !h.is_null() {
         window_icons(h, GetDpiForWindow(h).max(96));
-        let color = 0x00fcfbfau32;
-        DwmSetWindowAttribute(
+        apply_window_theme(
             h,
-            DWMWA_CAPTION_COLOR as _,
-            (&color as *const u32).cast(),
-            4,
+            Some(theme_name(BOOT_THEME.load(std::sync::atomic::Ordering::Relaxed))),
         );
     }
     h
@@ -483,7 +659,8 @@ impl App {
             .as_u64()
             .unwrap_or(1)
             .clamp(1, examples().len() as u64) as usize;
-        let only = self.cfg["translationOnly"] == true && self.cfg["service"] != "off";
+        let only_b = self.cfg["translationOnly"] == true && self.cfg["service"] != "off";
+        let only_a = self.cfg["sourceOnly"] == true && !only_b;
         let latency = self.cfg["showLatency"] != false;
         if self.book.offset == 0 {
             self.overlay.review_width = None;
@@ -492,12 +669,12 @@ impl App {
         let mut rows = if demo {
             vec![]
         } else {
-            self.book.visible(count, latency, only)
+            self.book.visible_mode(count, latency, only_b, only_a)
         };
-        if !demo && self.book.offset == 0 && !only {
+        if !demo && self.book.offset == 0 && !only_b {
             for msg in &self.pending_lines {
-                let mut line = journal::display(msg, latency, false);
-                if self.active["service"] != "off" {
+                let mut line = journal::display_mode(msg, latency, false, only_a);
+                if !only_a && self.active["service"] != "off" {
                     line[1] = "\u{200b}".into();
                 }
                 rows.push(line);
@@ -508,7 +685,7 @@ impl App {
             self.overlay.lines = line;
             self.overlay.history = rows;
         } else if let Some(msg) = self.latest.as_ref().filter(|_| !demo) {
-            self.overlay.lines = journal::display(msg, latency, only);
+            self.overlay.lines = journal::display_mode(msg, latency, only_b, only_a);
         } else if self.job.is_some() && self.tab != "style" {
             self.overlay.lines = Default::default();
         } else {
@@ -539,13 +716,13 @@ impl App {
                 .collect();
             self.overlay.lines = pair(&samples[last]);
         }
-        if (demo || self.latest.is_none()) && self.cfg["service"] == "off" {
+        if (demo || self.latest.is_none()) && (self.cfg["service"] == "off" || only_a) {
             self.overlay.lines[1].clear();
             for row in &mut self.overlay.history {
                 row[1].clear();
             }
         }
-        if (demo || self.latest.is_none()) && only {
+        if (demo || self.latest.is_none()) && only_b {
             self.overlay.lines[0].clear();
             for row in &mut self.overlay.history {
                 row[0].clear();
@@ -617,9 +794,11 @@ impl App {
             }
         } else if IsWindowVisible(self.h) != 0 {
             self.minimized = false;
-            self.ui = Some(panel(self.h, self.bus.clone()).map_err(|e| {
-                format!("无法打开控制面板，请检查 Microsoft Edge WebView2 运行时。\n{e}")
-            })?);
+            self.ui = Some(
+                panel(self.h, self.bus.clone(), self.cfg["uiTheme"].as_str()).map_err(|e| {
+                    format!("无法打开控制面板，请检查 Microsoft Edge WebView2 运行时。\n{e}")
+                })?,
+            );
         }
         Ok(())
     }
@@ -675,6 +854,7 @@ impl App {
                             self.wake_overlay();
                         }
                         self.overlay.animate = fresh;
+                        self.overlay.roll = fresh;
                         self.draw();
                     }
                     self.post(msg);
@@ -692,7 +872,11 @@ impl App {
                     if self.book.offset == 0 {
                         self.wake_overlay();
                         self.overlay.animate = fresh;
-                        self.overlay.complete = !fresh && self.pending_lines.is_empty();
+                        self.overlay.roll = fresh;
+                        let source_only =
+                            self.cfg["sourceOnly"] == true && self.cfg["translationOnly"] != true;
+                        self.overlay.complete =
+                            !fresh && !source_only && self.pending_lines.is_empty();
                         self.draw();
                     }
                     if let Some(warning) = msg["warn"].as_str().filter(|w| !w.is_empty()) {
@@ -757,7 +941,8 @@ impl App {
                 panel_opacity(self.h, next["panelFade"].as_i64().unwrap_or(0));
             }
             if self.tab == "style" && kind == "config" && self.cfg["motion"] != next["motion"] {
-                self.overlay.animate = true;
+                self.overlay.clear_leading();
+                self.overlay.roll = false;
             }
             let changed = [
                 "opacity",
@@ -782,6 +967,7 @@ impl App {
                 "motion",
                 "showLatency",
                 "translationOnly",
+                "sourceOnly",
                 "alignA",
                 "alignB",
                 "autoWidth",
@@ -794,6 +980,10 @@ impl App {
             if next["uiLanguage"] != self.cfg["uiLanguage"] {
                 self.tray
                     .language(next["uiLanguage"].as_str(), self.job.is_some());
+            }
+            if next["uiTheme"] != self.cfg["uiTheme"] {
+                apply_window_theme(self.h, next["uiTheme"].as_str());
+                self.tray.theme(next["uiTheme"].as_str());
             }
             let font_changed =
                 next["fontA"] != self.cfg["fontA"] || next["fontB"] != self.cfg["fontB"];
@@ -823,9 +1013,27 @@ impl App {
                 self.post(journal::paths(&self.cfg));
                 self.post(session::info(&self.cfg));
                 self.post(json!({"kind":"logs","lines":journal::tail()}));
+                self.post(json!({"kind":"bootDone"}));
                 self.log("DEBUG", "控制面板已就绪");
                 if self.tab == "records" {
                     self.catalog()
+                }
+            }
+            "previewMotion" => {
+                if self.tab == "style" && (!self.overlay.visible || self.overlay.idle_hidden) {
+                    if !self.overlay.visible {
+                        self.overlay.temporary = true;
+                    }
+                    self.overlay.clear_leading();
+                    self.overlay.roll = false;
+                    self.overlay.animate = true;
+                    self.show(true);
+                } else if self.overlay.visible {
+                    self.wake_overlay();
+                    self.overlay.clear_leading();
+                    self.overlay.roll = false;
+                    self.overlay.animate = true;
+                    self.draw();
                 }
             }
             "tab" => {
@@ -1035,6 +1243,9 @@ impl App {
                 if !self.overlay.visible {
                     self.overlay.temporary = true;
                 }
+                self.overlay.clear_leading();
+                self.overlay.roll = false;
+                self.overlay.animate = true;
                 self.show(true)
             }
             "toggle" => {
@@ -1149,6 +1360,12 @@ unsafe fn run() -> Result<(), String> {
         restore(prev);
         return Ok(());
     }
+    let mut cfg = worker::load();
+    settings::migrate(&mut cfg);
+    BOOT_THEME.store(
+        theme_index(cfg["uiTheme"].as_str()),
+        std::sync::atomic::Ordering::Relaxed,
+    );
     let h = window(false);
     let sub = window(true);
     if h.is_null() || sub.is_null() {
@@ -1156,8 +1373,6 @@ unsafe fn run() -> Result<(), String> {
     }
     let (tx, rx) = mpsc::channel();
     let bus = Bus { hwnd: h as _, tx };
-    let mut cfg = worker::load();
-    settings::migrate(&mut cfg);
     let mut overlay = Overlay::new(sub, h);
     overlay.pos = serde_json::from_value(cfg["position"].clone()).ok();
     overlay.anchor_size = serde_json::from_value(cfg["anchorSize"].clone()).ok();
@@ -1187,10 +1402,13 @@ unsafe fn run() -> Result<(), String> {
         status: json!({"kind":"state","text":"就绪","error":false,"running":false}),
     };
     app.tray.language(app.cfg["uiLanguage"].as_str(), false);
+    app.tray.theme(app.cfg["uiTheme"].as_str());
+    apply_window_theme(h, app.cfg["uiTheme"].as_str());
     SetTimer(h, EXPIRY, 60000, None);
     SetTimer(h, GUARD, 25000, None);
     panel_opacity(h, app.cfg["panelFade"].as_i64().unwrap_or(0));
     ShowWindow(h, SW_SHOW);
+    UpdateWindow(h);
     PostMessageW(h, WAKE, VIEW, 0);
     let mut msg = MSG::default();
     while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {
@@ -1404,5 +1622,28 @@ fn main() {
                 MessageBoxW(null_mut(), wide(&e).as_ptr(), w!("译浮if"), MB_ICONERROR);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::official_page;
+
+    #[test]
+    fn official_help_pages_stay_allowlisted_https() {
+        for key in [
+            "driver",
+            "cublas",
+            "cuda",
+            "vc",
+            "cookiesChrome",
+            "cookiesFirefox",
+            "cookiesGithub",
+        ] {
+            let url = official_page(key).expect("expected allowlisted URL");
+            assert!(url.starts_with("https://"), "non-HTTPS URL for {key}");
+        }
+        assert!(official_page("javascript:alert(1)").is_none());
+        assert!(official_page("").is_none());
     }
 }

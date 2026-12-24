@@ -28,6 +28,10 @@ const html=read('index.html').replace('<!--ICON-->',read('icon.svg')).replace('/
  await click('#termsPanel [data-route=ja-en]');
  assert.deepEqual(await active(),['ja','en','星=star',true]);
  await click('[data-section=general]');
+ for(const theme of ['forest','amber','dark','sky']){
+  await click('[data-choice=uiTheme] [data-val='+theme+']');
+  assert.deepEqual(await p.evaluate(()=>[cfg.uiTheme,document.documentElement.dataset.theme]),[theme,theme]);
+ }
  await click('[data-choice=uiLanguage] [data-val=en]');
  assert.deepEqual(await active(),['ja','en','星=star',true]);
  await p.keyboard.press('Control+k');
@@ -61,12 +65,16 @@ const html=read('index.html').replace('<!--ICON-->',read('icon.svg')).replace('/
  await click('#getTranslation');
  assert.deepEqual(await p.evaluate(()=>[contextToken.task,contextToken.pair,cfg.mode]),['prepareTranslation','ja-en','small']);
  await p.evaluate(()=>window.receive({kind:'modelStatus',task:'prepareTranslation',busy:false,text:'翻译模型就绪 · ja-en'}));
- await click('[data-pair=ja-zh] [data-op=remove]');
+ assert.equal(await p.locator('#speechFilesDetails').evaluate(el=>el.open),false);
+ assert.equal(await p.locator('#pairLibraryDetails').evaluate(el=>el.open),false);
+ await p.evaluate(()=>{section('services');$('#pairLibraryDetails').open=true});
+ await p.locator('#pairManageSelect').selectOption('ja-zh');
+ await click('#pairManageActions [data-op=remove]');
  assert.equal(await p.evaluate(()=>contextToken.task),'removeTranslation');
  await p.evaluate(()=>window.receive({kind:'modelStatus',task:'removeTranslation',busy:false,text:'已取消'}));
  await p.evaluate(()=>{section('services');chooseRoute('ja','zh');cfg.terms='キップ=车票';refresh()});
  assert.deepEqual(await active(),['ja','zh','キップ=车票',true]);
- await click('[data-direct=m2m]');
+ await p.locator('#directSelect').selectOption('m2m');
  assert.equal(await p.evaluate(()=>neededModel()),'m2m');
  await click('[data-bool=textCpu]');
  assert.equal(await p.evaluate(()=>cfg.textCpu),true);
@@ -76,19 +84,19 @@ const html=read('index.html').replace('<!--ICON-->',read('icon.svg')).replace('/
  await p.evaluate(()=>window.receive({kind:'modelStatus',task:'prepareTranslation',busy:false,text:'已取消'}));
  await p.evaluate(()=>{section('services');chooseRoute('zh','ja')});
  assert.equal(await p.evaluate(()=>neededModel()),'zh-ja');
- await click('[data-direct=nllb]');
+ await p.locator('#directSelect').selectOption('nllb');
  assert.equal(await p.evaluate(()=>neededModel()),'nllb');
  assert.match(await p.locator('#directDetail').textContent(),/Noncommercial|非商用|非商业/);
  await p.evaluate(()=>chooseRoute('ja','zh'));
  assert.deepEqual(await p.evaluate(()=>[neededModel(),cfg.zhJaModel,cfg.terms]),['m2m','nllb','キップ=车票']);
- await click('[data-direct=opus]');
+ await p.locator('#directSelect').selectOption('opus');
  assert.equal(await p.evaluate(()=>neededModel()),'ja-zh');
  let count=0;
  for(const locale of ['en','ja','zh']){
    await p.evaluate(l=>{chooseTab('engine');section('general');cfg.uiLanguage=l;refresh();state({running:false,text:'就绪'})},locale);
    for(const width of [320,375,480,520,650,760,900,1240]){
     await p.setViewportSize({width,height:width<500?585:768});
-    for(const page of ['main','general','audio','slicing','models','performance','library','push','updates','services','shared','dictionary','network','accounts','storage','style','records','logs','advanced']){
+    for(const page of ['main','general','streams','audio','models','performance','push','updates','services','shared','dictionary','network','storage','style','records','logs','advanced']){
       const result=await p.evaluate(page=>{
         toggleLog(false);
         cfg.service=page==='advanced'?'custom':'local';cfg.asr='local';
@@ -147,6 +155,7 @@ const html=read('index.html').replace('<!--ICON-->',read('icon.svg')).replace('/
   assert.deepEqual(await p.evaluate(()=>[tab,sectionName]),['engine','services']);
  }
  await p.evaluate(()=>{
+  busy=false;streamState=null;$('#modelFeedback').hidden=true;
   window.actions=[];
   window.ipc={postMessage(s){actions.push(JSON.parse(s))}};
   Object.assign(cfg,{source:'system',mode:'small',asr:'local',service:'local',from:'ja',to:'zh',jaZhModel:'opus',accelerator:'cuda',uiLanguage:'zh'});
@@ -164,6 +173,17 @@ const html=read('index.html').replace('<!--ICON-->',read('icon.svg')).replace('/
  await click('#setupDetails');
  assert.ok(await p.locator('#healthRows').isVisible());
  assert.doesNotMatch(await p.locator('#hardwareDetail').innerText(),/undefined|NaN/);
+ // Missing speech model notice must route "检查详情" to Speech Recognition (#models), NOT Performance.
+ await p.evaluate(()=>{
+  inventory.small={ready:false,size:480000000,bytes:0};
+  chooseTab('main');cfg.asr='local';cfg.mode='small';refresh();
+ });
+ assert.match(await p.locator('#setupTitle').innerText(),/识别模型未安装/);
+ await click('#setupDetails');
+ assert.equal(await p.evaluate(()=>sectionName),'models');
+ assert.ok(await p.locator('#speechFilesDetails').evaluate(el=>el.open));
+ await p.evaluate(()=>{inventory.small={ready:true,size:480000000,bytes:480000000};chooseTab('main');refresh()});
+ await click('#setupDetails');
  await fault({lite:true});
  assert.ok(await p.locator('#cudaSource').isVisible());
  await p.screenshot({path:out+'/setup-details.png'});
@@ -238,12 +258,12 @@ const html=read('index.html').replace('<!--ICON-->',read('icon.svg')).replace('/
  });
  await p.setViewportSize({width:900,height:890});
  assert.equal(await p.locator('[data-key=from] option').count(),101);
- await click('[data-section=slicing]');
+ await click('[data-section=audio]');
  await p.locator('[data-key=targetAudio]').fill('35');
  assert.ok(await p.locator('#sliceIssue').isVisible());
  await click('#resetSlice');
  assert.equal(await p.evaluate(()=>cfg.targetAudio),5);
- await click('[data-section=audio]');
+ await p.evaluate(()=>{$('#streamOptions').open=true});
  await click('#loadFormats');
  assert.equal(await p.evaluate(()=>actions.at(-1).task),'formats');
  await p.evaluate(()=>window.receive({kind:'modelStatus',task:'formats',token:contextToken.token,formats:{'140':'140 · AAC'},busy:false,text:'就绪'}));
@@ -252,14 +272,21 @@ const html=read('index.html').replace('<!--ICON-->',read('icon.svg')).replace('/
  await click('[data-section=streams]');
  assert.equal(await p.evaluate(()=>actions.at(-1).task),'streamInfo');
  await p.evaluate(()=>window.receive({kind:'modelStatus',task:'streamInfo',streamTools:{current:'2026.1.1'},busy:false}));
+ assert.ok(await p.isDisabled('[data-stream=streamUpdate]'));
  await click('[data-stream=streamCheck]');
  assert.equal(await p.evaluate(()=>actions.at(-1).task),'streamCheck');
+ await p.evaluate(()=>window.receive({kind:'modelStatus',task:'streamCheck',streamTools:{current:'2026.1.1',latest:'2026.1.1',available:false},busy:false}));
+ assert.ok(await p.isDisabled('[data-stream=streamUpdate]'));
+ assert.equal((await p.innerText('[data-stream=streamUpdate]')).trim(),'已是最新');
+ await click('[data-stream=streamCheck]');
  await p.evaluate(()=>window.receive({kind:'modelStatus',task:'streamCheck',streamTools:{current:'2026.1.1',latest:'2026.2.1',available:true},busy:false}));
+ assert.ok(await p.isEnabled('[data-stream=streamUpdate]'));
  await click('[data-stream=streamUpdate]');
  assert.equal(await p.evaluate(()=>actions.at(-1).task),'streamUpdate');
  await p.evaluate(()=>window.receive({kind:'modelStatus',task:'streamUpdate',busy:true,received:1,total:2,text:'下载 yt-dlp'}));
  assert.equal(await p.locator('#modelFeedback progress').evaluate(p=>p.value),50);
- await p.evaluate(()=>window.receive({kind:'modelStatus',task:'streamUpdate',streamTools:{current:'2026.2.1',external:true},busy:false}));
+ await p.evaluate(()=>window.receive({kind:'modelStatus',task:'streamUpdate',streamTools:{current:'2026.2.1',latest:'2026.2.1',available:false,external:true},busy:false}));
+ assert.ok(await p.isDisabled('[data-stream=streamUpdate]'));
  await click('[data-stream=streamInstall]');
  assert.equal(await p.evaluate(()=>actions.at(-1).task),'streamInstall');
  await p.evaluate(()=>window.receive({kind:'modelStatus',task:'streamInstall',streamTools:{current:'2026.2.1',external:true,deno:'2.9.9',ejs:'0.9.0',size:104000000},busy:false}));
@@ -272,7 +299,8 @@ const html=read('index.html').replace('<!--ICON-->',read('icon.svg')).replace('/
  await click('[data-bool=streamReconnect]');
  assert.equal(await p.evaluate(()=>cfg.streamReconnect),false);
  await click('[data-bool=streamReconnect]');
- await p.evaluate(()=>{section('models');document.querySelector('[data-choice=asr] [data-val=simul]').click()});
+ await p.evaluate(()=>{section('models');refresh()});
+ await p.locator('select[data-key=asr]').selectOption('simul');
  assert.ok(await p.locator('#extension').isVisible());
  await click('#installAsr');
  assert.equal(await p.evaluate(()=>actions.at(-1).task),'asrInstall');
@@ -282,15 +310,39 @@ const html=read('index.html').replace('<!--ICON-->',read('icon.svg')).replace('/
  assert.ok(await p.locator('#telegramFields').isVisible());
  await click('[data-bool=sendTelegram]');
  await p.evaluate(()=>{cfg.geminiKey=null;cfg.geminiEndpoint='';cfg.service='gemini';section('services');refresh()});
- await p.locator('[data-key=geminiEndpoint]').fill('https://example.org/v1beta');
- assert.equal(await p.evaluate(()=>cfg.geminiKey),'');
+ assert.equal(await p.locator('#gemini .endpointHeader').count(),0);
+ assert.equal(await p.locator('[data-key=geminiEndpoint]').count(),0);
+ await p.evaluate(()=>{cfg.customKey=null;cfg.endpoint='http://127.0.0.1:11434/v1';cfg.service='custom';refresh()});
+ await p.locator('[data-key=endpoint]').fill('https://example.org/v1');
+ assert.equal(await p.evaluate(()=>cfg.customKey),'');
+ assert.equal((await p.locator('[data-section=streams]').innerText()).trim(),'YouTube 与登录');
  await p.evaluate(()=>{notice(tr('就绪'),false);$('#readiness').open=false;
     if(!inventory.base)inventory.base={ready:false,size:145000000}});
  await p.evaluate(()=>{cfg.service='gpt';refresh();$('#advancedTranslation').open=true;$('#precisionSettings').open=true});
  const fine=p.locator('[data-exact=temperature]');
  await fine.fill('0.42');await fine.blur();
  assert.equal(await p.evaluate(()=>cfg.temperature),.42);
- assert.equal(await p.locator('[data-key=temperature]').inputValue(),'0.42');
+ assert.equal((await p.locator('#temperatureValue').innerText()).trim(),'0.42');
+ // Dragging range sliders updates cfg, live readout, and exact input immediately.
+ await p.locator('input[type=range][data-key=temperature]').fill('-0.05');
+ assert.equal(await p.evaluate(()=>cfg.temperature),-1);
+ assert.equal((await p.locator('#temperatureValue').innerText()).trim(),'模型默认');
+ await p.locator('input[type=range][data-key=topP]').fill('0.85');
+ assert.equal(await p.evaluate(()=>cfg.topP),0.85);
+ assert.equal((await p.locator('#topPValue').innerText()).trim(),'0.85');
+ await p.locator('input[type=range][data-key=topP]').fill('0');
+ assert.equal(await p.evaluate(()=>cfg.topP),-1);
+ assert.equal((await p.locator('#topPValue').innerText()).trim(),'模型默认');
+ await p.locator('input[type=range][data-key=timeout]').fill('45');
+ assert.equal(await p.evaluate(()=>cfg.timeout),45);
+ await p.locator('input[type=range][data-key=historySize]').fill('6');
+ assert.equal(await p.evaluate(()=>cfg.historySize),6);
+ await p.evaluate(()=>{cfg.service='gemini';refresh()});
+ await p.locator('input[type=range][data-key=topK]').fill('40');
+ assert.equal(await p.evaluate(()=>cfg.topK),40);
+ await p.locator('input[type=range][data-key=topK]').fill('0');
+ assert.equal(await p.evaluate(()=>cfg.topK),-1);
+ await p.evaluate(()=>{cfg.service='gpt';refresh()});
  await p.evaluate(()=>{cfg.debugMode=true;window.receive({kind:'debugPrompt',text:'local only test'});window.receive({kind:'logs',lines:[]});$('#precisionSettings').open=false});
  assert.ok(await p.evaluate(()=>logs.some(line=>line.includes('local only test'))));
  await p.evaluate(()=>{for(let i=0;i<40;i++)window.receive({kind:'debugPrompt',text:'fixture #'+i})});
@@ -300,7 +352,7 @@ const html=read('index.html').replace('<!--ICON-->',read('icon.svg')).replace('/
  for(const language of ['zh','en','ja']){
   for(const width of [320,390,560,720,940]){
    await p.setViewportSize({width,height:870});
-   for(const page of ['audio','streams','slicing','simul','hf','services','network','accounts','storage','push','performance','library']){
+   for(const page of ['audio','streams','simul','hf','services','network','storage','push','performance']){
     const bad=await p.evaluate(([language,page])=>{
       Object.assign(cfg,{uiLanguage:language,service:'custom',pace:'manual',source:'url',asr:['hf','simul'].includes(page)?page:'local',
        liveTxt:true,saveTranslatedSrt:true,sendTelegram:true,sendDiscord:true,sendCq:true,proxyMode:'manual'});
@@ -400,6 +452,16 @@ const html=read('index.html').replace('<!--ICON-->',read('icon.svg')).replace('/
   await p.evaluate(()=>{chooseTab('main');window.receive({kind:'updateTrial'})});
   assert.ok(await p.isVisible('#updateDialog #installed'));
   assert.ok(await p.isDisabled('#closeUpdates'));
+  const dialogHelpMetrics=await p.evaluate(()=>all('#updateDialog .helpBtn').map(el=>{const r=el.getBoundingClientRect();return {w:Math.round(r.width*10)/10,h:Math.round(r.height*10)/10}}));
+  assert.equal(dialogHelpMetrics.length,2);
+  for(const m of dialogHelpMetrics){
+   assert.ok(Math.abs(m.w-26)<=0.5&&Math.abs(m.h-26)<=0.5,'updateDialog helpBtn distorted: '+JSON.stringify(m));
+  }
+  await p.click('#updateDialog .versionPanel .helpBtn');
+  assert.ok(await p.isVisible('#helpPopover'));
+  await p.keyboard.press('Escape');
+  assert.ok(await p.isHidden('#helpPopover'));
+  assert.ok(await p.isVisible('#updateDialog'));
   await p.evaluate(()=>window.receive({kind:'updateOutcome'}));
   await p.click('#closeUpdates');
   await p.waitForSelector('#updates #installed',{state:'attached'});
@@ -448,9 +510,10 @@ const html=read('index.html').replace('<!--ICON-->',read('icon.svg')).replace('/
  assert.ok(await p.isHidden('#proxyPending'));
  await p.evaluate(()=>{active=null;state({running:false,text:'就绪'});chooseTab('main');cfg.source='url';refresh()});
  await click('#member');
- assert.equal(await p.evaluate(()=>sectionName),'accounts');
+ assert.equal(await p.evaluate(()=>sectionName),'streams');
+ assert.ok(await p.isVisible('#sessionGroup'));
 
- // Library actions work independently from the selected ASR provider.
+ // Collapsible dropdown model management works inside Speech Recognition & Translation.
  const catalog=JSON.parse(fs.readFileSync('engine/models.json','utf8'));
  const speech=Object.fromEntries(Object.entries(catalog).map(([id,spec])=>{
   const size=Object.values(spec.files).reduce((a,b)=>a+b[0],0);
@@ -461,13 +524,14 @@ const html=read('index.html').replace('<!--ICON-->',read('icon.svg')).replace('/
   Object.assign(cfg,{uiLanguage:'zh',asr:'api',mode:'tiny'});chooseTab('main');refresh();
  },speech);
  await click('#libraryShortcut');
- assert.equal(await p.locator('[data-speech]').count(),3);
- assert.ok(await p.isVisible('#toggleSpeechList'));
- await click('#toggleSpeechList');
- assert.equal(await p.locator('[data-speech]').count(),11);
- assert.equal(await p.locator('[data-speech] [data-op=download]').count(),10);
- assert.ok(await p.isVisible('[data-speech=medium] [data-op=remove]'));
- assert.equal(await p.locator('[data-speech=tiny] button').count(),0);
+ assert.equal(await p.evaluate(()=>sectionName),'models');
+ assert.equal(await p.locator('#speechFilesDetails').evaluate(el=>el.open),true);
+ assert.equal(await p.locator('#speechManageSelect option').count(),11);
+ // When ASR is API and Tiny is selected in dropdown, 1-click "Use" switches back to local.
+ await p.locator('#speechManageSelect').selectOption('tiny');
+ assert.equal(await p.locator('#speechManageActions [data-op=use]').count(),1);
+ await p.locator('#speechManageSelect').selectOption('medium');
+ assert.ok(await p.isVisible('#speechManageActions [data-op=remove]'));
  await click('#speechGuideBtn');
  assert.ok(await p.isVisible('#modelGuideDialog'));
  assert.equal(await p.locator('#guideList .guideCard').count(),11);
@@ -475,11 +539,13 @@ const html=read('index.html').replace('<!--ICON-->',read('icon.svg')).replace('/
  assert.equal(await p.locator('#guideList .guideCard').count(),3);
  await click('#closeModelGuide');
  assert.ok(!await p.isVisible('#modelGuideDialog'));
- await click('[data-speech=small] [data-op=download]');
+ await p.locator('#speechManageSelect').selectOption('small');
+ assert.ok(await p.isVisible('#speechManageActions [data-op=download]'));
+ await click('#speechManageActions [data-op=download]');
  const req=await p.evaluate(()=>actions.at(-1));
  assert.deepEqual(req,{kind:'modelTask',task:'downloadModel',token:req.token,mode:'small'});
  assert.ok(await p.isVisible('#modelFeedback progress:not([value])'));
- assert.ok(await p.isDisabled('[data-speech=medium] [data-op=download]'));
+ assert.ok(await p.isDisabled('#speechManageActions [data-op=download]'));
  const transfer=()=>p.evaluate(()=>window.receive({kind:'modelStatus',busy:true,target:'small',task:'downloadModel',received:220000000,total:500000000,text:'下载 small · 44%'}));
  await transfer();
  assert.equal(await p.locator('#modelFeedback progress').getAttribute('value'),'44');
@@ -493,22 +559,22 @@ const html=read('index.html').replace('<!--ICON-->',read('icon.svg')).replace('/
  assert.equal(await p.evaluate(()=>actions.at(-1).kind),'modelCancel');
  await p.evaluate(()=>window.receive({kind:'modelStatus',busy:false,target:'small',task:'downloadModel',cancelled:true,text:'操作已取消'}));
  assert.ok(await p.isHidden('#modelFeedback progress'));
- assert.ok(await p.isEnabled('[data-speech=small] [data-op=download]'));
- await click('[data-speech=small] [data-op=download]');
+ assert.ok(await p.isEnabled('#speechManageActions [data-op=download]'));
+ await click('#speechManageActions [data-op=download]');
  await p.evaluate(()=>window.receive({kind:'modelStatus',busy:false,error:true,target:'small',task:'downloadModel',text:'文件校验失败，请重试下载'}));
  assert.ok(await p.isVisible('#modelFeedback.failed'));
  assert.ok(await p.isVisible('#closeFeedback'));
  await click('#closeFeedback');
  assert.ok(await p.isHidden('#modelFeedback'));
- await click('[data-speech=small] [data-op=download]');
+ await click('#speechManageActions [data-op=download]');
  await transfer();
  for(const language of ['zh','ja','en']){
   await p.evaluate(lang=>{cfg.uiLanguage=lang;refresh()},language);
   for(const width of [320,375,510,650,760,810,1100]){
    await p.setViewportSize({width,height:width<600?540:700});
-   for(const view of ['packLibrary','modelLocation','modelFiles']){
-    await p.evaluate(name=>libraryView(name),view);
-    const overflow=await p.evaluate(()=>all('main,#modelFeedback,#modelFeedback button,#library,#library button,.pairRow,.pairActions,#libraryViews').filter(el=>el.offsetWidth&&el.scrollWidth>el.clientWidth+2).map(el=>el.id||el.innerText.slice(0,30)));
+   for(const view of ['services','storage','models']){
+    await p.evaluate(name=>{section(name);if(name==='models')$('#speechFilesDetails').open=true;if(name==='services')$('#pairLibraryDetails').open=true},view);
+    const overflow=await p.evaluate(()=>all('main,#modelFeedback,#modelFeedback button,#modelFiles,#packLibrary,#modelLocation,#localSources,#modelFiles button,#packLibrary button,.modelDropRow,.pairActions').filter(el=>el.offsetWidth&&el.scrollWidth>el.clientWidth+2).map(el=>el.id||el.innerText.slice(0,30)));
     if(overflow.length)errors.push({language,width,view,overflow});
     count++;
    }
@@ -519,9 +585,41 @@ const html=read('index.html').replace('<!--ICON-->',read('icon.svg')).replace('/
   window.receive({kind:'modelScan',items,cache:'Data / models',translations:translationModels});
   window.receive({kind:'modelStatus',task:'downloadModel',target:'small',busy:false,text:'识别模型已就绪'});
  },speech);
- assert.ok(await p.isVisible('[data-speech=small] [data-op=verify]'));
+ await p.locator('#speechManageSelect').selectOption('small');
+ assert.ok(await p.isVisible('#speechManageActions [data-op=verify]'));
+ assert.ok(await p.isVisible('#speechManageActions [data-op=use]'));
  assert.deepEqual(await p.evaluate(()=>[cfg.mode,cfg.asr]),['tiny','api']);
- await click('[data-library=packLibrary]');
+ // 1-click "Use" switches directly inside Speech Recognition without leaving the page.
+ await click('#speechManageActions [data-op=use]');
+ assert.deepEqual(await p.evaluate(()=>[sectionName,cfg.mode,cfg.asr]),['models','small','local']);
+ assert.equal(await p.locator('#speechManageActions [data-op=use]').count(),0);
+ // Multi-preset ASR parameters & keywords auto-switch cleanly by source language without conflict.
+ await p.evaluate(()=>{$('#asrDetails').open=true;chooseRoute('ja','zh')});
+ await p.locator('[data-key=keywords]').fill('ホロライブ, さくらみこ');
+ await p.locator('input[type=range][data-key=beam]').fill('3');
+ await click('#saveAsrPreset');
+ await p.locator('#asrPresetName').fill('日语直播');
+ await click('#confirmAsrPreset');
+ await p.evaluate(()=>chooseRoute('en','zh'));
+ assert.equal(await p.evaluate(()=>cfg.keywords),'');
+ await p.locator('[data-key=keywords]').fill('Kubernetes, TypeScript');
+ await click('#saveAsrPreset');
+ await p.locator('#asrPresetName').fill('英语技术');
+ await click('#confirmAsrPreset');
+ await p.evaluate(()=>chooseRoute('ja','zh'));
+ assert.deepEqual(await p.evaluate(()=>[cfg.activeAsrPreset,cfg.keywords,cfg.beam]),['日语直播','ホロライブ, さくらみこ',3]);
+ await p.evaluate(()=>chooseRoute('en','zh'));
+ assert.deepEqual(await p.evaluate(()=>[cfg.activeAsrPreset,cfg.keywords]),['英语技术','Kubernetes, TypeScript']);
+ // 1-click "Use" and dropdown download inside Translation Service without leaving the page.
+ await click('[data-section=services]');
+ await p.evaluate(()=>{cfg.service='gpt';$('#pairLibraryDetails').open=true;pairStamp='';translationLibrary()});
+ await p.locator('#pairManageSelect').selectOption('zh-ja');
+ await click('#pairManageActions [data-op=use]');
+ assert.deepEqual(await p.evaluate(()=>[sectionName,cfg.service,cfg.from,cfg.to,cfg.zhJaModel]),['services','local','zh','ja','opus']);
+ // Offline info banner appears when selecting offline translation, then auto-hides after 5s.
+ assert.ok(await p.isVisible('#offlineModel'));
+ await p.locator('#pairManageSelect').selectOption('nllb');
+ assert.ok(await p.isVisible('#pairManageActions [data-op=download]'));
  await p.keyboard.press('Control+k');
  await p.fill('#findSetting','small');
  await p.keyboard.press('Enter');
@@ -530,11 +628,26 @@ const html=read('index.html').replace('<!--ICON-->',read('icon.svg')).replace('/
  await p.fill('#findSetting','download folder');
  await p.keyboard.press('Enter');
  assert.ok(await p.isVisible('#modelLocation'));
+ // Real screenshots in Cookie export guide + click-to-zoom dialog + allowlisted store links.
+ await p.keyboard.press('Control+k');
+ await p.fill('#findSetting','cookies.txt');
+ await p.keyboard.press('Enter');
+ assert.equal(await p.evaluate(()=>sectionName),'streams');
+ assert.ok(await p.locator('#cookieGuide').evaluate(el=>el.open));
+ assert.equal(await p.locator('#cookieGuide img.cookieShot').count(),3);
+ await click('[data-zoom-shot=step3]');
+ assert.ok(await p.isVisible('#shotZoomDialog'));
+ await click('#closeShotZoom');
+ assert.ok(await p.isHidden('#shotZoomDialog'));
+ for(const key of ['cookiesChrome','cookiesFirefox','cookiesGithub']){
+  await click('[data-help='+key+']');
+  assert.deepEqual(await p.evaluate(()=>actions.at(-1)),{kind:'setupHelp',page:key});
+ }
 
  // Native folder operations must keep paths and user actions consistent.
  for(const lang of ['en','ja','zh']){
   await p.setViewportSize({width:438,height:690});
-  await p.evaluate(lang=>{cfg.uiLanguage=lang;refresh();section('library');libraryView('modelLocation')},lang);
+  await p.evaluate(lang=>{cfg.uiLanguage=lang;refresh();section('storage')},lang);
   await p.evaluate(()=>window.receive({kind:'migration',target:'modelCache',busy:true,percent:46,text:'正在迁移并校验文件'}));
   const status=p.locator('[data-move=modelCache]');
   assert.ok(await status.isVisible());
@@ -596,7 +709,7 @@ const html=read('index.html').replace('<!--ICON-->',read('icon.svg')).replace('/
  await edit.focus();await edit.press('ControlOrMeta+a');await p.keyboard.insertText(bigBook);
  await edit.blur();
  await p.evaluate(()=>{section('storage')});
- assert.equal(await p.innerText('#sectionTitle h2'),'导出与备份');
+ assert.equal(await p.innerText('#sectionTitle h2'),'存储与导出');
  await click('#exportShortcut');
  assert.ok(await p.isVisible('#records #exportLines'));
  // The font controls, editable sample and ten-pair setting are independent.
@@ -615,8 +728,9 @@ const html=read('index.html').replace('<!--ICON-->',read('icon.svg')).replace('/
  assert.equal(await p.evaluate(()=>cfg.fontB),'Test Family');
  await click('#types .type:first-child .chooseFont');
  assert.deepEqual(await p.evaluate(()=>actions.at(-1)),{kind:'pickFont',key:'fontA'});
- await p.selectOption('[data-key=pairs]','10');
- assert.equal(await p.locator('.captionPair').count(),10);
+ await p.locator('input[type=range][data-key=pairs]').fill('10');
+ await p.waitForFunction(()=>document.querySelectorAll('.captionPair').length===10);
+ assert.equal((await p.locator('#pairsValue').innerText()).trim(),'10 组');
  assert.equal(await p.evaluate(()=>cfg.pairs),10);
  await click('#reset');
  assert.deepEqual(await p.evaluate(()=>[cfg.pairs,cfg.boldA,cfg.boldB]),[1,false,true]);
@@ -649,14 +763,48 @@ const html=read('index.html').replace('<!--ICON-->',read('icon.svg')).replace('/
  await p.waitForFunction(()=>actions.at(-1).kind==='minimize');
  await p.setViewportSize({width:900,height:720});
  await p.evaluate(()=>{chooseTab('engine');section('models')});
+ // Verify popup has NO internal search input; typing happens inline inside the select box.
+ assert.equal(await p.locator('#choiceSearch input').count(),0);
+ assert.equal(await p.locator('select[data-key=asr] option[value=speech]').textContent(),'自定义接口');
+ assert.equal(await p.locator('select[data-key=service] option[value=custom]').textContent(),'自定义接口');
  await click('select[data-key=mode]');
- await p.locator('#choiceSearch input').fill('lrgv3');
+ assert.ok(await p.locator('#choiceInline').isVisible());
+ await p.locator('#choiceInline').fill('lrgv3');
  await p.keyboard.press('Enter');
  assert.equal(await p.evaluate(()=>cfg.mode),'large-v3');
  await click('select[data-key=mode]');
- await p.locator('#choiceSearch input').fill('my-ASR-model');
+ await p.locator('#choiceInline').fill('my-ASR-model');
  await p.keyboard.press('Enter');
  assert.deepEqual(await p.evaluate(()=>[cfg.asr,cfg.speechModel]),['speech','my-ASR-model']);
+ // Unmatched input in provider dropdowns automatically converts to Custom API.
+ await click('select[data-key=asr]');
+ await p.locator('#choiceInline').fill('whisper-custom-v9');
+ await p.keyboard.press('Enter');
+ assert.deepEqual(await p.evaluate(()=>[cfg.asr,cfg.speechModel]),['speech','whisper-custom-v9']);
+ await p.evaluate(()=>{section('services');cfg.service='local';refresh()});
+ await click('select[data-key=service]');
+ await p.locator('#choiceInline').fill('deepseek-chat');
+ await p.keyboard.press('Enter');
+ assert.deepEqual(await p.evaluate(()=>[cfg.service,cfg.customModel]),['custom','deepseek-chat']);
+ // Verify compact multi-per-row toggle chips inside Speech Recognition options.
+ await p.evaluate(()=>{section('models');$('#asrDetails').open=true;refresh()});
+ const asrRowCount=await p.evaluate(()=>{
+  const tops=new Set(all('#asrToggles .toggleBtn').map(b=>Math.round(b.getBoundingClientRect().top)));
+  return tops.size
+ });
+ assert.ok(asrRowCount<=3,'Expected compact multi-per-row ASR toggles, got '+asrRowCount+' rows');
+ // Verify real-time source-first preview with blank reserved translation slot, then fast fill.
+ await p.evaluate(()=>{
+  chooseTab('main');cfg.service='local';cfg.translationOnly=false;running=true;recent=[];latest=null;drafts.clear();
+  window.receive({kind:'partial',seq:99,a:'Live source text',draft:false,latencyMs:80});
+ });
+ assert.equal(await p.locator('#sample .lineA').last().textContent(),'Live source text');
+ assert.ok(await p.locator('#sample .lineB.pendingSlot').count()>=1);
+ await p.evaluate(()=>{
+  window.receive({kind:'caption',seq:99,a:'Live source text',b:'实时译文输出',latencyMs:175,start:0,end:1200});
+  running=false;
+ });
+ assert.equal(await p.locator('#sample .lineB').last().textContent(),'实时译文输出');
  // External assets stay read-only. A browser that's already playing needs no URL or import.
  await p.evaluate(items=>{
   Object.assign(cfg,modelDefaults,slicingDefaults,{asr:'local',service:'off',mode:'tiny',from:'en',to:'zh',source:'url',url:'',uiLanguage:'zh',reuseLocal:true,proxyMode:'system',pace:'normal'});
@@ -664,16 +812,19 @@ const html=read('index.html').replace('<!--ICON-->',read('icon.svg')).replace('/
   running=false;busy=false;probing=false;moving=false;benchmarking=false;
   machine.localAssets={speech:{small:'D:/local/small'},translation:{'ja-zh':'D:/local/ja-zh'}};
   window.receive({kind:'modelScan',items,translations:{'ja-zh':{ready:false,size:999,download:999,bytes:0}},cache:'Data/models',searchDirs:['D:/'+'本地目录'.repeat(20)]});
-  chooseTab('engine');section('library');libraryView('modelFiles');refresh()
+  chooseTab('engine');section('storage');refresh()
  },speech);
  assert.ok(await p.isVisible('#localSources'));
  assert.equal(await p.evaluate(()=>inventory.small.ready&&translationModels['ja-zh'].ready),true);
- assert.equal(await p.locator('[data-speech=small] [data-op=remove]').count(),0);
  assert.equal(await p.locator('#sourcePaths button').count(),1);
  await click('#sourcePaths button');
  assert.equal(await p.evaluate(()=>actions.at(-1).target),'forgetSearch');
  await click('[data-folder=searchDirs]');
  assert.equal(await p.evaluate(()=>actions.at(-1).target),'searchDirs');
+ await p.evaluate(()=>{section('models');$('#speechFilesDetails').open=true});
+ await p.locator('#speechManageSelect').selectOption('small');
+ assert.equal(await p.locator('#speechManageActions [data-op=remove]').count(),0);
+ await p.evaluate(()=>section('storage'));
  await click('[data-bool=reuseLocal]');
  assert.equal(await p.evaluate(()=>inventory.small.ready),false);
  // Verify base URL auto-normalization, endpoint manager, ? help popover, and dismissible error toast.

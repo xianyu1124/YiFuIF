@@ -186,6 +186,40 @@ pub fn accept(prev: &Value, raw: &Value) -> Option<Value> {
         }
         let valid = match key {
             "uiLanguage" => matches!(v.as_str(), Some("zh" | "en" | "ja")),
+            "uiTheme" => matches!(v.as_str(), Some("sky" | "forest" | "amber" | "dark")),
+            "activeAsrPreset" => v
+                .as_str()
+                .is_some_and(|s| s.len() <= 48 && !s.chars().any(char::is_control)),
+            "asrPresets" => v.as_array().is_some_and(|items| {
+                items.len() <= 24
+                    && items.iter().all(|item| {
+                        item.is_object()
+                            && item["name"].as_str().is_some_and(|s| {
+                                !s.trim().is_empty()
+                                    && s.len() <= 48
+                                    && !s.chars().any(char::is_control)
+                            })
+                            && item["lang"].as_str().is_some_and(|s| {
+                                s.is_empty()
+                                    || s == "auto"
+                                    || ((2..=3).contains(&s.len())
+                                        && s.bytes().all(|b| b.is_ascii_lowercase()))
+                            })
+                            && item["threads"].as_u64().is_some_and(|n| n <= 16)
+                            && item["beam"].as_u64().is_some_and(|n| (1..=5).contains(&n))
+                            && item["keywords"].as_str().is_some_and(|s| {
+                                s.len() <= 1200 && !s.chars().any(char::is_control)
+                            })
+                            && item["asrContext"].is_boolean()
+                            && item["languageFilter"].is_boolean()
+                            && item["filterSymbols"].is_boolean()
+                            && item["filterEmoji"].is_boolean()
+                            && item["filterRepetition"].is_boolean()
+                            && item["filterChain"].as_str().is_some_and(|s| {
+                                s.len() <= 240 && !s.chars().any(char::is_control)
+                            })
+                    })
+            }),
             "endpointPresets" => v.as_array().is_some_and(|items| {
                 items.len() <= 24
                     && items.iter().all(|item| {
@@ -213,7 +247,8 @@ pub fn accept(prev: &Value, raw: &Value) -> Option<Value> {
             "terms" => v.as_str().is_some_and(|v| {
                 v.len() <= MAX_TERMS_BYTES && !v.chars().any(|c| c.is_control() && c != '\n')
             }),
-            "boldA" | "boldB" | "useTerms" | "translationOnly" | "gpuInt8" | "passThrough" => {
+            "boldA" | "boldB" | "useTerms" | "translationOnly" | "sourceOnly" | "gpuInt8"
+            | "passThrough" => {
                 v.is_boolean()
             }
             "mode" => v
@@ -291,6 +326,13 @@ pub fn accept(prev: &Value, raw: &Value) -> Option<Value> {
         }
         cfg[key] = v.clone();
     }
+    if cfg["sourceOnly"] == true && cfg["translationOnly"] == true {
+        if prev["sourceOnly"] != true {
+            cfg["translationOnly"] = json!(false);
+        } else {
+            cfg["sourceOnly"] = json!(false);
+        }
+    }
     // The selected book is already held in terms. Keep only other directions
     // in the archive so a large book is never saved twice.
     if let (Some(from), Some(to)) = (cfg["from"].as_str(), cfg["to"].as_str()) {
@@ -324,6 +366,16 @@ mod tests {
         assert!(books.get("fake").is_none());
         assert!(!public(&next).to_string().contains("cat=猫"));
         assert!(accept(&next, &json!({"uiLanguage":"xx"})).is_none());
+        for theme in ["sky", "forest", "amber", "dark"] {
+            assert_eq!(accept(&next, &json!({"uiTheme": theme})).unwrap()["uiTheme"], theme);
+        }
+        assert!(accept(&next, &json!({"uiTheme": "neon"})).is_none());
+        let src_only = accept(&next, &json!({"sourceOnly": true, "translationOnly": true})).unwrap();
+        assert_eq!(src_only["sourceOnly"], true);
+        assert_eq!(src_only["translationOnly"], false);
+        let tr_only = accept(&src_only, &json!({"translationOnly": true})).unwrap();
+        assert_eq!(tr_only["translationOnly"], true);
+        assert_eq!(tr_only["sourceOnly"], false);
         let cleared = accept(&next, &json!({"from":"ja","to":"en","terms":""})).unwrap();
         assert!(dictionaries(&cleared).get("ja-en").is_none());
     }
@@ -484,11 +536,37 @@ mod tests {
             &json!({
                 "endpointPresets": [
                     {"name": "DeepSeek", "url": "https://api.deepseek.com/v1", "kind": "custom"}
-                ]
+                ],
+                "activeAsrPreset": "日语直播",
+                "asrPresets": [{
+                    "name": "日语直播",
+                    "lang": "ja",
+                    "threads": 4,
+                    "beam": 3,
+                    "keywords": "ホロライブ",
+                    "asrContext": true,
+                    "languageFilter": true,
+                    "filterSymbols": false,
+                    "filterEmoji": true,
+                    "filterRepetition": true,
+                    "filterChain": ""
+                }]
             }),
         )
         .unwrap();
         assert_eq!(cfg["endpointPresets"].as_array().unwrap().len(), 1);
+        assert_eq!(cfg["asrPresets"].as_array().unwrap().len(), 1);
+        assert_eq!(cfg["activeAsrPreset"], "日语直播");
+        assert!(accept(
+            &json!({}),
+            &json!({"asrPresets": [{"name": "", "lang": "ja", "threads": 0, "beam": 1, "keywords": "", "asrContext": false, "languageFilter": true, "filterSymbols": false, "filterEmoji": false, "filterRepetition": false, "filterChain": ""}]})
+        )
+        .is_none());
+        assert!(accept(
+            &json!({}),
+            &json!({"asrPresets": [{"name": "Bad", "lang": "../x", "threads": 0, "beam": 1, "keywords": "", "asrContext": false, "languageFilter": true, "filterSymbols": false, "filterEmoji": false, "filterRepetition": false, "filterChain": ""}]})
+        )
+        .is_none());
         assert!(accept(
             &json!({}),
             &json!({"endpointPresets": [{"name": "", "url": "https://a.test", "kind": "custom"}]})

@@ -12,10 +12,11 @@ def parse(text):
             continue
         source,_,target=line.partition('=')
         source,target=source.strip(),target.strip()
+        key=source.lower()
         if (not source or not target or len(source)>80 or len(target)>120 or
-            not source.isprintable() or not target.isprintable() or source.lower() in pairs):
+            not source.isprintable() or not target.isprintable() or key in pairs):
             raise UserError(f'术语词典第 {i} 行无效或重复，请使用 原词=译词')
-        pairs[source.lower()]=target
+        pairs[key]=target
     return pairs
 
 
@@ -38,72 +39,209 @@ def word_char(c):
 class Glossary:
     def __init__(self,cfg):
         self.words=parse(cfg.get('terms','')) if cfg.get('useTerms',True) else {}
-        # Only test lengths found under the current initial. This avoids
-        # compiling one growing regex and scanning every term per subtitle.
-        lengths={}
-        for word in self.words:
-            lengths.setdefault(word[0],set()).add(len(word))
-        self.lengths={c:sorted(sizes,reverse=True) for c,sizes in lengths.items()}
+        # Path-compressed character trie (Radix trie) with precomputed
+        # self-containment offsets. Matching is O(len(text)) independent of
+        # glossary size, avoiding per-length slicing and repeated .lower() calls.
+        root={}
+        for key,target in self.words.items():
+            tlow=target.lower()
+            offsets=[]
+            if key in tlow:
+                pos=tlow.find(key)
+                while pos!=-1:
+                    offsets.append(pos)
+                    pos=tlow.find(key,pos+1)
+            entry=(target,tlow,tuple(offsets))
+            node=root
+            klen=len(key)
+            idx=0
+            while idx<klen:
+                ch=key[idx]
+                nxt=node.get(ch)
+                if nxt is None:
+                    node[ch]=(key[idx+1:],entry)
+                    break
+                if type(nxt) is tuple:
+                    old_suf,old_entry=nxt
+                    branch={}
+                    node[ch]=branch
+                    if not old_suf:
+                        branch[None]=old_entry
+                    else:
+                        branch[old_suf[0]]=(old_suf[1:],old_entry)
+                    node=branch
+                    idx+=1
+                    if idx==klen:
+                        node[None]=entry
+                        break
+                else:
+                    node=nxt
+                    idx+=1
+                    if idx==klen:
+                        node[None]=entry
+                        break
+        self._trie=root
 
-    def matches(self,text):
+    def _scan(self,text):
+        """Yield (start, end, low_start, entry, low) in longest-match-first order."""
+        trie=self._trie
+        if not trie or not text:
+            return
+        low=text.lower()
+        n=len(text)
+        if len(low)==n:
+            i=0
+            while i<n:
+                node=trie.get(low[i])
+                if node is None:
+                    i+=1
+                    continue
+                first=text[i]
+                if i and first.isascii() and first.isalnum() and word_char(text[i-1]):
+                    i+=1
+                    continue
+                best_end=-1
+                best_entry=None
+                j=i
+                while True:
+                    if type(node) is tuple:
+                        suf,entry=node
+                        end=j+1+len(suf)
+                        if end<=n and (not suf or low.startswith(suf,j+1)):
+                            last_ch=text[end-1]
+                            if not (end<n and last_ch.isascii() and last_ch.isalnum() and word_char(text[end])):
+                                best_end=end
+                                best_entry=entry
+                        break
+                    entry=node.get(None)
+                    if entry is not None:
+                        end=j+1
+                        last_ch=text[j]
+                        if not (end<n and last_ch.isascii() and last_ch.isalnum() and word_char(text[end])):
+                            best_end=end
+                            best_entry=entry
+                    j+=1
+                    if j>=n:
+                        break
+                    node=node.get(low[j])
+                    if node is None:
+                        break
+                if best_entry is not None:
+                    yield i,best_end,i,best_entry,low
+                    i=best_end
+                else:
+                    i+=1
+            return
+
+        # Rare Unicode fallback when str.lower() changes codepoint count (e.g. U+0130).
+        parts=[]
+        orig_start=[]
+        orig_end=[]
+        for idx,ch in enumerate(text):
+            lc=ch.lower()
+            parts.append(lc)
+            for _ in lc:
+                orig_start.append(idx)
+                orig_end.append(idx+1)
+        low=''.join(parts)
+        ln=len(low)
         i=0
-        while i<len(text):
-            first=text[i]
-            if i and first.isascii() and first.isalnum() and word_char(text[i-1]):
+        while i<ln:
+            node=trie.get(low[i])
+            if node is None:
                 i+=1
                 continue
-            for size in self.lengths.get(first.lower()[0],()):
-                end=i+size
-                if end>len(text):
-                    continue
-                last=text[end-1]
-                if end<len(text) and last.isascii() and last.isalnum() and word_char(text[end]):
-                    continue
-                literal=text[i:end]
-                value=self.words.get(literal.lower())
-                if value is not None:
-                    yield TermMatch(literal,i),value
-                    i=end
+            oi=orig_start[i]
+            if i and orig_start[i-1]==oi:
+                i+=1
+                continue
+            first=text[oi]
+            if oi and first.isascii() and first.isalnum() and word_char(text[oi-1]):
+                i+=1
+                continue
+            best_lend=-1
+            best_oend=-1
+            best_entry=None
+            j=i
+            while True:
+                if type(node) is tuple:
+                    suf,entry=node
+                    lend=j+1+len(suf)
+                    if lend<=ln and (not suf or low.startswith(suf,j+1)):
+                        if lend==ln or orig_start[lend]!=orig_start[lend-1]:
+                            oend=orig_end[lend-1]
+                            last_ch=text[oend-1]
+                            if not (oend<n and last_ch.isascii() and last_ch.isalnum() and word_char(text[oend])):
+                                best_lend=lend
+                                best_oend=oend
+                                best_entry=entry
                     break
+                entry=node.get(None)
+                if entry is not None:
+                    lend=j+1
+                    if lend==ln or orig_start[lend]!=orig_start[lend-1]:
+                        oend=orig_end[lend-1]
+                        last_ch=text[oend-1]
+                        if not (oend<n and last_ch.isascii() and last_ch.isalnum() and word_char(text[oend])):
+                            best_lend=lend
+                            best_oend=oend
+                            best_entry=entry
+                j+=1
+                if j>=ln:
+                    break
+                node=node.get(low[j])
+                if node is None:
+                    break
+            if best_entry is not None:
+                yield oi,best_oend,i,best_entry,low
+                i=best_lend
             else:
                 i+=1
 
+    def matches(self,text):
+        for start,end,_,entry,_ in self._scan(text):
+            yield TermMatch(text[start:end],start),entry[0]
+
     def instruction(self,text):
-        hits=dict((m[0],v) for m,v in self.matches(text))
+        if not self._trie or not text:
+            return ''
+        hits={text[start:end]:entry[0] for start,end,_,entry,_ in self._scan(text)}
         return '\nUse these exact translations for matching terms: '+json.dumps(hits,ensure_ascii=False) if hits else ''
 
     def replace_output(self,text):
         """Replace matching terms in translated output without double-expanding self-containing targets."""
-        if not self.words or not text:
+        if not self._trie or not text:
             return text
-        low=text.lower()
-        out=[]
+        out=None
         last=0
-        for m,value in self.matches(text):
-            vlow=value.lower()
-            ml=m.literal.lower()
-            already=False
-            if ml in vlow:
-                pos=vlow.find(ml)
-                while pos!=-1:
-                    start=m.start()-pos
-                    end=start+len(value)
-                    if start>=0 and end<=len(low) and low[start:end]==vlow:
+        ln=0
+        for start,end,lstart,entry,low in self._scan(text):
+            target,tlow,offsets=entry
+            if offsets:
+                if not ln:
+                    ln=len(low)
+                tlen=len(tlow)
+                already=False
+                for pos in offsets:
+                    s0=lstart-pos
+                    e0=s0+tlen
+                    if s0>=0 and e0<=ln and low[s0:e0]==tlow:
                         already=True
                         break
-                    pos=vlow.find(ml,pos+1)
-            if already:
-                continue
-            out.append(text[last:m.start()])
-            out.append(value)
-            last=m.end()
-        if not out:
+                if already:
+                    continue
+            if out is None:
+                out=[]
+            out.append(text[last:start])
+            out.append(target)
+            last=end
+        if out is None:
             return text
         out.append(text[last:])
         return ''.join(out)
 
     def apply(self,text,translate=None,target='zh'):
-        if not self.words:
+        if not self._trie:
             return translate(text) if translate else text
         hits=list(self.matches(text))
         # Context alignment uses a small placeholder alphabet. For dense

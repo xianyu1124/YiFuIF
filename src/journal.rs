@@ -476,13 +476,16 @@ impl Journal {
             }
         }
         if let Some(file) = &mut self.live_txt {
-            let only = cfg["translationOnly"] == true && cfg["service"] != "off";
+            let only_b = cfg["translationOnly"] == true && cfg["service"] != "off";
+            let only_a = cfg["sourceOnly"] == true && !only_b;
             let mut lines = Vec::new();
-            if !only {
+            if !only_b {
                 lines.push(row["a"].as_str().unwrap_or("").to_string());
             }
-            if let Some(dst) = row["b"].as_str().filter(|s| !s.is_empty()) {
-                lines.push(dst.to_string())
+            if !only_a {
+                if let Some(dst) = row["b"].as_str().filter(|s| !s.is_empty()) {
+                    lines.push(dst.to_string())
+                }
             }
             if !lines.is_empty() {
                 if cfg["outputTime"] != false {
@@ -519,16 +522,30 @@ impl Journal {
                 .min(self.recent.len().saturating_sub(1))
         }
     }
+    #[cfg(test)]
     pub fn visible(&self, count: usize, latency: bool, only: bool) -> Vec<[String; 3]> {
+        self.visible_mode(count, latency, only, false)
+    }
+    pub fn visible_mode(
+        &self,
+        count: usize,
+        latency: bool,
+        only_b: bool,
+        only_a: bool,
+    ) -> Vec<[String; 3]> {
         let end = self.recent.len().saturating_sub(self.offset);
         self.recent
             .range(end.saturating_sub(count)..end)
-            .map(|e| display(e, latency, only))
+            .map(|e| display_mode(e, latency, only_b, only_a))
             .collect()
     }
 }
 // Original, translation and latency are separate display columns. Never decorate the transcript.
+#[cfg(test)]
 pub fn display(row: &Value, show: bool, only: bool) -> [String; 3] {
+    display_mode(row, show, only, false)
+}
+pub fn display_mode(row: &Value, show: bool, only_b: bool, only_a: bool) -> [String; 3] {
     let a = row["a"].as_str().unwrap_or_default();
     let b = row["b"].as_str().unwrap_or_default();
     let latency = match row["latencyMs"].as_u64() {
@@ -536,13 +553,14 @@ pub fn display(row: &Value, show: bool, only: bool) -> [String; 3] {
         _ => String::new(),
     };
     [
-        if only { String::new() } else { a.to_owned() },
-        if only && b.is_empty() {
-            "译文暂不可用"
+        if only_b { String::new() } else { a.to_owned() },
+        if only_a {
+            String::new()
+        } else if only_b && b.is_empty() {
+            "译文暂不可用".to_owned()
         } else {
-            b
-        }
-        .to_owned(),
+            b.to_owned()
+        },
         latency,
     ]
 }
@@ -890,6 +908,15 @@ mod tests {
                 true
             ),
             ["", "翻译", "42 ms"]
+        );
+        assert_eq!(
+            display_mode(
+                &json!({"a":"original","b":"翻译","latencyMs":42}),
+                true,
+                false,
+                true
+            ),
+            ["original", "", "42 ms"]
         );
         assert_eq!(
             display(&json!({"a":"original","b":""}), false, true),

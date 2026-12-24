@@ -1,5 +1,5 @@
 //! Custom DPI-aware layered popup menu unified with YiFuIF's visual design.
-//! Uses 2x supersampled anti-aliased rendering with per-pixel alpha and zero OS shadow ghosting.
+//! Renders crisp anti-aliased rounded surfaces and native ClearType subpixel text with zero OS ghosting.
 use crate::{wide, WAKE};
 use std::{
     cell::RefCell,
@@ -15,7 +15,7 @@ use windows_sys::{
         Graphics::Gdi::*,
         System::LibraryLoader::GetModuleHandleW,
         UI::{
-            HiDpi::GetDpiForWindow,
+            HiDpi::{GetDpiForMonitor, GetDpiForWindow, MDT_EFFECTIVE_DPI},
             Input::KeyboardAndMouse::{
                 GetAsyncKeyState, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT, VK_DOWN, VK_END,
                 VK_ESCAPE, VK_HOME, VK_LBUTTON, VK_RBUTTON, VK_RETURN, VK_SPACE, VK_UP,
@@ -31,26 +31,121 @@ const WATCH_TIMER: usize = 92;
 const ANIM_MS: u32 = 100;
 const TRAY_DEBOUNCE_MS: u64 = 180;
 
-// Exact YiFuIF palette matching ui/style.css (:root)
-const CARD_BG: u32 = 0xffffff;
-const CARD_BORDER: u32 = 0xc2d8f2;
-const SHADOW_RGB: u32 = 0x123664;
-const INK: u32 = 0x192f50;
-const ICON_NORMAL: u32 = 0x3b679b;
-const TEAL: u32 = 0x2064bb;
-const HOVER_TEXT: u32 = 0x164c94;
-const HOVER_BG: u32 = 0xe6f1ff;
-const HOVER_BORDER: u32 = 0xc5dffb;
-const PRESS_BG: u32 = 0xd4e8ff;
-const PRESS_BORDER: u32 = 0x9ec5f4;
-const DANGER_TEXT: u32 = 0x4b5c72;
-const DANGER_ICON: u32 = 0x9e4b56;
-const DANGER_HOVER_BG: u32 = 0xfff0f2;
-const DANGER_HOVER_BORDER: u32 = 0xf2c5cc;
-const DANGER_PRESS_BG: u32 = 0xfde0e4;
-const DANGER_RED: u32 = 0xb92935;
-const DISABLED_TEXT: u32 = 0x9cb0c5;
-const SEPARATOR_COLOR: u32 = 0xe1ecf8;
+#[derive(Clone, Copy)]
+struct Palette {
+    card_bg: u32,
+    card_border: u32,
+    shadow_rgb: u32,
+    shadow_alpha: f32,
+    ink: u32,
+    icon_normal: u32,
+    teal: u32,
+    hover_text: u32,
+    hover_bg: u32,
+    hover_border: u32,
+    press_bg: u32,
+    press_border: u32,
+    danger_text: u32,
+    danger_icon: u32,
+    danger_hover_bg: u32,
+    danger_hover_border: u32,
+    danger_press_bg: u32,
+    danger_red: u32,
+    disabled_text: u32,
+    separator: u32,
+}
+
+// 0 = sky (晴空蓝), 1 = forest (晨雾翠), 2 = amber (暖阳橙), 3 = dark (暗夜墨)
+const PALETTES: [Palette; 4] = [
+    Palette {
+        card_bg: 0xffffff,
+        card_border: 0xb6cbe4,
+        shadow_rgb: 0x0f274a,
+        shadow_alpha: 48.0,
+        ink: 0x0f1f38,
+        icon_normal: 0x265492,
+        teal: 0x1a56db,
+        hover_text: 0x0f3d9e,
+        hover_bg: 0xdceafe,
+        hover_border: 0xa8c8f7,
+        press_bg: 0xc9dffd,
+        press_border: 0x86b3f3,
+        danger_text: 0x35475e,
+        danger_icon: 0xb02836,
+        danger_hover_bg: 0xfff0f2,
+        danger_hover_border: 0xefb8c0,
+        danger_press_bg: 0xfddce1,
+        danger_red: 0xc22736,
+        disabled_text: 0x768ca6,
+        separator: 0xd8e4f2,
+    },
+    Palette {
+        card_bg: 0xffffff,
+        card_border: 0xbad0c6,
+        shadow_rgb: 0x132b22,
+        shadow_alpha: 46.0,
+        ink: 0x15241f,
+        icon_normal: 0x1e6b54,
+        teal: 0x0d7a5f,
+        hover_text: 0x085743,
+        hover_bg: 0xdff5ec,
+        hover_border: 0xa3dcc7,
+        press_bg: 0xcbece0,
+        press_border: 0x7bc9ae,
+        danger_text: 0x3a4a44,
+        danger_icon: 0xb02836,
+        danger_hover_bg: 0xfff0f2,
+        danger_hover_border: 0xefb8c0,
+        danger_press_bg: 0xfddce1,
+        danger_red: 0xc22736,
+        disabled_text: 0x7a9088,
+        separator: 0xd9e6df,
+    },
+    Palette {
+        card_bg: 0xffffff,
+        card_border: 0xd8c3ad,
+        shadow_rgb: 0x44240c,
+        shadow_alpha: 46.0,
+        ink: 0x261911,
+        icon_normal: 0xb24a0f,
+        teal: 0xd9570c,
+        hover_text: 0x9a3406,
+        hover_bg: 0xffebd6,
+        hover_border: 0xf0a76a,
+        press_bg: 0xffe0bf,
+        press_border: 0xe68a40,
+        danger_text: 0x4f3d32,
+        danger_icon: 0xb82433,
+        danger_hover_bg: 0xfff0f2,
+        danger_hover_border: 0xefb8c0,
+        danger_press_bg: 0xfddce1,
+        danger_red: 0xc22736,
+        disabled_text: 0x9c8878,
+        separator: 0xeadcd0,
+    },
+    Palette {
+        card_bg: 0x182234,
+        card_border: 0x324666,
+        shadow_rgb: 0x04070e,
+        shadow_alpha: 112.0,
+        ink: 0xeef4fc,
+        icon_normal: 0x8bb8f0,
+        teal: 0x58a6ff,
+        hover_text: 0xffffff,
+        hover_bg: 0x243652,
+        hover_border: 0x3d5c8a,
+        press_bg: 0x2c4366,
+        press_border: 0x5584c4,
+        danger_text: 0xd7c5ca,
+        danger_icon: 0xf27480,
+        danger_hover_bg: 0x3a1e28,
+        danger_hover_border: 0x7c3648,
+        danger_press_bg: 0x4b2331,
+        danger_red: 0xff7b88,
+        disabled_text: 0x6b7f9c,
+        separator: 0x2a3b56,
+    },
+];
 
 #[derive(Clone)]
 pub struct Item {
@@ -135,6 +230,7 @@ struct State {
     last_from_tray: bool,
     closed_at: Option<Instant>,
     locale: usize,
+    theme: usize,
     scale: f32,
     pad: i32,
     card_w: i32,
@@ -189,6 +285,10 @@ unsafe fn motion_enabled() -> bool {
     enabled != 0
 }
 
+fn colorref(rgb: u32) -> u32 {
+    ((rgb & 0xff) << 16) | (rgb & 0xff00) | ((rgb >> 16) & 0xff)
+}
+
 unsafe fn make_font(face: &str, px: i32, weight: i32) -> HFONT {
     CreateFontW(
         -px,
@@ -202,19 +302,10 @@ unsafe fn make_font(face: &str, px: i32, weight: i32) -> HFONT {
         DEFAULT_CHARSET as _,
         OUT_TT_ONLY_PRECIS as _,
         0,
-        ANTIALIASED_QUALITY as _,
+        CLEARTYPE_NATURAL_QUALITY as _,
         0,
         wide(face).as_ptr(),
     )
-}
-
-fn reduce_mask(src: &[u32], dst: &mut [u32], w: usize) {
-    for (rows, out) in src.chunks_exact(w * 4).zip(dst.chunks_exact_mut(w)) {
-        let (a, b) = rows.split_at(w * 2);
-        for ((a, b), v) in a.chunks_exact(2).zip(b.chunks_exact(2)).zip(out) {
-            *v = ((a[0] & 255) + (a[1] & 255) + (b[0] & 255) + (b[1] & 255) + 2) / 4;
-        }
-    }
 }
 
 impl State {
@@ -305,6 +396,7 @@ impl State {
         buf.fill(0);
 
         // 1. Render card background, crisp anti-aliased border, and single-pass soft ambient shadow.
+        let pal = PALETTES[self.theme.min(PALETTES.len() - 1)];
         let pad_f = self.pad as f32;
         let cw_f = self.card_w as f32;
         let ch_f = self.card_h as f32;
@@ -327,15 +419,15 @@ impl State {
                     let d_shadow = sd_round_rect(px, py - shadow_dy, hw - 0.5, hh - 0.5, radius);
                     if d_shadow < shadow_blur {
                         let t = (1.0 - d_shadow.max(0.0) / shadow_blur).clamp(0.0, 1.0);
-                        let sa = (44.0 * t * t * t).round() as u32;
-                        pixel = over(0, SHADOW_RGB, sa);
+                        let sa = (pal.shadow_alpha * t * t * t).round() as u32;
+                        pixel = over(0, pal.shadow_rgb, sa);
                     }
                 }
                 if d_card < 0.75 {
                     let edge_cov = (0.5 - d_card).clamp(0.0, 1.0);
                     let border_mix = ((d_card + 1.15) / 1.15).clamp(0.0, 1.0);
-                    let surface_rgb = mix_rgb(CARD_BG, CARD_BORDER, border_mix);
-                    let a = (edge_cov * 253.0).round() as u32;
+                    let surface_rgb = mix_rgb(pal.card_bg, pal.card_border, border_mix);
+                    let a = (edge_cov * 255.0).round() as u32;
                     pixel = over(pixel, surface_rgb, a);
                 }
                 row[x as usize] = pixel;
@@ -355,7 +447,7 @@ impl State {
                 if sy >= 0 && sy < h && x0 < x1 {
                     let line = &mut buf[(sy * w) as usize..((sy + 1) * w) as usize];
                     for px in &mut line[x0 as usize..x1 as usize] {
-                        *px = over(*px, SEPARATOR_COLOR, 255);
+                        *px = over(*px, pal.separator, 255);
                     }
                 }
                 continue;
@@ -367,14 +459,14 @@ impl State {
             }
             let (fill_rgb, border_rgb) = if item.danger {
                 if is_pressed {
-                    (DANGER_PRESS_BG, DANGER_HOVER_BORDER)
+                    (pal.danger_press_bg, pal.danger_hover_border)
                 } else {
-                    (DANGER_HOVER_BG, DANGER_HOVER_BORDER)
+                    (pal.danger_hover_bg, pal.danger_hover_border)
                 }
             } else if is_pressed {
-                (PRESS_BG, PRESS_BORDER)
+                (pal.press_bg, pal.press_border)
             } else {
-                (HOVER_BG, HOVER_BORDER)
+                (pal.hover_bg, pal.hover_border)
             };
             let px0 = self.pad + pill_inset;
             let px1 = self.pad + self.card_w - pill_inset;
@@ -401,163 +493,133 @@ impl State {
             }
         }
 
-        // 3. Rasterise icons, labels and checkmarks onto a 2x supersampled mask for razor-sharp text.
+        // 3. Draw icons, labels and checkmarks directly onto the opaque card interior using
+        // native Windows ClearType subpixel rendering, then restore opaque alpha (0xFF) on
+        // interior pixels so UpdateLayeredWindow displays razor-sharp text with zero jaggedness.
         let cw = self.card_w;
         let ch = self.card_h;
-        let hi_info = BITMAPINFO {
-            bmiHeader: BITMAPINFOHEADER {
-                biSize: size_of::<BITMAPINFOHEADER>() as _,
-                biWidth: cw * 2,
-                biHeight: -ch * 2,
-                biPlanes: 1,
-                biBitCount: 32,
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-        let mut mask_ptr = null_mut();
-        let mask_dc = CreateCompatibleDC(null_mut());
-        let mask_bmp = if !mask_dc.is_null() {
-            CreateDIBSection(mask_dc, &hi_info, DIB_RGB_COLORS, &mut mask_ptr, null_mut(), 0)
-        } else {
-            null_mut()
-        };
-        if !mask_bmp.is_null() {
-            let old_mask = SelectObject(mask_dc, mask_bmp);
-            std::ptr::write_bytes(mask_ptr.cast::<u32>(), 0, (cw * ch * 4) as usize);
-            SetBkMode(mask_dc, TRANSPARENT as _);
-            SetTextColor(mask_dc, 0xffffff);
+        let mut opaque = vec![false; (cw * ch) as usize];
+        for cy in 0..ch {
+            let row = &buf[((cy + self.pad) * w) as usize..((cy + self.pad + 1) * w) as usize];
+            let mask_row = &mut opaque[(cy * cw) as usize..((cy + 1) * cw) as usize];
+            for cx in 0..cw {
+                mask_row[cx as usize] = (row[(cx + self.pad) as usize] >> 24) == 255;
+            }
+        }
 
-            let face = ["Microsoft YaHei UI", "Segoe UI", "Yu Gothic UI"][self.locale.min(2)];
-            let icon_font = make_font("Segoe MDL2 Assets", self.px(15.0) * 2, 400);
-            let check_font = make_font("Segoe MDL2 Assets", self.px(13.0) * 2, 700);
-            let regular_font = make_font(face, self.px(13.5) * 2, 500);
-            let strong_font = make_font(face, self.px(13.5) * 2, 600);
+        SetBkMode(dc, TRANSPARENT as _);
+        let face = ["Microsoft YaHei UI", "Segoe UI", "Yu Gothic UI"][self.locale.min(2)];
+        // Use native 16px grid sizing and true font weights (400 Regular / 700 Bold) so
+        // Segoe MDL2 Assets and Microsoft YaHei UI never trigger synthetic GDI faux-bold smearing.
+        let icon_font = make_font("Segoe MDL2 Assets", self.px(16.0), 400);
+        let check_font = make_font("Segoe MDL2 Assets", self.px(13.0), 400);
+        let regular_font = make_font(face, self.px(14.0), 400);
+        let strong_font = make_font(face, self.px(14.0), 700);
 
-            let icon_x = self.px(16.0) * 2;
-            let label_x = self.px(42.0) * 2;
-            let label_r = (self.check_start - self.px(6.0)) * 2;
-            let check_l = self.check_start * 2;
-            let check_r = (self.card_w - self.px(14.0)) * 2;
+        let icon_l = self.pad + self.px(15.0);
+        let icon_r = self.pad + self.icon_end;
+        let label_l = self.pad + self.px(42.0);
+        let label_r = self.pad + self.check_start - self.px(6.0);
+        let check_l = self.pad + self.check_start;
+        let check_r = self.pad + self.card_w - self.px(14.0);
 
-            for (i, item) in self.items.iter().enumerate() {
-                if item.separator {
-                    continue;
+        let prev_font = SelectObject(dc, regular_font);
+        for (i, item) in self.items.iter().enumerate() {
+            if item.separator {
+                continue;
+            }
+            let rb = &self.rows[i];
+            let hot = self.hovered == Some(i) || self.pressed == Some(i);
+            let (icon_rgb, text_rgb, check_rgb) = if item.disabled {
+                (pal.disabled_text, pal.disabled_text, pal.disabled_text)
+            } else if item.danger {
+                if hot {
+                    (pal.danger_red, pal.danger_red, pal.danger_red)
+                } else {
+                    (pal.danger_icon, pal.danger_text, pal.danger_red)
                 }
-                let rb = &self.rows[i];
-                let top2 = rb.top * 2;
-                let bot2 = rb.bottom * 2;
-                if !item.icon.is_empty() {
-                    SelectObject(mask_dc, icon_font);
-                    let mut r = RECT {
-                        left: icon_x,
-                        top: top2,
-                        right: label_x - self.px(4.0) * 2,
-                        bottom: bot2,
-                    };
-                    DrawTextW(
-                        mask_dc,
-                        wide(item.icon).as_ptr(),
-                        -1,
-                        &mut r,
-                        DT_SINGLELINE | DT_NOPREFIX | DT_VCENTER | DT_CENTER,
-                    );
-                }
-                SelectObject(
-                    mask_dc,
-                    if item.checked {
-                        strong_font
-                    } else {
-                        regular_font
-                    },
-                );
+            } else if hot {
+                (pal.teal, pal.hover_text, pal.teal)
+            } else if item.checked {
+                (pal.teal, pal.ink, pal.teal)
+            } else {
+                (pal.icon_normal, pal.ink, pal.teal)
+            };
+            let top = self.pad + rb.top;
+            let bot = self.pad + rb.bottom;
+            if !item.icon.is_empty() {
+                SelectObject(dc, icon_font);
+                SetTextColor(dc, colorref(icon_rgb));
                 let mut r = RECT {
-                    left: label_x,
-                    top: top2,
-                    right: label_r,
-                    bottom: bot2,
+                    left: icon_l,
+                    top,
+                    right: icon_r,
+                    bottom: bot,
                 };
                 DrawTextW(
-                    mask_dc,
-                    wide(&item.label).as_ptr(),
+                    dc,
+                    wide(item.icon).as_ptr(),
                     -1,
                     &mut r,
-                    DT_SINGLELINE | DT_NOPREFIX | DT_VCENTER | DT_END_ELLIPSIS,
+                    DT_SINGLELINE | DT_NOPREFIX | DT_VCENTER | DT_CENTER,
                 );
+            }
+            SelectObject(
+                dc,
                 if item.checked {
-                    SelectObject(mask_dc, check_font);
-                    let mut cr = RECT {
-                        left: check_l,
-                        top: top2,
-                        right: check_r,
-                        bottom: bot2,
-                    };
-                    DrawTextW(
-                        mask_dc,
-                        wide("\u{e73e}").as_ptr(),
-                        -1,
-                        &mut cr,
-                        DT_SINGLELINE | DT_NOPREFIX | DT_VCENTER | DT_CENTER,
-                    );
-                }
-            }
-            GdiFlush();
-            SelectObject(mask_dc, old_mask);
-            DeleteObject(icon_font);
-            DeleteObject(check_font);
-            DeleteObject(regular_font);
-            DeleteObject(strong_font);
-
-            let hi = std::slice::from_raw_parts(mask_ptr.cast::<u32>(), (cw * ch * 4) as usize);
-            let mut cov = vec![0u32; (cw * ch) as usize];
-            reduce_mask(hi, &mut cov, cw as usize);
-            DeleteObject(mask_bmp);
-            DeleteDC(mask_dc);
-
-            for (i, item) in self.items.iter().enumerate() {
-                if item.separator {
-                    continue;
-                }
-                let rb = &self.rows[i];
-                let hot = self.hovered == Some(i) || self.pressed == Some(i);
-                let (icon_rgb, text_rgb, check_rgb) = if item.disabled {
-                    (DISABLED_TEXT, DISABLED_TEXT, DISABLED_TEXT)
-                } else if item.danger {
-                    if hot {
-                        (DANGER_RED, DANGER_RED, DANGER_RED)
-                    } else {
-                        (DANGER_ICON, DANGER_TEXT, DANGER_RED)
-                    }
-                } else if hot {
-                    (TEAL, HOVER_TEXT, TEAL)
-                } else if item.checked {
-                    (TEAL, INK, TEAL)
+                    strong_font
                 } else {
-                    (ICON_NORMAL, INK, TEAL)
+                    regular_font
+                },
+            );
+            SetTextColor(dc, colorref(text_rgb));
+            let mut r = RECT {
+                left: label_l,
+                top,
+                right: label_r,
+                bottom: bot,
+            };
+            DrawTextW(
+                dc,
+                wide(&item.label).as_ptr(),
+                -1,
+                &mut r,
+                DT_SINGLELINE | DT_NOPREFIX | DT_VCENTER | DT_END_ELLIPSIS,
+            );
+            if item.checked {
+                SelectObject(dc, check_font);
+                SetTextColor(dc, colorref(check_rgb));
+                let mut cr = RECT {
+                    left: check_l,
+                    top,
+                    right: check_r,
+                    bottom: bot,
                 };
-                for cy in rb.top.max(0)..rb.bottom.min(ch) {
-                    let src_row = &cov[(cy * cw) as usize..((cy + 1) * cw) as usize];
-                    let dst_row = &mut buf[((cy + self.pad) * w) as usize
-                        ..((cy + self.pad + 1) * w) as usize];
-                    for cx in 0..cw {
-                        let a = src_row[cx as usize];
-                        if a == 0 {
-                            continue;
-                        }
-                        let fg = if cx < self.icon_end {
-                            icon_rgb
-                        } else if cx >= self.check_start {
-                            check_rgb
-                        } else {
-                            text_rgb
-                        };
-                        let dx = (cx + self.pad) as usize;
-                        dst_row[dx] = over(dst_row[dx], fg, a);
-                    }
+                DrawTextW(
+                    dc,
+                    wide("\u{e73e}").as_ptr(),
+                    -1,
+                    &mut cr,
+                    DT_SINGLELINE | DT_NOPREFIX | DT_VCENTER | DT_CENTER,
+                );
+            }
+        }
+        GdiFlush();
+        SelectObject(dc, prev_font);
+        DeleteObject(icon_font);
+        DeleteObject(check_font);
+        DeleteObject(regular_font);
+        DeleteObject(strong_font);
+
+        // Restore full 0xFF alpha on every opaque card interior pixel cleared by GDI ClearType.
+        for cy in 0..ch {
+            let row = &mut buf[((cy + self.pad) * w) as usize..((cy + self.pad + 1) * w) as usize];
+            let mask_row = &opaque[(cy * cw) as usize..((cy + 1) * cw) as usize];
+            for cx in 0..cw {
+                if mask_row[cx as usize] {
+                    row[(cx + self.pad) as usize] |= 0xff00_0000;
                 }
             }
-        } else if !mask_dc.is_null() {
-            DeleteDC(mask_dc);
         }
 
         self.surface = Some(Surface {
@@ -962,6 +1024,7 @@ impl PopupMenu {
                     last_from_tray: false,
                     closed_at: None,
                     locale: 0,
+                    theme: 0,
                     scale: 1.0,
                     pad: 14,
                     card_w: 200,
@@ -992,7 +1055,7 @@ impl PopupMenu {
         })
     }
 
-    pub unsafe fn open(&self, items: Vec<Item>, locale: usize, from_tray: bool) {
+    pub unsafe fn open(&self, items: Vec<Item>, locale: usize, theme: usize, from_tray: bool) {
         if self.hwnd.is_null() || items.is_empty() {
             return;
         }
@@ -1040,25 +1103,36 @@ impl PopupMenu {
             PreOpen::Open => {}
         }
 
-        // Place hidden window on cursor's monitor first so GetDpiForWindow returns exact monitor DPI.
-        SetWindowPos(
-            self.hwnd,
-            HWND_TOPMOST,
-            cursor.x,
-            cursor.y,
-            1,
-            1,
-            SWP_NOACTIVATE | SWP_NOREDRAW,
-        );
-        let scale = GetDpiForWindow(self.hwnd).max(96) as f32 / 96.0;
+        // Query the exact monitor DPI under the cursor first (reliable even on mixed-DPI multi-monitor
+        // setups before SW_SHOW), with GetDpiForWindow as fallback.
+        let monitor = MonitorFromPoint(cursor, MONITOR_DEFAULTTONEAREST);
+        let mut dpi_x: u32 = 0;
+        let mut dpi_y: u32 = 0;
+        let mon_dpi = if GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut dpi_x, &mut dpi_y) == 0
+            && dpi_x >= 96
+        {
+            dpi_x
+        } else {
+            SetWindowPos(
+                self.hwnd,
+                HWND_TOPMOST,
+                cursor.x,
+                cursor.y,
+                1,
+                1,
+                SWP_NOACTIVATE | SWP_NOREDRAW,
+            );
+            GetDpiForWindow(self.hwnd).max(96)
+        };
+        let scale = mon_dpi as f32 / 96.0;
         let px = |n: f32| (n * scale).round() as i32;
 
-        // Measure widest item label accurately for zh / en / ja.
+        // Measure widest item label accurately for zh / en / ja using true bold metric.
         let face = ["Microsoft YaHei UI", "Segoe UI", "Yu Gothic UI"][locale.min(2)];
         let mut max_text = px(108.0);
         let measure_dc = CreateCompatibleDC(null_mut());
         if !measure_dc.is_null() {
-            let f = make_font(face, px(13.5), 600);
+            let f = make_font(face, px(14.0), 700);
             let old = SelectObject(measure_dc, f);
             for item in &items {
                 if item.separator {
@@ -1149,6 +1223,7 @@ impl PopupMenu {
             s.open = true;
             s.from_tray = from_tray;
             s.locale = locale;
+            s.theme = theme;
             s.scale = scale;
             s.pad = pad;
             s.card_w = card_w;

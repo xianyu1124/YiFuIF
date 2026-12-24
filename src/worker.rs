@@ -207,6 +207,7 @@ fn worker_config(c: &Value) -> Value {
             "_books",
             "_fontFiles",
             "uiLanguage",
+            "uiTheme",
             "recordDir",
             "backupDir",
             "_profiles",

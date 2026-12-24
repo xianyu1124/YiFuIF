@@ -14,6 +14,14 @@
 
 The first stable release is v0.1.0.
 
+## <img src="docs/assets/readme/spark.svg" width="30" align="absmiddle" alt=""> **v0.4.0**
+
+- Four high-contrast themes & zero-flash startup: added Sky Blue, Mist Forest, Sunset Orange, and Midnight Dark themes synced with the native Windows titlebar and ClearType right-click menus; sharpened all UI icons and theme swatches, eliminated cold-start white flashes, and added a smooth staged loading progress animation.
+- Smoothed sliders & inline-searchable dropdowns: upgraded numeric settings (caption groups, threads, beam size, history, timeout, temperature, Top P, Top K) to responsive themed gradient sliders with jitter-free dragging; dropdowns now support inline fuzzy filtering with custom-endpoint fallback and fix overlapping arrows, white overlay patches, and label/double-click lockups.
+- Redesigned caption style, single-button 3-mode display & reliable overlay motion: organized Caption Style into crisp Text and Overlay cards; added Source-only display merged into a single cycling button (Bilingual → Source only → Translation only); refined fade/wipe timings, added a Preview replay button, and fixed floating overlay animations only playing once.
+- Streamlined settings & guided workflows: consolidated model download/selection into Speech and Translation pages (folded by default); merged Audio & Segmentation and YouTube & Sign-in with real-screenshot Cookie export guides and smart update button states; simplified Performance & Speed Test, added multi-language ASR parameter presets, enforced a minimum window size, locked Gemini to the official endpoint, and fixed home setup routing.
+- Faster live pipeline & Radix-Trie glossary: upgraded the glossary engine to a Radix-Trie for millisecond matching across tens of thousands of entries; streams recognized source text to the floating overlay immediately while filling in translated and glossary-adjusted text seamlessly.
+
 ## <img src="docs/assets/readme/spark.svg" width="30" align="absmiddle" alt=""> **v0.3.3**
 
 - Base URL presets & automatic parameter fallback: added built-in and custom base URL management with automatic path normalization; automatically downgrades unsupported HTTP 400 parameters and distinguishes Google AI Studio key, region, and system-instruction errors.
