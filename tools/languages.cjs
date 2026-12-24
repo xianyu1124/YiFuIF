@@ -312,6 +312,14 @@ const html=read('index.html').replace('<!--ICON-->',read('icon.svg')).replace('/
  await p.evaluate(()=>{cfg.geminiKey=null;cfg.geminiEndpoint='';cfg.service='gemini';section('services');refresh()});
  assert.equal(await p.locator('#gemini .endpointHeader').count(),0);
  assert.equal(await p.locator('[data-key=geminiEndpoint]').count(),0);
+ assert.ok(await p.locator('#legacyGemini').isHidden());
+ await p.evaluate(()=>{cfg.geminiEndpoint='https://example.org/v1beta';refresh()});
+ assert.ok(await p.locator('[data-key=geminiKey]').isDisabled());
+ await p.locator('[data-fetch=gemini]').click();
+ assert.deepEqual(await p.evaluate(()=>[cfg.geminiEndpoint,cfg.geminiKey,busy]),['https://example.org/v1beta',null,false]);
+ await p.locator('#useGoogle').click();
+ assert.deepEqual(await p.evaluate(()=>[cfg.geminiEndpoint,cfg.geminiKey]),['','']);
+ assert.ok(await p.locator('[data-key=geminiKey]').isEnabled());
  await p.evaluate(()=>{cfg.customKey=null;cfg.endpoint='http://127.0.0.1:11434/v1';cfg.service='custom';refresh()});
  await p.locator('[data-key=endpoint]').fill('https://example.org/v1');
  assert.equal(await p.evaluate(()=>cfg.customKey),'');

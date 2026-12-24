@@ -623,6 +623,8 @@ function describeModel(){
  $('#packPath').textContent=cfg.packDir||tr('未选择本地翻译包');
  $('#advancedTranslation').hidden=offline||pack||cfg.service==='off';
  $('#geminiK').hidden=cfg.service!=='gemini';
+ $('#legacyGemini').hidden=!legacyGemini();
+ modelInput('geminiKey').disabled=legacyGemini();
  $('#serviceNote').textContent=offline?(!local?tr('请为接口识别选择支持离线直译的语言对。'):''):pack?tr('选择已解压的单语对 Argos 包，将自动匹配语言方向。'):cfg.service==='off'?tr('只显示识别原文，不调用翻译服务。'):tr('文本和所选上下文会发往翻译服务，可能计费。列表仅供选择，可手动填写模型 ID。');
  $('#serviceNote').hidden=!$('#serviceNote').textContent;
  updateControls();
@@ -643,6 +645,21 @@ function normalizeBaseUrl(value,kind='custom'){
  }
  return base.replace(/\/+$/,'')
 }
+// Never redirect an existing relay credential to a different provider.
+function legacyGemini(){
+ const url=(cfg.geminiEndpoint||'').trim().replace(/\/+$/,'');
+ return !!url&&url!==DEFAULT_GEMINI_ENDPOINT
+}
+$('#useGoogle').onclick=()=>{
+ if(!legacyGemini())return;
+ clearList('gemini');
+ cfg.geminiEndpoint='';
+ cfg.geminiKey='';
+ editedKeys.add('geminiKey');
+ modelInput('geminiKey').value='';
+ commit();
+ modelInput('geminiKey').focus()
+};
 function canonicalEndpoint(field,value){
  const kind=field==='geminiEndpoint'?'gemini':field==='speechEndpoint'?'speech':'custom';
  const clean=normalizeBaseUrl(value,kind);
@@ -867,8 +884,8 @@ function taskStart(task,candidate=null){
   if(cleaned&&cleaned!==cfg[address]){cfg[address]=cleaned;modelInput(address).value=cleaned;send('config',true)}
   if(!validBase(cfg[address],kind)){modelInput(address).focus();return modelFeedback(tr('请填写 HTTPS 或本机 HTTP 基础地址'))}
  }
- if(task==='gemini'&&cfg.geminiEndpoint){
-  cfg.geminiEndpoint='';send('config',true)
+ if(task==='gemini'&&legacyGemini()){
+  $('#useGoogle').focus();return modelFeedback(tr('请先处理旧版 Gemini 地址'))
  }
  if(['gpt','gemini','asr'].includes(task)&&!saved(task+'Key')&&!(task==='asr'&&cfg.inheritKey&&saved('gptKey'))){modelInput(task+'Key').focus();return modelFeedback(tr('请先填写密钥'))}
  if(task==='benchmark'&&inventory[cfg.mode]?.ready===false)return modelFeedback(tr('请下载并试载模型后再测试'));
@@ -1839,7 +1856,8 @@ function translationLibrary(){
  const sel=$('#pairManageSelect'),actions=$('#pairManageActions'),detail=$('#pairManageDetail');
  actions.replaceChildren();detail.textContent='';detail.title='';
  $('#pairTotal').textContent='';
- if(!translationModels||!avail.length){fillMenu(sel,[]);return}
+ sel.disabled=!translationModels||!avail.length;
+ if(sel.disabled){fillMenu(sel,[new Option(tr('待检测'),'')]);return}
  const rows=Object.entries(translationModels);
  const total=rows.reduce((n,[,item])=>n+item.bytes,0);
  $('#pairTotal').textContent=tr('已占用')+' '+sizeText(total)+(freeSpace?tr(' · 可用 ')+sizeText(freeSpace):'');
@@ -2158,9 +2176,7 @@ function validate(){
  if(cfg.pace==='manual'&&(cfg.minAudio>cfg.targetAudio||cfg.targetAudio>cfg.maxAudio))return alertField('audio','[data-key=targetAudio]','分段长度需满足最短 ≤ 目标 ≤ 最长');
  const invalid=all('#audio input[type=number]').find(el=>!el.closest('#manualSlicing[hidden]')&&(!el.value||!el.validity.valid));
  if(invalid)return alertField(invalid.closest('.settingsPage').id,'[data-key='+invalid.dataset.key+']','请检查数值范围');
- if(cfg.service==='gemini'&&cfg.geminiEndpoint){
-  cfg.geminiEndpoint='';
- }
+ if(cfg.service==='gemini'&&legacyGemini())return alertField('services','#useGoogle','请先处理旧版 Gemini 地址');
  if(['custom','gpt'].includes(cfg.service)&&cfg.extraBody.trim()){
   try{const extra=JSON.parse(cfg.extraBody);if(!extra||typeof extra!=='object'||Array.isArray(extra))throw Error()}
   catch{return alertField('services','[data-key=extraBody]','扩展请求体须为 JSON 对象')}
@@ -2909,25 +2925,25 @@ function sessionInfo(expires){
 const currentRelease=[
  "0.4.0",
  [
-  "四套高对比度主题与启动体验全面升级：新增「晴空蓝 / 晨雾翠 / 暖阳橙 / 暗夜墨」主题，同步适配 Windows 原生标题栏与 ClearType 原生清晰右键菜单；全面高清重绘界面与主题图标并消除冷启动白屏，新增带真实阶段进度条的丝滑启动加载动画。",
-  "交互控件与流畅度重构：所有数值参数（显示组数、线程数、搜索宽度、上下文、超时、温度、Top P、Top K）升级为高颜值主题渐变滑动条，实现零卡顿实时拖动；下拉框支持行内直接输入模糊筛选并自动转自定义接口，彻底修复双重箭头重叠、白块遮罩与点击锁死问题。",
-  "字幕样式重排版、单键三态显示与动效修复：字幕样式页重构为「字幕文字 / 悬浮窗」两张卡片；新增「仅显示原文」并与「仅显示译文」合并为单按钮循环切换（双语显示 → 仅显示原文 → 仅显示译文）；润色渐显与展开动效时长，新增「▶ 预览」重播按钮并根治悬浮窗动效仅首次生效的 BUG。",
-  "设置结构整合与易用性优化：模型下载与选择整合至语音识别与翻译服务页且默认折叠；合并「音频与断句」「YouTube 与登录」页面，新增实机截图版导出 Cookies 图文教程与已最新时禁用一键更新；精简「性能与加速」并支持多套识别参数方案；设置最小窗口尺寸防挤压，Gemini 默认锁定官方地址并将第三方中转统一归入自定义接口，修复首页缺模型详情跳转与弹窗问号比例。",
-  "翻译性能与术语词典提速：术语词典升级为 Radix-Trie 高速匹配引擎，万级词条毫秒级响应；悬浮窗支持原文优先实时展示并在译文完成及术语替换后无缝补齐，显著降低实时字幕感知延迟。"
+  "新增晴空蓝、晨雾翠、暖阳橙和暗夜墨四套主题，标题栏和右键菜单随主题切换。启动时显示加载进度，减少白屏。",
+  "显示组数、线程数和翻译参数等设置可用滑块调整。下拉框支持直接输入和模糊搜索，允许自定义的字段可保留列表之外的值。",
+  "字幕可在双语、仅原文和仅译文之间切换，双语历史保持完整。修复渐显和展开动效只播放一次的问题，并增加预览按钮。",
+  "识别和翻译模型可在各自的设置页下载。新增识别参数方案，整理音频、YouTube 登录和性能设置。Gemini 使用 Google 官方地址，旧版第三方地址需确认后再切换。",
+  "优化大词典匹配和离线翻译调度。翻译期间可继续识别并先显示原文，再按顺序补齐译文。"
  ],
  [
-  "Four high-contrast themes & zero-flash startup: added Sky Blue, Mist Forest, Sunset Orange, and Midnight Dark themes synced with the native Windows titlebar and ClearType right-click menus; sharpened all UI icons and theme swatches, eliminated cold-start white flashes, and added a smooth staged loading progress animation.",
-  "Smoothed sliders & inline-searchable dropdowns: upgraded numeric settings (caption groups, threads, beam size, history, timeout, temperature, Top P, Top K) to responsive themed gradient sliders with jitter-free dragging; dropdowns now support inline fuzzy filtering with custom-endpoint fallback and fix overlapping arrows, white overlay patches, and label/double-click lockups.",
-  "Redesigned caption style, single-button 3-mode display & reliable overlay motion: organized Caption Style into crisp Text and Overlay cards; added Source-only display merged into a single cycling button (Bilingual → Source only → Translation only); refined fade/wipe timings, added a Preview replay button, and fixed floating overlay animations only playing once.",
-  "Streamlined settings & guided workflows: consolidated model download/selection into Speech and Translation pages (folded by default); merged Audio & Segmentation and YouTube & Sign-in with real-screenshot Cookie export guides and smart update button states; simplified Performance & Speed Test, added multi-language ASR parameter presets, enforced a minimum window size, locked Gemini to the official endpoint, and fixed home setup routing.",
-  "Faster live pipeline & Radix-Trie glossary: upgraded the glossary engine to a Radix-Trie for millisecond matching across tens of thousands of entries; streams recognized source text to the floating overlay immediately while filling in translated and glossary-adjusted text seamlessly."
+  "Choose Sky Blue, Morning Forest, Sunset Orange or Midnight Dark. The title bar and context menus follow the theme. A progress indicator shows what is loading at startup.",
+  "Use sliders for caption groups, CPU threads and translation settings. Type in a dropdown to filter options. Fields that accept custom values keep entries outside the list.",
+  "Switch between bilingual, source-only and translation-only captions without losing bilingual history. Fade and wipe effects now replay correctly, with a preview button to try them.",
+  "Download models under Speech recognition or Translation. Save recognition presets and find audio, YouTube sign-in and performance settings in their respective sections. Gemini uses Google’s endpoint and asks before switching from a previously configured relay.",
+  "Improved matching for large glossaries and scheduling for offline translation. Recognition can continue while translations run. Source captions appear first and translations follow in order."
  ],
  [
-  "4 種類の高コントラストテーマと滑らかな起動演出：スカイブルー／フォレスト／サンセット／ダークの 4 テーマを追加し、Windows タイトルバーと ClearType 右クリックメニューを連動。全アイコンとカラードットを高精細化し、起動時の白画面を解消して進捗バー付きの滑らかな起動アニメーションを実装しました。",
-  "スライダーとインライン検索ドロップダウンを刷新：数値設定（表示組数・スレッド・ビーム幅・履歴・タイムアウト・温度・Top P・Top K）を滑らかなグラデーションスライダーへ刷新。ドロップダウンは枠内直接入力のあいまい検索とカスタム接続先への自動切替に対応し、二重矢印・白枠重なり・クリック固まりを解消しました。",
-  "字幕スタイル再設計・単一ボタン 3 モード切替・モーション修正：字幕スタイル画面を「字幕テキスト／字幕窓」の 2 カード構成へ整理。原文のみ表示を追加し「二言語表示 → 原文のみ → 訳文のみ」の単一ボタン循環切替へ統合しました。フェード／展開の速度を見直し、プレビュー再生ボタンの追加と字幕窓で初回しか動かない不具合を修正しました。",
-  "設定構成の統合と使い勝手の改善：モデル取得と選択を音声認識／翻訳サービス画面へ統合し既定で折りたたみ。「音声と区切り」「YouTube とログイン」を統合し、実機スクリーンショット付きの Cookie 書き出し手順と最新時の更新ボタン無効化を追加。速度テスト整理、言語別の認識パラメーター保存、最小ウィンドウサイズ制御、Gemini 公式アドレス固定、ホーム詳細リンク修正を行いました。",
-  "リアルタイム出力と用語集の高速化：用語集エンジンを Radix-Trie 化し数万件でもミリ秒単位で置換。字幕窓へ原文を優先表示し、翻訳と用語置換が完了次第シームレスに補完することで体感遅延を大幅に低減しました。"
+  "スカイブルー、フォレスト、サンセット、ミッドナイトの 4 つのテーマを追加しました。タイトルバーと右クリックメニューにも反映されます。起動時には読み込み状況を表示します。",
+  "字幕の表示組数、CPU スレッド数、翻訳パラメーターなどをスライダーで調整できます。ドロップダウンに入力すると候補を絞り込めます。自由入力に対応する項目では一覧にない値も使えます。",
+  "字幕を二言語表示、原文のみ、訳文のみに切り替えても対訳の履歴は残ります。フェードとワイプが一度しか再生されない問題を修正し、プレビューボタンを追加しました。",
+  "「音声認識」と「翻訳サービス」でそれぞれのモデルをダウンロードできます。認識設定のプリセットを追加し、音声、YouTube ログイン、性能の設定を整理しました。Gemini は Google 公式 API を使用します。以前の外部接続先からの切り替えには確認が必要です。",
+  "大規模な用語辞書の検索とオフライン翻訳の処理を改善しました。翻訳中も認識を続け、先に表示した原文に順番に訳文を追加します。"
  ]
 ];
 const updateDialog=$('#updateDialog');

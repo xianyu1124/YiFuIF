@@ -28,10 +28,10 @@ fs.mkdirSync(out,{recursive:true});
    },items);
    for(const [width,height] of [[320,430],[375,380],[420,500],[484,503],[570,400],[620,615],[760,699],[980,720],[1280,800],[1440,900]]){
     await page.setViewportSize({width,height});
-    for(const tab of ['main','style','multi','engine','models','custom','advanced','folder','pack','hardware','missingGPU','installing','terms','only','cache','live','network','accounts','storage','records','logs','logWide','longText','url']){
+    for(const tab of ['main','style','multi','engine','models','custom','advanced','folder','pack','hardware','missingGPU','installing','terms','only','cache','live','network','streams','storage','records','logs','logWide','longText','url']){
       await page.evaluate(t=>{
         window.receive({kind:'init',config:{pairs:t==='multi'?5:1,alignA:t==='multi'?'left':'center',alignB:t==='multi'?'right':'center',source:t==='live'?'file':t==='url'?'url':'system',tray:true,service:t==='custom'?'custom':'local',asr:t==='custom'?'api':'local',gptKey:null,from:'en',to:'zh',sizeA:21,sizeB:29},show:false,state:{kind:'state',running:t==='live',text:t==='live'?'测试提示 '.repeat(12):'就绪'},active:t==='live'?{source:'system'}:null,latest:null,tab:t==='multi'?'style':t==='custom'?'engine':['live','url'].includes(t)?'main':t});
-        section(['network','accounts','storage'].includes(t)?t:['custom','pack'].includes(t)?'services':['models','advanced','folder'].includes(t)?'models':'general');
+        section(['network','streams','storage'].includes(t)?t:['custom','pack'].includes(t)?'services':['models','advanced','folder'].includes(t)?'models':'general');
         cfg.mode=t==='folder'?'folder':'tiny';cfg.service=t==='pack'?'pack':cfg.service;
         if(['models','advanced','folder','pack'].includes(t))chooseTab('engine');
         if(t==='folder'||t==='pack'){
@@ -68,7 +68,7 @@ fs.mkdirSync(out,{recursive:true});
         if(t==='longText'){chooseTab('style');cfg.autoWidth=false;cfg.width=380;refresh();window.receive({kind:'caption',a:'Long identifiers '+('abcdef'.repeat(31)),b:'河畔的小路一直通往远方的山谷。'.repeat(5),start:0,end:2900})}else{cfg.autoWidth=true;refresh()}
         if(t==='logs'||t==='records')state({text:'正在识别',running:true});
         if(t==='storage')window.receive({kind:'paths',records:'D:/YiFuIF/Data/Records',backups:'D:/YiFuIF/Data/Backups',data:'D:/YiFuIF/Data'});
-        if(['network','accounts','storage'].includes(t)){chooseTab('engine')}
+        if(['network','streams','storage'].includes(t)){chooseTab('engine')}
         if(t==='multi'){cfg.sizeA=21;cfg.sizeB=29;refresh()}
         if(t==='network'){cfg.proxyMode='manual';refresh()}
         if(['logs','records','logWide'].includes(t)){
@@ -93,7 +93,7 @@ fs.mkdirSync(out,{recursive:true});
         }
         for(const el of document.querySelectorAll('button,select,input')){
           const r=el.getBoundingClientRect();
-          if(r.width&&(r.right>innerWidth+1||r.x<-1||r.width<24||r.height<18))bad.push('control '+(el.dataset.key||el.innerText)+' '+r.width+' x '+r.height);
+          if(r.width&&(r.right>innerWidth+1||r.x<-1||r.width<24||r.height<18))bad.push('control '+(el.dataset.key||el.id||el.closest('select')?.id||el.ariaLabel||el.innerText)+' '+r.width+' x '+r.height);
         }
         const s=document.querySelector('#scene'),p=document.querySelector('#sample');
         if(s.offsetWidth && p.getBoundingClientRect().top<document.querySelector('.top').getBoundingClientRect().bottom)bad.push('preview overlap');
@@ -109,8 +109,14 @@ fs.mkdirSync(out,{recursive:true});
    await page.setViewportSize({width:760,height:699});
    await page.evaluate(()=>window.receive({kind:'init',tab:'style',config:{source:'system',customKey:null,endpoint:'https://example.org/v1',service:'custom',asr:'local'},state:{running:false,text:'就绪'}}));
    await page.evaluate(()=>{toggleLog(false);section('general')});
-   await page.locator('[data-key=pairs]').selectOption('4');
+   const setSlider=async(key,steps)=>{
+    const slider=page.locator('[data-key='+key+']');
+    await slider.press('Home');
+    for(let i=0;i<steps;i++)await slider.press('ArrowRight');
+   };
+   await setSlider('pairs',3);
    assert.equal(await page.evaluate(()=>cfg.pairs),4);
+   await page.waitForFunction(()=>document.querySelectorAll('#sample div').length===8);
    assert.equal(await page.locator('#sample div').count(),8);
    await page.locator('[data-choice=alignA] [data-val=left]').click();
    await page.locator('[data-choice=alignB] [data-val=right]').click();
@@ -186,7 +192,7 @@ fs.mkdirSync(out,{recursive:true});
    assert.match(await page.locator('#message').innerText(),/下载/);
    await page.locator('[data-key=mode]').selectOption('tiny');
    await page.locator('#asrDetails summary').click();
-   await page.locator('[data-key=threads]').selectOption('4');
+   await setSlider('threads',4);
    assert.equal(await page.evaluate(()=>cfg.threads),4);
    await page.locator('#resetAsr').click();
    assert.equal(await page.evaluate(()=>cfg.threads),0);
@@ -284,10 +290,12 @@ fs.mkdirSync(out,{recursive:true});
    assert.ok(await page.locator('#logDrawer').isHidden());
    await page.locator('[data-tab=style]').click();
    await page.locator('[data-key=motion]').selectOption('wipe');
+   await page.locator('#replayMotion').click();
    assert.equal(await page.evaluate(()=>getComputedStyle(document.querySelector('.lineA')).animationName),'none');
    await page.emulateMedia({reducedMotion:'no-preference'});
    for(const [mode,name] of [['fade','caption-in'],['wipe','caption-wipe'],['off','none']]){
      await page.locator('[data-key=motion]').selectOption(mode);
+     await page.locator('#replayMotion').click();
      assert.equal(await page.evaluate(()=>getComputedStyle(document.querySelector('.lineA')).animationName),name)
    }
 

@@ -43,10 +43,11 @@
 
 ## <img src="docs/assets/readme/spark.svg" width="30" align="absmiddle" alt=""> What’s New in v0.4.0
 
-- **Four Themes & Zero-Flash Startup**: Added Sky Blue, Mist Forest, Sunset Orange, and Midnight Dark synced with the Windows titlebar and ClearType right-click menus; sharpened all icons and color swatches, fixed cold-start white flashes, and added a smooth staged startup progress screen.
-- **Smooth Sliders & Inline-Searchable Dropdowns**: Upgraded numeric controls to responsive gradient sliders with lag-free dragging; dropdowns now filter inline with custom-endpoint fallback and fix overlapping arrows, white overlay patches, and click lockups.
-- **Redesigned Caption Style & Reliable Motion**: Rebuilt Caption Style into clean Text and Overlay cards; added Source-only mode merged into a single cycling button (Bilingual → Source only → Translation only); refined fade/wipe timings, added a Preview replay button, and fixed floating overlay motion only playing once.
-- **Streamlined Settings & Faster Pipeline**: Consolidated model downloads, Audio & Segmentation, YouTube & Sign-in (with screenshot Cookie export guide), and Speed Test; added multi-language ASR presets, minimum window size protection, Radix-Trie glossary acceleration, and source-first live overlay streaming.
+- Choose Sky Blue, Morning Forest, Sunset Orange or Midnight Dark. The title bar and context menus follow the theme. A progress indicator shows what is loading at startup.
+- Use sliders for caption groups, CPU threads and translation settings. Type in a dropdown to filter options. Fields that accept custom values keep entries outside the list.
+- Switch between bilingual, source-only and translation-only captions without losing bilingual history. Fade and wipe effects now replay correctly, with a preview button to try them.
+- Download models under Speech recognition or Translation. Save recognition presets and find audio, YouTube sign-in and performance settings in their respective sections. Gemini uses Google’s endpoint and asks before switching from a previously configured relay.
+- Improved matching for large glossaries and scheduling for offline translation. Recognition can continue while translations run. Source captions appear first and translations follow in order.
 
 <p align="center">
   <a href="CHANGELOG.en.md"><img src="docs/assets/readme/changes-en.svg" width="140" alt="Changelog"></a>

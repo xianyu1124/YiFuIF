@@ -313,7 +313,7 @@
               </div>
               <div class="cookieStepText">
                 <div class="cookieStepHead"><span class="stepNum">1</span><strong>安装开源导出扩展</strong></div>
-                <p>在常用浏览器安装开源扩展 Get cookies.txt LOCALLY（纯本地运行，不上传账号数据），点击下方对应商店链接即可直达，点击图片可放大查看。</p>
+                <p>下图仅为示意。请自行核对第三方扩展的来源和权限。会话文件可用于登录，请勿分享或上传。</p>
               </div>
             </article>
             <article class="cookieStepCard">
@@ -668,6 +668,10 @@
     <div class="modelPick full"><button data-fetch="gpt">获取模型列表</button></div>
   </div>
   <div class="fields" id="gemini">
+    <div id="legacyGemini" class="full" hidden>
+      <p>旧版 Gemini 使用了第三方地址，已暂停请求。请改用自定义接口，或清除旧地址和密钥后切换到 Google 官方服务。</p>
+      <button type="button" id="useGoogle">清除旧地址和密钥，使用 Google</button>
+    </div>
     <label>翻译密钥<input type="password" maxlength="4096" autocomplete="off" data-key="geminiKey" placeholder="Google API Key"></label>
     <label>Gemini 模型<input data-key="geminiModel" maxlength="256" placeholder="输入模型 ID 或获取列表" list="geminiModels"><datalist id="geminiModels"><option>gemini-2.5-flash-lite</option><option>gemini-2.5-flash</option></datalist></label>
     <div class="modelPick full"><button data-fetch="gemini">获取模型列表</button></div>

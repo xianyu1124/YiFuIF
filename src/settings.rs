@@ -326,12 +326,11 @@ pub fn accept(prev: &Value, raw: &Value) -> Option<Value> {
         }
         cfg[key] = v.clone();
     }
-    if cfg["sourceOnly"] == true && cfg["translationOnly"] == true {
-        if prev["sourceOnly"] != true {
-            cfg["translationOnly"] = json!(false);
-        } else {
-            cfg["sourceOnly"] = json!(false);
-        }
+    // A partial settings update may contain only the newly enabled mode.
+    if cfg["sourceOnly"] == true && (cfg["translationOnly"] != true || prev["sourceOnly"] != true) {
+        cfg["translationOnly"] = json!(false);
+    } else if cfg["translationOnly"] == true {
+        cfg["sourceOnly"] = json!(false);
     }
     // The selected book is already held in terms. Keep only other directions
     // in the archive so a large book is never saved twice.

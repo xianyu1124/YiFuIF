@@ -19,11 +19,11 @@ const chapters={
       "title": "选模型与 GPU",
       "steps": [
         "先选识别，再选翻译",
-        "在首页点「模型下载」，或打开「设置 → 模型管理」，按需下载识别和翻译模型。进度条旁的日志按钮可查看下载与校验情况。识别模型下载后，在「语音识别」选择要用的模型。在「硬件与 GPU」检测设备和测速。在「设置 → 模型管理 → 本地模型与组件」启用「优先复用本地文件」。程序只读查找常用缓存和最多 8 个指定的本地目录。可选择 Hugging Face 缓存根目录、单个模型目录、其他译浮if 的模型目录或扩展安装包目录。点击「重新查找」刷新列表。匹配的目录会标为「本地复用」，使用前会校验文件。移除路径不会删除模型。若文件不匹配，可更换目录或关闭复用后按需下载。",
+        "在首页点「模型下载」，或在「设置 → 语音识别」和「设置 → 翻译服务」分别下载识别和翻译模型。进度条旁的日志按钮可查看下载与校验情况。识别模型下载后，在「语音识别」选择要用的模型。在「性能与加速」检测设备和测速。在「设置 → 存储与导出 → 本地模型与组件」启用「优先复用本地文件」。程序只读查找常用缓存和最多 8 个指定的本地目录。可选择 Hugging Face 缓存根目录、单个模型目录、其他译浮if 的模型目录或扩展安装包目录。点击「重新查找」刷新列表。匹配的目录会标为「本地复用」，使用前会校验文件。移除路径不会删除模型。若文件不匹配，可更换目录或关闭复用后按需下载。",
         "离线语言对",
         "日中、日英支持双向直译，另有英译中。每个方向有独立词典。日中可选 OPUS-MT、M2M100 或 NLLB。NLLB 仅限非商业研究。首次下载需要网络。术语词典按翻译方向独立保存，支持批量粘贴（单方向上限 8 MiB），仅替换译文而不改动识别原文，在线与离线模式均支持译文后置替换。模型下载列表默认折叠显示 3 项，点击标题旁「?」可查看完整评分与推荐。",
         "NVIDIA 加速",
-        "支持 CPU 和 NVIDIA 显卡，暂不支持 AMD 显卡加速。CPU 无需安装 NVIDIA 组件。Full 已内置 cuBLAS，Lite 使用 NVIDIA 加速时需兼容的显卡驱动和 cuBLAS 12.8.4.1。打开「设置 → 硬件与 GPU」。程序会检查自身目录、CUDA 12.8 安装位置、默认下载目录和已启用的本地搜索目录。发现候选组件后点「离线导入」，也可选解压目录、bin 文件夹或官方 ZIP。若未找到，请点「下载并安装」或「从 NVIDIA 下载 ZIP」后导入。仅接受与固定版本哈希匹配的完整文件。导入会复制到程序的 GPU 目录，需约 830 MB，原文件不变。联网安装请预留 1.5 GB。",
+        "支持 CPU 和 NVIDIA 显卡，暂不支持 AMD 显卡加速。CPU 无需安装 NVIDIA 组件。Full 已内置 cuBLAS，Lite 使用 NVIDIA 加速时需兼容的显卡驱动和 cuBLAS 12.8.4.1。打开「设置 → 性能与加速」。程序会检查自身目录、CUDA 12.8 安装位置、默认下载目录和已启用的本地搜索目录。发现候选组件后点「离线导入」，也可选解压目录、bin 文件夹或官方 ZIP。若未找到，请点「下载并安装」或「从 NVIDIA 下载 ZIP」后导入。仅接受与固定版本哈希匹配的完整文件。导入会复制到程序的 GPU 目录，需约 830 MB，原文件不变。联网安装请预留 1.5 GB。",
         "可选识别扩展",
         "原生 Whisper、SimulStreaming、HF ASR 共用 CPU 扩展，约 233 MB，模型另计。选择型号，点「安装扩展并试载」。从早期试用版升级后需重新安装扩展。HF 仅支持公开且兼容的 safetensors 权重。"
       ]
@@ -35,7 +35,7 @@ const chapters={
         "电脑、麦克风或本地文件",
         "「音频输入」分别记住播放与输入设备。换耳机后先刷新设备。处理文件时在首页选本地文件，录音和系统通知可能包含他人信息，请先确认权限。",
         "直播链接与格式",
-        "首页填入获准使用的链接，再到「直播格式与采集间隔」查询格式。默认 ba/wa*，也可选 yt-dlp 格式代码。HLS 间隔 0 表示不限制刷新频率。 便携包内置 yt-dlp、FFmpeg、Deno 和 EJS，首次使用无需另装组件。在「设置 → 直播与 YouTube」可单独检查和更新 yt-dlp。独立更新保存在 StreamTools 文件夹中。停止翻译后可恢复内置版，组件损坏时可点「一键修复」。直播断线后按 1、2、4、8、16 秒重试，连续恢复 30 秒后重置次数。断流期间的内容可能缺失。登录和地区限制需要另行检查。",
+        "首页填入获准使用的链接，再到「直播格式与采集间隔」查询格式。默认 ba/wa*，也可选 yt-dlp 格式代码。HLS 间隔 0 表示不限制刷新频率。 便携包内置 yt-dlp、FFmpeg、Deno 和 EJS，首次使用无需另装组件。在「设置 → YouTube 与登录」可单独检查和更新 yt-dlp。独立更新保存在 StreamTools 文件夹中。停止翻译后可恢复内置版，组件损坏时可点「一键修复」。直播断线后按 1、2、4、8、16 秒重试，连续恢复 30 秒后重置次数。断流期间的内容可能缺失。登录和地区限制需要另行检查。",
         "减少等待或避免截断",
         "短对话先用自然断句。等待过长可试快速短句，句子常被拆开可试完整长句。自定义模式先只改连续静音，并保持最短 ≤ 目标 ≤ 最长。采集间隔越短，CPU 唤醒越频繁。"
       ]
@@ -47,7 +47,7 @@ const chapters={
         "位置、颜色和行数",
         "在「字幕样式」点「换个示例」预览长句和换行。原文和译文可分别设置字体、粗体、字号、颜色与对齐方式。可选 Windows 已安装的字体，或点文件夹按钮载入本地 TTF / OTF 文件（最多 32 MiB）。字体仅供本程序使用，请保留原文件。可选 1–10 组字幕，实际可见组数取决于屏幕高度、字号和换行。",
         "点不到字幕怎么办",
-        "拖到屏幕或窗口边缘松手即可吸附，按住 Shift 松手可暂时跳过。移到右上角会显示图钉。悬浮窗静默无输出 10 秒后整体变淡至 60%，30 秒后自动隐藏，有新输出时自动恢复显示。向上滚动回看历史，右键菜单采用与主界面统一的圆角风格，可选择「返回最新字幕」「保持置顶」「点击穿透」或「隐藏字幕窗」。穿透开启后，在托盘菜单或「字幕样式」中关闭。仅显示译文时仍保留双语记录。",
+        "拖到屏幕或窗口边缘松手即可吸附，按住 Shift 松手可暂时跳过。移到右上角会显示图钉。悬浮窗静默无输出 10 秒后整体变淡至 60%，30 秒后自动隐藏，有新输出时自动恢复显示。向上滚动回看历史，右键菜单采用与主界面统一的圆角风格，可选择「返回最新字幕」「保持置顶」「点击穿透」或「隐藏字幕窗」。穿透开启后，在托盘菜单或「字幕样式」中关闭。在「字幕样式」切换「双语显示」「仅显示原文」和「仅显示译文」。单语显示仍保留双语记录。",
         "毫秒数代表什么",
         "左侧数值是从一句话的最后一帧音频进入程序，到该句字幕生成所用的时间，包含排队和推理，不含播放器缓冲和屏幕刷新。可在「字幕样式」中关闭。示例数值不代表实测性能。"
       ]
@@ -61,7 +61,7 @@ const chapters={
         "密钥与用量",
         "英文逗号分隔多把密钥可轮换使用。只有官方 OpenAI 转写可选择继承翻译密钥。更改兼容地址后需重填密钥。高级 JSON 不要填写密钥，重试可能增加费用。",
         "统一代理",
-        "顶部「代理」可快速切换模式。「设置 → 网络代理」统一配置直播、下载、接口、聊天推送和更新，可跟随系统、直连或使用带端口的 HTTP、HTTPS、SOCKS 地址。保持 TLS 校验开启。网站会话在「网站登录」管理。"
+        "顶部「代理」可快速切换模式。「设置 → 网络代理」统一配置直播、下载、接口、聊天推送和更新，可跟随系统、直连或使用带端口的 HTTP、HTTPS、SOCKS 地址。保持 TLS 校验开启。网站会话在「YouTube 与登录」管理。"
       ]
     },
     {
@@ -69,13 +69,13 @@ const chapters={
       "title": "回看与导出",
       "steps": [
         "保存一条可编辑的时间轴",
-        "每次会话自动保存 SRT 和 Markdown。时间从开始采集算起，中途加入直播时与视频时间轴可能有偏移。打开「导出与备份」可选记录与备份目录，默认开启自动备份且备份目录位于程序目录外的本地应用数据目录（避免卸载或删目录时连带清空备份），也可点「导出字幕与文本」进入记录页。",
+        "每次会话自动保存 SRT 和 Markdown。时间从开始采集算起，中途加入直播时与视频时间轴可能有偏移。打开「存储与导出」可选记录与备份目录，默认开启自动备份，备份保存在程序目录之外。程序放在非 C 盘的子目录中时优先使用同级的 YiFuIF-Backups 文件夹，具体路径以设置页为准，也可点「导出字幕与文本」进入记录页。",
         "剪辑、网页或纯文本",
         "「记录 → 导出字幕与文本」可选原文、译文或双语。剪辑用 SRT，网页用 VTT，纯正文用 TXT。「实时输出」可在采集时同步写 TXT，同名文件另存。",
         "发送给接收方",
         "在「聊天推送」选择 CQHTTP、Discord 或 Telegram。默认关闭。启动前核对接收方和分享权限。请以本地记录为准，退出时未发完的消息可能丢失。",
         "自动生成纯译文 SRT",
-        "先在「实时翻译 → 本地文件」选择音频或视频，设置原文语言、目标语言和翻译服务。打开「设置 → 导出与备份 → 自动保存译文 SRT」，可填写 result.srt。在开始翻译前选好记录目录。每句译文生成后写入文件，时间轴始终保留，不受浮窗或 TXT 选项影响。缺少译文的句子会跳过，双语历史仍然保留。在线翻译可在「翻译服务」中开启「临时失败重试一次」。",
+        "先在「实时翻译 → 本地文件」选择音频或视频，设置原文语言、目标语言和翻译服务。打开「设置 → 存储与导出 → 自动保存译文 SRT」，可填写 result.srt。在开始翻译前选好记录目录。每句译文生成后写入文件，时间轴始终保留，不受浮窗或 TXT 选项影响。缺少译文的句子会跳过，双语历史仍然保留。在线翻译可在「翻译服务」中开启「临时失败重试一次」。",
         "配置聊天推送",
         "Discord 填写 Webhook 地址。Telegram 填写机器人令牌与会话 ID。CQHTTP 填写发送地址和可选令牌。所有推送默认关闭，共用程序代理。请先确认发送权限。"
       ]
@@ -87,7 +87,7 @@ const chapters={
         "哪些内容会离开电脑",
         "本地识别和离线翻译可以在模型备齐后断网使用。在线转写会发送音频，在线翻译会发送文字、提示词和选定上下文。网页上的预览使用固定例句，不访问麦克风。",
         "网站会话",
-        "在已登录的浏览器里播放有权观看的内容。在「直播链接」或「设置 → 网站登录」点「网页已在播放，听译电脑声音」。这会采集所选播放设备的全部音频，包括通知。程序不读取浏览器的 Cookie。直接解析需要登录的链接时，仍可手动导入自己的 Netscape 文件，仅保留匹配的 HTTPS 站点会话。导入会覆盖上次会话，保留期可设 1–365 天。",
+        "在已登录的浏览器里播放有权观看的内容。在「直播链接」或「设置 → YouTube 与登录」点「网页已在播放，听译电脑声音」。这会采集所选播放设备的全部音频，包括通知。程序不读取浏览器的 Cookie。直接解析需要登录的链接时，仍可手动导入自己的 Netscape 文件，仅保留匹配的 HTTPS 站点会话。导入会覆盖上次会话，保留期可设 1–365 天。",
         "反馈前先脱敏",
         "Windows 当前账户加密保护配置与会话。字幕、备份和日志是明文。调试窗口可能显示上下文，关闭调试会清除临时请求。反馈问题请只用虚构示例，勿发送 Data 或完整日志。"
       ]
@@ -143,11 +143,11 @@ const chapters={
       "title": "Models and GPU",
       "steps": [
         "Recognition and translation are separate",
-        "Select Download models on the home screen or open Settings → Model library. Download speech and translation models and use the log button beside the progress bar to check verification. Choose the active speech model under Speech recognition. Run hardware checks and benchmarks under Hardware & GPU. In Settings → Model library → Local models and components, enable Use local files first. YiFuIF checks common caches and up to eight selected folders without changing them. Choose a Hugging Face cache, an individual model folder, another YiFuIF model directory or a folder with extension packages. Select Rescan to refresh. Items marked Local are verified before use. Removing a path leaves the files in place. If verification fails, choose another folder or turn off local reuse and download the model.",
+        "Select Download models on the home screen, or go to Settings and open Speech recognition or Translation. The log button beside the progress bar shows download and verification details. Choose the active speech model under Speech recognition. Run hardware checks and benchmarks under Performance & GPU. In Settings → Storage & export → Local models and components, enable Use local files first. YiFuIF checks common caches and up to eight selected folders without changing them. Choose a Hugging Face cache, an individual model folder, another YiFuIF model directory or a folder with extension packages. Select Rescan to refresh. Items marked Local are verified before use. Removing a path leaves the files in place. If verification fails, choose another folder or turn off local reuse and download the model.",
         "Offline directions",
         "Japanese ↔ Chinese, Japanese ↔ English and English → Chinese work offline once installed. Each direction has a separate glossary (up to 8 MiB, batch paste supported) that replaces translated output without altering recognized source text, including post-translation replacement in both online and offline modes. For Japanese ↔ Chinese choose OPUS-MT, M2M100 or NLLB (NLLB is for noncommercial research only). Model download lists show 3 items by default; click the \"?\" icon beside the heading to view full model ratings and guidance.",
         "NVIDIA acceleration",
-        "CPU and NVIDIA GPUs are supported. AMD GPU acceleration is not available. CPU mode needs no NVIDIA files. Full includes cuBLAS. For GPU acceleration in Lite, use a compatible driver and cuBLAS 12.8.4.1. In Settings → Hardware & GPU, YiFuIF checks its own folders, CUDA 12.8 locations, the default Downloads folder and enabled local search folders. Choose Import offline when a match appears, or select the extracted folder, its bin folder or the official ZIP. You can also download and install in the app or get the ZIP directly from NVIDIA. Only files matching the pinned hashes are copied to the app’s GPU folder. Your originals are kept. Allow 830 MB for import or 1.5 GB for online installation.",
+        "CPU and NVIDIA GPUs are supported. AMD GPU acceleration is not available. CPU mode needs no NVIDIA files. Full includes cuBLAS. For GPU acceleration in Lite, use a compatible driver and cuBLAS 12.8.4.1. In Settings → Performance & GPU, YiFuIF checks its own folders, CUDA 12.8 locations, the default Downloads folder and enabled local search folders. Choose Import offline when a match appears, or select the extracted folder, its bin folder or the official ZIP. You can also download and install in the app or get the ZIP directly from NVIDIA. Only files matching the pinned hashes are copied to the app’s GPU folder. Your originals are kept. Allow 830 MB for import or 1.5 GB for online installation.",
         "Optional speech engines",
         "Whisper, SimulStreaming and HF ASR share a CPU extension of about 233 MB, plus model weights. Choose a model and install the extension. Reinstall after upgrading from a preview build. HF requires compatible public safetensors weights."
       ]
@@ -159,7 +159,7 @@ const chapters={
         "Desktop, microphone or file",
         "Audio settings remember playback and microphone devices separately. Refresh the list after switching headsets. Choose Local file for recordings. Check permissions and mute unrelated notifications when capturing system audio.",
         "Stream formats",
-        "Enter an authorized stream URL on Home, then list formats under Audio. Keep ba/wa* or choose a yt-dlp format code. An HLS interval of 0 disables refresh throttling. The portable build includes yt-dlp, FFmpeg, Deno and EJS. No extra setup is needed. Open Settings → Live & YouTube to check for and install yt-dlp updates separately. Updates are stored in StreamTools. Stop translation to restore the bundled version or repair missing tools. Live streams retry after 1, 2, 4, 8 and 16 seconds. The counter resets after 30 seconds of audio. Some content may be lost during an outage. Check sign-in and regional restrictions separately.",
+        "Enter an authorized stream URL on Home, then list formats under Audio. Keep ba/wa* or choose a yt-dlp format code. An HLS interval of 0 disables refresh throttling. The portable build includes yt-dlp, FFmpeg, Deno and EJS. No extra setup is needed. Open Settings → YouTube & login to check for and install yt-dlp updates separately. Updates are stored in StreamTools. Stop translation to restore the bundled version or repair missing tools. Live streams retry after 1, 2, 4, 8 and 16 seconds. The counter resets after 30 seconds of audio. Some content may be lost during an outage. Check sign-in and regional restrictions separately.",
         "Balance delay and cut-offs",
         "Start with natural pauses. Try shorter phrases for less waiting or longer sentences for fewer cuts. In Custom, adjust silence first and keep minimum ≤ target ≤ maximum. Shorter capture intervals wake the CPU more often."
       ]
@@ -171,7 +171,7 @@ const chapters={
         "Position, color and lines",
         "Select Next sample in Subtitles to check how longer lines wrap. Set the font, bold weight, size, color and alignment separately for each language. Choose an installed Windows font or use the folder button to load a local TTF or OTF file up to 32 MiB. The font stays private to the app. Keep the file in place. Select 1–10 pairs. The number that fits depends on the screen, font size and line breaks.",
         "When clicks go through",
-        "Release near a screen or window edge to snap. Hold Shift while releasing to bypass snapping. Hover in the upper right to reveal the pin. After 10 seconds without new output the overlay dims to 60% opacity, and after 30 seconds it hides automatically until new captions arrive. Scroll up to review history, or open the unified right-click menu for Return to live, Always on top, Click-through or Hide subtitles. Turn click-through off from the tray menu or Subtitles. Translation-only display keeps bilingual history.",
+        "Release near a screen or window edge to snap. Hold Shift while releasing to bypass snapping. Hover in the upper right to reveal the pin. After 10 seconds without new output the overlay dims to 60% opacity, and after 30 seconds it hides automatically until new captions arrive. Scroll up to review history, or open the unified right-click menu for Return to live, Always on top, Click-through or Hide subtitles. Turn click-through off from the tray menu or Subtitles. In Subtitles, switch between Bilingual, Source only and Translation only. All three modes keep bilingual history.",
         "What the milliseconds mean",
         "The number on the left measures time from receipt of the last audio frame to caption generation. It includes queuing and inference but excludes player buffering and display refresh. Hide it in caption settings. Preview numbers are examples."
       ]
@@ -185,7 +185,7 @@ const chapters={
         "Keys and usage",
         "Separate keys with commas to rotate requests. Only official OpenAI transcription can opt into the translation key. Re-enter the key after changing the endpoint. Keep secrets out of extra JSON. Retries can incur charges.",
         "One proxy setting",
-        "Use Proxy at the top to switch modes. Settings → Proxy applies to streams, downloads, APIs, chat delivery and updates. Use system settings, a direct connection, or an HTTP, HTTPS or SOCKS address with a port. Keep TLS checks enabled. Manage sessions under Website login."
+        "Use Proxy at the top to switch modes. Settings → Proxy applies to streams, downloads, APIs, chat delivery and updates. Use system settings, a direct connection, or an HTTP, HTTPS or SOCKS address with a port. Keep TLS checks enabled. Manage sessions under YouTube & login."
       ]
     },
     {
@@ -193,13 +193,13 @@ const chapters={
       "title": "History and export",
       "steps": [
         "Keep an editable timeline",
-        "Each session saves SRT and Markdown. Timing starts at capture, so joining a live stream late can introduce an offset. In Export & backup, set the history and backup folders or choose Export captions and text to open History. Auto-backup is enabled by default and stores backups outside the app folder (under Local AppData) so removing the app never deletes backups.",
+        "Each session saves SRT and Markdown. Timing starts at capture, so joining a live stream late can introduce an offset. In Storage & export, set the history and backup folders or choose Export captions and text to open History. Auto-backup is enabled by default and stores backups outside the app folder. On drives other than C, YiFuIF prefers a sibling folder named YiFuIF-Backups when possible. Check the selected path in settings.",
         "Editing, web or plain text",
         "Open History and choose source, translation or both. Export SRT for editing, VTT for the web or TXT for plain text. Live TXT can also be written during capture without overwriting files.",
         "Optional delivery",
         "Under Chat delivery, enable CQHTTP, Discord or Telegram only if you intend to share captions. Verify recipients and consent before starting. Keep the local copy because queued messages may be lost on exit.",
         "Create a translation-only SRT",
-        "Choose a local audio or video file, set the source and target languages and enable translation. In Settings → Export & backup, turn on Auto-save translated SRT and optionally enter result.srt. Set the recording folder before you start. Each translated cue is saved with its time range regardless of the overlay or TXT settings. Missing translations are skipped. Bilingual history stays intact. For online translation, enable Retry temporary errors once under Translation.",
+        "Choose a local audio or video file, set the source and target languages and enable translation. In Settings → Storage & export, turn on Auto-save translated SRT and optionally enter result.srt. Set the recording folder before you start. Each translated cue is saved with its time range regardless of the overlay or TXT settings. Missing translations are skipped. Bilingual history stays intact. For online translation, enable Retry temporary errors once under Translation.",
         "Configure chat delivery",
         "Use a webhook URL for Discord, a bot token and chat ID for Telegram, or an endpoint and optional token for CQHTTP. Delivery is off by default and uses the app’s proxy settings. Confirm permission to share before sending."
       ]
@@ -211,7 +211,7 @@ const chapters={
         "What leaves this PC",
         "With weights installed, local recognition and translation can run offline. Cloud transcription sends audio. Cloud translation sends text, prompts and selected context. The website preview uses sample sentences and never accesses the microphone.",
         "Website sessions",
-        "Play authorized content in your signed-in browser. Under the stream URL or in the sign-in settings, select Already playing? Start with PC audio. This captures all audio on the selected playback device, including notifications. YiFuIF does not read browser cookies. For direct link access, you can still import your own Netscape file for a matching HTTPS site. One site session is kept at a time for 1–365 days.",
+        "Play authorized content in your signed-in browser. Under the stream URL or in Settings → YouTube & login, select Already playing? Start with PC audio. This captures all audio on the selected playback device, including notifications. YiFuIF does not read browser cookies. For direct link access, you can still import your own Netscape file for a matching HTTPS site. One site session is kept at a time for 1–365 days.",
         "Before sharing diagnostics",
         "Windows user encryption protects settings and sessions. Captions, backups and logs are readable. Disable debugging to clear prompt previews. Use synthetic examples in reports and never share Data or raw logs."
       ]
@@ -267,11 +267,11 @@ const chapters={
       "title": "モデルと GPU",
       "steps": [
         "認識と翻訳を個別に設定",
-        "ホームの「モデルのダウンロード」または「設定 → モデル管理」から認識・翻訳モデルを取得します。進捗バー横のログボタンでダウンロードと検証の状況を確認できます。使用するモデルは「音声認識」で選択し、機器の確認と速度測定は「ハードウェアと GPU」で行います。「設定 → モデル管理 → ローカルモデルとコンポーネント」で「ローカルファイルを優先」をオンにします。一般的なキャッシュと指定した最大 8 件のフォルダーを読み取り専用で検索します。Hugging Face のキャッシュ、個別モデル、別の YiFuIF のモデル、拡張パッケージのフォルダーを指定し、「再検索」を押してください。ローカルモデルは使用前に検証されます。検索先から外してもファイルは残ります。検証に失敗した場合は検索先を変更するか、優先設定をオフにしてダウンロードしてください。",
+        "ホームの「モデルのダウンロード」または「設定」の「音声認識」「翻訳サービス」から認識・翻訳モデルを取得します。進捗バー横のログボタンでダウンロードと検証の状況を確認できます。使用するモデルは「音声認識」で選択し、機器の確認と速度測定は「性能と高速化」で行います。「設定 → 保存と書き出し → ローカルモデルとコンポーネント」で「ローカルファイルを優先」をオンにします。一般的なキャッシュと指定した最大 8 件のフォルダーを読み取り専用で検索します。Hugging Face のキャッシュ、個別モデル、別の YiFuIF のモデル、拡張パッケージのフォルダーを指定し、「再検索」を押してください。ローカルモデルは使用前に検証されます。検索先から外してもファイルは残ります。検証に失敗した場合は検索先を変更するか、優先設定をオフにしてダウンロードしてください。",
         "オフラインの言語ペア",
         "日中・日英の双方向と英中に対応します。初回ダウンロード後はオフラインで利用でき、方向ごとに辞書（各上限 8 MiB、一括貼り付け対応）を保存できます。用語集は認識原文を変更せず訳文のみを置換し、オンライン・オフラインの両方で訳文の後置置換に対応します。日中は OPUS-MT、M2M100、NLLB（非商用研究のみ）から選択できます。モデル一覧は既定で 3 件に折りたたまれ、見出し横の「?」から評価と推奨を確認できます。",
         "NVIDIA で高速化",
-        "CPU と NVIDIA GPU に対応します。AMD GPU による高速化は未対応です。CPU では NVIDIA のファイルは不要です。Full 版は cuBLAS を同梱しています。Lite 版で GPU を使うには、対応ドライバーと cuBLAS 12.8.4.1 が必要です。「設定 → ハードウェアと GPU」でアプリ内、CUDA 12.8 のインストール先、標準のダウンロードフォルダー、有効なローカル検索先を確認します。候補が見つかったら「オフラインで取り込む」を選択します。展開先、bin フォルダー、公式 ZIP を手動で選択することもできます。アプリ内でダウンロードしてインストールするか、NVIDIA から ZIP を取得して取り込めます。ハッシュが一致したファイルだけをアプリの GPU フォルダーにコピーし、元のファイルは保持します。取り込みには約 830 MB、オンラインでのインストールには 1.5 GB の空き容量が必要です。",
+        "CPU と NVIDIA GPU に対応します。AMD GPU による高速化は未対応です。CPU では NVIDIA のファイルは不要です。Full 版は cuBLAS を同梱しています。Lite 版で GPU を使うには、対応ドライバーと cuBLAS 12.8.4.1 が必要です。「設定 → 性能と高速化」でアプリ内、CUDA 12.8 のインストール先、標準のダウンロードフォルダー、有効なローカル検索先を確認します。候補が見つかったら「オフラインで取り込む」を選択します。展開先、bin フォルダー、公式 ZIP を手動で選択することもできます。アプリ内でダウンロードしてインストールするか、NVIDIA から ZIP を取得して取り込めます。ハッシュが一致したファイルだけをアプリの GPU フォルダーにコピーし、元のファイルは保持します。取り込みには約 830 MB、オンラインでのインストールには 1.5 GB の空き容量が必要です。",
         "オプションの認識エンジン",
         "Whisper、SimulStreaming、HF ASR は約 233 MB の CPU 拡張を共有します。モデルは別途取得します。モデルを選んで拡張を導入し、試用版からの更新時は再導入してください。HF は互換性のある公開 safetensors 重みのみ対応です。"
       ]
@@ -283,7 +283,7 @@ const chapters={
         "PC・マイク・ファイル",
         "再生機器とマイクは個別に記憶します。ヘッドセットを替えたら一覧を更新してください。録音の処理にはローカルファイルを選び、PC 音声を取り込む際は許可を確認し不要な通知を切ってください。",
         "配信リンクと形式",
-        "許可された URL をホームに入力し、音声設定で配信形式を取得します。既定値は ba/wa* です。yt-dlp の形式コードも使えます。HLS 間隔を 0 にすると更新制限を解除します。 ポータブル版には yt-dlp、FFmpeg、Deno、EJS が含まれており、追加のインストールは不要です。「設定 → ライブ・YouTube」で yt-dlp を個別に更新できます。更新ファイルは StreamTools に保存されます。翻訳を停止すると、内蔵版への復元やツールの修復ができます。切断時は1、2、4、8、16秒後に再接続を試み、音声が30秒続くと回数をリセットします。切断中の内容は欠落する場合があります。ログインや地域制限は別途確認してください。",
+        "許可された URL をホームに入力し、音声設定で配信形式を取得します。既定値は ba/wa* です。yt-dlp の形式コードも使えます。HLS 間隔を 0 にすると更新制限を解除します。 ポータブル版には yt-dlp、FFmpeg、Deno、EJS が含まれており、追加のインストールは不要です。「設定 → YouTube とログイン」で yt-dlp を個別に更新できます。更新ファイルは StreamTools に保存されます。翻訳を停止すると、内蔵版への復元やツールの修復ができます。切断時は1、2、4、8、16秒後に再接続を試み、音声が30秒続くと回数をリセットします。切断中の内容は欠落する場合があります。ログインや地域制限は別途確認してください。",
         "遅延と文の切れ目",
         "まず自然な区切りを試します。待ち時間を減らすには短文、文が切れる場合は長文を選びます。カスタムでは連続無音から調整し、最短 ≤ 目標 ≤ 最長を保ちます。録音間隔を短くすると CPU 負荷が増えます。"
       ]
@@ -295,7 +295,7 @@ const chapters={
         "位置・色・行数",
         "「字幕」で「次の例文」を押すと、長文の折り返しを確認できます。原文と訳文ごとに書体、太字、サイズ、色、配置を設定できます。Windows のフォントを選ぶか、フォルダーボタンから 32 MiB 以下の TTF / OTF を読み込みます。アプリ内のみで使用するため、元ファイルは移動しないでください。表示は 1〜10 組から選べます。画面の高さや文字サイズ、折り返しによって表示できる組数が変わります。",
         "クリックできないとき",
-        "画面やウィンドウの端でドラッグを終えると吸着します。Shift キーを押したまま離すと吸着を一時的に無効にできます。右上にポインターを合わせるとピンが現れます。無出力が 10 秒続くと全体の不透明度が 60% に下がり、30 秒で自動非表示になり、新規出力で自動復帰します。ホイールで履歴を確認し、主画面統一の右クリックメニューから「最新の字幕に戻る」「最前面に固定」「クリック透過」「字幕を隠す」を選べます。透過はトレイメニューまたは「字幕」で解除できます。訳文のみを表示しても対訳の履歴は残ります。",
+        "画面やウィンドウの端でドラッグを終えると吸着します。Shift キーを押したまま離すと吸着を一時的に無効にできます。右上にポインターを合わせるとピンが現れます。無出力が 10 秒続くと全体の不透明度が 60% に下がり、30 秒で自動非表示になり、新規出力で自動復帰します。ホイールで履歴を確認し、主画面統一の右クリックメニューから「最新の字幕に戻る」「最前面に固定」「クリック透過」「字幕を隠す」を選べます。透過はトレイメニューまたは「字幕」で解除できます。「字幕」で「二言語表示」「原文のみ」「訳文のみ」を切り替えても、対訳の履歴は残ります。",
         "ミリ秒表示の意味",
         "左端の数値は、各発話の最後の音声フレームを受け取ってから字幕を生成するまでの時間です。処理待ちと推論の時間を含み、プレーヤーのバッファリングや画面の更新時間は含みません。字幕の設定で非表示にできます。プレビューの値は一例です。"
       ]
@@ -309,7 +309,7 @@ const chapters={
         "キーと使用量",
         "キーは半角カンマで区切ると順番に使われます。公式 OpenAI の文字起こしのみ翻訳キーを引き継げます。URL 変更後はキーを再入力します。追加 JSON に秘密情報を入れないでください。再試行で料金が発生する場合があります。",
         "共通プロキシ",
-        "上部の「プロキシ」で接続方法を切り替えます。「設定 → プロキシ」は配信、ダウンロード、API、チャット送信、更新に共通です。システム設定、直接接続、ポート付きの HTTP・HTTPS・SOCKS から選択します。TLS 検証は有効のままにしてください。セッションは「サイトログイン」で管理します。"
+        "上部の「プロキシ」で接続方法を切り替えます。「設定 → プロキシ」は配信、ダウンロード、API、チャット送信、更新に共通です。システム設定、直接接続、ポート付きの HTTP・HTTPS・SOCKS から選択します。TLS 検証は有効のままにしてください。セッションは「YouTube とログイン」で管理します。"
       ]
     },
     {
@@ -317,13 +317,13 @@ const chapters={
       "title": "履歴と書き出し",
       "steps": [
         "編集用のタイムライン",
-        "セッションごとに SRT と Markdown を自動保存します。時刻は取り込み開始が基準です。配信途中からの場合は元動画とずれることがあります。「書き出し・バックアップ」で保存先を設定し、「字幕・テキストの書き出し」から履歴を開けます。自動バックアップは既定で有効で、アプリ削除時に消えないようアプリ外のローカルアプリデータ配下に保存されます。",
+        "セッションごとに SRT と Markdown を自動保存します。時刻は取り込み開始が基準です。配信途中からの場合は元動画とずれることがあります。「保存と書き出し」で保存先を設定し、「字幕・テキストの書き出し」から履歴を開けます。自動バックアップは既定で有効で、アプリのフォルダー外に保存されます。C ドライブ以外では、可能な場合は同じ階層の YiFuIF-Backups を優先します。実際の保存先は設定で確認できます。",
         "編集・Web・テキスト",
         "「履歴」の書き出しで原文、訳文、両方から選べます。編集には SRT、Web には VTT、テキストには TXT を使います。リアルタイム TXT は既存のファイルを上書きしません。",
         "外部送信",
         "「チャット送信」から CQHTTP、Discord、Telegram を選べます。既定はオフです。宛先と共有の許可を確認してください。終了時に未送信分が残る場合があるため、ローカルの履歴を保管します。",
         "訳文だけの SRT を自動保存する",
-        "ローカルの音声または動画ファイルを選び、原文と訳文の言語を指定して翻訳を有効にします。「設定 → 書き出し・バックアップ」で「訳文のみの SRT を自動保存」をオンにします。必要に応じて result.srt などのファイル名を指定し、保存先を選んでから翻訳を開始します。画面表示や TXT の設定にかかわらず、訳文を時刻付きで逐次保存します。訳文がない区間は省き、対訳履歴はそのまま残します。オンライン翻訳では「翻訳サービス」の「一時エラー時に 1 回再試行」を利用できます。",
+        "ローカルの音声または動画ファイルを選び、原文と訳文の言語を指定して翻訳を有効にします。「設定 → 保存と書き出し」で「訳文のみの SRT を自動保存」をオンにします。必要に応じて result.srt などのファイル名を指定し、保存先を選んでから翻訳を開始します。画面表示や TXT の設定にかかわらず、訳文を時刻付きで逐次保存します。訳文がない区間は省き、対訳履歴はそのまま残します。オンライン翻訳では「翻訳サービス」の「一時エラー時に 1 回再試行」を利用できます。",
         "チャット転送の設定",
         "Discord には Webhook URL、Telegram にはボットのトークンとチャット ID、CQHTTP には送信先 URL と必要に応じてトークンを入力します。転送は初期状態ではオフで、アプリのプロキシ設定を使用します。送信前に共有の許可を確認してください。"
       ]
@@ -335,7 +335,7 @@ const chapters={
         "外部へ送る内容",
         "モデルの取得後はローカル認識と翻訳をオフラインで使えます。クラウド認識は音声を、翻訳は文章・指示・選択した文脈を送信します。紹介ページの例文にマイクは使いません。",
         "サイトのセッション",
-        "ログイン済みのブラウザーで視聴権限のあるコンテンツを再生し、配信 URL の下またはサイトログインの設定で「再生中の PC 音声で開始」を選びます。通知音を含め、選択した出力デバイスのすべての音声が対象です。ブラウザーの Cookie は読み取りません。URL を直接処理する場合は本人の Netscape ファイルを手動で読み込めます。対象の HTTPS サイト 1 件のセッションを 1～365 日間保持します。",
+        "ログイン済みのブラウザーで視聴権限のあるコンテンツを再生し、配信 URL の下またはYouTube とログインの設定で「再生中の PC 音声で開始」を選びます。通知音を含め、選択した出力デバイスのすべての音声が対象です。ブラウザーの Cookie は読み取りません。URL を直接処理する場合は本人の Netscape ファイルを手動で読み込めます。対象の HTTPS サイト 1 件のセッションを 1～365 日間保持します。",
         "報告する前に",
         "設定とセッションは Windows ユーザー単位で暗号化します。字幕、バックアップ、ログは平文です。デバッグを切ると一時的なリクエスト表示が消えます。報告には架空の例を使い、Data や完全なログを共有しないでください。"
       ]

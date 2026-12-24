@@ -911,6 +911,50 @@ class HardwareAndTermsTests(unittest.TestCase):
 
 
 class AdvancedTests(unittest.TestCase):
+    def test_caption_output_modes_and_unicode_glossary(self):
+        output = run.advanced.output_text
+        for mode, expected in [({}, 'src\ndst'), ({'sourceOnly': True}, 'src'),
+                               ({'translationOnly': True}, 'dst')]:
+            self.assertEqual(output(dict(mode, outputTime=False), 'src', 'dst', 0, 1), expected)
+        self.assertEqual(output({'translationOnly': True}, 'src', '', 0, 1), '')
+        terms = run.Glossary({'terms': '東京=Tokyo\n東京都=Tokyo Metropolis\nİ=城市\nAI=AI助手'})
+        self.assertEqual(terms.replace_output('İ東京都 AI助手 AI'), '城市Tokyo Metropolis AI助手 AI助手')
+        self.assertEqual([(m.start(), m.end()) for m, _ in terms.matches('İ東京都')], [(0, 1), (1, 4)])
+
+    def test_offline_translation_allows_source_ahead_but_keeps_caption_order(self):
+        from types import SimpleNamespace
+        heard_second = threading.Event()
+        events = []
+
+        def emit(kind, **event):
+            if kind in ('partial', 'caption'):
+                events.append((kind, event['seq'], event.get('b')))
+                if kind == 'partial' and event['seq'] == 2:
+                    heard_second.set()
+
+        def split(frames, tasks, *args):
+            for i in (1, 2):
+                tasks.put(SimpleNamespace(seq=i, audio=i, time_range=(i-1, i),
+                                          final_frame_ns=run.time.monotonic_ns()))
+            tasks.put(None)
+
+        def translate(text):
+            self.assertTrue(heard_second.wait(3), 'Translation blocked the next ASR result')
+            return '译' + text
+
+        translate.model = SimpleNamespace(device='cpu')
+        cfg = {'service': 'local', 'source': 'file', 'asr': 'api', 'from': 'en', 'to': 'zh',
+               'pace': 'normal', 'languageFilter': False, 'proxyMode': 'direct'}
+        with (patch.object(run, 'emit', emit), patch.object(run, 'preflight'),
+              patch.object(run, 'source', return_value=SimpleNamespace()),
+              patch.object(run, 'pump', lambda *_: None), patch.object(run, 'split_audio', split),
+              patch.object(run, 'api_transcribe', side_effect=['first', 'second']),
+              patch.object(run, 'translator_for', return_value=translate),
+              patch.object(run.advanced, 'Publisher'), patch.object(run.time, 'sleep')):
+            run.run(cfg)
+        self.assertEqual(events, [('partial', 1, None), ('partial', 2, None),
+                                  ('caption', 1, '译first'), ('caption', 2, '译second')])
+
     def test_slice_parameters(self):
         cfg={'minAudio':.25,'maxAudio':12,'targetAudio':4,'prefix':0,'vad':.22,'silence':.8,
              'dynamicSilence':False,'dynamicVad':False}

@@ -1,5 +1,8 @@
 'use strict';
 const labels={
+ "旧版 Gemini 使用了第三方地址，已暂停请求。请改用自定义接口，或清除旧地址和密钥后切换到 Google 官方服务。":["Requests are paused for the third-party Gemini address saved in the previous version. Choose Custom API, or clear the old address and key to use Google directly.", "旧バージョンで設定した外部の Gemini 接続先へのリクエストを停止しました。カスタム API を選択するか、以前の接続先とキーを削除して Google 公式 API に切り替えてください。"],
+ "清除旧地址和密钥，使用 Google":["Clear old address and key, then use Google", "以前の接続先とキーを削除して Google に切り替える"],
+ "请先处理旧版 Gemini 地址":["Review your previous Gemini address first", "以前の Gemini 接続先を確認してください"],
  "界面主题":["Theme", "テーマ"],
  "晴空蓝":["Sky Blue", "スカイブルー"],
  "晨雾翠":["Morning Forest", "フォレスト"],
@@ -40,7 +43,7 @@ const labels={
  "放大查看步骤 1 截图":["Zoom step 1 screenshot", "手順 1 のスクリーンショットを拡大"],
  "放大查看步骤 2 截图":["Zoom step 2 screenshot", "手順 2 のスクリーンショットを拡大"],
  "放大查看步骤 3 截图":["Zoom step 3 screenshot", "手順 3 のスクリーンショットを拡大"],
- "在常用浏览器安装开源扩展 Get cookies.txt LOCALLY（纯本地运行，不上传账号数据），点击下方对应商店链接即可直达，点击图片可放大查看。":["Install the open-source extension Get cookies.txt LOCALLY (runs locally without uploading account data) using the store links below. Click any screenshot to enlarge.", "下のストアリンクからオープンソース拡張機能「Get cookies.txt LOCALLY」を導入します（ローカル処理のみでアカウント情報を送信しません）。画像はクリックで拡大できます。"],
+ "下图仅为示意。请自行核对第三方扩展的来源和权限。会话文件可用于登录，请勿分享或上传。":["These illustrations are examples. Review the source and permissions of third-party extensions. Session files can grant account access. Never share or upload them.","図はイメージです。外部拡張機能の提供元と権限を確認してください。セッションファイルはログインに使えるため、共有やアップロードは避けてください。"],
  "音频与断句":["Audio & timing", "音声と区切り"],
  "存储与导出":["Storage & export", "保存と書き出し"],
  "性能与加速":["Performance & GPU", "性能と高速化"],

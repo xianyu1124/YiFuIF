@@ -1214,6 +1214,14 @@ main:has(#style:not([hidden])){scroll-padding-top:clamp(160px,23vh,210px)}
  #style .styleFooterRow .tools button{padding:0 6px;font-size:12.5px}
  #style .title small{max-width:100%}
 }
+@media(max-width:360px){
+ #types .type{
+  grid-template-columns:minmax(0,1fr) 34px 36px;
+  grid-template-areas:"label weight color" "font font file" "size align align";
+ }
+ #types .type .step button{min-width:26px}
+ #types .type>.alignSet{min-width:82px}
+}
 
 #streamShortcut{padding:0;width:40px;min-height:40px;flex:none;color:#125396}
 #urlRow input{min-width:0}
