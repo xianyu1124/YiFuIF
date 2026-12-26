@@ -75,13 +75,22 @@ fn read_font(path: &Path) -> Option<(String, Vec<u8>, String)> {
     if bytes.len() as u64 != meta.len() || bytes.starts_with(b"ttcf") {
         return None;
     }
-    let face = ttf_parser::Face::parse(&bytes, 0).ok()?;
-    let name = face
-        .names()
-        .into_iter()
-        .filter(|n| n.name_id == ttf_parser::name_id::FAMILY)
-        .filter_map(|n| Some((n.language_id != 0x409, n.to_string()?)))
-        .filter(|(_, name)| valid(name))
+    use read_fonts::{types::NameId, FontRef, TableProvider};
+    let face = FontRef::new(&bytes).ok()?;
+    face.head().ok()?;
+    face.hhea().ok()?;
+    face.maxp().ok()?;
+    let names = face.name().ok()?;
+    let name = names
+        .name_record()
+        .iter()
+        .filter(|n| n.name_id() == NameId::FAMILY_NAME && matches!(n.platform_id(), 0 | 3))
+        .filter_map(|n| {
+            let text = n.string(names.string_data()).ok()?;
+            // Windows family names fit in LF_FACESIZE, including the terminator.
+            let name: String = text.chars().take(32).collect();
+            valid(&name).then_some((n.language_id() != 0x409, name))
+        })
         .min_by_key(|(rank, _)| *rank)?
         .1;
     let digest = format!("{:x}", Sha256::digest(&bytes));

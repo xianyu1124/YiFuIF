@@ -166,6 +166,24 @@ def hf_snapshot(cfg,name):
     return None
 
 
+def configure_hub(cfg):
+    # Use the installed Hub transport (httpx or httpx2), including its hooks.
+    # This worker is scoped to the current model download.
+    if cfg.get('proxyMode','system') == 'system':
+        return
+    from huggingface_hub import set_client_factory
+    from huggingface_hub.utils import _http
+    sample = _http.default_client_factory()
+    client = type(sample)
+    sample.close()
+    options = dict(follow_redirects=True, timeout=None, trust_env=False)
+    if cfg.get('_proxy'):
+        options['proxy'] = cfg['_proxy']
+    if hasattr(_http, 'hf_request_event_hook'):
+        options['event_hooks'] = {'request': [_http.hf_request_event_hook]}
+    set_client_factory(lambda: client(**options))
+
+
 def prepare(cfg,report):
     name=model_name(cfg)
     install(report, cfg)
@@ -175,6 +193,7 @@ def prepare(cfg,report):
         safe(WEIGHTS/'hf')
         from huggingface_hub import snapshot_download
         if not hf_snapshot(cfg,name):
+            configure_hub(cfg)
             snapshot_download(repo_id=name,cache_dir=str(WEIGHTS/'hf'),token=False,
                               allow_patterns=HF_FILES,max_workers=2)
     else:

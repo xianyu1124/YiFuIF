@@ -47,17 +47,30 @@ impl TermBuffer {
     }
 }
 
-pub const KEYS: [&str; 9] = [
+pub const KEYS: [&str; 10] = [
     "gptKey",
     "geminiKey",
     "customKey",
     "asrKey",
+    "geminiAsrKey",
     "speechKey",
     "cqToken",
     "discordHook",
     "telegramToken",
     "chatId",
 ];
+
+// The shared Google credential always travels with its original endpoint.
+// Any separate ASR endpoint, even on the same host, requires its own key.
+pub fn gemini_asr_config(c: &Value, dst: &mut Value) {
+    if c["inheritGeminiKey"] == true
+        && c["geminiAsrKey"].as_str().unwrap_or("").trim().is_empty()
+        && c["geminiAsrEndpoint"].as_str().unwrap_or("").trim().is_empty()
+    {
+        dst["geminiAsrKey"] = c["geminiKey"].clone();
+        dst["geminiAsrEndpoint"] = c["geminiEndpoint"].clone();
+    }
+}
 
 pub fn migrate(cfg: &mut Value) {
     // Ignore legacy paths. Only the app's verified CUDA package is loaded.
@@ -88,6 +101,16 @@ pub fn migrate(cfg: &mut Value) {
     }
     if cfg["autoBackup"].is_null() {
         cfg["autoBackup"] = json!(true);
+    }
+    if cfg["onboarded"].is_null()
+        && cfg.as_object().is_some_and(|m| {
+            m.contains_key("mode")
+                || m.contains_key("from")
+                || m.contains_key("source")
+                || m.contains_key("service")
+        })
+    {
+        cfg["onboarded"] = json!(true);
     }
     if cfg["backupDir"]
         .as_str()
@@ -176,6 +199,8 @@ pub fn accept(prev: &Value, raw: &Value) -> Option<Value> {
                     != norm_gemini(raw["geminiEndpoint"].as_str().unwrap_or("")))
                 || (key == "cqToken" && prev["cqUrl"] != raw["cqUrl"])
                 || (key == "customKey" && prev["endpoint"] != raw["endpoint"])
+                || (key == "geminiAsrKey"
+                    && prev["geminiAsrEndpoint"] != raw["geminiAsrEndpoint"])
                 || (key == "speechKey" && prev["speechEndpoint"] != raw["speechEndpoint"])
             {
                 cfg[key] = json!("");
@@ -210,6 +235,12 @@ pub fn accept(prev: &Value, raw: &Value) -> Option<Value> {
                             && item["keywords"].as_str().is_some_and(|s| {
                                 s.len() <= 1200 && !s.chars().any(char::is_control)
                             })
+                            && item.get("asrParallel").is_none_or(|v| {
+                                v.as_u64().is_some_and(|n| (1..=10).contains(&n))
+                            })
+                            && item.get("asrTimeout").is_none_or(|v| {
+                                v.as_u64().is_some_and(|n| n <= 300)
+                            })
                             && item["asrContext"].is_boolean()
                             && item["languageFilter"].is_boolean()
                             && item["filterSymbols"].is_boolean()
@@ -240,6 +271,7 @@ pub fn accept(prev: &Value, raw: &Value) -> Option<Value> {
                             )
                     })
             }),
+            "powerMode" => matches!(v.as_str(), Some("auto" | "quiet" | "standard")),
             "accelerator" => matches!(v.as_str(), Some("auto" | "cpu" | "cuda")),
             "systemDevice" | "micDevice" => v.as_str().is_some_and(|v| {
                 v.is_empty() || (v.len() == 64 && v.bytes().all(|b| b.is_ascii_hexdigit()))
@@ -256,19 +288,23 @@ pub fn accept(prev: &Value, raw: &Value) -> Option<Value> {
                 .is_some_and(|m| m == "folder" || crate::models::catalog().get(m).is_some()),
             "asr" => matches!(
                 v.as_str(),
-                Some("local" | "api" | "speech" | "native" | "simul" | "hf")
+                Some("local" | "api" | "geminiAsr" | "speech" | "native" | "simul" | "hf")
             ),
             "service" => matches!(
                 v.as_str(),
-                Some("local" | "pack" | "gpt" | "custom" | "gemini" | "off")
+                Some("local" | "pack" | "ollama" | "gpt" | "custom" | "gemini" | "off")
             ),
+            "obsBg" => matches!(v.as_str(), Some("transparent" | "card" | "dark" | "light")),
+            "obsPort" => v.as_u64().is_some_and(|n| (1024..=65535).contains(&n)),
+            "captureAppPid" => v.as_u64().is_some_and(|n| n <= u32::MAX as u64),
+            "onboarded" | "obsEnabled" | "dualChannel" | "dualReverse" => v.is_boolean(),
             "jaZhModel" | "zhJaModel" => matches!(v.as_str(), Some("opus" | "m2m" | "nllb")),
             "minAudio" | "maxAudio" | "targetAudio" | "silence" | "prefix" | "vad"
             | "deviceInterval" | "manifestInterval" => {
                 v.as_f64().is_some_and(|x| (0.0..=60.0).contains(&x))
             }
             "dynamicSilence" | "dynamicVad" | "sendTelegram" | "sendDiscord" | "sendCq"
-            | "outputTime" | "liveTxt" | "saveTranslatedSrt" | "inheritKey" | "simulFaster"
+            | "outputTime" | "liveTxt" | "saveTranslatedSrt" | "inheritKey" | "inheritGeminiKey" | "simulFaster"
             | "insecureTls" | "debugMode" | "reuseLocal" => v.is_boolean(),
             "extraBody" => v.as_str().is_some_and(|s| s.len() <= 8192),
             "filterChain" | "outputName" | "translatedName" => v
@@ -277,7 +313,11 @@ pub fn accept(prev: &Value, raw: &Value) -> Option<Value> {
             "threads" => v.as_u64().is_some_and(|n| n <= 16),
             "beam" => v.as_u64().is_some_and(|n| (1..=5).contains(&n)),
             "historySize" => v.as_u64().is_some_and(|n| n <= 100),
-            "timeout" => v.as_u64().is_some_and(|n| (1..=300).contains(&n)),
+            "retryLimit" => v.as_u64().is_some_and(|n| (1..=5).contains(&n)),
+            "timeout" | "asrTimeout" => v.as_u64().is_some_and(|n| n <= 300),
+            "asrParallel" | "translationParallel" => {
+                v.as_u64().is_some_and(|n| (1..=10).contains(&n))
+            }
             "temperature" => v
                 .as_f64()
                 .is_some_and(|n| n == -1. || (0.0..=2.).contains(&n)),
@@ -301,19 +341,22 @@ pub fn accept(prev: &Value, raw: &Value) -> Option<Value> {
                 v.as_i64().is_some_and(|n| (0..=1800).contains(&n))
             }
             "cqToken" | "discordHook" | "telegramToken" | "chatId" | "cqUrl" | "geminiEndpoint"
+            | "ollamaEndpoint" | "ollamaModel" | "captureAppName"
             | "reasoning" | "verbosity" | "serviceTier" | "cacheKey" | "streamFormat"
             | "hfModel" | "whisperModel" | "proxy" | "proxyMode" | "source" | "keywords"
             | "instruction" | "pace" | "from" | "to" | "speechKey" | "speechEndpoint"
             | "speechModel" | "fontA" | "fontB" | "gptModel" | "geminiModel" | "customModel"
             | "asrModel" | "file" | "url" | "endpoint" | "gptKey" | "geminiKey" | "customKey"
-            | "asrKey" => v.as_str().is_some_and(|s| {
+            | "geminiAsrKey" | "geminiAsrModel" | "geminiAsrEndpoint" | "asrKey" => v.as_str().is_some_and(|s| {
                 s.len()
                     <= match key {
                         "file" => 32768,
                         "url" => 16384,
-                        "endpoint" | "speechEndpoint" | "geminiEndpoint" | "cqUrl" => 2048,
+                        "endpoint" | "speechEndpoint" | "geminiEndpoint" | "ollamaEndpoint"
+                        | "geminiAsrEndpoint" | "cqUrl" => 2048,
                         "keywords" => 1200,
                         "instruction" => 4000,
+                        "captureAppName" => 128,
                         k if KEYS.contains(&k) => 4096,
                         _ => 256,
                     }
@@ -517,7 +560,10 @@ mod tests {
             json!({"sizeA":"48"}),
             json!({"mode":"../test"}),
             json!({"threads":18}),
-            json!({"timeout":0}),
+            json!({"timeout":301}),
+            json!({"asrTimeout":-1}),
+            json!({"asrParallel":0}),
+            json!({"translationParallel":11}),
             json!({"temperature":3.0}),
             json!({"keywords":"a\rb"}),
             json!({"historySize":-1}),
@@ -571,5 +617,37 @@ mod tests {
             &json!({"endpointPresets": [{"name": "", "url": "https://a.test", "kind": "custom"}]})
         )
         .is_none());
+    }
+    #[test]
+    fn v050_settings_validation_and_migration() {
+        let mut legacy = json!({"mode": "small", "from": "ja"});
+        migrate(&mut legacy);
+        assert_eq!(legacy["onboarded"], true);
+        let mut fresh = json!({});
+        migrate(&mut fresh);
+        assert!(fresh["onboarded"].is_null());
+        let cfg = accept(
+            &json!({}),
+            &json!({
+                "onboarded": true,
+                "obsEnabled": true,
+                "obsPort": 18765,
+                "obsBg": "transparent",
+                "captureAppPid": 4321,
+                "captureAppName": "chrome.exe",
+                "dualChannel": true,
+                "dualReverse": true,
+                "service": "ollama",
+                "ollamaEndpoint": "http://127.0.0.1:11434/v1",
+                "ollamaModel": "qwen2.5:3b"
+            }),
+        )
+        .unwrap();
+        assert_eq!(cfg["obsPort"], 18765);
+        assert_eq!(cfg["service"], "ollama");
+        assert_eq!(cfg["dualChannel"], true);
+        assert!(accept(&json!({}), &json!({"obsPort": 80})).is_none());
+        assert!(accept(&json!({}), &json!({"obsPort": 70000})).is_none());
+        assert!(accept(&json!({}), &json!({"obsBg": "neon"})).is_none());
     }
 }

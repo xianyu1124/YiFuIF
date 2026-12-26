@@ -22,7 +22,7 @@
   <a href="#privacy"><img src="docs/assets/readme/privacy-en.svg" width="244" alt="Data and privacy"></a>
 </p>
 
-<p align="center"><strong>Windows x64　·　v0.4.0</strong></p>
+<p align="center"><strong>Windows x64　·　v0.5.0</strong></p>
 
 <a id="quick"></a>
 
@@ -39,6 +39,10 @@ On the main screen choose computer audio and Japanese → English. Keep the bund
 ### Show the overlay
 
 Play speech you have permission to use, start translation and show the overlay. Once you see a caption, minimize to the tray. Press Ctrl + K in the app to find a setting.
+
+### First launch
+
+A new installation walks you through hardware detection, a scenario and audio source, and a final review. Upgrades keep existing settings. Reopen the wizard under Settings → General.
 
 <a id="models"></a>
 
@@ -85,6 +89,10 @@ The portable build includes yt-dlp, FFmpeg, Deno and EJS. No extra setup is need
 
 Start with natural pauses. Try shorter phrases for less waiting or longer sentences for fewer cuts. In Custom, adjust silence first and keep minimum ≤ target ≤ maximum. Shorter capture intervals wake the CPU more often.
 
+### One app or two speakers
+
+Select PC audio and refresh the app list. Capturing one app requires Windows build 20348 or later. If capture fails, all PC audio may be used. Mute unrelated apps first. Dual-channel also captures the microphone. For reverse translation, select a specific source language and, when offline, install the reverse model.
+
 <a id="captions"></a>
 
 ## <img src="docs/assets/readme/screen.svg" width="30" align="absmiddle" alt=""> **Style the overlay**
@@ -101,6 +109,10 @@ Release near a screen or window edge to snap. Hold Shift while releasing to bypa
 
 The number on the left measures time from receipt of the last audio frame to caption generation. It includes queuing and inference but excludes player buffering and display refresh. Hide it in caption settings. Preview numbers are examples.
 
+### Connect OBS
+
+Enable the service under Settings → Push & OBS and paste the copied URL into an OBS browser source. The default is `http://127.0.0.1:18765/overlay`. Append `?mode=translated&lines=2&align=left` for two left-aligned translations. Other programs on the same PC can read the captions while this local service is running. Turn it off when finished.
+
 <a id="online"></a>
 
 ## <img src="docs/assets/readme/nav.svg" width="30" align="absmiddle" alt=""> **Online services**
@@ -109,13 +121,21 @@ The number on the left measures time from receipt of the last audio frame to cap
 
 Configure transcription under Speech recognition and text under Translation. Use built-in or custom base URL presets with automatic path normalization, or enter an HTTPS base URL (HTTP allowed on loopback). Fetch the model list or enter an ID. Unsupported HTTP 400 parameters downgrade automatically, and Google AI Studio key, region, and instruction errors are reported accurately.
 
+### Gemini transcription and concurrency
+
+Select Gemini Transcribe under Speech Recognition. The selected endpoint receives audio clips and vocabulary terms, without the previous transcript. By default, transcription and translation each allow two concurrent requests. Captions appear in speech order. The respective timeouts are 15 and 20 seconds. Set a timeout to 0 to disable it. If the service rate-limits requests, reduce concurrency to 1. OpenAI and compatible transcription services process one clip at a time when previous-sentence context is enabled.
+
 ### Keys and usage
 
-Separate keys with commas to rotate requests. Only official OpenAI transcription can opt into the translation key. Re-enter the key after changing the endpoint. Keep secrets out of extra JSON. Retries can incur charges.
+Separate keys with commas to rotate them. Official OpenAI and Gemini transcription can reuse the translation key for the same provider. Configure a separate key for a custom transcription endpoint and re-enter it after changing the address. Keep secrets out of extra JSON. Retries can incur charges.
 
 ### One proxy setting
 
 Use Proxy at the top to switch modes. Settings → Proxy applies to streams, downloads, APIs, chat delivery and updates. Use system settings, a direct connection, or an HTTP, HTTPS or SOCKS address with a port. Keep TLS checks enabled. Manage sessions under YouTube & login.
+
+### Ollama and local transcription
+
+Start Ollama and install a model. In Translation, select Ollama, detect local models and choose one. The default `http://127.0.0.1:11434/v1` endpoint needs no key. Adjust the context size as needed. The SenseVoice and Whisper.cpp presets in Speech recognition require separate, compatible transcription servers.
 
 <a id="export"></a>
 
@@ -137,11 +157,15 @@ Under Chat delivery, enable CQHTTP, Discord or Telegram only if you intend to sh
 
 ### Create a translation-only SRT
 
-Choose a local audio or video file, set the source and target languages and enable translation. In Settings → Storage & export, turn on Auto-save translated SRT and optionally enter result.srt. Set the recording folder before you start. Each translated cue is saved with its time range regardless of the overlay or TXT settings. Missing translations are skipped. Bilingual history stays intact. For online translation, enable Retry temporary errors once under Translation.
+Choose a local audio or video file, set the source and target languages and enable translation. In Settings → Storage & export, turn on Auto-save translated SRT and optionally enter result.srt. Set the recording folder before you start. Each translated cue is saved with its time range regardless of the overlay or TXT settings. Missing translations are skipped. Bilingual history stays intact. In Translation, enable Retry temporary failures and choose 1–5 retries. The default is one. Delays increase with each attempt and count toward the per-caption timeout. Correct invalid credentials or parameters before trying again.
 
 ### Configure chat delivery
 
 Use a webhook URL for Discord, a bot token and chat ID for Telegram, or an endpoint and optional token for CQHTTP. Delivery is off by default and uses the app’s proxy settings. Confirm permission to share before sending.
+
+### Summarize a session
+
+In History, select a session and open AI summary. Choose a style and check the provider before generating, copying or saving Markdown. Up to the first 36,000 characters are processed. Online mode sends captions to the selected provider. Offline and transcription-only modes use Ollama on this PC only. Verify timestamps and details.
 
 <a id="privacy"></a>
 
@@ -192,14 +216,6 @@ cargo build --release --locked
 ```
 
 [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/)　·　[uv](https://docs.astral.sh/uv/)　·　[Rust](https://www.rust-lang.org/tools/install)
-
-The full Python suite requires the offline translation models used in its fixtures. Page checks require Edge and playwright-core.
-
-```powershell
-cargo test --release --locked
-dist/YiFuIF/runtime/python.exe -E -s -B -X utf8 tools/test_engine.py
-node tools/docs.cjs
-```
 
 [Upstream option map (Chinese)](UPSTREAM.md)
 

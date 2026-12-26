@@ -14,6 +14,17 @@
 
 The first stable release is v0.1.0.
 
+## <img src="docs/assets/readme/spark.svg" width="30" align="absmiddle" alt=""> **v0.5.0**
+
+- Added a 30-second first-run hardware onboarding wizard that detects CPU, RAM, and GPU (including clear AMD/Intel notices) and applies an optimal local preset in 3 steps.
+- Added Gemini Transcribe with a separate API key and custom vocabulary. Online transcription and translation now have independent concurrency limits and timeouts. Captions stay in speech order. Updated voice activity detection to Silero VAD 6.3.
+- Online translation now supports 1–5 retries for temporary errors. Systems with only AMD or Intel graphics use CPU INT8 without loading the CUDA runtime. Updated the custom font reader.
+- Added a built-in loopback OBS Transparent Browser Source (HTTP + SSE) with real-time styling sync, query overrides, and custom CSS hooks.
+- Added per-application audio capture (Windows 10 Build 20348+ / Win11 PROCESS_LOOPBACK) to isolate a single app without system notification noise, with automatic fallback.
+- Added a first-class Ollama Local LLM translation mode (no API key, automatic local model discovery, thinking-tag cleanup, sliding context window) plus SenseVoice / Whisper.cpp local ASR presets.
+- Added Dual-Channel Conversation Mode (simultaneous system/app + mic with speaker badges and optional reverse translation) and 1-click timestamped AI Meeting Notes in History.
+- Fixed post-update startup verification stalls, redesigned the native close confirmation dialog, and polished neutral desktop surfaces across all four themes.
+
 ## <img src="docs/assets/readme/spark.svg" width="30" align="absmiddle" alt=""> **v0.4.0**
 
 - Choose Sky Blue, Morning Forest, Sunset Orange or Midnight Dark. The title bar and context menus follow the theme. A progress indicator shows what is loading at startup.

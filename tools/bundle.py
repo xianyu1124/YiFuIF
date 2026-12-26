@@ -14,6 +14,14 @@ DENO_LICENSE = '330b2ce4819b8a7b8e7db913d36bea02771f9c81630331a54acbae8aff660f8a
 EJS_LICENSE = 'b5065838cbac452dfc855ba6e6e031481ad2c68406f70d21ead9321374653e6c'
 
 
+SILERO = 'https://raw.githubusercontent.com/snakers4/silero-vad/63d4a2a7bfce8cd9bb39ed8fa0afcb5236d73e01/'
+VAD_FILES = {
+    'Silero/silero_vad_16k_op15.onnx': ('src/silero_vad/data/silero_vad_16k_op15.onnx',
+        '59892301a48e373121ff29ef512598b4e5ff7ebba1a461e05d490fb3c21b354b'),
+    'Silero/LICENSE': ('LICENSE', '2e63e9a38b6e8fc0c7bc37ce174caca1862870856c6daf5697cfb785e925520b'),
+}
+
+
 def manifest(lite=False):
     import gpu_runtime as gpu
     import stream_tools as tools
@@ -22,6 +30,7 @@ def manifest(lite=False):
         files.clear()
     files.update({'YouTube/'+tools.FILENAMES[k]: v['sha256'] for k,v in tools.BUILTIN.items()})
     files.update({'YouTube/LICENSE-deno.txt':DENO_LICENSE, 'YouTube/LICENSE-ejs.txt':EJS_LICENSE})
+    files.update({name: digest for name, (_, digest) in VAD_FILES.items()})
     return files
 
 
@@ -79,6 +88,11 @@ def prepare(out, fetch, lite=False):
                 shutil.copyfileobj(src, dst, length=1024**2)
             publish(path,name)
 
+        for name, (suffix, digest) in VAD_FILES.items():
+            if not matches(folder/name, digest):
+                path = stage/Path(name).name
+                fetch(SILERO+suffix, path, digest)
+                publish(path, name)
         if needed(gpu.BIN.name+'/'):
             print('Preparing bundled cuBLAS '+gpu.VERSION,flush=True)
             archive = stage/gpu.CUDA['archive']

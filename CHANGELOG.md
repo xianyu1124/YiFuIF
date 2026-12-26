@@ -7,12 +7,23 @@
 <h1 align="center"><img src="docs/assets/readme/brand.svg" alt="译浮if" width="255"><br><strong>更新日志</strong></h1>
 
 <p align="center">
-  <a href="README.md"><img src="docs/assets/readme/home-zh.svg" width="140" alt="项目首页"></a>
+  <a href="README.zh.md"><img src="docs/assets/readme/home-zh.svg" width="140" alt="项目首页"></a>
   <a href="GUIDE.zh.md"><img src="docs/assets/readme/guide-zh.svg" width="140" alt="使用指南"></a>
   <a href="GUIDE.zh.md#help"><img src="docs/assets/readme/help-zh.svg" width="140" alt="常见问题"></a>
 </p>
 
 从 v0.1.0 起记录正式版本。
+
+## <img src="docs/assets/readme/spark.svg" width="30" align="absmiddle" alt=""> **v0.5.0**
+
+- 新增 30 秒首次启动硬件向导，自动检测本机 CPU、内存与显卡（含 AMD/Intel 明确提示）并一键推荐本地识别与翻译组合。
+- 新增 Gemini Transcribe 语音识别，支持独立密钥和自定义词表。在线识别与翻译可分别调整并发数和超时，字幕按原顺序显示。语音活动检测升级至 Silero VAD 6.3。
+- 在线翻译支持设置 1–5 次临时失败重试。AMD 和 Intel 显卡设备可直接使用 CPU INT8，避免加载无用的 CUDA 组件。更换自定义字体解析库。
+- 新增内置 OBS 透明浏览器源（本机回环 HTTP + SSE），复制地址即可在 OBS 中叠加透明双语实时字幕并支持自定义 CSS。
+- 新增按单应用定向捕获音频（Windows 10 Build 20348+ / Win11），可只听指定浏览器、播放器或会议软件，彻底避免通知音干扰。
+- 新增一级 Ollama 本地大模型翻译模式（免 API 密钥、自动检测本机模型、过滤思考标签、滑窗上下文记忆）与 SenseVoice / Whisper.cpp 快捷预设。
+- 新增双路对话同传（系统/单应用 + 麦克风同时识别与可选反向翻译）以及历史记录一键生成带时间戳的 AI 重点摘要 / 会议纪要。
+- 修复软件更新试运行启动卡顿问题，重构关闭确认弹窗并进一步打磨四套主题的原生桌面质感。
 
 ## <img src="docs/assets/readme/spark.svg" width="30" align="absmiddle" alt=""> **v0.4.0**
 
@@ -74,6 +85,6 @@
 - 提供简体中文、英语和日语界面，支持从 GitHub 检查和下载更新。
 
 <p align="center">
-  <a href="README.md"><img src="docs/assets/readme/home-zh.svg" width="140" alt="项目首页"></a>
+  <a href="README.zh.md"><img src="docs/assets/readme/home-zh.svg" width="140" alt="项目首页"></a>
   <a href="GUIDE.zh.md"><img src="docs/assets/readme/guide-zh.svg" width="140" alt="使用指南"></a>
 </p>

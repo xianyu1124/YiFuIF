@@ -1,5 +1,7 @@
 """译浮if worker. One invocation per session. UTF-8 JSON Lines over inherited pipes."""
 from __future__ import annotations
+import base64
+import copy
 import io
 import json
 import os
@@ -44,7 +46,28 @@ def single_line(text):
     return ' '.join((text or '').strip().split())
 
 
+def strip_thinking(text):
+    """Strip reasoning blocks (<think>...</think>) from local models like Qwen3 / DeepSeek-R1."""
+    if not text:
+        return ''
+    cleaned = re.sub(r'<think>.*?</think>', '', text, flags=re.S | re.I)
+    if '<think>' in cleaned.lower():
+        cleaned = re.split(r'<think>', cleaned, maxsplit=1, flags=re.I)[0]
+    return cleaned.strip()
+
+
+def strip_asr_tags(text):
+    """Strip SenseVoice / FunASR inline metadata tokens (<|ja|><|NEUTRAL|><|Speech|>) if present."""
+    if not text or '<|' not in text:
+        return text
+    return single_line(re.sub(r'<\|[^|<>]{1,32}\|>', ' ', text))
+
+
 class TemporaryError(UserError):
+    pass
+
+
+class RequestTimeout(TemporaryError):
     pass
 
 
@@ -240,10 +263,16 @@ def request(url, headers, body, *, timeout=20, insecure=False):
                 pass
         problem = error(message)
         problem.status = status
+        if status in (429,503):
+            value=(exc.headers.get('Retry-After','') if exc.headers else '').strip()
+            if value.isascii() and value.isdigit():
+                problem.retry_after=int(value[:8]) if len(value)<=8 else 86400
         problem.unsupported_param = unsupported_param
         problem.hard_400 = hard_400
         raise problem from None
-    except OSError:
+    except OSError as exc:
+        if isinstance(getattr(exc,'reason',exc),TimeoutError):
+            raise RequestTimeout('请求超时') from None
         raise TemporaryError('连接服务失败，请检查地址和网络') from None
     except ValueError:
         raise UserError('服务未返回有效 JSON，请检查接口') from None
@@ -273,27 +302,43 @@ def endpoint(value, service=''):
     return base.rstrip('/')
 
 
+def asr_provider(cfg):
+    return {'speech':'speech', 'geminiAsr':'geminiAsr'}.get(cfg.get('asr'), 'asr')
+
+
+def credentials(cfg, provider):
+    if provider == 'asr' and cfg.get('inheritKey') and not cfg.get('asrKey'):
+        return dict(cfg, asrKey=cfg.get('gptKey'))
+    if (provider == 'geminiAsr' and cfg.get('inheritGeminiKey')
+            and not cfg.get('geminiAsrKey') and not cfg.get('geminiAsrEndpoint')):
+        return dict(cfg, geminiAsrKey=cfg.get('geminiKey'), geminiAsrEndpoint=cfg.get('geminiEndpoint'))
+    return cfg
+
+
 def connection(cfg, provider):
-    if provider not in ('gpt','gemini','custom','asr','speech'):
+    if provider not in ('gpt','gemini','custom','ollama','asr','geminiAsr','speech'):
         raise UserError('请选择服务')
+    if provider == 'ollama':
+        base = endpoint(cfg.get('ollamaEndpoint') or 'http://127.0.0.1:11434/v1', 'custom')
+        return base, {}
+    state=cfg
+    cfg=credentials(cfg,provider)
     raw=cfg.get(provider+'Key') or ''
-    if not raw and provider=='asr' and cfg.get('inheritKey'):
-        raw=cfg.get('gptKey') or ''
     keys=[k.strip() for k in raw.split(',') if k.strip()]
     if len(keys)>32:
         raise UserError('每个服务最多保存 32 个密钥')
     key=keys[0] if keys else ''
     if len(keys)>1:
-        cursor=cfg.setdefault('_keyCursor',{})
+        cursor=state.setdefault('_keyCursor',{})
         index=cursor.get(provider,0)
         key=keys[index%len(keys)]
         cursor[provider]=index+1
     if any(ord(c)<32 or ord(c)>126 for c in key):
         raise UserError('请检查密钥格式')
-    if not key and provider in ('gpt','gemini','asr'):
+    if not key and provider in ('gpt','gemini','asr','geminiAsr'):
         raise UserError('请先填写当前服务的密钥')
-    if provider == 'gemini':
-        return endpoint(cfg.get('geminiEndpoint') or 'https://generativelanguage.googleapis.com/v1beta', 'gemini'), {'x-goog-api-key':key}
+    if provider in ('gemini','geminiAsr'):
+        return endpoint(cfg.get(provider+'Endpoint') or 'https://generativelanguage.googleapis.com/v1beta', 'gemini'), {'x-goog-api-key':key}
     base = 'https://api.openai.com/v1'
     if provider in ('custom','speech'):
         base = endpoint(cfg.get('endpoint' if provider=='custom' else 'speechEndpoint'), provider)
@@ -311,7 +356,8 @@ class KeyPool:
     """Independent round robin per provider. Never transfer keys across endpoints."""
     def __init__(self,cfg,provider):
         self.provider=provider
-        self.cfg=cfg
+        self.lock=threading.Lock()
+        self.cfg=cfg=credentials(cfg,provider)
         self.cursor=0
         self.cooldown={}
         raw=cfg.get(provider+'Key') or ''
@@ -320,22 +366,29 @@ class KeyPool:
     def call(self,fn):
         now=time.monotonic()
         n=len(self.keys)
-        order=[(self.cursor+i)%n for i in range(n)]
-        available=[i for i in order if self.cooldown.get(i,0)<=now]
-        if not available:
-            available=[min(order,key=self.cooldown.get)]
+        with self.lock:
+            order=[(self.cursor+i)%n for i in range(n)]
+            available=[i for i in order if self.cooldown.get(i,0)<=now]
+            if not available:
+                available=[min(order,key=self.cooldown.get)]
+            self.cursor=(available[0]+1)%n
         for i in available:
-            self.cursor=(i+1)%n
+            if i!=available[0]:
+                with self.lock:
+                    self.cursor=(i+1)%n
             _,headers=connection(dict(self.cfg,_keyCursor={},**{self.provider+'Key':self.keys[i]}),self.provider)
             try:
                 result=fn(headers)
-                self.cooldown.pop(i,None)
+                with self.lock:
+                    if self.cooldown.get(i,0)<=now:
+                        self.cooldown.pop(i,None)
                 return result
             except UserError as exc:
                 status=getattr(exc,'status',None)
                 if status not in (401,402,403,429):
                     raise
-                self.cooldown[i]=time.monotonic()+(30 if status==429 else 300)
+                with self.lock:
+                    self.cooldown[i]=time.monotonic()+(30 if status==429 else 300)
                 if i==available[-1]:
                     raise
                 emit('diagnostic',text=f'{self.provider} · HTTP {status} · 切换至下一个密钥')
@@ -344,7 +397,7 @@ class KeyPool:
 def list_models(cfg, provider):
     base, headers = connection(cfg, provider)
     url = base + '/models'
-    if provider == 'gemini':
+    if provider in ('gemini','geminiAsr'):
         url += '?pageSize=1000'
     deadline=time.monotonic()+12
     def fetch(auth):
@@ -355,22 +408,31 @@ def list_models(cfg, provider):
         try:
             return request(url,auth,None,timeout=remaining,**opts)
         except UserError as exc:
-            if provider == 'gemini' and getattr(exc, 'status', None) == 400 and not getattr(exc, 'hard_400', False):
+            if provider in ('gemini','geminiAsr') and getattr(exc, 'status', None) == 400 and not getattr(exc, 'hard_400', False):
                 remaining=deadline-time.monotonic()
                 if remaining>0:
                     return request(base + '/models', auth, None, timeout=remaining, **opts)
+            if provider == 'ollama':
+                parsed = urllib.parse.urlsplit(base)
+                tags_url = f'{parsed.scheme}://{parsed.netloc}/api/tags'
+                remaining = deadline - time.monotonic()
+                if remaining > 0:
+                    return request(tags_url, {}, None, timeout=remaining, **opts)
             raise
     reply=KeyPool(cfg,provider).call(fetch)
     names = set()
-    for row in reply.get('models' if provider=='gemini' else 'data', []):
+    rows = reply.get('models' if provider in ('gemini', 'geminiAsr', 'ollama') and 'models' in reply else 'data', [])
+    for row in rows:
         if not isinstance(row,dict):
             continue
-        if provider == 'gemini':
+        if provider in ('gemini','geminiAsr'):
             if 'generateContent' not in row.get('supportedGenerationMethods',[]):
                 continue
             name = row.get('name','')
             if isinstance(name,str):
                 name = name.removeprefix('models/')
+        elif provider == 'ollama':
+            name = row.get('id') or row.get('name') or row.get('model')
         else:
             name = row.get('id')
         if not isinstance(name,str) or not name.strip() or not name.isprintable() or len(name.encode())>256:
@@ -379,11 +441,13 @@ def list_models(cfg, provider):
             continue
         if provider=='gpt' and re.search('whisper|transcrib|tts|embed|image|realtime|moderation|dall-e',name,re.I):
             continue
-        if provider=='gemini' and re.search('imagen|veo|tts|image|audio|embed|aqa|robotics|computer-use|live',name,re.I):
+        if provider=='geminiAsr' and (not re.search('transcrib',name,re.I) or 'live' in name.lower()):
+            continue
+        if provider=='gemini' and re.search('transcrib|imagen|veo|tts|image|audio|embed|aqa|robotics|computer-use|live',name,re.I):
             continue
         names.add(name.strip())
     if not names:
-        raise UserError('没有匹配的模型，请手动填写模型 ID')
+        raise UserError('未检测到本机 Ollama 模型，请先运行 ollama pull qwen2.5:3b 或手动填写模型名' if provider=='ollama' else '没有匹配的模型，请手动填写模型 ID')
     return sorted(names)[:1000]
 
 
@@ -393,23 +457,77 @@ def api_transcribe(cfg, audio, language, prompt=''):
     with wave.open(buf,'wb') as f:
         f.setparams((1,2,16000,0,'NONE','NONE'))
         f.writeframes((np.clip(audio,-1,1)*32767).astype('<i2').tobytes())
-    provider = 'speech' if cfg.get('asr')=='speech' else 'asr'
-    base, headers = connection(cfg,provider)
+    provider = asr_provider(cfg)
+    base,_ = connection(dict(cfg,_keyCursor={}),provider)
+    model = model_id(cfg[provider+'Model'])
+    pool = cfg.get('_asrPool') or KeyPool(cfg,provider)
+    seconds = cfg.get('asrTimeout',15)
+    end = time.monotonic()+seconds if seconds else None
+    def send(path, body, content_type=None):
+        def post(headers):
+            left=end-time.monotonic() if end is not None else None
+            if left is not None and left<=0:
+                raise RequestTimeout('本句识别超时')
+            args={'timeout':left}
+            if cfg.get('insecureTls'):
+                args['insecure']=True
+            if content_type:
+                headers['Content-Type']=content_type
+            result=request(base+path,headers,body,**args)
+            if end is not None and time.monotonic()>end:
+                raise RequestTimeout('本句识别超时')
+            return result
+        return pool.call(post)
+
+    terms=[term.strip() for term in (cfg.get('keywords') or '').split(',') if term.strip()]
+    if provider=='geminiAsr':
+        name=urllib.parse.quote(model.removeprefix('models/'),safe='')
+        data=base64.b64encode(buf.getbuffer()).decode('ascii')
+        body={'contents':[{'role':'user','parts':[{'inlineData':{'mimeType':'audio/wav','data':data}}]}]}
+        options={}
+        if language:
+            options['languageCodes']=[language]
+        if terms:
+            options['customVocabulary']=terms
+        if options:
+            body['generationConfig']={'audioTranscriptionConfig':options}
+        reply=send('/models/'+name+':generateContent',body)
+        try:
+            parts=reply['candidates'][0]['content']['parts']
+            text=[]
+            for part in parts:
+                if part.get('thought'):
+                    continue
+                value=(part.get('audioTranscription') or {}).get('text',part.get('text'))
+                if isinstance(value,str):
+                    text.append(value)
+            if not text:
+                raise ValueError
+            return strip_asr_tags(''.join(text))
+        except (KeyError, IndexError, ValueError, TypeError, AttributeError):
+            raise UserError('Gemini 未返回转写文本，请检查模型和接口地址') from None
+
     boundary = os.urandom(15).hex()
-    fields = {'model':model_id(cfg[provider+'Model'])}
-    if language:
-        fields['language'] = language
-    if prompt:
-        fields['keywords' if fields['model']=='gpt-transcribe' else 'prompt'] = prompt
+    fields = [('model',model)]
+    if model=='gpt-transcribe':
+        if language:
+            fields.append(('languages[]',language))
+        fields.extend(('keywords[]',term) for term in terms)
+        if prompt:
+            fields.append(('prompt',prompt))
+    else:
+        if language:
+            fields.append(('language',language))
+        if prompt:
+            fields.append(('prompt',prompt))
     data = ''.join(f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'
-                   for k, v in fields.items()).encode()
+                   for k, v in fields).encode()
     data += (f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="speech.wav"\r\n'
              'Content-Type: audio/wav\r\n\r\n').encode() + buf.getvalue() + f'\r\n--{boundary}--\r\n'.encode()
-    headers['Content-Type'] = 'multipart/form-data; boundary='+boundary
-    reply = request(base+'/audio/transcriptions', headers, data,**({'insecure':True} if cfg.get('insecureTls') else {}))
+    reply=send('/audio/transcriptions', data, 'multipart/form-data; boundary='+boundary)
     if not isinstance(reply,dict) or not isinstance(reply.get('text'),str):
         raise UserError('转写接口需要返回含 text 的 JSON，请检查模型和地址')
-    return reply['text']
+    return strip_asr_tags(reply['text'])
 
 
 class Online:
@@ -422,7 +540,7 @@ class Online:
         self.pool=KeyPool(cfg,self.service)
         self.timeout = cfg.get('timeout',20)
         self.glossary = Glossary(cfg)
-        self.retry = cfg.get('retry',False)
+        self.retry_limit = cfg.get('retryLimit',1) if cfg.get('retry') else 0
         self.use_json = cfg.get('jsonResult',False)
         self.merge_system = self.service == 'gemini' and self.model.lower().removeprefix('models/').startswith('gemma-')
         self.params = {} if self.service=='gemini' else advanced.extra_params(cfg)
@@ -437,6 +555,7 @@ class Online:
             instruction += '\n'+cfg['instruction'].strip()
         self.prompts = translator(model=self.model, prompt=instruction,
             history_size=cfg.get('historySize',2), use_json_result=self.use_json,
+            max_parallel=cfg.get('translationParallel',2),
             timeout=self.timeout, retry_if_translation_fails=False)
 
     def _downgrade(self, hint):
@@ -472,12 +591,36 @@ class Online:
             return 'system'
         return None
 
-    def translate(self, task):
+    def prepare(self, task):
+        # Capture history in submission order. One job's deadline and option
+        # negotiation must not change another in-flight request.
         self.prompts._prepare_context(task)
-        system, user = self.prompts._build_messages(task)
+        job=copy.copy(self)
+        job.prompts=copy.copy(self.prompts)
+        job.params=self.params.copy()
+        return job
+
+    def translate(self, task, *, prepared=False):
+        if not prepared:
+            self.prompts._prepare_context(task)
+        # With small local models, English context headings can trigger
+        # English replies or cause the model to echo the current subtitle.
+        lang = {'ja': '日语', 'zh': '中文'}
+        src, dst = self.cfg.get('from'), self.cfg['to']
+        if (self.service == 'ollama' and {src, dst} == {'zh', 'ja'}
+                and not self.use_json and not self.cfg.get('instruction', '').strip()):
+            target = '简体中文' if dst == 'zh' else lang[dst]
+            system = (f'你是专业口译员。将输入的{lang[src]}翻译成自然、准确的{target}。'
+                      f'保留否定、单位、时间和数字。只输出最后一句的{lang[dst]}译文，不要回答提问，也不要解释。')
+            context = task.context_transcripts
+            user = ('前文（仅供参考）：' + ''.join('\n> ' + s for s in context) + '\n' if context else '')
+            heading = '日语原文（只翻译本句）：' if src == 'ja' else '待翻译的中文：'
+            user += f'\n{heading}\n{task.transcript}'
+        else:
+            system, user = self.prompts._build_messages(task)
         system += self.glossary.instruction(task.transcript)
-        deadline=time.monotonic()+self.timeout
-        for attempt in range(2 if self.retry else 1):
+        deadline=time.monotonic()+self.timeout if self.timeout else float('inf')
+        for attempt in range(self.retry_limit+1):
             try:
                 remaining=deadline-time.monotonic()
                 if remaining<=0:
@@ -487,10 +630,14 @@ class Online:
                 if time.monotonic()>deadline:
                     raise UserError('本句翻译超时')
                 return result
-            except TemporaryError:
-                if not self.retry or attempt:
+            except TemporaryError as exc:
+                # Keep retries within this caption's deadline, even in parallel mode.
+                if attempt>=self.retry_limit:
                     raise
-                time.sleep(min(.5,max(0,deadline-time.monotonic())))
+                delay=max(.5*2**attempt,getattr(exc,'retry_after',0))
+                if delay>30 or time.monotonic()+delay>=deadline:
+                    raise
+                time.sleep(delay)
 
     def _submit(self,system,user):
         return self.pool.call(lambda headers:self._send(system,user,headers))
@@ -500,7 +647,7 @@ class Online:
             remaining=self.deadline-time.monotonic()
             if remaining<=0:
                 raise UserError('本句翻译超时')
-            args={'timeout':max(.01,remaining)}
+            args={'timeout':max(.01,remaining) if self.timeout else None}
             if self.cfg.get('insecureTls'):
                 args['insecure']=True
             if self.cfg.get('debugMode'):
@@ -548,6 +695,7 @@ class Online:
             if isinstance(usage,dict):
                 stats={k:v for k,v in usage.items() if k in ('promptTokenCount','candidatesTokenCount','totalTokenCount','prompt_tokens','completion_tokens','total_tokens') and type(v) is int}
                 emit('diagnostic',text='API · '+self.service+' · tokens '+str(stats))
+        text = strip_thinking(text)
         if self.use_json:
             try:
                 text = json.loads(text)['translation']
@@ -556,7 +704,7 @@ class Online:
                 return single_line(text)
             except (TypeError,KeyError,ValueError):
                 raise UserError('模型未返回 translation 字段，请关闭 JSON 输出或更换模型') from None
-        return self.prompts._validate_translation(text)
+        return single_line(self.prompts._validate_translation(text))
 
 
 class EnglishChinese:
@@ -723,6 +871,13 @@ def whisper(cfg, *, on_loading=None):
     prefer = cfg.get('accelerator','cpu')
     cuda = prefer=='cuda' or (prefer=='auto' and not cfg['mode'].startswith('tiny'))
     model = None
+    if cuda:
+        # A hybrid laptop can have an inactive NVIDIA display but working CUDA.
+        # Ask the driver before accessing any large runtime files.
+        gpu=hardware.driver_info()
+        if not gpu['driverOK']:
+            cuda=False
+            emit('diagnostic',text=gpu['reason'])
     # Validate the two large app-private DLLs concurrently with Python imports.
     # No GPU model may be constructed until integrity and loading both succeed.
     if cuda:
@@ -887,10 +1042,18 @@ def translator_for(cfg,key):
 
 def preflight(cfg):
     filter_names(cfg)
+    for key in ('asrParallel','translationParallel','asrTimeout','timeout'):
+        val=cfg.get(key,1)
+        lo,hi=(1,10) if key.endswith('Parallel') else (0,300)
+        if type(val) is not int or not lo<=val<=hi:
+            raise UserError('请检查接口并发数和超时设置')
+    retries=cfg.get('retryLimit',1)
+    if type(retries) is not int or not 1<=retries<=5:
+        raise UserError('请检查数值范围')
     mode, service = cfg['mode'], cfg['service']
     if cfg.get('pace')=='manual':
         advanced.slicing(cfg)
-    if cfg['asr'] not in ('api','local','speech','native','hf','simul') or service not in ('local','pack','gpt','gemini','custom','off'):
+    if cfg['asr'] not in ('api','geminiAsr','local','speech','native','hf','simul') or service not in ('local','pack','ollama','gpt','gemini','custom','off'):
         raise UserError('请选择识别与翻译服务')
     if cfg['asr'] == 'local':
         model_store.check_folder(cfg)
@@ -906,7 +1069,7 @@ def preflight(cfg):
         if service=='local' and not direct_pack(cfg):
             raise UserError('扩展识别搭配离线翻译时请选择支持直译的语言对')
     else:
-        provider = 'speech' if cfg['asr']=='speech' else 'asr'
+        provider = asr_provider(cfg)
         connection(cfg,provider)
         model_id(cfg.get(provider+'Model'))
         if service=='local' and not direct_pack(cfg):
@@ -964,8 +1127,75 @@ def transfer_progress(key, received, total):
          received=received,total=total)
 
 
+def summarize_transcript(cfg):
+    provider = cfg.get('summaryProvider') or cfg.get('service')
+    if provider not in ('ollama', 'gemini', 'gpt', 'custom'):
+        raise UserError('请先在「翻译服务」中配置 Ollama 本地大模型或在线大模型，再生成 AI 摘要')
+    transcript = (cfg.get('transcript') or '').strip()
+    if not transcript:
+        raise UserError('当前没有可用于总结的字幕记录')
+    base, _ = connection(dict(cfg, _keyCursor={}), provider)
+    if cfg.get('summaryLocalOnly') and (
+            provider != 'ollama' or urllib.parse.urlsplit(base).hostname not in ('127.0.0.1','localhost','::1')):
+        raise UserError('离线模式仅使用本机 Ollama 生成摘要')
+    model = model_id(cfg.get(provider + 'Model') or ('qwen2.5:3b' if provider == 'ollama' else ''))
+    ui_lang = cfg.get('uiLanguage', 'zh')
+    lang_label = {'zh': 'Simplified Chinese', 'ja': 'Japanese', 'en': 'English'}.get(ui_lang, 'Simplified Chinese')
+    style = cfg.get('summaryStyle', 'meeting')
+    style_hint = {
+        'stream': 'livestream / video broadcast highlights',
+        'study': 'lecture / study notes with core concepts and terminology',
+        'meeting': 'meeting minutes with key conclusions and action items',
+    }.get(style, 'meeting minutes')
+    system = (
+        f'You are a concise, accurate bilingual assistant generating {style_hint} in {lang_label}.\n'
+        'Use clean Markdown with 3 short sections:\n'
+        '1. **Overview** (1-2 sentences)\n'
+        '2. **Key Highlights** (bullet list preserving exact `[HH:MM:SS]` timestamps from the transcript)\n'
+        '3. **Takeaways / Action Items** (concise bullets, key names or terms)\n'
+        'Stay strictly faithful to the provided transcript. Do not invent facts or timestamps.'
+    )
+    if provider == 'ollama' and ui_lang in ('zh', 'ja'):
+        headings, language = (('概述、重点、结论与行动', '简体中文') if ui_lang == 'zh' else
+                              ('概要・要点・結論と次の行動', '日本語'))
+        system += f'\nWrite every section in {language}, with these headings: {headings}.'
+    user = 'Transcript:\n' + transcript[:36000]
+    timeout = max(30, min(180, int(cfg.get('timeout') or 45)))
+    opts = {'timeout': timeout}
+    if cfg.get('insecureTls'):
+        opts['insecure'] = True
+    pool = KeyPool(cfg, provider)
+    def send(headers):
+        if provider == 'gemini':
+            m = urllib.parse.quote(model.removeprefix('models/'), safe='')
+            body = {
+                'system_instruction': {'parts': [{'text': system}]},
+                'contents': [{'role': 'user', 'parts': [{'text': user}]}],
+            }
+            resp = request(f'{base}/models/{m}:generateContent', headers, body, **opts)
+            parts = resp['candidates'][0]['content']['parts']
+            return ''.join(p['text'] for p in parts if isinstance(p, dict)
+                           and not p.get('thought') and isinstance(p.get('text'), str))
+        body = {
+            'model': model,
+            'messages': [{'role': 'system', 'content': system}, {'role': 'user', 'content': user}],
+        }
+        resp = request(base + '/chat/completions', headers, body, **opts)
+        return resp['choices'][0]['message']['content']
+    text = strip_thinking(pool.call(send))
+    if not text:
+        raise UserError('模型未返回摘要内容，请重试或更换模型')
+    return text
+
+
 def model_task(cfg):
     provider = cfg['_task']
+    if provider == 'summarize':
+        network(cfg)
+        progress('正在生成 AI 重点摘要…')
+        summary = summarize_transcript(cfg)
+        emit('done', text='AI 摘要生成完成', summary=summary)
+        return
     if provider.startswith('stream') or provider == 'formats':
         import stream_tools
         if provider == 'formats':
@@ -1010,7 +1240,7 @@ def model_task(cfg):
             raise UserError('翻译模型操作失败，请检查目录、网络或文件占用') from exc
         return
     if provider!='gpuInstall' or not cfg.get('localOnly'):
-        network(cfg)
+        cfg['_proxy']=network(cfg)
     if provider=='formats':
         u=urllib.parse.urlsplit(cfg.get('url','').strip())
         if u.scheme not in ('http','https') or not u.hostname or '@' in u.netloc:
@@ -1076,11 +1306,24 @@ def model_task(cfg):
 
 
 def source(cfg):
-    from stream_translator_gpt.audio_getter import DeviceAudioGetter, LocalFileAudioGetter, StreamAudioGetter
+    from stream_translator_gpt.audio_getter import (
+        DeviceAudioGetter,
+        LocalFileAudioGetter,
+        ResilientProcessAudioGetter,
+        StreamAudioGetter,
+    )
     name = cfg['source']
     if name in ('system','mic'):
-        return DeviceAudioGetter(device_index=None,use_mic=name=='mic',interval=advanced.number(cfg,'deviceInterval',.16,.032,1),
-                                 selected_device=cfg.get(name+'Device'))
+        interval = advanced.number(cfg,'deviceInterval',.16,.032,1)
+        fallback = lambda: DeviceAudioGetter(device_index=None,use_mic=name=='mic',interval=interval,
+                                             selected_device=cfg.get(name+'Device'))
+        pid = int(cfg.get('captureAppPid') or 0)
+        if name == 'system' and pid > 0 and cfg.get('appExe'):
+            return ResilientProcessAudioGetter(
+                cfg['appExe'], pid, cfg.get('captureAppName', ''), fallback,
+                notify=lambda text: emit('diagnostic', text=text) or progress(text),
+            )
+        return fallback()
     from stream_tools import ffmpeg_path
     os.environ['LUMA_FFMPEG'] = ffmpeg_path()
     if name == 'file':
@@ -1126,7 +1369,12 @@ def make_slicer(pace,cfg=None):
     if pace=='manual':
         return AudioSlicer(*advanced.slicing(cfg or {}))
     maximum, target, pause = {'fast':(3.0,1.25,.21),'normal':(5.0,2.6,.33),'long':(8.,4.,.45)}[pace]
-    return AudioSlicer(.48,maximum,target,pause,True,.16,.45,True)
+    slicer=AudioSlicer(.48,maximum,target,pause,True,.16,.45,True)
+    if cfg and cfg.get('source')=='system' and cfg.get('dualChannel'):
+        # A silent side of a conversation can drive the 30 s median almost
+        # to zero. Keep short pauses audible to VAD when that speaker returns.
+        slicer.min_vad_threshold=.10
+    return slicer
 
 
 def segment_ready(slicer,pace):
@@ -1149,7 +1397,7 @@ def segment_ready(slicer,pace):
     return slicer.continuous_no_speech_count>=frames
 
 
-def split_audio(frames, tasks, pace, slicer=None, on_speech=None, stream_timeout=None, previews=False):
+def split_audio(frames, tasks, pace, slicer=None, on_speech=None, stream_timeout=None, previews=False, speaker=None, seq_gen=None, on_eof=None):
     from stream_translator_gpt.common import TranslationTask, FRAME_DURATION, StreamGap
     try:
         if slicer is None:
@@ -1157,12 +1405,21 @@ def split_audio(frames, tasks, pace, slicer=None, on_speech=None, stream_timeout
         first=True
         last_frame_ns = None
         seq=0
+        def next_seq():
+            nonlocal seq
+            if seq_gen is not None:
+                return seq_gen()
+            val = seq
+            seq += 1
+            return val
+        current_seq = next_seq()
         next_preview=.55
         def enqueue_segment():
-            nonlocal seq,next_preview
+            nonlocal current_seq,next_preview
             task = TranslationTask(*slicer.slice())
-            task.seq=seq
-            seq+=1
+            task.seq=current_seq
+            task.speaker=speaker
+            current_seq = next_seq()
             next_preview=.55
             task.final_frame_ns = last_frame_ns
             tasks.put(task)
@@ -1185,7 +1442,10 @@ def split_audio(frames, tasks, pace, slicer=None, on_speech=None, stream_timeout
             if audio is None:
                 if slicer.speech_count >= 3:
                     enqueue_segment()
-                tasks.put(None)
+                if on_eof is not None:
+                    on_eof()
+                else:
+                    tasks.put(None)
                 return
             timestamp, audio = audio
             if isinstance(audio, StreamGap):
@@ -1209,11 +1469,16 @@ def split_audio(frames, tasks, pace, slicer=None, on_speech=None, stream_timeout
                   and not slicer.continuous_no_speech_count and tasks.empty() and frames.qsize()<4):
                 # Snapshot only. Never mutate VAD, context or the final audio.
                 import numpy as np
-                next_preview=slicer.speech_count*FRAME_DURATION+.65
+                # Quiet mode keeps an early preview and prioritizes final segments.
+                next_preview=slicer.speech_count*FRAME_DURATION+(1.8 if previews=='quiet' else .65)
                 snapshot=np.concatenate(slicer.prefix_audio_buffer+slicer.audio_buffer)
                 preview=TranslationTask(snapshot,(slicer.last_slice_second,slicer.counter*FRAME_DURATION))
-                preview.seq,preview.draft,preview.final_frame_ns=seq,True,last_frame_ns
-                tasks.put_nowait(preview)
+                preview.seq,preview.draft,preview.final_frame_ns,preview.speaker=current_seq,True,last_frame_ns,speaker
+                try:
+                    tasks.put_nowait(preview)
+                except queue.Full:
+                    # A final segment from the other VAD always takes priority.
+                    pass
             if slicer.counter%9375==0:
                 slicer.vad.reset_states()
     except Exception as exc:
@@ -1248,7 +1513,114 @@ def warm_recognizer(transcriber,language):
         emit('diagnostic',text='已跳过 GPU 预热')
 
 
+def warm_local_ollama(client):
+    # Probe the native API only for a loopback Ollama installation. Avoid
+    # placing model load / first CUDA compilation on the first cue's deadline.
+    addr = urllib.parse.urlsplit(client.endpoint)
+    if (client.service != 'ollama' or addr.hostname not in ('localhost', '127.0.0.1', '::1')
+            or addr.path.rstrip('/') != '/v1' or addr.query or addr.fragment):
+        return
+    base = addr._replace(path='/api').geturl()
+    name = client.model
+    if ':' not in name.rsplit('/', 1)[-1]:
+        name += ':latest'
+    def installed(route):
+        data = request(base + route, {}, None, timeout=1.5)
+        rows = data.get('models') if isinstance(data, dict) else None
+        if not isinstance(rows, list):
+            raise UserError('Ollama')
+        return next((r for r in rows if isinstance(r, dict) and
+                     name in (r.get('model'), r.get('name'))), None)
+    try:
+        if installed('/ps') is not None:
+            return
+        row = installed('/tags')
+        if (not row or row.get('remote_model') or row.get('remote_host')
+                or 'cloud' in name.lower() or not row.get('size')):
+            return
+    except UserError:
+        return  # Custom /v1 gateways may not expose the native API.
+    progress('正在预热本机 Ollama，完成后开始采集音频…')
+    try:
+        # One token also initializes the decoder. No transcript is sent.
+        request(base + '/generate', {}, {'model': client.model, 'stream': False,
+                'prompt': 'OK', 'options': {'num_predict': 1}}, timeout=90)
+    except UserError:
+        emit('diagnostic', text='Ollama 预热未完成，将按单句超时设置继续翻译')
+
+
+def report_skipped_asr(task,error):
+    # One transient failure must not end a live session. Permanent failures
+    # such as invalid credentials still surface immediately to the user.
+    message='本句识别超时，已跳过' if isinstance(error,(RequestTimeout,TimeoutError)) else f'{error}，已跳过本句'
+    emit('diagnostic',text=message,seq=task.seq)
+
+
+def remote_segments(tasks,cfg,language,dual_reverse):
+    """Submit bounded requests even during silence and yield only in capture order."""
+    from concurrent.futures import ThreadPoolExecutor
+    limit=cfg.get('asrParallel',2)
+    seconds=cfg.get('asrTimeout',15)
+    ordered=queue.Queue(limit)
+    slots=threading.BoundedSemaphore(limit)
+    stopped=threading.Event()
+    pool=ThreadPoolExecutor(limit)
+    def submit():
+        try:
+            while not stopped.is_set():
+                item=tasks.get()
+                if item is None or isinstance(item,Exception):
+                    ordered.put(item)
+                    return
+                slots.acquire()
+                if stopped.is_set():
+                    return
+                lang=cfg['to'] if dual_reverse and getattr(item,'speaker',None)=='local' else language
+                prompt='' if cfg.get(asr_provider(cfg)+'Model')=='gpt-transcribe' else single_line(cfg.get('keywords',''))
+                until=time.monotonic()+seconds if seconds else None
+                future=pool.submit(api_transcribe,cfg,item.audio,lang,prompt)
+                item.audio=None
+                ordered.put((item,future,until))
+        except Exception as exc:
+            ordered.put(exc)
+    threading.Thread(target=submit,daemon=True).start()
+    try:
+        for row in iter(ordered.get,None):
+            if isinstance(row,Exception):
+                raise row
+            task,future,until=row
+            try:
+                task.transcript=future.result(timeout=max(0,until-time.monotonic()) if until else None)
+            except (TemporaryError,TimeoutError) as exc:
+                future.cancel()
+                report_skipped_asr(task,exc)
+                continue
+            finally:
+                slots.release()
+            yield task
+    finally:
+        stopped.set()
+        pool.shutdown(wait=False,cancel_futures=True)
+
+
+def quiet_session(cfg):
+    mode=cfg.get('powerMode','auto')
+    return cfg.get('source') in ('mic','system','url') and (
+        mode=='quiet' or (mode=='auto' and hardware.laptop_power()))
+
+
 def run(cfg):
+    quiet=quiet_session(cfg)
+    # Respect the configured repetition filter before a very short utterance
+    # can spend hundreds of decoder steps in a repeated phrase.
+    guard_repeats=quiet and 'repetition_filter' in filter_names(cfg)
+    if quiet:
+        # This worker handles one session. Never change the system power plan.
+        os.environ.setdefault('OMP_WAIT_POLICY','PASSIVE')
+        os.environ.setdefault('KMP_BLOCKTIME','0')
+        if not cfg.get('threads'):
+            cfg=dict(cfg,threads=2)
+        emit('diagnostic',text='安静模式 · 减少临时字幕识别，保留完整断句')
     if cfg.get('source') == 'url':
         import stream_tools
         stream_tools.activate(progress)
@@ -1285,30 +1657,65 @@ def run(cfg):
     # Small memory mode leaves the shared text model on the host.
     cfg['_textCuda']=bool(transcriber and transcriber.model.device=='cuda'
                           and not cfg.get('gpuInt8') and not cfg.get('textCpu'))
-    # For auto detection, wait until the original language is known. Hold
-    # only the active text model, and never substitute English for JA ↔ ZH.
+    dual_mode = cfg['source'] == 'system' and bool(cfg.get('dualChannel'))
+    dual_reverse = dual_mode and bool(cfg.get('dualReverse', True)) and cfg['from'] != 'auto' and cfg['from'] != cfg['to']
     warm_key=pair or ('en-zh' if offline and cfg['to']=='zh' and language not in (None,'zh') else None)
-    loaded_key=translator=pending=None
+    reverse_key=DIRECT_PAIRS.get((cfg['to'],cfg['from'])) if dual_reverse and offline else None
+    # OPUS runs on CPU even with CUDA ASR. Keep it off the recognition thread.
+    if offline and language and not any(k and selected_pack(cfg,k) in MULTILINGUAL for k in (pair,reverse_key)):
+        cfg['_textCuda']=False
+    # Session-local cache, one entry for a shared bilingual model. A second
+    # small CPU model is retained only when there is sufficient free RAM.
+    translations={}
+    pending=reverse_pending=None
+    def prepare_reverse():
+        nonlocal reverse_pending
+        # Called once by the microphone VAD, only when it hears speech.
+        if (reverse_key and warm_key and selected_pack(cfg,reverse_key) not in MULTILINGUAL
+                and selected_pack(cfg,warm_key) not in MULTILINGUAL
+                and hardware.memory()[1]>=3072
+                and translation_store.ready(cfg,selected_pack(cfg,reverse_key))):
+            pool=ThreadPoolExecutor(1)
+            reverse_pending=pool.submit(translator_for,cfg,reverse_key)
+            pool.shutdown(wait=False)
     def prepare_translation():
         nonlocal pending
         pool=ThreadPoolExecutor(1)
         pending=pool.submit(translator_for,cfg,warm_key)
         pool.shutdown(wait=False)
-    def translate(key,line):
-        nonlocal translator,loaded_key,pending
-        if loaded_key!=key:
-            translator=None
-            translator=pending.result() if pending and key==warm_key else translator_for(cfg,key)
-            pending=None
-            loaded_key=key
-            choice=selected_pack(cfg,key)
+    def translate(key,line,reverse=False):
+        nonlocal pending,reverse_pending
+        choice=selected_pack(cfg,key)
+        translator=translations.get(choice)
+        if translator is None:
+            if translations and not (dual_reverse and len(translations)==1
+                    and choice not in MULTILINGUAL and not translations.keys() & MULTILINGUAL.keys()
+                    and hardware.memory()[1]>=2048):
+                translations.clear()
+            prepared=None
+            if pending is not None and choice==selected_pack(cfg,warm_key):
+                prepared,pending=pending,None
+            elif reverse_pending is not None and key==reverse_key:
+                prepared,reverse_pending=reverse_pending,None
+            try:
+                translator=prepared.result() if prepared is not None else translator_for(cfg,key)
+            except (MemoryError,RuntimeError):
+                if not translations:
+                    raise
+                translations.clear()
+                translator=translator_for(cfg,key)
+            translations[choice]=translator
             device=translator.model.device
             emit('diagnostic',text=f'离线文本模型 · {key} · {choice} · {device}',
                  translationModel=choice,translationPair=key,translationDevice=device)
-        return glossary.apply(line,translator,cfg['to'])
+        if choice in MULTILINGUAL:
+            # All translation jobs use one ordered consumer, including reverse.
+            translator.source,translator.target=key.split('-')
+        terms = reverse_glossary if reverse else glossary
+        return terms.apply(line,translator,cfg['from'] if reverse else cfg['to'])
     warmup=object()
     def on_speech():
-        if warm_key and pending is None:
+        if warm_key and pending is None and selected_pack(cfg,warm_key) not in translations:
             prepare_translation()
         # Once per session. Work on the decoder
         # thread so it can never race a real segment or block audio capture.
@@ -1317,11 +1724,30 @@ def run(cfg):
     warm_cuda=bool(pair in TRANSLATION_FIELDS and transcriber and transcriber.model.device=='cuda')
     pack = EnglishChinese(Path(cfg['packDir']),cfg['to']) if cfg['service']=='pack' else None
     beam = cfg.get('beam',1)
-    previous = ''
-    online = Online(cfg) if cfg['service'] in ('gpt','gemini','custom') else None
+    previous = {}
+    online = Online(cfg) if cfg['service'] in ('ollama','gpt','gemini','custom') else None
+    book=cfg.get('reverseBook') or {}
+    reverse_cfg=dict(cfg, **{'from':cfg['to'], 'to':cfg['from'],
+                             'terms':book.get('terms',''), 'useTerms':book.get('useTerms',True)})
+    reverse_online = Online(reverse_cfg) if dual_reverse and online else None
+    if reverse_online:
+        reverse_online.pool=online.pool
+    remote=cfg['asr'] in ('api','speech','geminiAsr')
+    if remote:
+        cfg['_asrPool']=KeyPool(cfg,asr_provider(cfg))
     glossary=online.glossary if online else Glossary(cfg)
+    reverse_glossary=reverse_online.glossary if reverse_online else Glossary(reverse_cfg)
+    if online and online.service == 'ollama':
+        warm_local_ollama(online)
     progress('正在打开音频…')
     getter = source(cfg)
+    mic_getter = None
+    if dual_mode:
+        try:
+            mic_getter = source(dict(cfg, source='mic', captureAppPid=0))
+        except Exception:
+            emit('diagnostic', text='双路对话麦克风初始化失败，已保持单路系统音频')
+            dual_mode = dual_reverse = False
     if warm_cuda and cold_file:
         # First-use driver compilation can take longer than several phrases.
         # Start the file clock only after this one-off preparation.
@@ -1332,6 +1758,9 @@ def run(cfg):
     # Overlap initial CUDA compilation with stream resolution and HLS buffering.
     # Only this decoder thread touches Whisper. The capture thread and slicer
     # must stay free to read frames if the network is faster than the warmup.
+    # Start the dual capture before warming the decoder, not on first speech.
+    if dual_mode:
+        warm_cuda=False
     warm_stream = warm_cuda and cfg['source'] == 'url'
     if warm_stream:
         prepare_translation()
@@ -1341,21 +1770,66 @@ def run(cfg):
     stream_timeout = 1.5 if cfg['source'] == 'url' else None
     previews=cfg['source'] in ('mic','system','url') and cfg['asr']=='local' and (
         not cfg.get('translationOnly') or cfg['service']=='off')
-    threading.Thread(target=split_audio, args=(frames,tasks,cfg['pace'],slicer,on_speech,stream_timeout,previews),daemon=True).start()
-    threading.Thread(target=pump,args=(getter,frames),daemon=True).start()
-    if not warm_stream:
+    if previews and quiet:
+        previews='quiet'
+    if dual_mode and mic_getter is not None:
+        seq_lock = threading.Lock()
+        seq_counter = [0]
+        def alloc_seq():
+            with seq_lock:
+                val = seq_counter[0]
+                seq_counter[0] += 1
+                return val
+        eof_lock = threading.Lock()
+        open_channels = [2]
+        def channel_eof():
+            with eof_lock:
+                open_channels[0] -= 1
+                if open_channels[0] <= 0:
+                    tasks.put(None)
+        mic_frames = InputFrames(255)
+        if slicer is None:
+            slicer=make_slicer(cfg['pace'],cfg)
+        mic_slicer = make_slicer(cfg['pace'], cfg)
+        threading.Thread(target=split_audio, args=(frames,tasks,cfg['pace'],slicer,on_speech,stream_timeout,previews,'remote',alloc_seq,channel_eof),daemon=True).start()
+        threading.Thread(target=split_audio, args=(mic_frames,tasks,cfg['pace'],mic_slicer,prepare_reverse,None,previews,'local',alloc_seq,channel_eof),daemon=True).start()
+        threading.Thread(target=pump,args=(getter,frames),daemon=True).start()
+        def pump_mic():
+            try:
+                mic_getter.loop(mic_frames)
+            except Exception:
+                emit('diagnostic', text='麦克风连接中断，继续识别对方声音')
+                mic_frames.put(None)
+        threading.Thread(target=pump_mic,daemon=True).start()
+    else:
+        threading.Thread(target=split_audio, args=(frames,tasks,cfg['pace'],slicer,on_speech,stream_timeout,previews),daemon=True).start()
+        threading.Thread(target=pump,args=(getter,frames),daemon=True).start()
+    warm_live=bool(dual_mode and transcriber and transcriber.model.device=='cuda')
+    if not warm_stream and not warm_live:
         progress('正在识别')
-    if warm_stream:
+    if warm_stream or warm_live:
         progress('正在预热 GPU，首次使用可能需要十几秒…')
         warm_recognizer(transcriber, language)
         progress('正在识别')
     count, last = 0, 0
-    def publish(task, direct_key=None):
+    def publish(task, direct_key=None, translator_override=None, response=None):
         nonlocal count,last
         warning=''
-        if online:
+        reverse = bool(dual_reverse and getattr(task,'speaker',None)=='local')
+        terms = reverse_glossary if reverse else glossary
+        active_online = translator_override or online
+        if active_online:
             try:
-                task.translation = glossary.replace_output(online.translate(task))
+                if response is None:
+                    result=active_online.translate(task)
+                else:
+                    future,until=response
+                    try:
+                        result=future.result(timeout=max(0,until-time.monotonic()) if until else None)
+                    except TimeoutError:
+                        future.cancel()
+                        raise UserError('本句翻译超时') from None
+                task.translation = terms.replace_output(result)
                 if not isinstance(task.translation,str) or len(task.translation)>8192:
                     raise UserError('翻译服务返回的字幕过长')
             except UserError as exc:
@@ -1363,37 +1837,43 @@ def run(cfg):
                 warning = str(exc)
             except Exception:
                 warning = '翻译响应异常，请检查模型设置'
-        elif pack:
+        elif pack and not reverse:
             task.translation = glossary.replace_output(glossary.apply(task.transcript,pack,cfg['to']))
         elif direct_key is not None:
             source_text = getattr(task, 'transcript_for_zh', None)
-            task.translation = glossary.replace_output(
-                translate(direct_key, task.transcript if source_text is None else source_text)
-            )
+            try:
+                task.translation = terms.replace_output(
+                    translate(direct_key, task.transcript if source_text is None else source_text, reverse)
+                )
+            except UserError as exc:
+                task.translation = ''
+                warning = str(exc)
         if len(task.translation or '')>8192:
             task.translation=''
             warning='译文过长，请检查术语词典和模型输出'
         if cfg['service']!='off' and not task.translation and not warning:
             warning = '未返回译文，请检查翻译模型'
         start_ms,end_ms=(max(0,round(t*1000)) for t in task.time_range)
+        extra = {'speaker': task.speaker} if getattr(task, 'speaker', None) else {}
         emit('caption',seq=task.seq,asrMs=task.asr_ms,a=task.transcript,b=single_line(task.translation),warn=warning,
-             start=start_ms,end=max(start_ms+1,end_ms),latencyMs=latency_ms(task.final_frame_ns))
+             start=start_ms,end=max(start_ms+1,end_ms),latencyMs=latency_ms(task.final_frame_ns),**extra)
         publisher.send(task.transcript,single_line(task.translation),start_ms,max(start_ms+1,end_ms))
         last = time.monotonic()
         count += 1
 
-    # Keep translation ordered for context while letting ASR continue
-    # immediately so source captions appear on the overlay without stalling.
+    # Only the network phase runs concurrently. History, output files,
+    # overlay events and chat messages keep the original segment order.
     from collections import deque
     inflight=deque()
     async_translate=bool(online or pack or (offline and not cfg.get('_textCuda')))
     translate_pool=ThreadPoolExecutor(1) if async_translate else None
-    drafted=None
+    parallel=cfg.get('translationParallel',2) if cfg['service'] in ('gpt','custom','gemini') else 1
+    requests=ThreadPoolExecutor(parallel) if parallel>1 else None
+    asr_parallel=remote and (cfg['asr']=='geminiAsr' or not cfg.get('asrContext'))
+    stream=remote_segments(tasks,cfg,language,dual_reverse) if asr_parallel else iter(tasks.get,None)
+    drafted={}
     preview_cost=0
-    while True:
-        task = tasks.get()
-        if task is None:
-            break
+    for task in stream:
         if task is warmup:
             if tasks.empty():
                 warm_recognizer(transcriber,language)
@@ -1401,24 +1881,31 @@ def run(cfg):
         if isinstance(task,Exception):
             raise task
         draft=getattr(task,'draft',False)
-        if draft and (not tasks.empty() or latency_ms(task.final_frame_ns)>450 or preview_cost>650):
+        if draft and (not tasks.empty() or latency_ms(task.final_frame_ns)>450 or preview_cost>650
+                      or (quiet and len(inflight)>=2 and not inflight[0].done())):
             continue
-        spoken = language
-        prompt = single_line(cfg.get('keywords','')+' '+previous)
+        speaker = getattr(task, 'speaker', None)
+        is_reverse = bool(dual_reverse and speaker == 'local')
+        task_lang = cfg['to'] if is_reverse else language
+        task_target = cfg['from'] if is_reverse else cfg['to']
+        spoken = task_lang
+        prompt = single_line(cfg.get('keywords','')+' '+previous.get(speaker,''))
         if cfg['asr']=='local' and transcriber is None:
             transcriber=whisper(cfg)
         if draft:
             started=time.monotonic_ns()
             try:
                 transcriber.release_segment()
-                parts,info=transcriber.transcribe(task.audio,language=language,beam_size=1,
+                parts,info=transcriber.transcribe(task.audio,language=task_lang,beam_size=1,
                     temperature=0,initial_prompt=prompt or None,condition_on_previous_text=False,
-                    without_timestamps=True,max_new_tokens=128)
+                    without_timestamps=True,max_new_tokens=96 if quiet else 128,
+                    no_repeat_ngram_size=12 if guard_repeats else 0)
                 text=filter_text(''.join(s.text for s in parts),info.language,cfg)
                 preview_cost=latency_ms(started)
-                if text and len(text)<=8192 and tasks.empty() and drafted!=(task.seq,text):
-                    drafted=(task.seq,text)
-                    emit('partial',seq=task.seq,a=text,draft=True,latencyMs=latency_ms(task.final_frame_ns))
+                if text and len(text)<=8192 and tasks.empty() and drafted.get(speaker)!=(task.seq,text):
+                    drafted[speaker]=(task.seq,text)
+                    extra = {'speaker': speaker} if speaker else {}
+                    emit('partial',seq=task.seq,a=text,draft=True,latencyMs=latency_ms(task.final_frame_ns),**extra)
             except (RuntimeError,ValueError,OSError,MemoryError):
                 preview_cost=651
             finally:
@@ -1428,33 +1915,68 @@ def run(cfg):
             continue
         if transcriber:
             transcriber.release_segment()
-            transcriber.shared=offline and not pair and language not in ('en',cfg['to'])
-            transcriber,text,spoken = recognize(cfg,transcriber,task.audio,language=language,beam_size=beam,temperature=0,
+            transcriber.shared=offline and not pair and not is_reverse and task_lang not in ('en',task_target)
+            limits={}
+            if guard_repeats:
+                limits['no_repeat_ngram_size']=12
+                if len(task.audio)<=8*16000:
+                    limits['max_new_tokens']=min(192,64+24*(len(task.audio)//16000))
+            transcriber,text,spoken = recognize(cfg,transcriber,task.audio,language=task_lang,beam_size=beam,temperature=0,
                 initial_prompt=prompt or None,
-                condition_on_previous_text=False,without_timestamps=True)
+                condition_on_previous_text=False,without_timestamps=True,**limits)
         elif extension:
             text,spoken=extension.transcribe(task.audio,prompt)
+        elif asr_parallel:
+            text=task.transcript
         else:
-            text = api_transcribe(cfg,task.audio,language,prompt)
+            if cfg.get(asr_provider(cfg)+'Model')=='gpt-transcribe':
+                prompt=previous.get(speaker,'')
+            try:
+                text = api_transcribe(cfg,task.audio,task_lang,prompt)
+            except TemporaryError as exc:
+                report_skipped_asr(task,exc)
+                continue
         if not isinstance(text,str) or len(text)>8192:
             raise UserError('识别响应格式或长度异常')
         task.transcript = filter_text(text, spoken, cfg)
         if not task.transcript:
-            if drafted and drafted[0]==task.seq:
+            if drafted.get(speaker) and drafted[speaker][0]==task.seq:
                 emit('partial',seq=task.seq,a='',discard=True)
-                drafted=None
+                drafted.pop(speaker,None)
             if transcriber:
                 transcriber.release_segment()
             continue
-        drafted=None
+        drafted.pop(speaker,None)
         task.asr_ms=latency_ms(task.final_frame_ns)
         if cfg['service']!='off' and not cfg.get('translationOnly'):
-            emit('partial',seq=task.seq,a=task.transcript,draft=False,latencyMs=task.asr_ms)
-        if cfg.get('asrContext'):
-            previous = task.transcript[-240:]
+            extra = {'speaker': speaker} if speaker else {}
+            emit('partial',seq=task.seq,a=task.transcript,draft=False,latencyMs=task.asr_ms,**extra)
+        if cfg.get('asrContext') and cfg['asr']!='geminiAsr':
+            previous[speaker] = task.transcript[-240:]
         direct_key=None
+        translator_override=None
         use_pool=False
-        if online or pack:
+        if is_reverse:
+            if reverse_online:
+                translator_override = reverse_online
+                use_pool = True
+            elif offline:
+                rev_key = reverse_key
+                if rev_key and (selected_pack(cfg,rev_key) in translations
+                                or translation_store.ready(cfg,selected_pack(cfg,rev_key))
+                                or translation_store.external(cfg,selected_pack(cfg,rev_key))):
+                    if translate_pool:
+                        direct_key = rev_key
+                        use_pool = True
+                    else:
+                        task.translation = reverse_glossary.replace_output(translate(rev_key, task.transcript, True))
+                elif task_target == 'en' and transcriber is not None:
+                    transcriber,english,_=recognize(cfg,transcriber,task.audio,language=spoken,task='translate',
+                                                     beam_size=beam,temperature=0,without_timestamps=True)
+                    task.translation = reverse_glossary.replace_output(single_line(english))
+                else:
+                    task.translation = ''
+        elif online or pack:
             use_pool=True
         elif offline:
             direct=pair or direct_pack(cfg,spoken)
@@ -1486,17 +2008,27 @@ def run(cfg):
             transcriber.release_segment()
         if use_pool and translate_pool:
             task.audio=None
-            inflight.append(translate_pool.submit(publish,task,direct_key))
-            if len(inflight)>=4:
+            response=None
+            if requests:
+                # Waiting for a free slot must not use the next caption's timeout.
+                if len(inflight)>=parallel:
+                    inflight.popleft().result()
+                job=(translator_override or online).prepare(task)
+                until=time.monotonic()+job.timeout if job.timeout else None
+                response=(requests.submit(job.translate,task,prepared=True),until)
+            inflight.append(translate_pool.submit(publish,task,direct_key,translator_override,response))
+            if not requests and len(inflight)>=4:
                 inflight.popleft().result()
         else:
             while inflight:
                 inflight.popleft().result()
-            publish(task)
+            publish(task,translator_override=translator_override)
     while inflight:
         inflight.popleft().result()
     if translate_pool:
         translate_pool.shutdown()
+    if requests:
+        requests.shutdown(wait=False,cancel_futures=True)
     publisher.close()
     if cfg['source'] in ('mic','system'):
         raise UserError('音频设备已断开，请检查默认设备并重新开始')

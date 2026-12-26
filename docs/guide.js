@@ -11,7 +11,9 @@ const chapters={
         "选择音源和方向",
         "在「实时翻译」选电脑声音，选「日语 → 简体中文」。保留内置 Tiny。先点「下载直译模型」，等校验完成。仅转写可跳过翻译模型。",
         "显示浮窗",
-        "播放一段有权使用的对话，点「开始翻译」和「显示悬浮窗」。看到第一句后就可以最小化到托盘。按 Ctrl + K 可搜索设置。"
+        "播放一段有权使用的对话，点「开始翻译」和「显示悬浮窗」。看到第一句后就可以最小化到托盘。按 Ctrl + K 可搜索设置。",
+        "首次启动向导",
+        "新安装会引导你检查硬件、选择场景和音源、确认配置。升级时会保留已有设置。在「设置 → 常用设置」可以重新打开向导。"
       ]
     },
     {
@@ -37,7 +39,9 @@ const chapters={
         "直播链接与格式",
         "首页填入获准使用的链接，再到「直播格式与采集间隔」查询格式。默认 ba/wa*，也可选 yt-dlp 格式代码。HLS 间隔 0 表示不限制刷新频率。 便携包内置 yt-dlp、FFmpeg、Deno 和 EJS，首次使用无需另装组件。在「设置 → YouTube 与登录」可单独检查和更新 yt-dlp。独立更新保存在 StreamTools 文件夹中。停止翻译后可恢复内置版，组件损坏时可点「一键修复」。直播断线后按 1、2、4、8、16 秒重试，连续恢复 30 秒后重置次数。断流期间的内容可能缺失。登录和地区限制需要另行检查。",
         "减少等待或避免截断",
-        "短对话先用自然断句。等待过长可试快速短句，句子常被拆开可试完整长句。自定义模式先只改连续静音，并保持最短 ≤ 目标 ≤ 最长。采集间隔越短，CPU 唤醒越频繁。"
+        "短对话先用自然断句。等待过长可试快速短句，句子常被拆开可试完整长句。自定义模式先只改连续静音，并保持最短 ≤ 目标 ≤ 最长。采集间隔越短，CPU 唤醒越频繁。",
+        "单应用捕获与双路对话",
+        "选「电脑声音」并刷新应用列表。单应用捕获需要 Windows Build 20348 或更高版本。捕获不可用时可能回退到全部电脑声音，开始前请关闭无关音源。「双路对话」同时采集麦克风。开启「我方反向翻译」需明确指定原文语言，离线翻译还需要对应的反向模型。"
       ]
     },
     {
@@ -49,7 +53,9 @@ const chapters={
         "点不到字幕怎么办",
         "拖到屏幕或窗口边缘松手即可吸附，按住 Shift 松手可暂时跳过。移到右上角会显示图钉。悬浮窗静默无输出 10 秒后整体变淡至 60%，30 秒后自动隐藏，有新输出时自动恢复显示。向上滚动回看历史，右键菜单采用与主界面统一的圆角风格，可选择「返回最新字幕」「保持置顶」「点击穿透」或「隐藏字幕窗」。穿透开启后，在托盘菜单或「字幕样式」中关闭。在「字幕样式」切换「双语显示」「仅显示原文」和「仅显示译文」。单语显示仍保留双语记录。",
         "毫秒数代表什么",
-        "左侧数值是从一句话的最后一帧音频进入程序，到该句字幕生成所用的时间，包含排队和推理，不含播放器缓冲和屏幕刷新。可在「字幕样式」中关闭。示例数值不代表实测性能。"
+        "左侧数值是从一句话的最后一帧音频进入程序，到该句字幕生成所用的时间，包含排队和推理，不含播放器缓冲和屏幕刷新。可在「字幕样式」中关闭。示例数值不代表实测性能。",
+        "连接 OBS",
+        "在「设置 → 推送与 OBS」启动字幕服务，复制地址到 OBS 的浏览器源。默认地址为 http://127.0.0.1:18765/overlay 。可加 ?mode=translated&lines=2&align=left 仅显示两组左对齐译文。服务仅在本机监听，其他本机程序也能读取字幕，用完请关闭。"
       ]
     },
     {
@@ -58,10 +64,14 @@ const chapters={
       "steps": [
         "选择提供方",
         "「语音识别」配置语音转写，「翻译服务」配置文本。支持一键填入常用服务商基础地址或自定义保存常用地址，并自动整理结尾路径。选择官方接口或填写兼容服务的 HTTPS 基础地址，本机回环也支持 HTTP。点「获取模型列表」或输入模型 ID。遇到模型不支持部分高级参数（HTTP 400）时会自动降级重试，并准确区分 Google AI Studio 的密钥无效、地区限制与指令差异。",
+        "Gemini 转写与并发设置",
+        "在「语音识别」选择 Gemini Transcribe。音频片段和识别术语会发送到所选接口，不发送上一句。在线识别与翻译默认各允许 2 个并发请求，字幕仍按发言顺序显示。超时分别默认为 15 秒和 20 秒，设为 0 可取消时限。遇到限流可先降到 1。OpenAI 或兼容转写开启「参考上一句」时会自动逐句请求。",
         "密钥与用量",
-        "英文逗号分隔多把密钥可轮换使用。只有官方 OpenAI 转写可选择继承翻译密钥。更改兼容地址后需重填密钥。高级 JSON 不要填写密钥，重试可能增加费用。",
+        "多把密钥用英文逗号分隔，可轮换使用。官方 OpenAI 和 Gemini 转写均可选择沿用同一服务的翻译密钥。使用自定义转写地址时请单独配置密钥，切换地址后需重新填写。请勿将密钥填入高级 JSON。重试可能产生额外费用。",
         "统一代理",
-        "顶部「代理」可快速切换模式。「设置 → 网络代理」统一配置直播、下载、接口、聊天推送和更新，可跟随系统、直连或使用带端口的 HTTP、HTTPS、SOCKS 地址。保持 TLS 校验开启。网站会话在「YouTube 与登录」管理。"
+        "顶部「代理」可快速切换模式。「设置 → 网络代理」统一配置直播、下载、接口、聊天推送和更新，可跟随系统、直连或使用带端口的 HTTP、HTTPS、SOCKS 地址。保持 TLS 校验开启。网站会话在「YouTube 与登录」管理。",
+        "Ollama 和本地转写服务",
+        "先运行 Ollama 并安装模型。在「翻译服务」选择 Ollama，检测并选择模型。默认地址为 http://127.0.0.1:11434/v1 ，无需密钥。可调整上下文句数。「语音识别」中的 SenseVoice 和 Whisper.cpp 预设需要另行启动兼容的转写服务。"
       ]
     },
     {
@@ -75,9 +85,11 @@ const chapters={
         "发送给接收方",
         "在「聊天推送」选择 CQHTTP、Discord 或 Telegram。默认关闭。启动前核对接收方和分享权限。请以本地记录为准，退出时未发完的消息可能丢失。",
         "自动生成纯译文 SRT",
-        "先在「实时翻译 → 本地文件」选择音频或视频，设置原文语言、目标语言和翻译服务。打开「设置 → 存储与导出 → 自动保存译文 SRT」，可填写 result.srt。在开始翻译前选好记录目录。每句译文生成后写入文件，时间轴始终保留，不受浮窗或 TXT 选项影响。缺少译文的句子会跳过，双语历史仍然保留。在线翻译可在「翻译服务」中开启「临时失败重试一次」。",
+        "先在「实时翻译 → 本地文件」选择音频或视频，设置原文语言、目标语言和翻译服务。打开「设置 → 存储与导出 → 自动保存译文 SRT」，可填写 result.srt。在开始翻译前选好记录目录。每句译文生成后写入文件，时间轴始终保留，不受浮窗或 TXT 选项影响。缺少译文的句子会跳过，双语历史仍然保留。可在「翻译服务」中开启「临时失败时重试」，设置 1–5 次，默认 1 次。重试逐次延长等待时间，受单句超时限制。密钥或参数错误请直接修正。",
         "配置聊天推送",
-        "Discord 填写 Webhook 地址。Telegram 填写机器人令牌与会话 ID。CQHTTP 填写发送地址和可选令牌。所有推送默认关闭，共用程序代理。请先确认发送权限。"
+        "Discord 填写 Webhook 地址。Telegram 填写机器人令牌与会话 ID。CQHTTP 填写发送地址和可选令牌。所有推送默认关闭，共用程序代理。请先确认发送权限。",
+        "生成摘要",
+        "在「记录」选择本次或历史记录，展开 AI 摘要，选择风格并核对服务，再生成、复制或保存 Markdown。摘要最多使用前 36,000 个字符。在线模式会向所选服务发送字幕，离线翻译和仅转写模式只使用本机 Ollama。请核对时间戳与内容。"
       ]
     },
     {
@@ -135,7 +147,9 @@ const chapters={
         "Choose an input and language pair",
         "On the main screen choose computer audio and Japanese → English. Keep the bundled Tiny recognizer. Download the direct translation model and let it finish verification. For transcription alone, set translation to Off.",
         "Show the overlay",
-        "Play speech you have permission to use, start translation and show the overlay. Once you see a caption, minimize to the tray. Press Ctrl + K in the app to find a setting."
+        "Play speech you have permission to use, start translation and show the overlay. Once you see a caption, minimize to the tray. Press Ctrl + K in the app to find a setting.",
+        "First launch",
+        "A new installation walks you through hardware detection, a scenario and audio source, and a final review. Upgrades keep existing settings. Reopen the wizard under Settings → General."
       ]
     },
     {
@@ -161,7 +175,9 @@ const chapters={
         "Stream formats",
         "Enter an authorized stream URL on Home, then list formats under Audio. Keep ba/wa* or choose a yt-dlp format code. An HLS interval of 0 disables refresh throttling. The portable build includes yt-dlp, FFmpeg, Deno and EJS. No extra setup is needed. Open Settings → YouTube & login to check for and install yt-dlp updates separately. Updates are stored in StreamTools. Stop translation to restore the bundled version or repair missing tools. Live streams retry after 1, 2, 4, 8 and 16 seconds. The counter resets after 30 seconds of audio. Some content may be lost during an outage. Check sign-in and regional restrictions separately.",
         "Balance delay and cut-offs",
-        "Start with natural pauses. Try shorter phrases for less waiting or longer sentences for fewer cuts. In Custom, adjust silence first and keep minimum ≤ target ≤ maximum. Shorter capture intervals wake the CPU more often."
+        "Start with natural pauses. Try shorter phrases for less waiting or longer sentences for fewer cuts. In Custom, adjust silence first and keep minimum ≤ target ≤ maximum. Shorter capture intervals wake the CPU more often.",
+        "One app or two speakers",
+        "Select PC audio and refresh the app list. Capturing one app requires Windows build 20348 or later. If capture fails, all PC audio may be used. Mute unrelated apps first. Dual-channel also captures the microphone. For reverse translation, select a specific source language and, when offline, install the reverse model."
       ]
     },
     {
@@ -173,7 +189,9 @@ const chapters={
         "When clicks go through",
         "Release near a screen or window edge to snap. Hold Shift while releasing to bypass snapping. Hover in the upper right to reveal the pin. After 10 seconds without new output the overlay dims to 60% opacity, and after 30 seconds it hides automatically until new captions arrive. Scroll up to review history, or open the unified right-click menu for Return to live, Always on top, Click-through or Hide subtitles. Turn click-through off from the tray menu or Subtitles. In Subtitles, switch between Bilingual, Source only and Translation only. All three modes keep bilingual history.",
         "What the milliseconds mean",
-        "The number on the left measures time from receipt of the last audio frame to caption generation. It includes queuing and inference but excludes player buffering and display refresh. Hide it in caption settings. Preview numbers are examples."
+        "The number on the left measures time from receipt of the last audio frame to caption generation. It includes queuing and inference but excludes player buffering and display refresh. Hide it in caption settings. Preview numbers are examples.",
+        "Connect OBS",
+        "Enable the service under Settings → Push & OBS and paste the copied URL into an OBS browser source. The default is http://127.0.0.1:18765/overlay . Append ?mode=translated&lines=2&align=left for two left-aligned translations. Other programs on the same PC can read the captions while this local service is running. Turn it off when finished."
       ]
     },
     {
@@ -182,10 +200,14 @@ const chapters={
       "steps": [
         "Choose the provider",
         "Configure transcription under Speech recognition and text under Translation. Use built-in or custom base URL presets with automatic path normalization, or enter an HTTPS base URL (HTTP allowed on loopback). Fetch the model list or enter an ID. Unsupported HTTP 400 parameters downgrade automatically, and Google AI Studio key, region, and instruction errors are reported accurately.",
+        "Gemini transcription and concurrency",
+        "Select Gemini Transcribe under Speech Recognition. The selected endpoint receives audio clips and vocabulary terms, without the previous transcript. By default, transcription and translation each allow two concurrent requests. Captions appear in speech order. The respective timeouts are 15 and 20 seconds. Set a timeout to 0 to disable it. If the service rate-limits requests, reduce concurrency to 1. OpenAI and compatible transcription services process one clip at a time when previous-sentence context is enabled.",
         "Keys and usage",
-        "Separate keys with commas to rotate requests. Only official OpenAI transcription can opt into the translation key. Re-enter the key after changing the endpoint. Keep secrets out of extra JSON. Retries can incur charges.",
+        "Separate keys with commas to rotate them. Official OpenAI and Gemini transcription can reuse the translation key for the same provider. Configure a separate key for a custom transcription endpoint and re-enter it after changing the address. Keep secrets out of extra JSON. Retries can incur charges.",
         "One proxy setting",
-        "Use Proxy at the top to switch modes. Settings → Proxy applies to streams, downloads, APIs, chat delivery and updates. Use system settings, a direct connection, or an HTTP, HTTPS or SOCKS address with a port. Keep TLS checks enabled. Manage sessions under YouTube & login."
+        "Use Proxy at the top to switch modes. Settings → Proxy applies to streams, downloads, APIs, chat delivery and updates. Use system settings, a direct connection, or an HTTP, HTTPS or SOCKS address with a port. Keep TLS checks enabled. Manage sessions under YouTube & login.",
+        "Ollama and local transcription",
+        "Start Ollama and install a model. In Translation, select Ollama, detect local models and choose one. The default http://127.0.0.1:11434/v1 endpoint needs no key. Adjust the context size as needed. The SenseVoice and Whisper.cpp presets in Speech recognition require separate, compatible transcription servers."
       ]
     },
     {
@@ -199,9 +221,11 @@ const chapters={
         "Optional delivery",
         "Under Chat delivery, enable CQHTTP, Discord or Telegram only if you intend to share captions. Verify recipients and consent before starting. Keep the local copy because queued messages may be lost on exit.",
         "Create a translation-only SRT",
-        "Choose a local audio or video file, set the source and target languages and enable translation. In Settings → Storage & export, turn on Auto-save translated SRT and optionally enter result.srt. Set the recording folder before you start. Each translated cue is saved with its time range regardless of the overlay or TXT settings. Missing translations are skipped. Bilingual history stays intact. For online translation, enable Retry temporary errors once under Translation.",
+        "Choose a local audio or video file, set the source and target languages and enable translation. In Settings → Storage & export, turn on Auto-save translated SRT and optionally enter result.srt. Set the recording folder before you start. Each translated cue is saved with its time range regardless of the overlay or TXT settings. Missing translations are skipped. Bilingual history stays intact. In Translation, enable Retry temporary failures and choose 1–5 retries. The default is one. Delays increase with each attempt and count toward the per-caption timeout. Correct invalid credentials or parameters before trying again.",
         "Configure chat delivery",
-        "Use a webhook URL for Discord, a bot token and chat ID for Telegram, or an endpoint and optional token for CQHTTP. Delivery is off by default and uses the app’s proxy settings. Confirm permission to share before sending."
+        "Use a webhook URL for Discord, a bot token and chat ID for Telegram, or an endpoint and optional token for CQHTTP. Delivery is off by default and uses the app’s proxy settings. Confirm permission to share before sending.",
+        "Summarize a session",
+        "In History, select a session and open AI summary. Choose a style and check the provider before generating, copying or saving Markdown. Up to the first 36,000 characters are processed. Online mode sends captions to the selected provider. Offline and transcription-only modes use Ollama on this PC only. Verify timestamps and details."
       ]
     },
     {
@@ -259,7 +283,9 @@ const chapters={
         "音源と言語を選択",
         "メイン画面で PC の音声と「英語 → 日本語」を選び、内蔵の Tiny のまま直訳モデルをダウンロードします。文字起こしのみの場合は翻訳をオフにします。",
         "字幕を表示",
-        "利用許可のある会話を再生し、翻訳を開始して字幕ウィンドウを表示します。字幕が出たらトレイに最小化できます。設定の検索は Ctrl + K です。"
+        "利用許可のある会話を再生し、翻訳を開始して字幕ウィンドウを表示します。字幕が出たらトレイに最小化できます。設定の検索は Ctrl + K です。",
+        "初回起動",
+        "新規インストール時には、ハードウェアの確認、用途と音源の選択、設定の確認を順に行います。更新時には既存の設定を引き継ぎます。設定の一般項目から再度開けます。"
       ]
     },
     {
@@ -285,7 +311,9 @@ const chapters={
         "配信リンクと形式",
         "許可された URL をホームに入力し、音声設定で配信形式を取得します。既定値は ba/wa* です。yt-dlp の形式コードも使えます。HLS 間隔を 0 にすると更新制限を解除します。 ポータブル版には yt-dlp、FFmpeg、Deno、EJS が含まれており、追加のインストールは不要です。「設定 → YouTube とログイン」で yt-dlp を個別に更新できます。更新ファイルは StreamTools に保存されます。翻訳を停止すると、内蔵版への復元やツールの修復ができます。切断時は1、2、4、8、16秒後に再接続を試み、音声が30秒続くと回数をリセットします。切断中の内容は欠落する場合があります。ログインや地域制限は別途確認してください。",
         "遅延と文の切れ目",
-        "まず自然な区切りを試します。待ち時間を減らすには短文、文が切れる場合は長文を選びます。カスタムでは連続無音から調整し、最短 ≤ 目標 ≤ 最長を保ちます。録音間隔を短くすると CPU 負荷が増えます。"
+        "まず自然な区切りを試します。待ち時間を減らすには短文、文が切れる場合は長文を選びます。カスタムでは連続無音から調整し、最短 ≤ 目標 ≤ 最長を保ちます。録音間隔を短くすると CPU 負荷が増えます。",
+        "アプリ別の音声と会話",
+        "PC 音声を選び、アプリ一覧を更新します。アプリ別の取得には Windows ビルド 20348 以降が必要です。取得できない場合は PC 全体の音声に切り替わることがあるため、不要な音源は事前にミュートしてください。2 チャンネルではマイクも使用します。逆翻訳には原文言語を明示し、オフラインの場合は逆方向のモデルも用意してください。"
       ]
     },
     {
@@ -297,7 +325,9 @@ const chapters={
         "クリックできないとき",
         "画面やウィンドウの端でドラッグを終えると吸着します。Shift キーを押したまま離すと吸着を一時的に無効にできます。右上にポインターを合わせるとピンが現れます。無出力が 10 秒続くと全体の不透明度が 60% に下がり、30 秒で自動非表示になり、新規出力で自動復帰します。ホイールで履歴を確認し、主画面統一の右クリックメニューから「最新の字幕に戻る」「最前面に固定」「クリック透過」「字幕を隠す」を選べます。透過はトレイメニューまたは「字幕」で解除できます。「字幕」で「二言語表示」「原文のみ」「訳文のみ」を切り替えても、対訳の履歴は残ります。",
         "ミリ秒表示の意味",
-        "左端の数値は、各発話の最後の音声フレームを受け取ってから字幕を生成するまでの時間です。処理待ちと推論の時間を含み、プレーヤーのバッファリングや画面の更新時間は含みません。字幕の設定で非表示にできます。プレビューの値は一例です。"
+        "左端の数値は、各発話の最後の音声フレームを受け取ってから字幕を生成するまでの時間です。処理待ちと推論の時間を含み、プレーヤーのバッファリングや画面の更新時間は含みません。字幕の設定で非表示にできます。プレビューの値は一例です。",
+        "OBS との接続",
+        "「設定 → 外部送信と OBS」で字幕サービスを有効にし、コピーした URL を OBS のブラウザソースに貼り付けます。既定の URL は http://127.0.0.1:18765/overlay です。末尾に ?mode=translated&lines=2&align=left を付けると訳文のみを左寄せで 2 組表示します。起動中は同じ PC の他のプログラムからも字幕を読めるため、使用後は停止してください。"
       ]
     },
     {
@@ -306,10 +336,14 @@ const chapters={
       "steps": [
         "サービスを選択",
         "「音声認識」で文字起こし、「翻訳サービス」でテキスト翻訳を設定します。定番サービスのプリセットや独自ベース URL の管理・末尾パス自動整形に対応します。公式サービスか HTTPS のベース URL を指定し（ローカルループバックは HTTP 可）、一覧からモデルを選ぶか ID を入力します。非対応パラメーターによる HTTP 400 は自動で標準設定にフォールバックし、Google AI Studio のキー無効・地域制限も正確に通知します。",
+        "Gemini による文字起こしと同時リクエスト数",
+        "「音声認識」で Gemini Transcribe を選択します。指定した送信先には音声と登録した認識用語を送り、直前の文は送りません。オンラインの文字起こしと翻訳は初期設定でそれぞれ最大 2 件を同時に処理し、字幕は発話順に表示します。タイムアウトは文字起こしが 15 秒、翻訳が 20 秒で、0 にすると無制限になります。利用制限にかかる場合は同時リクエスト数を 1 にしてください。OpenAI または互換 API で直前の文を参照する場合、文字起こしは 1 件ずつ処理します。",
         "キーと使用量",
-        "キーは半角カンマで区切ると順番に使われます。公式 OpenAI の文字起こしのみ翻訳キーを引き継げます。URL 変更後はキーを再入力します。追加 JSON に秘密情報を入れないでください。再試行で料金が発生する場合があります。",
+        "複数のキーを半角カンマで区切ると順番に使われます。OpenAI と Gemini の公式 API では、同じサービスの翻訳用キーを文字起こしにも利用できます。文字起こしの送信先を個別に指定する場合は、専用のキーを設定し、アドレスを変更したら再入力してください。追加 JSON にキーを入力しないでください。再試行で追加料金が発生する場合があります。",
         "共通プロキシ",
-        "上部の「プロキシ」で接続方法を切り替えます。「設定 → プロキシ」は配信、ダウンロード、API、チャット送信、更新に共通です。システム設定、直接接続、ポート付きの HTTP・HTTPS・SOCKS から選択します。TLS 検証は有効のままにしてください。セッションは「YouTube とログイン」で管理します。"
+        "上部の「プロキシ」で接続方法を切り替えます。「設定 → プロキシ」は配信、ダウンロード、API、チャット送信、更新に共通です。システム設定、直接接続、ポート付きの HTTP・HTTPS・SOCKS から選択します。TLS 検証は有効のままにしてください。セッションは「YouTube とログイン」で管理します。",
+        "Ollama とローカル文字起こし",
+        "Ollama を起動し、モデルを用意します。「翻訳サービス」で Ollama を選び、検出されたモデルを指定します。既定の http://127.0.0.1:11434/v1 にはキーが不要です。文脈に含める文の数も変更できます。「音声認識」の SenseVoice と Whisper.cpp のプリセットには、別途対応するサーバーが必要です。"
       ]
     },
     {
@@ -323,9 +357,11 @@ const chapters={
         "外部送信",
         "「チャット送信」から CQHTTP、Discord、Telegram を選べます。既定はオフです。宛先と共有の許可を確認してください。終了時に未送信分が残る場合があるため、ローカルの履歴を保管します。",
         "訳文だけの SRT を自動保存する",
-        "ローカルの音声または動画ファイルを選び、原文と訳文の言語を指定して翻訳を有効にします。「設定 → 保存と書き出し」で「訳文のみの SRT を自動保存」をオンにします。必要に応じて result.srt などのファイル名を指定し、保存先を選んでから翻訳を開始します。画面表示や TXT の設定にかかわらず、訳文を時刻付きで逐次保存します。訳文がない区間は省き、対訳履歴はそのまま残します。オンライン翻訳では「翻訳サービス」の「一時エラー時に 1 回再試行」を利用できます。",
+        "ローカルの音声または動画ファイルを選び、原文と訳文の言語を指定して翻訳を有効にします。「設定 → 保存と書き出し」で「訳文のみの SRT を自動保存」をオンにします。必要に応じて result.srt などのファイル名を指定し、保存先を選んでから翻訳を開始します。画面表示や TXT の設定にかかわらず、訳文を時刻付きで逐次保存します。訳文がない区間は省き、対訳履歴はそのまま残します。「翻訳サービス」で「一時的なエラー時に再試行」を有効にし、1～5 回の範囲で回数を指定できます。初期設定は 1 回です。待機時間は回を重ねるごとに長くなり、1 文ごとの制限時間に含まれます。認証情報やパラメーターの誤りは修正してください。",
         "チャット転送の設定",
-        "Discord には Webhook URL、Telegram にはボットのトークンとチャット ID、CQHTTP には送信先 URL と必要に応じてトークンを入力します。転送は初期状態ではオフで、アプリのプロキシ設定を使用します。送信前に共有の許可を確認してください。"
+        "Discord には Webhook URL、Telegram にはボットのトークンとチャット ID、CQHTTP には送信先 URL と必要に応じてトークンを入力します。転送は初期状態ではオフで、アプリのプロキシ設定を使用します。送信前に共有の許可を確認してください。",
+        "要約の作成",
+        "履歴から対象を選び、AI 要約を開きます。形式と送信先を確認してから生成し、コピーまたは Markdown で保存します。処理対象は先頭の 36,000 文字までです。オンラインでは選択したサービスに字幕を送信し、オフラインと文字起こしのみの場合はこの PC の Ollama のみを使います。時刻と内容を確認してください。"
       ]
     },
     {

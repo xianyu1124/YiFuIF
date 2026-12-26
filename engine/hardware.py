@@ -11,26 +11,46 @@ import wave
 from model_store import UserError
 
 
-def nvidia_adapter():
-    """Detect a display adapter even when the CUDA driver cannot be loaded."""
+def display_adapters():
+    """Enumerate physical display adapters (NVIDIA, AMD, Intel) without loading CUDA."""
     class Display(ct.Structure):
         _fields_=[('cb',ct.c_uint32),('name',ct.c_wchar*32),('description',ct.c_wchar*128),
                   ('flags',ct.c_uint32),('id',ct.c_wchar*128),('key',ct.c_wchar*128)]
+    seen, found = set(), []
     try:
         user=ct.WinDLL('user32.dll',winmode=0x800)
         for index in range(64):
             row=Display(cb=ct.sizeof(Display))
             if not user.EnumDisplayDevicesW(None,index,ct.byref(row),0):
                 break
-            if 'VEN_10DE' in row.id.upper() or 'NVIDIA' in row.description.upper():
-                return row.description[:128] or 'NVIDIA'
+            desc=(row.description or '').strip()[:128]
+            dev_id=(row.id or '').upper()
+            upper=desc.upper()
+            if not desc or desc in seen or 'MICROSOFT BASIC' in upper or 'VIRTUAL' in upper or 'MIRROR' in upper:
+                continue
+            vendor=('nvidia' if ('VEN_10DE' in dev_id or 'NVIDIA' in upper) else
+                    'amd' if ('VEN_1002' in dev_id or 'AMD' in upper or 'RADEON' in upper) else
+                    'intel' if ('VEN_8086' in dev_id or 'INTEL' in upper) else '')
+            if vendor:
+                seen.add(desc)
+                found.append((vendor, desc))
     except (OSError,AttributeError):
         pass
+    return found
+
+
+def nvidia_adapter():
+    """Detect a display adapter even when the CUDA driver cannot be loaded."""
+    for vendor, desc in display_adapters():
+        if vendor == 'nvidia':
+            return desc or 'NVIDIA'
     return ''
 
 
 def driver_info():
-    result = dict(name='',vram=0,available=False,driverOK=False,state='cpu',reason='未检测到 NVIDIA GPU 或驱动，使用 CPU')
+    result = dict(name='',vram=0,vendor='none',adapters=[],available=False,driverOK=False,state='cpu',reason='未检测到 NVIDIA GPU 或驱动，使用 CPU')
+    adapters = display_adapters()
+    result['adapters'] = [desc for _, desc in adapters]
     try:
         drv = ct.WinDLL('nvcuda.dll',winmode=0x800)
         device,version = ct.c_int(),ct.c_int()
@@ -39,7 +59,7 @@ def driver_info():
         name,mem=ct.create_string_buffer(256),ct.c_size_t()
         if drv.cuDeviceGetName(name,256,device) or drv.cuDeviceTotalMem_v2(ct.byref(mem),device):
             raise RuntimeError('CUDA device')
-        result.update(name=name.value.decode(errors='replace'),vram=mem.value//1048576)
+        result.update(name=name.value.decode(errors='replace'),vram=mem.value//1048576,vendor='nvidia')
         if drv.cuDriverGetVersion(ct.byref(version)) or version.value<12000:
             result['state']='oldDriver'
             result['reason']='请更新 NVIDIA 驱动以支持 CUDA 12'
@@ -48,7 +68,12 @@ def driver_info():
     except (OSError,RuntimeError,ValueError,AttributeError):
         adapter=nvidia_adapter()
         if adapter:
-            result.update(name=adapter,state='driverMissing',reason='检测到 NVIDIA 显卡，驱动未安装或不可用')
+            result.update(name=adapter,vendor='nvidia',state='driverMissing',reason='检测到 NVIDIA 显卡，驱动未安装或不可用')
+        elif adapters:
+            vendor, desc = next(((v, d) for v, d in adapters if v == 'amd'), adapters[0])
+            result.update(name=desc,vendor=vendor,state='cpu',
+                          reason=('检测到 AMD 显卡，暂不支持 CUDA 加速，已使用 CPU INT8' if vendor == 'amd'
+                                  else '检测到 Intel 核显/显卡，使用 CPU INT8 识别'))
     return result
 
 
@@ -83,6 +108,17 @@ def gpu_info(cfg):
 
 def load_cuda(cfg):
     gpu_runtime.load()
+
+
+def laptop_power():
+    # No WMI subprocess or polling. Unknown/no battery is a desktop fallback.
+    try:
+        status=(ct.c_ubyte*12)()
+        if ct.windll.kernel32.GetSystemPowerStatus(ct.byref(status)):
+            return status[1] not in (128,255) or status[3]==1
+    except (AttributeError, OSError):
+        pass
+    return False
 
 
 def memory():
@@ -127,7 +163,9 @@ def prerequisites():
         if not spec or not spec.origin:
             return False
         return not asset or any(f.is_file() and f.stat().st_size>0 for f in Path(spec.origin).parent.glob(asset))
-    return dict(vad=present('faster_whisper','assets/silero_vad_v6.onnx') and present('onnxruntime') and present('numpy') and present('soxr'),
+    bundled_vad=Path(__file__).resolve().parents[1]/'runtime/bundled/Silero/silero_vad_16k_op15.onnx'
+    vad=bundled_vad.is_file() or present('faster_whisper','assets/silero_vad_v6.onnx')
+    return dict(vad=vad and present('onnxruntime') and present('numpy') and present('soxr'),
                 speech=present('av') and present('tokenizers'),
                 text=present('sentencepiece'),ffmpeg=present('imageio_ffmpeg','binaries/ffmpeg-win-x86_64-*.exe'),
                 stream=present('yt_dlp'),audio=present('pyaudiowpatch'))
@@ -143,7 +181,7 @@ def inspect(cfg):
         pass
     total,free=memory()
     import local_assets
-    data=dict(localAssets=local_assets.inspect(cfg),cpu=cpu,threads=os.cpu_count() or 1,ram=total,free=free,gpu=gpu_info(cfg),checks=prerequisites(),
+    data=dict(laptopPower=laptop_power(),localAssets=local_assets.inspect(cfg),cpu=cpu,threads=os.cpu_count() or 1,ram=total,free=free,gpu=gpu_info(cfg),checks=prerequisites(),
               devices={'system':[],'mic':[]})
     try:
         import asr_extra

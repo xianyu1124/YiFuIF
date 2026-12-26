@@ -68,11 +68,12 @@ const appearance={passThrough:false,translationOnly:false,sourceOnly:false,showL
 
 const slicingDefaults={minAudio:.5,maxAudio:30,targetAudio:5,silence:1,prefix:.5,vad:.35,dynamicSilence:true,dynamicVad:true};
 const extensionAsr=asr=>['native','simul','hf'].includes(asr);
-const asrLabel=c=>({local:modelNames[c.mode],native:'Whisper · '+c.whisperModel,simul:'SimulStreaming · '+c.whisperModel,hf:c.hfModel,api:c.asrModel,speech:c.speechModel})[c.asr];
+const asrLabel=c=>({local:modelNames[c.mode],native:'Whisper · '+c.whisperModel,simul:'SimulStreaming · '+c.whisperModel,hf:c.hfModel,api:c.asrModel,geminiAsr:c.geminiAsrModel,speech:c.speechModel})[c.asr];
 const modelDefaults={...slicingDefaults,streamFormat:'ba/wa*',deviceInterval:.16,manifestInterval:2,filterSymbols:false,filterChain:'',whisperModel:'tiny',hfModel:'openai/whisper-tiny',simulFaster:false,inheritKey:false,
- geminiEndpoint:'',cacheKey:'',reasoning:'',verbosity:'',serviceTier:'',extraBody:'',debugMode:false,insecureTls:false,
+ powerMode:'auto',geminiEndpoint:'',ollamaEndpoint:'http://127.0.0.1:11434/v1',ollamaModel:'qwen2.5:3b',captureAppPid:0,captureAppName:'',dualChannel:false,dualReverse:true,obsEnabled:false,obsPort:18765,obsBg:'transparent',cacheKey:'',reasoning:'',verbosity:'',serviceTier:'',extraBody:'',debugMode:false,insecureTls:false,
  liveTxt:false,outputTime:true,outputName:'',saveTranslatedSrt:false,translatedName:'',sendCq:false,cqUrl:'',cqToken:'',sendDiscord:false,discordHook:'',sendTelegram:false,chatId:'',telegramToken:'',gpuInt8:false,accelerator:'auto',jaZhModel:'opus',zhJaModel:'opus',textCpu:false,terms:'',useTerms:true,micDevice:'',systemDevice:'',threads:0,beam:1,keywords:'',asrContext:false,filterEmoji:false,filterRepetition:false,languageFilter:true,
- instruction:'',historySize:2,timeout:20,temperature:-1,topP:-1,topK:-1,jsonResult:false,retry:false,
+ geminiAsrKey:'',geminiAsrModel:'gemini-transcribe-1',geminiAsrEndpoint:'',inheritGeminiKey:true,
+ asrParallel:2,asrTimeout:15,translationParallel:2,instruction:'',historySize:2,timeout:20,temperature:-1,topP:-1,topK:-1,jsonResult:false,retry:false,retryLimit:1,
  speechEndpoint:'http://127.0.0.1:8000/v1',speechModel:'whisper-1',speechKey:''};
 const modelNames=localized({tiny:'Tiny',base:'Base',small:'Small',medium:'Medium',turbo:'Large v3 Turbo','large-v3':'Large v3','large-v2':'Large v2',
  'tiny.en':'Tiny.en','base.en':'Base.en','small.en':'Small.en','medium.en':'Medium.en',folder:'本地文件夹'});
@@ -131,6 +132,7 @@ function hardwareResult(msg){
  $('#checkAll').disabled=false;
  $('#refreshDevices').disabled=$('#refreshMachine').disabled=false;
  machine=msg.info||null;
+ renderPowerMode();
  mergeLocal();sourceStatus();populateModels();
  if(!machine){
   $('#upgradeModel').hidden=true;
@@ -167,6 +169,11 @@ function recommendation(){
  const accel=gpuOK&&!chosen.startsWith('tiny')?'cuda':'cpu';
  return {mode:chosen,accelerator:accel,threads:Math.min(threads<=2?1:chosen.startsWith('tiny')?2:4,4),
          next:!inventory[names[0]]?.ready&&!inventory[names[0]+(en?'.en':'')]?.ready?names[0]:null}
+}
+function renderPowerMode(){
+ const note=cfg.powerMode==='quiet'?'减少临时识别，保留最终字幕':cfg.powerMode==='standard'?'优先实时预览的刷新频率':
+  !machine||typeof machine.laptopPower!=='boolean'?'笔记本自动使用安静模式':(machine.laptopPower?'已检测到笔记本，自动使用安静模式':'当前设备自动使用标准模式');
+ $('#powerNote').textContent=tr(note)
 }
 function describeHardware(){
  const rec=recommendation();
@@ -299,7 +306,9 @@ function gpuStatus(){
  $('#cudaSource').hidden=!needCuda;
  $('#cudaFolder').disabled=$('#cudaZip').disabled=!!(probing||busy||running||gpu?.coreMissing?.length);
  $('#cudaSourceHint').textContent=tr('支持 cuBLAS 12.8.4.1 官方 ZIP、解压目录或 bin 文件夹。导入需约 830 MB 可用空间，联网安装请预留 1.5 GB。');
- $('#cudaEdition').hidden=!gpu;
+ const cpuOnly=gpu?.state==='cpu'&&['amd','intel'].includes(gpu.vendor);
+ $('#cudaEdition').hidden=!gpu||cpuOnly;
+ $('[data-choice=accelerator] [data-val=cuda]').disabled=!!cpuOnly;
  $('#cudaEdition').textContent=tr(gpu?.lite?'轻量版不含 NVIDIA 运行库。可在本页导入或下载 cuBLAS，显卡驱动需另行安装。':'已内置 CUDA 运行库（cuBLAS 12）。使用 NVIDIA 加速需安装兼容的显卡驱动。');
  $('#gpuQuant').disabled=cfg.accelerator==='cpu'||!gpu?.available||busy;
  $('#gpuHint').textContent=gpu?(gpu.state==='detected'?tr(gpu.reason):gpu.available?tr('已安装 · GPU / cuBLAS-')+gpu.version:
@@ -378,7 +387,7 @@ const modelAdvice={
  base:[4,1,1,0,'日常对话，适合低功耗电脑'],
  small:[5,2,2,1,'直播和访谈，速度与准确度兼顾'],
  medium:[4,3,5,2,'复杂对白，建议使用 GPU'],
- turbo:[4.5,3,6,1,'多语直播，优先快速转写'],
+ turbo:[5,3,6,1,'多语直播首选，GPU 极速高准转写'],
  'large-v3':[4,5,10,2,'长篇录音，优先识别质量'],
  'large-v2':[3.5,5,10,2,'旧版大模型，适合对比转写'],
  'large-v1':[3,5,10,2,'旧版大模型，适合对比转写'],
@@ -392,7 +401,8 @@ function advice(id,extension=false){
  if(!profile){box.textContent=tr('外部模型请按提供方说明配置资源，未知模型不评分。');return box}
  const [score,ram,vram,load,usage]=profile;
  const stars=document.createElement('span'),body=document.createElement('span'),cost=document.createElement('small');
- stars.className='stars';stars.style.setProperty('--score',score*20+'%');stars.textContent='★★★★★';
+ const filled=Math.max(0,Math.min(5,Math.round(score)));
+ stars.className='stars';stars.textContent='★'.repeat(filled)+'☆'.repeat(5-filled);
  stars.setAttribute('aria-hidden','true');
  body.textContent=score+'/5 · '+(id.endsWith('.en')?tr('英语专用')+' · ':'')+tr(usage);
  body.title=tr('推荐度');
@@ -597,15 +607,19 @@ function describeModel(){
  modelInput('hfModel').parentElement.hidden=cfg.asr!=='hf';
  modelInput('whisperModel').parentElement.hidden=cfg.asr==='hf';
  $('[data-bool=simulFaster]').hidden=cfg.asr!=='simul';
- $('[data-bool=asrContext]').disabled=['hf','simul'].includes(cfg.asr);
+ const context=$('[data-bool=asrContext]');
+ context.disabled=['hf','simul','geminiAsr'].includes(cfg.asr);
+ context.setAttribute('aria-pressed',!context.disabled&&cfg.asrContext);
+ updateGeminiInheritance();
  modelInput('keywords').disabled=cfg.asr==='hf';
  $('#keyHelp').hidden=!['gpt','gemini','custom'].includes(cfg.service);
- $('#openAiParams').hidden=!['gpt','custom'].includes(cfg.service);
+ $('#retryOptions').hidden=!cfg.retry;
+ $('#openAiParams').hidden=!['gpt','custom','ollama'].includes(cfg.service);
  const svc=serviceNames[cfg.service];
  $('#modeHint').textContent=(local?asr+' · '+status:asr||tr('选择接口模型'))+' ›';
  $('#modeHint').title=tr('模型设置 · ')+asr;
  $('#modelShortcut small').textContent=asr+'  /  '+svc;
- $('#asrTag').textContent=ext?'CPU':local?'CPU · INT8':cfg.asr==='api'?'OpenAI':tr('自定义接口');
+ $('#asrTag').textContent=ext?'CPU':local?'CPU · INT8':cfg.asr==='api'?'OpenAI':cfg.asr==='geminiAsr'?'Gemini':tr('自定义接口');
  $('#route').textContent=lang[cfg.from]+(cfg.service==='off'?'':' → '+lang[cfg.to]);
  $('#localModel').hidden=$('#compute').hidden=!local;
  $('#localPath').hidden=!folder;
@@ -613,10 +627,24 @@ function describeModel(){
  $('#localState').textContent=status+(size?' · '+size:'');
  $('#prepareModel').textContent=folder?tr('试载模型'):cfg.mode==='tiny'?tr('校验并试载'):spec?.ready?tr('校验与修复'):tr('下载并试载');
  $('#api').hidden=cfg.asr!=='api';
+ $('#geminiAsr').hidden=cfg.asr!=='geminiAsr';
+ $('#remoteRequests').hidden=!['api','geminiAsr','speech'].includes(cfg.asr);
+ const serial=['api','speech'].includes(cfg.asr)&&cfg.asrContext;
+ const parallel=modelInput('asrParallel');
+ if(serial||parallel.disabled)parallel.value=serial?1:cfg.asrParallel;
+ parallel.disabled=serial;
+ $('#serialAsr').hidden=!serial;
+ $('#translationConcurrency').hidden=cfg.service==='ollama';
+ $('#translationConcurrencyHelp').hidden=cfg.service==='ollama';
  $('#speech').hidden=cfg.asr!=='speech';
  $('#asrNote').textContent=ext?tr('语音在本机处理，首次使用请安装扩展。'):local?(folder?tr('只支持 Faster-Whisper 的 CTranslate2 格式。'):cfg.mode.endsWith('.en')?tr('英语专用。原文请选择英语或自动检测。'):cfg.mode==='turbo'&&!directPair()?tr('适合多语转写。非英语原文请搭配其他翻译服务。'):cfg.mode==='tiny'?tr('在本机处理语音，适合低负载运行。'):(spec?.size>1e9?tr('模型较大，CPU 实时识别可能较慢。'):'')+(spec?.ready?tr('校验失败时会从 Hugging Face 重新下载文件。'):tr('从 Hugging Face 下载，安装后可离线识别。'))):tr('语音片段会发送到所选转写接口。获取列表只请求模型名称。');
- for(const id of ['gpt','gemini','custom','pack'])$('#'+id).hidden=cfg.service!==id;
+ for(const id of ['ollama','gpt','gemini','custom','pack'])$('#'+id).hidden=cfg.service!==id;
  $('#localServers').hidden=cfg.service!=='custom';
+ if(cfg.service==='ollama'){
+  $('#ollamaHint').textContent=cfg.historySize>0
+   ?tr('完全离线免 API 密钥 · 自动清理思考标签 · 上下文记忆前 {n} 句').replace('{n}',cfg.historySize)
+   :tr('完全离线免 API 密钥 · 自动清理思考标签 · 上下文记忆已关闭')
+ }
  $('#offlineName').textContent=directPair()?tr('离线直译')+' · '+translationName(direction()):cfg.from==='auto'?tr('自动检测'):cfg.to==='en'?tr('Whisper → 英语'):'Whisper → OPUS-MT';
  $('#offlineText').textContent=directPair()?tr('本地直译，使用当前方向的词典。'):cfg.from==='auto'?tr('按识别语言选用对应模型，日中互译不经英语。'):cfg.to==='zh'?tr('此方向使用英语中转。'):tr('由多语种 Whisper 在本机翻译。');
  triggerOfflineBanner(false);
@@ -625,7 +653,7 @@ function describeModel(){
  $('#geminiK').hidden=cfg.service!=='gemini';
  $('#legacyGemini').hidden=!legacyGemini();
  modelInput('geminiKey').disabled=legacyGemini();
- $('#serviceNote').textContent=offline?(!local?tr('请为接口识别选择支持离线直译的语言对。'):''):pack?tr('选择已解压的单语对 Argos 包，将自动匹配语言方向。'):cfg.service==='off'?tr('只显示识别原文，不调用翻译服务。'):tr('文本和所选上下文会发往翻译服务，可能计费。列表仅供选择，可手动填写模型 ID。');
+ $('#serviceNote').textContent=offline?(!local?tr('请为接口识别选择支持离线直译的语言对。'):''):cfg.service==='ollama'?tr('连接本机 Ollama 服务（默认 127.0.0.1:11434），无需 API 密钥，数据全程留在本机。'):pack?tr('选择已解压的单语对 Argos 包，将自动匹配语言方向。'):cfg.service==='off'?tr('只显示识别原文，不调用翻译服务。'):tr('文本和所选上下文会发往翻译服务，可能计费。列表仅供选择，可手动填写模型 ID。');
  $('#serviceNote').hidden=!$('#serviceNote').textContent;
  updateControls();
 }
@@ -687,8 +715,10 @@ const builtinEndpoints={
  ],
  speech:[
   {name:'本机 Whisper',url:'http://127.0.0.1:8000/v1',quick:true},
+  {name:'SenseVoice 本地',url:'http://127.0.0.1:50000/v1',quick:true},
   {name:'Groq',url:'https://api.groq.com/openai/v1',quick:true},
-  {name:'硅基流动',url:'https://api.siliconflow.cn/v1',quick:true},
+  {name:'硅基流动',url:'https://api.siliconflow.cn/v1'},
+  {name:'Whisper.cpp',url:'http://127.0.0.1:8080/v1'},
   {name:'OpenAI',url:'https://api.openai.com/v1'}
  ],
  gemini:[
@@ -725,11 +755,12 @@ const modelMenus=new Map();
 function clearList(id){
  modelMenus.get(id)?.reset();
  if(contextToken?.task===id)contextToken=null;
+ if(id==='gemini'&&cfg.inheritGeminiKey&&!saved('geminiAsrKey'))clearList('geminiAsr');
  if(id==='gpt'&&cfg.inheritKey&&!saved('asrKey'))clearList('asr')
 }
 function resetEndpoint(k,value){
  if(k==='geminiEndpoint'?canonicalEndpoint(k,value)===canonicalEndpoint(k,cfg[k]):value===cfg[k])return;
- const id={endpoint:'custom',speechEndpoint:'speech',cqUrl:'cq',geminiEndpoint:'gemini'}[k],key=id==='cq'?'cqToken':id+'Key';
+ const id={endpoint:'custom',speechEndpoint:'speech',cqUrl:'cq',geminiEndpoint:'gemini',geminiAsrEndpoint:'geminiAsr'}[k],key=id==='cq'?'cqToken':id+'Key';
  clearList(id);
  if(cfg[key]!==''){
   cfg[key]='';modelInput(key).value='';editedKeys.add(key);keys();notice(tr('地址已改变，原密钥已清除'))
@@ -862,6 +893,17 @@ function taskState(msg){
    fillMenu(list,[new Option(tr('选择音频格式'),''),...Object.entries(msg.formats).map(([v,label])=>new Option(label,v))]);
    list.hidden=false;list.focus()
  }
+ if(current==='summarize'&&!busy&&contextToken?.name===sessions.value){
+  $('#summarizeNow').disabled=false;
+  if(msg.error){
+   $('#summaryHint').hidden=false;$('#summaryHint').classList.add('failed');
+   $('#summaryHint').textContent=tr(msg.text||'摘要生成失败');
+  }else if(msg.summary){
+   $('#summaryHint').hidden=true;$('#summaryHint').classList.remove('failed');
+   $('#summaryText').textContent=msg.summary;
+   $('#summaryResult').hidden=false;
+  }
+ }
  if(candidates?.length)picker.update(candidates);
  if(!busy)contextToken=null;
  updateControls()
@@ -874,16 +916,18 @@ function modelFeedback(text){
  scheduleFeedbackDismiss();
  notice(text);
 }
-function taskStart(task,candidate=null){
+function taskStart(task,candidate=null,extra={}){
  if(moving)return notice('请等待目录迁移完成');
  if(busy)return;
- const address=task==='speech'?'speechEndpoint':task==='custom'?'endpoint':'';
+ const address=task==='speech'?'speechEndpoint':task==='custom'?'endpoint':task==='ollama'?'ollamaEndpoint':'';
  if(address){
   const kind=task==='speech'?'speech':'custom';
+  if(task==='ollama'&&!cfg.ollamaEndpoint.trim())cfg.ollamaEndpoint='http://127.0.0.1:11434/v1';
   const cleaned=normalizeBaseUrl(cfg[address],kind);
   if(cleaned&&cleaned!==cfg[address]){cfg[address]=cleaned;modelInput(address).value=cleaned;send('config',true)}
   if(!validBase(cfg[address],kind)){modelInput(address).focus();return modelFeedback(tr('请填写 HTTPS 或本机 HTTP 基础地址'))}
  }
+ if(task==='geminiAsr'&&!checkGeminiAsr())return;
  if(task==='gemini'&&legacyGemini()){
   $('#useGoogle').focus();return modelFeedback(tr('请先处理旧版 Gemini 地址'))
  }
@@ -891,11 +935,11 @@ function taskStart(task,candidate=null){
  if(task==='benchmark'&&inventory[cfg.mode]?.ready===false)return modelFeedback(tr('请下载并试载模型后再测试'));
  if(!candidate&&(task==='prepare'||task==='benchmark')&&cfg.mode==='folder'&&!cfg.modelDir)return modelFeedback(tr('请先选择识别模型目录'));
  if(task==='pack'&&!cfg.packDir)return modelFeedback(tr('请先选择翻译包目录'));
- contextToken={task,token:++token,candidate,original:cfg.mode};
+ contextToken={task,token:++token,candidate,original:cfg.mode,...extra};
  if(task==='formats')contextToken.url=cfg.url;
- taskState({busy:true,text:tr('正在准备…')});
+ taskState({busy:true,text:tr(task==='summarize'?'正在生成 AI 重点摘要…':'正在准备…')});
  command('modelTask',{...contextToken,config:cfg});
- if(task!=='streamInfo'&&!modelMenus.has(task))$('#modelFeedback').scrollIntoView({block:'nearest'});
+ if(task!=='streamInfo'&&task!=='summarize'&&!modelMenus.has(task))$('#modelFeedback').scrollIntoView({block:'nearest'});
 }
 function applyPack(){
  if(cfg.service==='pack'&&cfg.packFrom&&cfg.packTo){cfg.from=cfg.packFrom;cfg.to=cfg.packTo}
@@ -903,7 +947,7 @@ function applyPack(){
 function initModels(){
  function restoreParams(keys){for(const k of keys)cfg[k]=modelDefaults[k];commit()}
  $('#resetAsr').onclick=()=>{restoreParams(ASR_PARAM_KEYS);syncActiveAsrPreset();send('config',true)};
- $('#resetOnline').onclick=()=>restoreParams(['instruction','historySize','timeout','temperature','topP','topK','retry','jsonResult','cacheKey','reasoning','verbosity','serviceTier','extraBody','debugMode']);
+ $('#resetOnline').onclick=()=>restoreParams(['instruction','historySize','timeout','translationParallel','temperature','topP','topK','retry','retryLimit','jsonResult','cacheKey','reasoning','verbosity','serviceTier','extraBody','debugMode']);
  for(const b of all('[data-fetch]'))b.onclick=()=>taskStart(b.dataset.fetch);
  for(const b of all('[data-base]'))b.onclick=()=>{
   resetEndpoint('endpoint',b.dataset.base);
@@ -933,15 +977,15 @@ function initModels(){
  $('#profileName').onkeydown=e=>{if(e.key==='Enter'&&!e.ctrlKey)$('#confirmProfile').click()};
 }
 
-const cfg={...modelDefaults,...appearance,reuseLocal:true,uiLanguage:'zh',uiTheme:'sky',endpointPresets:[],asrPresets:[],activeAsrPreset:'',proxyMode:"system",proxy:"http://127.0.0.1:7890",autoBackup:true,streamReconnect:true,useSession:false,keepDays:7,panelFade:0,tray:true,source:'system',url:'',file:'',mode:'tiny',from:'en',to:'zh',pace:'normal',asr:'local',service:'local',asrKey:'',asrModel:'whisper-1',geminiKey:'',geminiModel:'gemini-2.5-flash-lite',gptKey:'',gptModel:'gpt-4o-mini',customKey:'',endpoint:'http://127.0.0.1:11434/v1',customModel:''};
-const ASR_PARAM_KEYS=['threads','beam','keywords','asrContext','languageFilter','filterSymbols','filterEmoji','filterRepetition','filterChain'];
+const cfg={...modelDefaults,...appearance,onboarded:true,reuseLocal:true,uiLanguage:'zh',uiTheme:'sky',endpointPresets:[],asrPresets:[],activeAsrPreset:'',proxyMode:"system",proxy:"http://127.0.0.1:7890",autoBackup:true,streamReconnect:true,useSession:false,keepDays:7,panelFade:0,tray:true,source:'system',url:'',file:'',mode:'tiny',from:'en',to:'zh',pace:'normal',asr:'local',service:'local',asrKey:'',asrModel:'whisper-1',geminiKey:'',geminiModel:'gemini-2.5-flash-lite',gptKey:'',gptModel:'gpt-4o-mini',customKey:'',endpoint:'http://127.0.0.1:11434/v1',customModel:''};
+const ASR_PARAM_KEYS=['asrParallel','asrTimeout','threads','beam','keywords','asrContext','languageFilter','filterSymbols','filterEmoji','filterRepetition','filterChain'];
 function snapshotAsrParams(name,langCode){
  const item={name,lang:langCode||''};
  for(const k of ASR_PARAM_KEYS)item[k]=cfg[k];
  return item
 }
 function applyAsrPresetData(item){
- for(const k of ASR_PARAM_KEYS)cfg[k]=item?item[k]:modelDefaults[k]
+ for(const k of ASR_PARAM_KEYS)cfg[k]=item?.[k]??modelDefaults[k]
 }
 function syncActiveAsrPreset(){
  if(!cfg.activeAsrPreset||!Array.isArray(cfg.asrPresets))return;
@@ -985,7 +1029,7 @@ function renderAsrPresets(){
  fillMenu(langSel,[new Option(tr('不限语言（手动切换）'),''),...Object.entries(sources()).map(([k,v])=>new Option(v,k))]);
  langSel.value=prevLang||cfg.from||''
 }
-const serviceNames=localized({local:'本地离线',pack:'本地模型包',gpt:'OpenAI',gemini:'Gemini',custom:'自定义接口',off:'仅转写'});
+const serviceNames=localized({local:'本地离线',ollama:'本地大模型 (Ollama)',pack:'本地模型包',gpt:'OpenAI',gemini:'Gemini',custom:'自定义接口',off:'仅转写'});
 const lang=localized({auto:'自动检测',en:'英语',zh:'简体中文',ja:'日语',ko:'韩语',fr:'法语',de:'德语',es:'西班牙语',ru:'俄语',it:'意大利语',pt:'葡萄牙语',th:'泰语',vi:'越南语',id:'印尼语',yue:'繁体中文'});
 const languageNames={"en":"english","zh":"chinese","de":"german","es":"spanish","ru":"russian","ko":"korean","fr":"french","ja":"japanese","pt":"portuguese","tr":"turkish","pl":"polish","ca":"catalan","nl":"dutch","ar":"arabic","sv":"swedish","it":"italian","id":"indonesian","hi":"hindi","fi":"finnish","vi":"vietnamese","he":"hebrew","uk":"ukrainian","el":"greek","ms":"malay","cs":"czech","ro":"romanian","da":"danish","hu":"hungarian","ta":"tamil","no":"norwegian","th":"thai","ur":"urdu","hr":"croatian","bg":"bulgarian","lt":"lithuanian","la":"latin","mi":"maori","ml":"malayalam","cy":"welsh","sk":"slovak","te":"telugu","fa":"persian","lv":"latvian","bn":"bengali","sr":"serbian","az":"azerbaijani","sl":"slovenian","kn":"kannada","et":"estonian","mk":"macedonian","br":"breton","eu":"basque","is":"icelandic","hy":"armenian","ne":"nepali","mn":"mongolian","bs":"bosnian","kk":"kazakh","sq":"albanian","sw":"swahili","gl":"galician","mr":"marathi","pa":"punjabi","si":"sinhala","km":"khmer","sn":"shona","yo":"yoruba","so":"somali","af":"afrikaans","oc":"occitan","ka":"georgian","be":"belarusian","tg":"tajik","sd":"sindhi","gu":"gujarati","am":"amharic","yi":"yiddish","lo":"lao","uz":"uzbek","fo":"faroese","ht":"haitian creole","ps":"pashto","tk":"turkmen","nn":"nynorsk","mt":"maltese","sa":"sanskrit","lb":"luxembourgish","my":"myanmar","bo":"tibetan","tl":"tagalog","mg":"malagasy","as":"assamese","tt":"tatar","haw":"hawaiian","ln":"lingala","ha":"hausa","ba":"bashkir","jw":"javanese","su":"sundanese","yue":"cantonese"};
 const localeNames=new Map();
@@ -1605,6 +1649,8 @@ function chooseTab(id){
 searchableMenus();
 const drafts=new Map();
 const closeApp=$('#closeApp');
+$('#closeAppDismiss').onclick=()=>closeApp.close('cancel');
+closeApp.addEventListener('click',e=>{if(e.target===closeApp)closeApp.close('cancel')});
 closeApp.addEventListener('close',()=>{
  const choice=closeApp.returnValue;closeApp.returnValue='';
  if(choice==='quit'||choice==='minimize')send(choice)
@@ -1612,7 +1658,13 @@ closeApp.addEventListener('close',()=>{
 function latencyText(row){
  return cfg.showLatency&&Number.isSafeInteger(row.latencyMs)&&row.latencyMs>=0&&row.latencyMs<=4294967295?row.latencyMs+' ms':''
 }
+function speakerLabel(role){
+ return role==='remote'?tr('对方'):role==='local'?tr('我'):''
+}
+// Keep receiving captions while minimized, but defer layout until restore.
+let panelHidden=false, recordsPending=false;
 function preview(animate=false,roll=false){
+ if(panelHidden)return;
  const sample=$('#sample'),scene=$('#scene');
  if(scene.hidden)return;
  const end=Math.max(1,recent.length-offset);
@@ -1649,6 +1701,12 @@ function preview(animate=false,roll=false){
    el.className='line'+k+(blankSlot?' pendingSlot':'');
    if(animate&&!entering&&offset===0&&lines.at(-1)===row&&(roll||k==='B'||tab==='style'||demo||onlyB||onlyA)&&!blankSlot)el.dataset.motion=cfg.motion;
    el.textContent=value;el.title=blankSlot?'':value;
+   if(k==='A'&&!blankSlot&&(row.speaker==='remote'||row.speaker==='local')){
+    const pill=document.createElement('span');
+    pill.className='speakerPill '+row.speaker;
+    pill.textContent=speakerLabel(row.speaker);
+    el.prepend(pill)
+   }
    el.style.color=cfg['color'+k];el.style.textAlign=cfg['align'+k];
    el.style.fontFamily=fontFamily(cfg['font'+k]);el.style.fontWeight=cfg['bold'+k]?'700':'400';el.style.fontSize=cfg['size'+k]+'px';
    if(blankSlot)el.style.minHeight=Math.ceil(cfg['size'+k]*1.36)+'px';
@@ -1689,7 +1747,7 @@ function rangeControlValue(k,v){
  if(k==='topP')return v<0?0:Math.min(1,v);
  if(k==='topK')return v<0?0:Math.min(100,v);
  if(k==='historySize')return Math.min(20,Math.max(0,v));
- if(k==='timeout')return Math.min(120,Math.max(5,v));
+ if(k==='timeout')return Math.min(120,Math.max(0,v));
  return v
 }
 function parseRangeValue(k,raw){
@@ -1722,7 +1780,7 @@ function updateSliderLabels(){
  const beamTag={1:tr('1 · 最快'),3:tr('3 · 均衡'),5:tr('5 · 精细')}[cfg.beam];
  set('beamValue',beamTag||String(cfg.beam));
  set('historySizeValue',cfg.historySize===0?tr('关闭'):cfg.historySize+tr(' 句'),cfg.historySize===0);
- set('timeoutValue',cfg.timeout+tr(' 秒'));
+ set('timeoutValue',cfg.timeout?cfg.timeout+tr(' 秒'):tr('不限时'));
  set('temperatureValue',cfg.temperature<0?tr('模型默认'):formatNumber(cfg.temperature),cfg.temperature<0);
  set('topPValue',cfg.topP<0?tr('模型默认'):formatNumber(cfg.topP),cfg.topP<0);
  set('topKValue',cfg.topK<0?tr('模型默认'):String(cfg.topK),cfg.topK<0);
@@ -1956,15 +2014,23 @@ const settingIndex=[
  ['audio','[data-choice=pace]','字幕节奏与断句','vad 断句 速度 delay latency 延迟 节奏'],
  ['audio','[data-choice=pace]','自定义断句','vad dynamic silence min max target audio prefix 前缀 静音 阈值'],
  ['services','#advancedTranslation','推理强度','reasoning effort verbosity top p top k temperature tier cache extra body json debug 调试 缓存 用量 详略'],
+ ['models','#recognition','Gemini Transcribe','gemini api 识别 转写 密钥 词表 transcription'],
+ ['models','#recognition','识别并发数','timeout parallel 超时 并发 transcription'],
+ ['services','#advancedTranslation','翻译并发数','timeout parallel 超时 并发 translation'],
  ['models','#recognition','扩展识别','simulstreaming whisper hugging face hf asr'],
  ['storage','#exportShortcut','导出字幕与文本','export captions webvtt vtt srt txt 导出 字幕 导出与备份 存储与导出 書き出し'],
  ['storage','[data-bool=saveTranslatedSrt]','自动保存译文 SRT','srt result subtitles 字幕 导出 仅译文 时间轴 字幕文件'],
+ ['push','#obsPanel','OBS 透明浏览器源','obs overlay browser source http sse 透明 字幕源 直播 推流 オーバーレイ'],
  ['push','#sendSettings','推送到聊天工具','消息 推送 chat send チャット 配信 通知'],
+ ['services','#ollama','本地大模型 (Ollama)','ollama qwen gemma llm local offline 本地大模型 离线 意译 上下文'],
+ ['general','#openOnboarding','快速上手向导','onboarding wizard guide setup 新手 引导 向导 首次 30 秒 ガイド'],
+ ['audio','#devicePanel','单应用音频与双路对话','per app loopback process dual channel 单应用 进程 捕获 双路 对话 同传 会议'],
  ['push','[data-bool=sendDiscord]','Discord','discord webhook hook 频道 ウェブフック'],
  ['push','[data-bool=sendTelegram]','Telegram','telegram 机器人 令牌 会话 chat id bot token ボット チャット ID'],
  ['push','[data-bool=sendCq]','CQHTTP','cqhttp 发送地址 令牌 消息 token address 送信先 トークン'],
  ['push','#pushFormat','推送格式','推送 时间戳 仅译文 timestamp translation only 書式'],
  ['storage','#modelLocation','模型下载位置','cache path 模型 文件夹 存储 目录 ディレクトリ download folder'],
+ ['performance','#powerSettings','实时负载','安静 风扇 笔记本 节能 电源 laptop power quiet fan battery noise 静音 電力 省電力 ノートPC'],
  ['performance','#localCompute','速度测试','cpu cuda 显卡 gpu 加速 自动 acceleration 自動 nvidia amd 硬件 性能 测速 benchmark'],
  ['storage','#liveOutput','实时输出','txt output timestamps 时间戳 文件名'],
  ['network','[data-choice=proxyMode]','网络代理','proxy http https socks 代理 网络 直连 系统 手动 direct system manual プロキシ 直接 手動 システム'],
@@ -2072,7 +2138,10 @@ function updateLanguage(){
  if(sessions.options[0])sessions.options[0].text=tr('本次字幕');
  if($('#profileSelect').options[0])$('#profileSelect').options[0].text=tr($('#profileSelect').options.length>1?tr('套用模型方案'):tr('我的方案'));
  if(inventory.tiny)storage();
- renderEndpointQuick();renderAsrPresets();
+ renderEndpointQuick();renderAsrPresets();renderAudioApps();renderObsStatus();
+ if(lastExportMsg){$('#exportHint').textContent=lastExportMsg.file?tr('已导出')+' · '+lastExportMsg.dir+'\\'+lastExportMsg.file:tr('未能导出，请检查记录内容、目录权限和剩余空间。')}
+ if(lastSummarySavedMsg){$('#summaryHint').textContent=tr('已保存摘要')+' · '+lastSummarySavedMsg.dir+'\\'+lastSummarySavedMsg.file}
+ if(onboardingDialog.open)renderOnboarding();
  if(modelGuideDialog.open)renderModelGuide(activeGuideTab);
  if(endpointDialog.open)renderEndpointDialog();
  closeHelpPopover();
@@ -2088,6 +2157,8 @@ function refresh(){
   document.fonts.delete(face);previewFaces.delete(name)
  }
  updateLanguage();
+ renderPowerMode();
+ updateSummaryTarget();
  for(const input of all('[data-exact]')){
   const k=input.dataset.exact,v=cfg[k];
   input.parentElement.hidden=k==='topK'&&cfg.service!=='gemini';
@@ -2123,6 +2194,9 @@ function refresh(){
  for(const b of all('#listenWeb,#listenMember,#playMember,#browserPlay'))b.disabled=running||busy||moving||benchmarking;
  renderEndpointQuick();renderAsrPresets();
  $('#fileRow').hidden=cfg.source!=='file';$('#urlRow').hidden=cfg.source!=='url';
+ $('#systemAudioBar').hidden=cfg.source!=='system';
+ $('#dualReverseToggle').hidden=!cfg.dualChannel;
+ renderObsStatus();
  $('#swap').disabled=cfg.from==='auto'||cfg.to==='yue'||(!targets[cfg.from]&&!directPair())||cfg.service==='off';
  modelInput('to').disabled=cfg.service==='off'||cfg.service==='pack';
  modelInput('from').disabled=cfg.service==='pack';
@@ -2157,20 +2231,37 @@ function notice(text,error=true){
  else clearErrorToast(false),$('.status').classList.remove('error'),$('#dismissStatus').hidden=true;
  $('#start').disabled=(moving||benchmarking)&&!running
 }
+const validationFailure=(text,page,field)=>{chooseTab(page);if(page==='engine')section(field==='proxy'?'network':(field&&modelInput(field)?.closest('#services'))||(!field&&cfg.service==='pack')?'services':'models');if(field)$('[data-key="'+field+'"]').focus();notice(text);return false};
+function updateGeminiInheritance(){
+ const button=$('[data-bool=inheritGeminiKey]');
+ button.disabled=!!cfg.geminiAsrEndpoint.trim()||legacyGemini();
+ button.setAttribute('aria-pressed',!button.disabled&&cfg.inheritGeminiKey)
+}
+function checkGeminiAsr(){
+ const url=cfg.geminiAsrEndpoint.trim();
+ if(url&&!validBase(url,'gemini'))return validationFailure(tr('请填写有效的转写地址'),'engine','geminiAsrEndpoint');
+ if(!saved('geminiAsrKey')&&(url||!cfg.inheritGeminiKey||legacyGemini()||!saved('geminiKey')))
+  return validationFailure(tr('请填写语音识别密钥'),'engine','geminiAsrKey');
+ return true
+}
 function validate(){
+ const fail=validationFailure;
  const issue=setupIssue();
  if(issue?.block&&issue.action!=='prepare'){
   chooseTab('main');$('#setupAction').focus();notice(issue.title);return false
  }
- const fail=(text,page,field)=>{chooseTab(page);if(page==='engine')section(field==='proxy'?'network':(field&&modelInput(field)?.closest('#services'))||(!field&&cfg.service==='pack')?'services':'models');if(field)$('[data-key="'+field+'"]').focus();notice(text);return false};
  if(cfg.proxyMode==='manual'&&!saveProxyAddress())return fail(tr('请填写有效的代理地址和端口'),'engine','proxy');
  const alertField=(page,id,message)=>{
   chooseTab('engine');section(page);const el=$(id);revealDetails(el);
   el.focus();notice(tr(message));return false
  };
- if(['gpt','custom','gemini'].includes(cfg.service)){
+ if(['gpt','custom','gemini','ollama'].includes(cfg.service)){
+  if(cfg.retry&&!modelInput('retryLimit').validity.valid)return alertField('services','[data-key=retryLimit]','请检查数值范围');
   const bad=all('[data-exact]').find(el=>!el.parentElement.hidden&&!el.validity.valid);
   if(bad){$('#advancedTranslation').open=true;return alertField('services','[data-exact='+bad.dataset.exact+']','请检查数值范围')}
+ }
+ if(cfg.obsEnabled&&(!Number.isInteger(Number(cfg.obsPort))||Number(cfg.obsPort)<1024||Number(cfg.obsPort)>65535)){
+  return alertField('push','[data-key=obsPort]','OBS 端口需在 1024–65535 之间')
  }
  if(cfg.filterChain.split(',').some(x=>x.trim()&&!/^(symbol|emoji|repetition|chinese|english|japanese)_filter$/.test(x.trim())))return alertField('models','[data-key=filterChain]','请检查过滤器名称');
  if(cfg.pace==='manual'&&(cfg.minAudio>cfg.targetAudio||cfg.targetAudio>cfg.maxAudio))return alertField('audio','[data-key=targetAudio]','分段长度需满足最短 ≤ 目标 ≤ 最长');
@@ -2214,15 +2305,28 @@ function validate(){
   if(clean!==cfg.speechEndpoint){cfg.speechEndpoint=clean;modelInput('speechEndpoint').value=clean}
   if(!validBase(cfg.speechEndpoint,'speech'))return fail(tr('请填写有效的转写地址'),'engine','speechEndpoint');
  }
- if(['api','speech'].includes(cfg.asr)){
-  const k=cfg.asr==='api'?'asrModel':'speechModel';
+ for(const k of ['asrParallel','asrTimeout','translationParallel']){
+  const el=modelInput(k);
+  const translation=k==='translationParallel';
+  const enabled=translation?['gpt','gemini','custom'].includes(cfg.service):['api','speech','geminiAsr'].includes(cfg.asr);
+  if(enabled&&!el.validity.valid)return alertField(translation?'services':'models','[data-key="'+k+'"]','请检查数值范围')
+ }
+ if(cfg.asr==='geminiAsr'&&!checkGeminiAsr())return false;
+ if(['api','speech','geminiAsr'].includes(cfg.asr)){
+  const k=cfg.asr==='api'?'asrModel':cfg.asr+'Model';
   if(!cfg[k].trim())return fail(tr('请填写识别模型名称'),'engine',k)
  }
  if(extensionAsr(cfg.asr)&&cfg.asr!=='hf'&&cfg.whisperModel.endsWith('.en')&&!['en','auto'].includes(cfg.from))return fail(tr('英语专用模型不支持当前原文语言'),'main','from');
  if(cfg.asr==='api'&&!saved('asrKey')&&!(cfg.inheritKey&&saved('gptKey')))return fail(tr('请填写语音识别密钥'),'engine','asrKey');
  if(cfg.asr!=='local'&&cfg.service==='local'&&cfg.from!=='en'&&!directPair())return fail(tr('请为接口识别选择支持离线直译的语言对。'),'main','from');
  if(['gpt','gemini'].includes(cfg.service)&&!saved(cfg.service+'Key'))return fail(tr('请填写翻译服务密钥'),'engine',cfg.service+'Key');
- if(['custom','gpt','gemini'].includes(cfg.service)&&!cfg[cfg.service+'Model'].trim())return fail(tr('请填写翻译模型名称'),'engine',cfg.service+'Model');
+ if(['custom','gpt','gemini','ollama'].includes(cfg.service)&&!cfg[cfg.service+'Model'].trim())return fail(tr('请填写翻译模型名称'),'engine',cfg.service+'Model');
+ if(cfg.service==='ollama'){
+  if(!cfg.ollamaEndpoint.trim())cfg.ollamaEndpoint='http://127.0.0.1:11434/v1';
+  const clean=normalizeBaseUrl(cfg.ollamaEndpoint,'custom');
+  if(clean!==cfg.ollamaEndpoint){cfg.ollamaEndpoint=clean;modelInput('ollamaEndpoint').value=clean}
+  if(!validBase(cfg.ollamaEndpoint,'custom'))return fail(tr('请使用 HTTPS 或本机服务地址'),'engine','ollamaEndpoint');
+ }
  if(cfg.service==='custom'){
   const clean=normalizeBaseUrl(cfg.endpoint,'custom');
   if(clean!==cfg.endpoint){cfg.endpoint=clean;modelInput('endpoint').value=clean}
@@ -2239,6 +2343,7 @@ all('[data-bool]').forEach(b=>b.onclick=()=>{
  if(ASR_PARAM_KEYS.includes(k))syncActiveAsrPreset();
  if(k==='debugMode'&&!cfg[k])clearPromptLogs();
  if(k==='inheritKey')clearList('asr');
+ if(k==='inheritGeminiKey')clearList('geminiAsr');
  if(k==='reuseLocal')mergeLocal();
  commit();
  if(k==='reuseLocal')command('chooseDir',{target:'refreshSearch'})
@@ -2251,6 +2356,7 @@ all('[data-choice]').forEach(group=>group.querySelectorAll('button').forEach(b=>
    cfg.asr='local'
  }
  cfg[key]=b.dataset.val;commit();
+ if(key==='source'&&cfg.source==='system')command('audioApps');
  if(key==='source'&&cfg.source==='file'&&!cfg.file)send('file');
  if(key==='source'&&cfg.source==='url')$('[data-key=url]').focus()
 }));
@@ -2294,10 +2400,12 @@ all('[data-key]').forEach(el=>el.addEventListener('input',()=>{
  if(k==='terms')return editTerms(el);
  if(k==='proxy'){proxyEditing=true;showProxyError(false);return}
  if(k==='url')$('#formatList').hidden=true;
- if(['endpoint','speechEndpoint','cqUrl','geminiEndpoint'].includes(k))resetEndpoint(k,el.value);
+ if(['endpoint','speechEndpoint','cqUrl','geminiEndpoint','geminiAsrEndpoint'].includes(k))resetEndpoint(k,el.value);
  if(el.type==='number'&&k!=='keepDays'){
   if(!el.value||!el.validity.valid)return;
   cfg[k]=Number(el.value);
+  if(ASR_PARAM_KEYS.includes(k))syncActiveAsrPreset();
+  if(k==='obsPort'){renderObsStatus();send('config',true);return}
   $('#sliceIssue').hidden=cfg.minAudio<=cfg.targetAudio&&cfg.targetAudio<=cfg.maxAudio;
   pending();send('config',true);return
  }
@@ -2309,6 +2417,7 @@ all('[data-key]').forEach(el=>el.addEventListener('input',()=>{
  if(k==='bg')setBackground(el.value);
  const prevFrom=cfg.from;
  cfg[k]=el.type==='range'?parseRangeValue(k,el.value):el.value;
+ if(k==='geminiAsrEndpoint'||k==='geminiEndpoint')updateGeminiInheritance();
  if(k==='from')autoSwitchAsrPreset(prevFrom,cfg.from);
  if(ASR_PARAM_KEYS.includes(k))syncActiveAsrPreset();
  if(k==='filterChain')for(const name of ['filterEmoji','filterRepetition','filterSymbols'])$('[data-bool='+name+']').disabled=!!cfg.filterChain.trim();
@@ -2518,7 +2627,7 @@ function renderModelGuide(kind){
   const head=document.createElement('div');head.className='guideCardHead';
   const title=document.createElement('strong');title.textContent=label;
   const rating=document.createElement('span');rating.className='guideScore';
-  const stars=document.createElement('span');stars.className='stars';stars.style.setProperty('--score',score*20+'%');stars.textContent='★★★★★';stars.setAttribute('aria-hidden','true');
+  const stars=document.createElement('span');const filled=Math.max(0,Math.min(5,Math.round(score)));stars.className='stars';stars.textContent='★'.repeat(filled)+'☆'.repeat(5-filled);stars.setAttribute('aria-hidden','true');
   const num=document.createElement('span');num.textContent=score+'/5';
   rating.append(stars,num);head.append(title,rating);
   const desc=document.createElement('div');desc.className='guideUsage';
@@ -2613,7 +2722,7 @@ document.addEventListener('keydown',e=>{
  if(e.key==='Escape'&&helpTrigger&&!e.isComposing){
   e.preventDefault();e.stopImmediatePropagation();closeHelpPopover(true);return
  }
- if(e.defaultPrevented||e.isComposing||closeApp.open||modelGuideDialog.open||endpointDialog.open||shotZoomDialog.open||updateDialog.open||e.target.matches('input.hasSuggestions')&&e.key==='Escape')return;
+ if(e.defaultPrevented||e.isComposing||closeApp.open||onboardingDialog.open||modelGuideDialog.open||endpointDialog.open||shotZoomDialog.open||updateDialog.open||e.target.matches('input.hasSuggestions')&&e.key==='Escape')return;
  if(CSS.supports('selector(select:open)')&&document.querySelector('select:open'))return;
  if(e.ctrlKey&&e.key==='Enter')$('#start').click();
  if(e.key==='Escape'){if(!drawer.hidden)toggleLog(false);else chooseTab('main')}
@@ -2784,7 +2893,7 @@ function clearPromptLogs(){
 function appendLog(line){
  const removed=logs.length===300?logs.shift():null;
  logs.push(line);
- if(drawer.hidden)return;
+ if(drawer.hidden||panelHidden)return;
  if(removed!==null&&output.firstElementChild?.dataset.source===removed)output.firstElementChild.remove();
  const el=logRow(line);
  if(logMatches(el))output.append(el);
@@ -2842,13 +2951,22 @@ function rowNode(item){
  const row=document.createElement('article');
  for(const [tag,cls,content] of [['time','clock',item.timing||timeLabel(item.start)+' → '+timeLabel(item.end)],['small','latencyValue',latencyText(item)],['div','original',item.a],['div','translated',item.b]]){
   if(!content)continue;
-  const node=document.createElement(tag);node.className=cls;node.textContent=content;row.append(node)
+  const node=document.createElement('div'===tag?'div':tag);node.className=cls;node.textContent=content;
+  if(cls==='original'&&(item.speaker==='remote'||item.speaker==='local')){
+   const pill=document.createElement('span');
+   pill.className='speakerPill '+item.speaker;
+   pill.textContent=speakerLabel(item.speaker);
+   node.prepend(pill)
+  }
+  row.append(node)
  }
  return row
 }
 function hint(){
  const live=!sessions.value;
- $('#exportNow').disabled=exporting||!(live?recent.length:archived.length);
+ const hasRows=Boolean(live?recent.length:archived.length);
+ $('#exportNow').disabled=exporting||!hasRows;
+ $('#summarizeNow').disabled=busy||!hasRows;
  $('#older').disabled=!live||!recent.length||offset>=recent.length-1;
  $('#newer').disabled=!live||offset===0;
  $('#recordHint').textContent=live?
@@ -2878,8 +2996,9 @@ function renderRecords(){
 list.onscroll=()=>{if(list.scrollTop<32&&cursor>0)earlier()};
 function addCaption(item){
  recent.push(item);if(recent.length>2000)recent.shift();
- if(tab!=='records'||sessions.value)return;
+ if(tab!=='records'||sessions.value||recordsPending)return;
  const bottom=list.scrollHeight-list.clientHeight-list.scrollTop<45;
+ if(panelHidden&&bottom){recordsPending=true;return}
  if(!visibleRows.length||$('#search').value.trim()){renderRecords();return}
  visibleRows.push(item);list.append(rowNode(item));
  if(visibleRows.length>2000){visibleRows.shift();if(cursor>0)cursor--;else list.firstElementChild?.remove()}
@@ -2896,10 +3015,12 @@ $('#exportNow').onclick=()=>{
  command('export',{name:sessions.value,format:$('#exportType').value,lines:$('#exportLines').value})
 };
 sessions.onchange=()=>{
+ resetSummary();
  $('#search').value='';
  if(sessions.value){archived=[];renderRecords();command('history',{name:sessions.value})}else renderRecords()
 };
 $('#latest').onclick=()=>{
+ if(sessions.value)resetSummary();
  sessions.value='';$('#search').value='';renderRecords();
  if(recent.length)command('scroll',{step:0})
 };
@@ -2923,27 +3044,36 @@ function sessionInfo(expires){
 
 // Only the installed version ships in the client. Earlier releases live in CHANGELOG*.md.
 const currentRelease=[
- "0.4.0",
+ "0.5.0",
  [
-  "新增晴空蓝、晨雾翠、暖阳橙和暗夜墨四套主题，标题栏和右键菜单随主题切换。启动时显示加载进度，减少白屏。",
-  "显示组数、线程数和翻译参数等设置可用滑块调整。下拉框支持直接输入和模糊搜索，允许自定义的字段可保留列表之外的值。",
-  "字幕可在双语、仅原文和仅译文之间切换，双语历史保持完整。修复渐显和展开动效只播放一次的问题，并增加预览按钮。",
-  "识别和翻译模型可在各自的设置页下载。新增识别参数方案，整理音频、YouTube 登录和性能设置。Gemini 使用 Google 官方地址，旧版第三方地址需确认后再切换。",
-  "优化大词典匹配和离线翻译调度。翻译期间可继续识别并先显示原文，再按顺序补齐译文。"
+  "新增 30 秒首次启动硬件向导，自动检测本机 CPU、内存与显卡（含 AMD/Intel 明确提示）并一键推荐本地识别与翻译组合。",
+  "新增 Gemini Transcribe 语音识别，支持独立密钥和自定义词表。在线识别与翻译可分别调整并发数和超时，字幕按原顺序显示。语音活动检测升级至 Silero VAD 6.3。",
+  "在线翻译支持设置 1–5 次临时失败重试。AMD 和 Intel 显卡设备可直接使用 CPU INT8，避免加载无用的 CUDA 组件。更换自定义字体解析库。",
+  "新增内置 OBS 透明浏览器源（本机回环 HTTP + SSE），复制地址即可在 OBS 中叠加透明双语实时字幕并支持自定义 CSS。",
+  "新增按单应用定向捕获音频（Windows 10 Build 20348+ / Win11），可只听指定浏览器、播放器或会议软件，彻底避免通知音干扰。",
+  "新增一级 Ollama 本地大模型翻译模式（免 API 密钥、自动检测本机模型、过滤思考标签、滑窗上下文记忆）与 SenseVoice / Whisper.cpp 快捷预设。",
+  "新增双路对话同传（系统/单应用 + 麦克风同时识别与可选反向翻译）以及历史记录一键生成带时间戳的 AI 重点摘要 / 会议纪要。",
+  "修复软件更新试运行启动卡顿问题，重构关闭确认弹窗并进一步打磨四套主题的原生桌面质感。"
  ],
  [
-  "Choose Sky Blue, Morning Forest, Sunset Orange or Midnight Dark. The title bar and context menus follow the theme. A progress indicator shows what is loading at startup.",
-  "Use sliders for caption groups, CPU threads and translation settings. Type in a dropdown to filter options. Fields that accept custom values keep entries outside the list.",
-  "Switch between bilingual, source-only and translation-only captions without losing bilingual history. Fade and wipe effects now replay correctly, with a preview button to try them.",
-  "Download models under Speech recognition or Translation. Save recognition presets and find audio, YouTube sign-in and performance settings in their respective sections. Gemini uses Google’s endpoint and asks before switching from a previously configured relay.",
-  "Improved matching for large glossaries and scheduling for offline translation. Recognition can continue while translations run. Source captions appear first and translations follow in order."
+  "Added a 30-second first-run hardware onboarding wizard that detects CPU, RAM, and GPU (including clear AMD/Intel notices) and applies an optimal local preset in 3 steps.",
+  "Added Gemini Transcribe with a separate API key and custom vocabulary. Online transcription and translation now have independent concurrency limits and timeouts. Captions stay in speech order. Updated voice activity detection to Silero VAD 6.3.",
+  "Online translation now supports 1–5 retries for temporary errors. Systems with only AMD or Intel graphics use CPU INT8 without loading the CUDA runtime. Updated the custom font reader.",
+  "Added a built-in loopback OBS Transparent Browser Source (HTTP + SSE) with real-time styling sync, query overrides, and custom CSS hooks.",
+  "Added per-application audio capture (Windows 10 Build 20348+ / Win11 PROCESS_LOOPBACK) to isolate a single app without system notification noise, with automatic fallback.",
+  "Added a first-class Ollama Local LLM translation mode (no API key, automatic local model discovery, thinking-tag cleanup, sliding context window) plus SenseVoice / Whisper.cpp local ASR presets.",
+  "Added Dual-Channel Conversation Mode (simultaneous system/app + mic with speaker badges and optional reverse translation) and 1-click timestamped AI Meeting Notes in History.",
+  "Fixed post-update startup verification stalls, redesigned the native close confirmation dialog, and polished neutral desktop surfaces across all four themes."
  ],
  [
-  "スカイブルー、フォレスト、サンセット、ミッドナイトの 4 つのテーマを追加しました。タイトルバーと右クリックメニューにも反映されます。起動時には読み込み状況を表示します。",
-  "字幕の表示組数、CPU スレッド数、翻訳パラメーターなどをスライダーで調整できます。ドロップダウンに入力すると候補を絞り込めます。自由入力に対応する項目では一覧にない値も使えます。",
-  "字幕を二言語表示、原文のみ、訳文のみに切り替えても対訳の履歴は残ります。フェードとワイプが一度しか再生されない問題を修正し、プレビューボタンを追加しました。",
-  "「音声認識」と「翻訳サービス」でそれぞれのモデルをダウンロードできます。認識設定のプリセットを追加し、音声、YouTube ログイン、性能の設定を整理しました。Gemini は Google 公式 API を使用します。以前の外部接続先からの切り替えには確認が必要です。",
-  "大規模な用語辞書の検索とオフライン翻訳の処理を改善しました。翻訳中も認識を続け、先に表示した原文に順番に訳文を追加します。"
+  "CPU・メモリ・GPU（AMD/Intel の明示表示を含む）を自動検出し、3 ステップで最適なローカル構成を適用する 30 秒初回ガイドを追加しました。",
+  "Gemini Transcribe に対応し、専用の API キーとカスタム語彙を設定できるようになりました。オンラインの文字起こしと翻訳で同時リクエスト数とタイムアウトを個別に設定しても、字幕は発話順に表示されます。音声区間の検出には Silero VAD 6.3 を採用しました。",
+  "オンライン翻訳の一時的なエラーに対する再試行回数を 1～5 回に設定できます。AMD または Intel の GPU のみを搭載した環境では CUDA ランタイムを読み込まず、CPU INT8 で処理します。フォントの読み取りライブラリを変更しました。",
+  "ローカルループバック HTTP + SSE の OBS 透過ブラウザーソースを内蔵し、リアルタイムなスタイル連動とカスタム CSS に対応しました。",
+  "Windows 10 Build 20348+ / Win11 向けのアプリ別音声キャプチャ（PROCESS_LOOPBACK）を追加し、通知音の混入を防止します（非対応環境では自動フォールバック）。",
+  "API キー不要の専用 Ollama ローカル LLM 翻訳モード（モデル自動検出・思考タグ除去・文脈スライダー）および SenseVoice / Whisper.cpp プリセットを追加しました。",
+  "2 チャンネル会話同時通訳（PC/アプリ音声＋マイク同時取得・話者バッジ・逆方向翻訳）と、履歴からのワンクリック AI 要約・議事録生成を追加しました。",
+  "更新後の起動検証ハングを修正し、終了確認ダイアログと 4 テーマ全体のネイティブ質感を改善しました。"
  ]
 ];
 const updateDialog=$('#updateDialog');
@@ -3108,18 +3238,35 @@ function setBootProgress(pct,label){
  if(label)bootStage.textContent=tr(label);
 }
 function finishBoot(immediate=false){
- if(!bootSplash||bootFinished)return;
+ if(!bootSplash||bootSplash.hidden)return;
+ if(immediate){
+  bootFinished=true;
+  if(bootTimer){clearTimeout(bootTimer);bootTimer=0}
+  if(bootSafety){clearTimeout(bootSafety);bootSafety=0}
+  bootSplash.hidden=true;return
+ }
+ if(bootFinished)return;
  bootFinished=true;
  if(bootTimer){clearTimeout(bootTimer);bootTimer=0}
  if(bootSafety){clearTimeout(bootSafety);bootSafety=0}
- if(immediate){bootSplash.hidden=true;return}
- requestAnimationFrame(()=>{
+ const run=()=>{
+  if(!bootSplash||bootSplash.hidden)return;
   setBootProgress(100,'准备就绪');
   bootTimer=setTimeout(()=>{
    bootSplash.classList.add('is-done');
    bootTimer=setTimeout(()=>{bootSplash.hidden=true},300)
   },260)
- })
+ };
+ let ran=false;
+ const once=()=>{if(!ran){ran=true;run()}};
+ requestAnimationFrame(once);
+ setTimeout(once,250)
+}
+let trialHealthySent=false;
+function sendTrialHealthy(){
+ if(trialHealthySent)return;
+ trialHealthySent=true;
+ command('updates',{action:'healthy'})
 }
 if(!window.ipc){
  finishBoot(true)
@@ -3129,19 +3276,42 @@ if(!window.ipc){
 }
 window.receive=msg=>{
  switch(msg.kind){
+  case 'panelVisibility':
+   panelHidden=msg.hidden===true;
+   if(!panelHidden){
+    preview();
+    if(!drawer.hidden)drawLog();
+    if(recordsPending){recordsPending=false;renderRecords()}
+   }
+   break;
   case 'bootDone':finishBoot(false);break;
   case 'confirmExpiry':if(updatePageVisible())promptRestore({action:'retention',days:msg.days,id:msg.id});break;
   case 'updateTrial':
+   finishBoot(true);
    openUpdateDialog();
    $('#closeUpdates').disabled=true;
-   requestAnimationFrame(()=>updateCommand('healthy'));break;
-  case 'updateOutcome':$('#closeUpdates').disabled=false;openUpdateDialog();break;
+   requestAnimationFrame(sendTrialHealthy);
+   setTimeout(sendTrialHealthy,250);
+   break;
+  case 'updateOutcome':
+   finishBoot(true);
+   $('#closeUpdates').disabled=false;
+   openUpdateDialog();
+   break;
   case 'updateBlocked':
    updates={...updates,busy:false,progress:null};renderUpdates();
    $('#updateState').textContent=tr(updateMessages[msg.reason]||updateMessages.inUse);
    $('#updateState').classList.add('updateFailure');break;
   case 'updates':updates=msg;if(!msg.busy)downloadRequested=false;renderUpdates();break;
-  case 'hardware':hardwareResult(msg);break;
+  case 'hardware':hardwareResult(msg);if(onboardingDialog.open)renderOnboarding();break;
+  case 'audioApps':audioAppsData=msg;renderAudioApps();break;
+  case 'obsState':obsState=msg;renderObsStatus();break;
+  case 'summarySaved':
+   lastSummarySavedMsg=msg;
+   $('#summaryHint').hidden=false;$('#summaryHint').classList.remove('failed');
+   $('#summaryHint').textContent=tr('已保存摘要')+' · '+msg.dir+'\\'+msg.file;
+   notice(tr('已保存摘要')+' · '+msg.file,false);
+   break;
   case 'migration':handleMove(msg);break;
   case 'searchRefresh':
    probing=true;if(machine)machine.localAssets=null;mergeLocal();sourceStatus();break;
@@ -3159,8 +3329,9 @@ window.receive=msg=>{
    fillMenu($('#profileSelect'),[new Option(msg.names.length?tr('套用模型方案'):tr('我的方案'),''),...msg.names.map(v=>new Option(v,v))]);
    $('#removeProfile').hidden=true;$('#profileEditor').hidden=true;$('#profileName').value='';break;
   case 'profileLoaded':
-   const changedAddress=['endpoint','speechEndpoint'].some(k=>k in msg.config&&msg.config[k]!==cfg[k]&&saved(k==='endpoint'?'customKey':'speechKey'));
-   for(const k of ['endpoint','speechEndpoint'])if(k in msg.config)resetEndpoint(k,msg.config[k]);
+   const profileKeys={endpoint:'customKey',speechEndpoint:'speechKey',geminiAsrEndpoint:'geminiAsrKey'};
+   const changedAddress=Object.keys(profileKeys).some(k=>k in msg.config&&msg.config[k]!==cfg[k]&&saved(profileKeys[k]));
+   for(const k of Object.keys(profileKeys))if(k in msg.config)resetEndpoint(k,msg.config[k]);
    cfg.activeAsrPreset='';asrPresetStamp='';
    Object.assign(cfg,msg.config);commit();
    notice((running?tr('方案已载入，请应用切换'):tr('模型方案已载入'))+(changedAddress?tr(' · 已清除旧地址密钥'):''),false);break;
@@ -3183,7 +3354,7 @@ window.receive=msg=>{
   case 'logs':logs=promptLogs.length?[...(msg.lines||[]),...promptLogs].sort((a,b)=>a.slice(0,23).localeCompare(b.slice(0,23))).slice(-300):(msg.lines||[]).slice(-300);drawLog();break;
   case 'catalog':catalog(msg.items);break;
   case 'exported':
-   exporting=false;hint();
+   exporting=false;lastExportMsg=msg;hint();
    $('#exportHint').hidden=false;
    $('#exportHint').textContent=msg.file?tr('已导出')+' · '+msg.dir+'\\'+msg.file:tr('未能导出，请检查记录内容、目录权限和剩余空间。');
    break;
@@ -3196,7 +3367,7 @@ window.receive=msg=>{
   case 'fontSelected':
    if(!['fontA','fontB'].includes(msg.key))break;
    customFonts.add(msg.name);cfg[msg.key]=msg.name;listFonts();commit();break;
-  case 'init':books=new Map(Object.entries(msg.books||{}));bookKey='';recent=msg.recent||[];offset=msg.offset||0;Object.assign(cfg,{terms:'',useTerms:true},msg.config);listFonts();latest=msg.latest;show=msg.show;active=msg.active;state(msg.state);inspectMachine(true);chooseTab(msg.tab||'main');setBootProgress(66,'正在读取配置与字体…');if(window.ipc&&!bootFinished){if(bootSafety)clearTimeout(bootSafety);bootSafety=setTimeout(()=>finishBoot(false),1200)}break;
+  case 'init':books=new Map(Object.entries(msg.books||{}));bookKey='';recent=msg.recent||[];offset=msg.offset||0;Object.assign(cfg,{terms:'',useTerms:true},msg.config);listFonts();latest=msg.latest;show=msg.show;active=msg.active;state(msg.state);inspectMachine(true);if(cfg.source==='system')command('audioApps');chooseTab(msg.tab||'main');setBootProgress(66,'正在读取配置与字体…');if(window.ipc&&!bootFinished){if(bootSafety)clearTimeout(bootSafety);bootSafety=setTimeout(()=>finishBoot(false),1200)}if(msg.config?.onboarded===false){setTimeout(()=>{if(!onboardingDialog.open&&!updateDialog.open)openOnboarding()},450)}break;
   case 'actualBackend':if(active){active.backend=msg.value;pending();gpuStatus()}break;
   case 'active':active=msg.config;editedKeys.clear();pending();break;
   case 'askClose':if(!closeApp.open){closeApp.returnValue='';closeApp.showModal()}break;
@@ -3219,4 +3390,236 @@ window.receive=msg=>{
   break;
  }
 };
+// --- v0.5.0: Per-App Audio, OBS Browser Source, Ollama Context, AI Summary & 30s Onboarding ---
+let audioAppsData={supported:true,apps:[]},obsState={running:false,port:18765,url:'http://127.0.0.1:18765/overlay'},lastExportMsg=null,lastSummarySavedMsg=null;
+function renderAudioApps(){
+ const sel=$('#captureAppSelect');
+ if(!sel)return;
+ const supported=audioAppsData?.supported!==false;
+ const apps=Array.isArray(audioAppsData?.apps)?audioAppsData.apps:[];
+ const opts=[new Option(tr('全部电脑声音'),'0')];
+ opts[0].dataset.exe='';
+ let reboundPid=0;
+ for(const app of apps){
+  if(!app)continue;
+  const exe=String(app.exe||app.name||'');
+  const title=String(app.title||'');
+  const tag=(app.audioActive||app.active)?' ['+tr('播放中')+']':'';
+  const base=exe.replace(/\.exe$/i,'')||title||('PID '+app.pid);
+  const label=(title&&title!==base?base+' · '+title:base)+tag;
+  const o=new Option(label,String(app.pid));
+  o.dataset.exe=exe;
+  opts.push(o);
+  if(cfg.captureAppPid===app.pid)reboundPid=app.pid;
+  else if(!reboundPid&&cfg.captureAppName&&exe&&exe.toLowerCase()===cfg.captureAppName.toLowerCase())reboundPid=app.pid;
+ }
+ if(!supported){
+  sel.title=tr('单应用音频需 Windows 10 Build 20348 及以上版本，当前使用全部电脑声音');
+ }else{
+  sel.title=tr('选择单个应用仅采集该软件声音，避免系统通知音混入');
+ }
+ fillMenu(sel,opts);
+ sel.disabled=!supported;
+ if(supported&&reboundPid){
+  sel.value=String(reboundPid);
+  if(cfg.captureAppPid!==reboundPid){cfg.captureAppPid=reboundPid;send('config',true)}
+ }else{
+  sel.value='0';
+  if(cfg.captureAppPid!==0&&apps.length){cfg.captureAppPid=0}
+ }
+}
+$('#captureAppSelect').onchange=e=>{
+ const pid=Number(e.target.value)||0;
+ const opt=e.target.selectedOptions[0];
+ cfg.captureAppPid=pid;
+ cfg.captureAppName=pid?(opt?.dataset.exe||''):'';
+ commit()
+};
+$('#refreshApps').onclick=()=>command('audioApps');
+
+function renderObsStatus(){
+ const port=Number(cfg.obsPort)||18765;
+ const url=obsState?.running&&obsState.url?obsState.url:`http://127.0.0.1:${port}/overlay`;
+ $('#obsUrl').textContent=url;
+ const st=$('#obsStatus');
+ st.classList.remove('active','failed');
+ if(obsState?.error&&cfg.obsEnabled){
+  st.textContent=tr('端口不可用');st.classList.add('failed');
+ }else if(obsState?.running&&cfg.obsEnabled){
+  st.textContent=tr('运行中 · 端口')+' '+(obsState.port||port);st.classList.add('active');
+ }else{
+  st.textContent=tr('未启用');
+ }
+ $('#previewObs').disabled=!obsState?.running;
+}
+$('#copyObsUrl').onclick=async()=>{
+ const url=$('#obsUrl').textContent;
+ try{await navigator.clipboard.writeText(url);notice(tr('已复制 OBS 字幕地址'),false)}
+ catch{notice(url,false)}
+};
+$('#previewObs').onclick=()=>command('obsPreview');
+$('#openOllamaContext').onclick=()=>{
+ $('#advancedTranslation').open=true;
+ revealSetting($('[data-key=historySize]'))
+};
+
+// History AI Summary
+function resetSummary(){
+ lastSummarySavedMsg=null;
+ $('#summaryResult').hidden=true;
+ $('#summaryText').textContent='';
+ $('#summaryHint').hidden=true;
+}
+function updateSummaryTarget(){
+ const local=['local','off','pack'].includes(cfg.service);
+ let address=cfg.service==='custom'?cfg.endpoint:cfg.ollamaEndpoint||'http://127.0.0.1:11434/v1';
+ let host='';
+ try{host=new URL(address).hostname}catch{}
+ const provider=cfg.service==='gpt'?'OpenAI':cfg.service==='gemini'?'Google Gemini':local?'Ollama':host;
+ $('#summaryDestination').textContent=tr('摘要服务')+' · '+(local?tr('仅本机 Ollama'):provider)+' · '+tr('最多处理前 36,000 个字符');
+ return !local||['localhost','127.0.0.1','[::1]'].includes(host)
+}
+$('#summarizeNow').onclick=()=>{
+ if(busy||moving)return;
+ if(!updateSummaryTarget())return notice(tr('离线模式仅使用本机 Ollama 生成摘要'));
+ if(cfg.service==='gemini'&&legacyGemini())return notice(tr('请先处理旧版 Gemini 地址'));
+ resetSummary();
+ const hasRows=Boolean(sessions.value?archived.length:recent.length);
+ if(!hasRows)return notice(tr('当前没有可用于总结的字幕记录'));
+ $('#summaryHint').hidden=false;$('#summaryHint').classList.remove('failed');
+ $('#summaryHint').textContent=tr('正在生成 AI 重点摘要…');
+ $('#summarizeNow').disabled=true;
+ taskStart('summarize',null,{name:sessions.value,style:$('#summaryStyle').value})
+};
+$('#copySummary').onclick=async()=>{
+ const text=$('#summaryText').textContent;
+ if(!text)return;
+ try{await navigator.clipboard.writeText(text);notice(tr('已复制 AI 摘要'),false)}
+ catch{notice(tr('复制失败，请手动选中文本复制'))}
+};
+$('#saveSummary').onclick=()=>{
+ const text=$('#summaryText').textContent;
+ if(!text)return;
+ command('saveSummary',{name:sessions.value,markdown:text})
+};
+
+// 30-Second First-Run Onboarding Wizard
+const onboardingDialog=$('#onboarding');
+let obStep=1,obPreset='recommended',obScene='ja-zh',obAudio='system';
+function obHardwarePlan(){
+ const g=machine?.gpu,ram=machine?.ram||0,threads=machine?.threads||4;
+ const gpuOK=g?.driverOK&&g.available;
+ if(gpuOK&&(g.vram||0)>=6000){
+  return {mode:'turbo',accelerator:'cuda',label:tr('推荐：Large v3 Turbo + NVIDIA CUDA'),detail:tr('检测到高性能 NVIDIA 显卡，适合极速高精度多语实时翻译')};
+ }
+ if(gpuOK&&(g.vram||0)>=3000){
+  return {mode:'small',accelerator:'cuda',label:tr('推荐：Small + NVIDIA CUDA'),detail:tr('检测到 NVIDIA 显卡，兼顾速度、准确度与低显存占用')};
+ }
+ if(threads>=8&&ram>=12000){
+  return {mode:'small',accelerator:'cpu',label:tr('推荐：Small + CPU INT8'),detail:tr('多核 CPU 环境，无需独立显卡也能流畅离线识别')};
+ }
+ return {mode:'tiny',accelerator:'cpu',label:tr('推荐：Tiny + CPU INT8'),detail:tr('轻量即用，零下载等待且资源占用极低')};
+}
+function obModel(plan){
+ return obPreset==='lite'||(obPreset==='ollama'&&!inventory[plan.mode]?.ready)?'tiny':plan.mode
+}
+function renderOnboarding(){
+ for(const tag of all('[data-ob-tab]')){
+  const n=Number(tag.dataset.obTab);
+  if(n===obStep)tag.setAttribute('aria-current','step');
+  else tag.removeAttribute('aria-current');
+ }
+ for(const n of [1,2,3])$('#obStep'+n).hidden=obStep!==n;
+ $('#obPrev').hidden=obStep===1;
+ $('#obNext').textContent=tr(obStep===3?'应用并开始使用':'下一步');
+ const plan=obHardwarePlan();
+ $('#obRecName').textContent=plan.label;
+ $('#obRecDesc').textContent=plan.detail;
+ if(machine){
+  const g=machine.gpu||{};
+  const gpuLine=g.name?[g.name,g.vram?(g.vram/1024).toFixed(1)+' GB':'',g.reason?tr(g.reason):''].filter(Boolean).join(' · '):tr('使用 CPU INT8 本地识别');
+  $('#obHwTitle').textContent=g.driverOK&&g.name?tr('检测到 NVIDIA 显卡 · ')+g.name:g.vendor==='amd'?tr('检测到 AMD 显卡 · 自动优化 CPU INT8'):tr('本机硬件检测完成');
+  $('#obHwDetail').textContent=`${machine.cpu} · ${machine.threads} ${tr('线程')} · ${(machine.ram/1024).toFixed(1)} GiB RAM\n${gpuLine}`;
+ }else{
+  $('#obHwTitle').textContent=tr('正在检测本机硬件…');
+  $('#obHwDetail').textContent=tr('你也可以直接按下方方案继续，之后随时在设置中调整。');
+ }
+ for(const b of all('[data-ob-preset]'))b.setAttribute('aria-pressed',String(b.dataset.obPreset===obPreset));
+ for(const b of all('[data-ob-scene]'))b.setAttribute('aria-pressed',String(b.dataset.obScene===obScene));
+ for(const b of all('[data-ob-audio]')){
+  b.disabled=obScene==='dual';
+  b.setAttribute('aria-pressed',String(obScene==='dual'?b.dataset.obAudio!=='url':b.dataset.obAudio===obAudio))
+ }
+ if(obStep===3){
+  const asrText=modelNames[obModel(plan)]+' · '+(obPreset==='lite'||plan.accelerator==='cpu'?'CPU INT8':'CUDA');
+  $('#obEnableObs + span').textContent=tr('同时开启 OBS 透明浏览器源（127.0.0.1:18765）').replace('18765',String(Number(cfg.obsPort)||18765));
+  const trText=obPreset==='ollama'?tr('本地大模型 (Ollama)')+' · '+(cfg.ollamaModel||'qwen2.5:3b'):tr('离线直译模型（零联网免费用）');
+  const sceneText={
+   'ja-zh':tr('日语直播 / 番剧')+' (JA → ZH)',
+   'en-zh':tr('英语视频 / 会议')+' (EN → ZH)',
+   'zh-en':tr('中文发声英译')+' (ZH → EN)',
+   'dual':tr('双路对话同传')+' (EN ↔ ZH)'
+  }[obScene];
+  const audioText=obScene==='dual'?tr('电脑声音 + 麦克风（双路对话）'):tr({system:'电脑声音（支持单应用捕获）',mic:'麦克风',url:'直播链接'}[obAudio]);
+  const rows=[
+   [tr('语音识别'),asrText],
+   [tr('翻译服务'),trText],
+   [tr('翻译场景'),sceneText],
+   [tr('音频来源'),audioText]
+  ];
+  $('#obSummaryList').replaceChildren(...rows.map(([k,v])=>{
+   const div=document.createElement('div');div.className='obSummaryRow';
+   const s=document.createElement('span');s.textContent=k;
+   const b=document.createElement('strong');b.textContent=v;
+   div.append(s,b);return div
+  }))
+ }
+}
+function openOnboarding(){
+ obStep=1;
+ $('#obEnableObs').checked=!!cfg.obsEnabled;
+ renderOnboarding();
+ if(!onboardingDialog.open)onboardingDialog.showModal();
+ if(!machine)inspectMachine(true);
+}
+function finishOnboarding(apply){
+ cfg.onboarded=true;
+ if(apply){
+  const plan=obHardwarePlan();
+  cfg.asr='local';
+  cfg.mode=obModel(plan);
+  cfg.accelerator=obPreset==='lite'?'cpu':plan.accelerator;
+  cfg.service=obPreset==='ollama'?'ollama':'local';
+  if(cfg.service==='ollama')cfg.historySize=Math.max(cfg.historySize||0,3);
+  if(obScene==='ja-zh'){cfg.from='ja';cfg.to='zh';cfg.dualChannel=false}
+  else if(obScene==='en-zh'){cfg.from='en';cfg.to='zh';cfg.dualChannel=false}
+  else if(obScene==='zh-en'){cfg.from='zh';cfg.to='en';cfg.dualChannel=false}
+  else{cfg.from='en';cfg.to='zh';cfg.source='system';cfg.dualChannel=true;cfg.dualReverse=true}
+  if(obScene!=='dual')cfg.source=obAudio;
+  cfg.obsEnabled=$('#obEnableObs').checked;
+  commit();
+  if(cfg.source==='system')command('audioApps');
+  onboardingDialog.close();
+  if(cfg.asr==='local'&&inventory[cfg.mode]?.ready===false){
+   chooseTab('engine');section('models');$('#speechFilesDetails').open=true;
+   notice(tr('已应用推荐配置，请先下载所选识别模型即可开始'),false);
+  }else{
+   chooseTab('main');
+   notice(tr('已应用推荐配置，点击「开始翻译」即可使用'),false);
+  }
+  return
+ }
+ send('config',true);
+ onboardingDialog.close();
+}
+$('#openOnboarding').onclick=openOnboarding;
+onboardingDialog.oncancel=e=>{e.preventDefault();finishOnboarding(false)};
+$('#obClose').onclick=$('#obSkip').onclick=()=>finishOnboarding(false);
+onboardingDialog.addEventListener('click',e=>{if(e.target===onboardingDialog)finishOnboarding(false)});
+$('#obPrev').onclick=()=>{if(obStep>1){obStep--;renderOnboarding()}};
+$('#obNext').onclick=()=>{if(obStep<3){obStep++;renderOnboarding()}else finishOnboarding(true)};
+for(const b of all('[data-ob-preset]'))b.onclick=()=>{obPreset=b.dataset.obPreset;renderOnboarding()};
+for(const b of all('[data-ob-scene]'))b.onclick=()=>{obScene=b.dataset.obScene;if(obScene==='dual')obAudio='system';renderOnboarding()};
+for(const b of all('[data-ob-audio]'))b.onclick=()=>{obAudio=b.dataset.obAudio;renderOnboarding()};
+
 refresh();chooseTab('main');send('ready');

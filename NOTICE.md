@@ -9,7 +9,7 @@
 <p align="center"><strong>Credits　·　謝辞</strong></p>
 
 <p align="center">
-  <a href="README.md"><img src="docs/assets/readme/home-zh.svg" width="140" alt="项目首页"></a>
+  <a href="README.zh.md"><img src="docs/assets/readme/home-zh.svg" width="140" alt="项目首页"></a>
   <a href="README.en.md"><img src="docs/assets/readme/home-en.svg" width="140" alt="Overview"></a>
   <a href="README.ja.md"><img src="docs/assets/readme/home-ja.svg" width="140" alt="トップ"></a>
 </p>
@@ -30,14 +30,14 @@
 
 | 项目 | 固定版本 / 许可 | 说明 |
 | --- | --- | --- |
-| [ionic-bond/stream-translator-gpt](https://github.com/ionic-bond/stream-translator-gpt/tree/4729ff87a3742c657fb122cb11e67ae8f4c0b964) | Revision `4729ff87` · MIT | 基于 [fortypercnt/stream-translator](https://github.com/fortypercnt/stream-translator)（MIT）。复用音频采集、直播流解析、动态 VAD 分段、语言过滤及翻译上下文模块；桌面版独立改造了设备选择、重采样、FFmpeg 参数、本地识别、离线翻译及 HTTP 传输。原始许可位于 `engine/stream_translator_gpt/LICENSE`。 |
-| [SimulStreaming](https://github.com/ionic-bond/stream-translator-gpt/tree/4729ff87a3742c657fb122cb11e67ae8f4c0b964/stream_translator_gpt/simul_streaming) & [OpenAI Whisper](https://github.com/openai/whisper) | MIT（[Charles University](engine/stream_translator_gpt/simul_streaming/LICENCE.txt) / [OpenAI](engine/stream_translator_gpt/simul_streaming/simul_whisper/whisper/LICENSE)） | 保留原始许可文件；桌面端增加了分段音频适配、独立下载目录和按需加载。 |
+| [ionic-bond/stream-translator-gpt](https://github.com/ionic-bond/stream-translator-gpt/tree/826217934b98ebccebd187dd62bf5958a6501c7a) | Revision `82621793` · MIT | 基于 [fortypercnt/stream-translator](https://github.com/fortypercnt/stream-translator)（MIT）。复用音频采集、直播流解析、动态 VAD 分段、语言过滤及翻译上下文模块；桌面版独立改造了设备选择、重采样、FFmpeg 参数、本地识别、离线翻译及 HTTP 传输。原始许可位于 `engine/stream_translator_gpt/LICENSE`。 |
+| [SimulStreaming](https://github.com/ionic-bond/stream-translator-gpt/tree/826217934b98ebccebd187dd62bf5958a6501c7a/stream_translator_gpt/simul_streaming) & [OpenAI Whisper](https://github.com/openai/whisper) | MIT（[Charles University](engine/stream_translator_gpt/simul_streaming/LICENCE.txt) / [OpenAI](engine/stream_translator_gpt/simul_streaming/simul_whisper/whisper/LICENSE)） | 保留原始许可文件；桌面端增加了分段音频适配、独立下载目录和按需加载。 |
 
 ### 3. 语音识别与离线翻译模型
 
 | 类别 | 模型 / 来源 | 许可与条款 | 说明 |
 | --- | --- | --- | --- |
-| **内置语音识别** | [Systran/faster-whisper-tiny](https://huggingface.co/Systran/faster-whisper-tiny/tree/d90ca5fe260221311c53c58e660288d3deb8d356) · [Silero VAD](https://github.com/snakers4/silero-vad) v6 ONNX | MIT（[Whisper 原许可](https://github.com/openai/whisper/blob/main/LICENSE)） | OpenAI Whisper Tiny 的 CTranslate2 转换版，搭配 Faster-Whisper 随附的 Silero VAD 进行语音活动检测。 |
+| **内置语音识别** | [Systran/faster-whisper-tiny](https://huggingface.co/Systran/faster-whisper-tiny/tree/d90ca5fe260221311c53c58e660288d3deb8d356) · [Silero VAD 6.3](https://github.com/snakers4/silero-vad/tree/63d4a2a7bfce8cd9bb39ed8fa0afcb5236d73e01) ONNX (MIT, `runtime/bundled/Silero/LICENSE`) | MIT（[Whisper 原许可](https://github.com/openai/whisper/blob/main/LICENSE)） | OpenAI Whisper Tiny 的 CTranslate2 转换版，优先使用内置 Silero VAD 6.3，旧运行库可使用 Faster-Whisper 随附的版本。 |
 | **可选语音识别** | [Systran Faster-Whisper](https://huggingface.co/Systran)（如 [Small](https://huggingface.co/Systran/faster-whisper-small/tree/536b0662742c02347bc0e980a01041f333bce120)）· [Dropbox Dash Large v3 Turbo](https://huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo) | 见各自模型卡与 `engine/models.json` | 由用户按需下载，固定版本与 SHA-256 摘要记录在 `engine/models.json`。 |
 | **英译中 / 英日 / 日英** | [Argos Translate 模型索引](https://github.com/argosopentech/argospm-index)（英中 1.9、[英日 1.1](https://argos-net.com/v1/translate-en_ja-1_1.argosmodel)、[日英 1.1](https://argos-net.com/v1/translate-ja_en-1_1.argosmodel)） | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)（OPUS-MT，Jörg Tiedemann & Santhosh Thottingal, 2020） | 保留原始权重、分词器与说明（`models/translate-en_zh-1_9/README.md`），省略未使用的 Stanza 分句组件。数据来源含 OPUS、Wiktionary 与 Wiktextract。 |
 | **日中双向（OPUS-MT）** | 日译中：[guxiangzhuier INT8](https://huggingface.co/guxiangzhuier/opus-mt-ja-zh-ct2-int8/tree/095091cc2a8642db847f8d20359a68ead0723cf6)（另见 [shun89](https://huggingface.co/shun89/opus-mt-ja-zh)）<br>中译日：[ooeoeo FP16](https://huggingface.co/ooeoeo/opus-mt-tc-big-zh-ja-ct2-float16/tree/05a6c5286b39102a6ef0f76155f7728f4723e5b0)（原模型 [Helsinki-NLP](https://huggingface.co/Helsinki-NLP/opus-mt-tc-big-zh-ja)） | 按各发布者原始条款 | 按需由用户自行下载，不随源码包或便携包分发权重。 |
@@ -48,7 +48,7 @@
 
 | 类别 | 组件 | 说明 |
 | --- | --- | --- |
-| **Rust 宿主与 UI** | [Wry](https://github.com/tauri-apps/wry) · WebView2 · [windows-sys](https://github.com/microsoft/windows-rs) · [ttf-parser](https://github.com/harfbuzz/ttf-parser) | 精确依赖版本见 `Cargo.lock`。 |
+| **Rust 宿主与 UI** | [Wry](https://github.com/tauri-apps/wry) · WebView2 · [windows-sys](https://github.com/microsoft/windows-rs) · [read-fonts](https://github.com/googlefonts/fontations) | 精确依赖版本见 `Cargo.lock`。 |
 | **内置运行组件** | [Deno](https://github.com/denoland/deno) 2.9.9 (MIT) · [yt-dlp-ejs](https://github.com/yt-dlp/ejs) 0.9.0 (Unlicense) · [NVIDIA cuBLAS](https://developer.download.nvidia.com/compute/cuda/redist/redistrib_12.8.1.json) 12.8.4.1 · Microsoft `msvcp140.dll`（随 NumPy 分发） | 位于 `runtime/bundled` 并附原始许可文件；仅调用本机 NVIDIA 显卡驱动。个人配置、已下载模型与独立更新组件不随包分发。 |
 | **Python 与音视频依赖** | Python（`runtime/LICENSE.txt`）· [CTranslate2 4.9.4](https://pypi.org/project/ctranslate2/4.9.4/) · ONNX Runtime · SentencePiece · PyAudioWPatch · soxr · [yt-dlp](https://github.com/yt-dlp/yt-dlp) · [PyAV](https://github.com/PyAV-Org/PyAV) · [imageio-ffmpeg](https://github.com/imageio/imageio-ffmpeg) · [FFmpeg](https://ffmpeg.org/) · NumPy | 版本锁定在 `engine/requirements.txt`，各包许可位于 `runtime/Lib/site-packages` 对应 `dist-info` 目录。测速样本由打包时 Windows 系统语音合成。 |
 | **按需 PyPI 扩展** | [PyTorch](https://github.com/pytorch/pytorch) · [Transformers](https://github.com/huggingface/transformers) · openai-whisper | 从 [PyPI](https://pypi.org/) 按需安装，文件与哈希见 [engine/asr_wheels.json](engine/asr_wheels.json)；自选 HF 仓库请单独核对模型许可。 |
@@ -63,7 +63,7 @@
 - **[UI UX Pro Max](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill)**：开发期界面视觉与色彩对比度设计参考，程序运行不依赖该技能。
 
 <p align="center">
-  <a href="README.md"><img src="docs/assets/readme/home-zh.svg" width="140" alt="项目首页"></a>
+  <a href="README.zh.md"><img src="docs/assets/readme/home-zh.svg" width="140" alt="项目首页"></a>
   <a href="GUIDE.zh.md"><img src="docs/assets/readme/guide-zh.svg" width="140" alt="使用指南"></a>
   <a href="CHANGELOG.md"><img src="docs/assets/readme/changes-zh.svg" width="140" alt="更新日志"></a>
 </p>
@@ -84,21 +84,21 @@
 
 | Project | Revision / License | Notes |
 | --- | --- | --- |
-| [ionic-bond/stream-translator-gpt](https://github.com/ionic-bond/stream-translator-gpt/tree/4729ff87a3742c657fb122cb11e67ae8f4c0b964) | Revision `4729ff87` · MIT | Based on [fortypercnt/stream-translator](https://github.com/fortypercnt/stream-translator) (MIT). Adapted audio capture, stream parsing, resampling, VAD segmentation, filters, and translation context; added Windows desktop host, local recognition, and offline translation. |
-| [SimulStreaming](https://github.com/ionic-bond/stream-translator-gpt/tree/4729ff87a3742c657fb122cb11e67ae8f4c0b964/stream_translator_gpt/simul_streaming) & [OpenAI Whisper](https://github.com/openai/whisper) | MIT ([Charles University](engine/stream_translator_gpt/simul_streaming/LICENCE.txt) / [OpenAI](engine/stream_translator_gpt/simul_streaming/simul_whisper/whisper/LICENSE)) | Preserves original license files; adds desktop chunk adaptation, isolated storage, and on-demand loading. |
+| [ionic-bond/stream-translator-gpt](https://github.com/ionic-bond/stream-translator-gpt/tree/826217934b98ebccebd187dd62bf5958a6501c7a) | Revision `82621793` · MIT | Based on [fortypercnt/stream-translator](https://github.com/fortypercnt/stream-translator) (MIT). Adapted audio capture, stream parsing, resampling, VAD segmentation, filters, and translation context; added Windows desktop host, local recognition, and offline translation. |
+| [SimulStreaming](https://github.com/ionic-bond/stream-translator-gpt/tree/826217934b98ebccebd187dd62bf5958a6501c7a/stream_translator_gpt/simul_streaming) & [OpenAI Whisper](https://github.com/openai/whisper) | MIT ([Charles University](engine/stream_translator_gpt/simul_streaming/LICENCE.txt) / [OpenAI](engine/stream_translator_gpt/simul_streaming/simul_whisper/whisper/LICENSE)) | Preserves original license files; adds desktop chunk adaptation, isolated storage, and on-demand loading. |
 
 ### 3. Speech & Translation Models
 
 | Category | Models & Sources | License | Notes |
 | --- | --- | --- | --- |
-| **Speech Recognition** | [Systran Faster-Whisper](https://huggingface.co/Systran) (bundled [Tiny](https://huggingface.co/Systran/faster-whisper-tiny/tree/d90ca5fe260221311c53c58e660288d3deb8d356), optional Small/Medium/Large), [Dropbox Dash Large v3 Turbo](https://huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo), [Silero VAD](https://github.com/snakers4/silero-vad) v6 ONNX | MIT / per model card | Pinned revisions and SHA-256 digests are listed in `engine/models.json`. |
+| **Speech Recognition** | [Systran Faster-Whisper](https://huggingface.co/Systran) (bundled [Tiny](https://huggingface.co/Systran/faster-whisper-tiny/tree/d90ca5fe260221311c53c58e660288d3deb8d356), optional Small/Medium/Large), [Dropbox Dash Large v3 Turbo](https://huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo), [Silero VAD 6.3](https://github.com/snakers4/silero-vad/tree/63d4a2a7bfce8cd9bb39ed8fa0afcb5236d73e01) ONNX (MIT, `runtime/bundled/Silero/LICENSE`) | MIT / per model card | Model revisions and hashes are pinned in `engine/models.json` and `tools/bundle.py`. |
 | **EN→ZH / EN↔JA** | [Argos Translate Index](https://github.com/argosopentech/argospm-index) (EN→ZH 1.9, EN→JA 1.1, JA→EN 1.1; OPUS-MT by Jörg Tiedemann & Santhosh Thottingal, 2020) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Keeps original weights, tokenizers, and model cards; omits the unused Stanza sentence splitter. |
 | **JA↔ZH (OPUS-MT)** | JA→ZH: [guxiangzhuier INT8](https://huggingface.co/guxiangzhuier/opus-mt-ja-zh-ct2-int8/tree/095091cc2a8642db847f8d20359a68ead0723cf6) · ZH→JA: [ooeoeo FP16](https://huggingface.co/ooeoeo/opus-mt-tc-big-zh-ja-ct2-float16/tree/05a6c5286b39102a6ef0f76155f7728f4723e5b0) ([Helsinki-NLP](https://huggingface.co/Helsinki-NLP/opus-mt-tc-big-zh-ja)) | Per publisher terms | Downloaded on demand by the user; weights are not bundled in the release archives. |
 | **JA↔ZH (M2M100 / NLLB)** | [Meta M2M100 418M](https://huggingface.co/facebook/m2m100_418M) ([jncraton INT8](https://huggingface.co/jncraton/m2m100_418M-ct2-int8/tree/7c1b2620a4e58dacecbd8bf89cfd6da7eb9eb7b0)) · [Meta NLLB-200 distilled 600M](https://huggingface.co/facebook/nllb-200-distilled-600M) ([skywood INT8](https://huggingface.co/skywood/nllb-200-distilled-600M-ct2-int8/tree/e114450981f0bf7792f2d00fe81a4d3c1ce05695)) | M2M100: MIT<br>NLLB: [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/) (**noncommercial research only**) | Optional downloads. NLLB is not intended for production deployment by its original authors. |
 
 ### 4. Desktop Runtime, Bundled Tools & References
 
-- **Desktop & Runtime**: [Wry](https://github.com/tauri-apps/wry), WebView2, [windows-sys](https://github.com/microsoft/windows-rs), [ttf-parser](https://github.com/harfbuzz/ttf-parser), Python, [CTranslate2 4.9.4](https://pypi.org/project/ctranslate2/4.9.4/), ONNX Runtime, SentencePiece, PyAudioWPatch, soxr, [yt-dlp](https://github.com/yt-dlp/yt-dlp), [PyAV](https://github.com/PyAV-Org/PyAV), [imageio-ffmpeg](https://github.com/imageio/imageio-ffmpeg), [FFmpeg](https://ffmpeg.org/), and NumPy (pinned in `Cargo.lock`, `engine/requirements.txt`, and `engine/asr_wheels.json`).
+- **Desktop & Runtime**: [Wry](https://github.com/tauri-apps/wry), WebView2, [windows-sys](https://github.com/microsoft/windows-rs), [read-fonts](https://github.com/googlefonts/fontations), Python, [CTranslate2 4.9.4](https://pypi.org/project/ctranslate2/4.9.4/), ONNX Runtime, SentencePiece, PyAudioWPatch, soxr, [yt-dlp](https://github.com/yt-dlp/yt-dlp), [PyAV](https://github.com/PyAV-Org/PyAV), [imageio-ffmpeg](https://github.com/imageio/imageio-ffmpeg), [FFmpeg](https://ffmpeg.org/), and NumPy (pinned in `Cargo.lock`, `engine/requirements.txt`, and `engine/asr_wheels.json`).
 - **Bundled Components (`runtime/bundled`)**: [Deno](https://github.com/denoland/deno) 2.9.9 (MIT), [yt-dlp-ejs](https://github.com/yt-dlp/ejs) 0.9.0 (Unlicense), and [NVIDIA cuBLAS](https://developer.download.nvidia.com/compute/cuda/redist/redistrib_12.8.1.json) 12.8.4.1 (Full edition). The NVIDIA driver is supplied by the system; user data and separately downloaded models are never redistributed.
 - **Design & UX References** *(independently implemented, no code imported)*: [ergosphere-it](https://github.com/moeru-ai/ergosphere-it) (update flow), [Mimi](https://github.com/yuxino/Mimi) (click-through overlay), [VoiceStudio](https://github.com/debpalash/VoiceStudio) (multi-format export), and [UI UX Pro Max](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) (design guidance).
 
@@ -124,8 +124,8 @@
 
 | 分類 | 主なコンポーネント | ライセンス・備考 |
 | --- | --- | --- |
-| **上流基盤** | [ionic-bond/stream-translator-gpt](https://github.com/ionic-bond/stream-translator-gpt/tree/4729ff87a3742c657fb122cb11e67ae8f4c0b964)（`4729ff87`）· [fortypercnt/stream-translator](https://github.com/fortypercnt/stream-translator) · SimulStreaming / OpenAI Whisper | MIT。音声取得・ストリーム解析・VAD・翻訳文脈処理を移植し、Windows デスクトップ UI とオフラインモデル統合を追加。 |
-| **音声認識モデル** | [Systran Faster-Whisper](https://huggingface.co/Systran)（同梱 Tiny / 任意モデル）· [Dropbox Dash Large v3 Turbo](https://huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo) · [Silero VAD](https://github.com/snakers4/silero-vad) v6 ONNX | MIT／各モデルカード参照（バージョン・ハッシュは `engine/models.json` に記載）。 |
+| **上流基盤** | [ionic-bond/stream-translator-gpt](https://github.com/ionic-bond/stream-translator-gpt/tree/826217934b98ebccebd187dd62bf5958a6501c7a)（`82621793`）· [fortypercnt/stream-translator](https://github.com/fortypercnt/stream-translator) · SimulStreaming / OpenAI Whisper | MIT。音声取得・ストリーム解析・VAD・翻訳文脈処理を移植し、Windows デスクトップ UI とオフラインモデル統合を追加。 |
+| **音声認識モデル** | [Systran Faster-Whisper](https://huggingface.co/Systran)（同梱 Tiny / 任意モデル）· [Dropbox Dash Large v3 Turbo](https://huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo) · [Silero VAD 6.3](https://github.com/snakers4/silero-vad/tree/63d4a2a7bfce8cd9bb39ed8fa0afcb5236d73e01) ONNX (MIT, `runtime/bundled/Silero/LICENSE`) | MIT／各モデルカード参照（バージョン・ハッシュは `engine/models.json` と `tools/bundle.py` に記載）。 |
 | **オフライン翻訳モデル** | [Argos Translate](https://github.com/argosopentech/argospm-index)（OPUS-MT, Jörg Tiedemann & Santhosh Thottingal 2020, CC BY 4.0、未使用 Stanza 除外）· 日中 OPUS-MT 変換版（guxiangzhuier / ooeoeo / Helsinki-NLP）· [Meta M2M100 418M](https://huggingface.co/facebook/m2m100_418M)（jncraton INT8, MIT）· [Meta NLLB-200 distilled 600M](https://huggingface.co/facebook/nllb-200-distilled-600M)（skywood INT8, CC BY-NC 4.0・**非商用研究のみ**） | 任意取得モデル。各配布元の利用条件をご確認ください。 |
 | **同梱ツール＆ランタイム** | [Deno](https://github.com/denoland/deno) 2.9.9 (MIT) · [yt-dlp-ejs](https://github.com/yt-dlp/ejs) 0.9.0 (Unlicense) · [NVIDIA cuBLAS](https://developer.download.nvidia.com/compute/cuda/redist/redistrib_12.8.1.json) 12.8.4.1 · [Wry](https://github.com/tauri-apps/wry) · WebView2 · [windows-sys](https://github.com/microsoft/windows-rs) · [CTranslate2](https://github.com/OpenNMT/CTranslate2) · [yt-dlp](https://github.com/yt-dlp/yt-dlp) · [FFmpeg](https://ffmpeg.org/legal.html) | `runtime/bundled` に各ライセンスを同梱。NVIDIA ドライバーはシステム側で用意してください。詳細な依存関係は `Cargo.lock`・`engine/requirements.txt`・`engine/asr_wheels.json` を参照。 |
 | **設計・UX 参考** | [ergosphere-it](https://github.com/moeru-ai/ergosphere-it)（更新フロー）· [Mimi](https://github.com/yuxino/Mimi)（クリック透過）· [VoiceStudio](https://github.com/debpalash/VoiceStudio)（複数形式書き出し）· [UI UX Pro Max](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill)（UI 設計） | いずれも設計参考のみで、コードや資産は導入せず独自に実装しています。 |

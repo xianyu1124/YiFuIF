@@ -1,88 +1,129 @@
 <p align="center">
-  <a href="README.md"><img src="docs/assets/readme/lang-zh-active.svg" width="91" alt="简体中文"></a>
-  <a href="README.en.md"><img src="docs/assets/readme/lang-en.svg" width="91" alt="English"></a>
+  <a href="README.md"><img src="docs/assets/readme/lang-en-active.svg" width="91" alt="English"></a>
+  <a href="README.zh.md"><img src="docs/assets/readme/lang-zh.svg" width="91" alt="简体中文"></a>
   <a href="README.ja.md"><img src="docs/assets/readme/lang-ja.svg" width="91" alt="日本語"></a>
 </p>
 
-<h1 align="center"><img src="docs/assets/readme/brand.svg" alt="译浮if" width="354"><br><strong>Windows 实时双语悬浮字幕</strong></h1>
+<h1 align="center"><img src="docs/assets/readme/brand.svg" alt="YiFuIF · 译浮if" width="354"><br><strong>The Open-Source, Fully-Local Real-Time Bilingual Caption App for Windows</strong></h1>
 
-<p align="center">面向直播、会议与视频的轻量桌面字幕工具。支持本地离线识别与翻译、自定义多主题悬浮窗、可检索历史记录及时间轴字幕导出。</p>
+<p align="center">Zero cloud fees, zero subscriptions, zero Electron bloat. Built with native <strong>Rust + WebView2</strong> for sub-second live bilingual captions across streams, meetings, games, and local videos — with Per-App Audio Capture, OBS Browser Source, Local LLM (Ollama) translation, Dual-Channel Conversation Mode, and 1-click AI Meeting Notes.</p>
 
 <p align="center">
-  <a href="https://github.com/xianyu1124/YiFuIF/releases/download/v0.4.0/YiFuIF-0.4.0-full-portable-windows-x64.zip"><img src="docs/assets/readme/download-zh.svg" width="140" alt="下载软件"></a>
-  <a href="GUIDE.zh.md"><img src="docs/assets/readme/guide-zh.svg" width="140" alt="使用指南"></a>
-  <a href="GUIDE.zh.md#build"><img src="docs/assets/readme/build-zh.svg" width="140" alt="源码构建"></a>
-  <a href="GUIDE.zh.md#help"><img src="docs/assets/readme/help-zh.svg" width="140" alt="常见问题"></a>
+  <a href="https://github.com/xianyu1124/YiFuIF/releases/download/v0.5.0/YiFuIF-0.5.0-full-portable-windows-x64.zip"><img src="docs/assets/readme/download-en.svg" width="140" alt="Download"></a>
+  <a href="GUIDE.en.md"><img src="docs/assets/readme/guide-en.svg" width="140" alt="User guide"></a>
+  <a href="GUIDE.en.md#build"><img src="docs/assets/readme/build-en.svg" width="140" alt="Build"></a>
+  <a href="GUIDE.en.md#help"><img src="docs/assets/readme/help-en.svg" width="140" alt="Help"></a>
 </p>
 
-<p align="center"><a href="GUIDE.zh.md#captions"><img src="docs/assets/cover-zh.png" alt="日语原文与中文字幕预览，点击查看字幕样式" width="886"></a></p>
+<p align="center"><a href="docs/index.html?lang=en"><img src="docs/assets/promo-cover.png" alt="YiFuIF real-time bilingual caption desktop studio preview" width="920"></a></p>
 
-## 版本与下载 · v0.4.0（Windows x64）
+## Why YiFuIF? Comparison at a Glance
 
-| 版本 | 下载链接 | 内置组件 | 适用场景 |
+| Capability | **YiFuIF (译浮if)** | Paid Cloud Caption Apps | Windows Live Captions |
 | --- | --- | --- | --- |
-| **Full 完整版** | [YiFuIF-0.4.0-full-portable-windows-x64.zip](https://github.com/xianyu1124/YiFuIF/releases/download/v0.4.0/YiFuIF-0.4.0-full-portable-windows-x64.zip) | YouTube 组件 + NVIDIA CUDA 运行库（cuBLAS 12） | 开箱即用，推荐有 NVIDIA 显卡的用户 |
-| **Lite 轻量版** | [YiFuIF-0.4.0-lite-portable-windows-x64.zip](https://github.com/xianyu1124/YiFuIF/releases/download/v0.4.0/YiFuIF-0.4.0-lite-portable-windows-x64.zip) | YouTube 组件（不含 NVIDIA 运行库，可按需检测/导入） | 体积更小，适合 CPU 用户或已有本地 CUDA 环境 |
+| **Price & Quota** | **100% Free & Open Source** (Apache-2.0), unlimited hours | \$10–\$30/mo subscriptions or per-minute billing | Free (Windows 11 only) |
+| **Offline & Privacy** | **Fully local** ASR + Offline MT / **Ollama Local LLM**; audio stays on your PC | Audio uploaded to cloud servers; account required | Local ASR; limited offline translation |
+| **Bilingual Overlay** | **Native GDI layered window** — bilingual / source-only / translation-only, click-through, auto-dim & hide | Often single-language or basic web overlay | Single-language bar; limited styling |
+| **Per-App Audio Capture** | **Yes** (Windows 10 Build 20348+ / Win11 `PROCESS_LOOPBACK` — isolate Chrome, PotPlayer, Zoom, Discord) | Rare; mixes notification pings into captions | System-wide only |
+| **OBS Transparent Source** | **Built-in loopback HTTP + SSE** (`127.0.0.1:18765/overlay`) with custom CSS hooks | Paid tier or external plugin required | Not supported |
+| **Dual-Channel Conversation** | **Yes** — System/App + Mic simultaneously with `[Remote]` / `[Me]` tags & reverse translation | Enterprise / meeting-bot only | Not supported |
+| **Glossary & AI Summary** | **Radix-Trie custom glossary** (post-translation replacement) + **1-click timestamped AI meeting notes** | Basic glossary or paid add-on | Not supported |
+| **Desktop Footprint** | **Native Rust + WebView2** (~35–60 MB host RAM, native titlebar, ClearType menus) | Heavy Electron runtime (~250–500 MB RAM) | System component |
 
-> 支持 CPU 与 NVIDIA 显卡加速（暂不支持 AMD 显卡加速）。v0.2.0 起可在「设置 → 软件更新」一键更新并自动备份；从 v0.1.0 升级请先[手动安装](GUIDE.zh.md#updates)。
+## Why Native Rust + WebView2 (Not Electron)?
 
-## 核心特性
+Most desktop AI tools ship a full Chromium + Node.js Electron bundle that idles at hundreds of megabytes of RAM and flickers during overlay updates. **YiFuIF** pairs a tiny **Rust Win32 native host** (`YiFuIF.exe`) with system WebView2:
 
-| 模块 | 能力一览 |
+- **Zero-flicker GDI layered overlay**: Smooth fade/wipe transitions, edge snapping, click-through mode, and automatic silence dim (10s) / hide (30s) with instant wake-up.
+- **Native Windows feel**: DWM theme-synced titlebars, crisp ClearType popup menus, DPI-aware icons, DPAPI account-encrypted secrets, and isolated worker Job Objects.
+- **30-second first-run setup**: Built-in hardware onboarding detects your CPU/GPU/VRAM and configures the optimal local ASR + translation setup in 3 clicks.
+
+## Editions & Download · v0.5.0 (Windows x64)
+
+| Edition | Download | Bundled Runtime | Recommended For |
+| --- | --- | --- | --- |
+| **Full Portable** | [YiFuIF-0.5.0-full-portable-windows-x64.zip](https://github.com/xianyu1124/YiFuIF/releases/download/v0.5.0/YiFuIF-0.5.0-full-portable-windows-x64.zip) | YouTube tools + NVIDIA CUDA runtime (cuBLAS 12) | Ready out of the box for NVIDIA GPU users |
+| **Lite Portable** | [YiFuIF-0.5.0-lite-portable-windows-x64.zip](https://github.com/xianyu1124/YiFuIF/releases/download/v0.5.0/YiFuIF-0.5.0-lite-portable-windows-x64.zip) | YouTube tools (no NVIDIA runtime; auto-detects or imports local CUDA) | Smaller footprint for CPU users or existing CUDA setups |
+
+> Supports CPU and NVIDIA CUDA 12 GPU acceleration. Non-NVIDIA GPUs (AMD Radeon / Intel) are clearly detected and automatically run optimized CPU INT8 mode (see Roadmap below for Vulkan/DirectML plans). From v0.2.0 onward, update in place via **Settings → Software updates** with automatic pre-update external backups.
+
+## Typical Hardware Latency & VRAM Reference
+
+*Illustrative reference figures for an 8-second speech segment on CTranslate2 / Faster-Whisper (`beam=1`, natural pacing). Run the built-in 3-round **Speed test** under **Settings → Performance & GPU** to measure your exact PC.*
+
+| Hardware Profile | Recommended ASR Model | Precision / Backend | Typical Segment Latency | Approx. VRAM / RAM | Best Use Case |
+| --- | --- | --- | --- | --- | --- |
+| **NVIDIA RTX 4060 (8 GB)** | **Large v3 Turbo** | CUDA FP16 | ~180–320 ms | ~2.6 GB VRAM | Ultra-accurate multilingual streams, VTubers, fast dialogue |
+| **NVIDIA RTX 3060 (8–12 GB)** | **Small** / **Large v3 Turbo** | CUDA FP16 / INT8 | ~160–420 ms | ~1.2–2.2 GB VRAM | Balanced live streams, gaming voice chat, meetings |
+| **NVIDIA GTX 1660 / RTX 2060 (6 GB)** | **Small** (or Turbo INT8) | CUDA INT8/FP16 | ~220–480 ms | ~1.0–1.8 GB VRAM | Everyday bilingual captions with low GPU overhead |
+| **8-Core Desktop / Laptop CPU** | **Tiny** / **Base** / **Small** | CPU INT8 | ~260–850 ms | ~0.5–1.6 GB RAM | Zero-GPU laptops, office meetings, AMD/Intel-GPU PCs |
+
+## Key Features
+
+| Area | Highlights |
 | --- | --- |
-| **多音源低延迟识别** | 支持电脑声音、麦克风、本地音视频文件与 YouTube 直播链接；内置 Faster-Whisper 本地识别及在线/自定义接口，支持多套语言识别参数方案。 |
-| **离线直译与高速词典** | 日中、日英双向离线直译 + 英译中离线直译（可选 OPUS-MT / M2M100 / 非商用 NLLB），同时支持 Gemini、OpenAI 与自定义接口；Radix-Trie 高速术语词典支持译文后置自动替换。 |
-| **高颜值悬浮窗与多主题** | 提供「晴空蓝 / 晨雾翠 / 暖阳橙 / 暗夜墨」四套高对比度主题；支持双语 / 仅原文 / 仅译文单键循环切换、平滑动效、静默 10 秒淡出 / 30 秒隐藏、边缘吸附、点击穿透与 ClearType 原生右键菜单。 |
-| **回看、导出与推送** | 滚轮回看历史字幕，自动保存时间轴 SRT / Markdown，按需导出 SRT / VTT / TXT，支持推送至 Discord / Telegram / CQHTTP 及外部目录自动备份。 |
+| **Per-App & Multi-Source Audio** | Capture **a single Windows app** (`PROCESS_LOOPBACK` — Chrome, Edge, PotPlayer, Zoom, Discord, games) without system notification noise, plus full System Audio, Microphone, Local Media Files, and YouTube Live URLs with auto-reconnect. |
+| **Dual-Channel Conversation Mode** | Capture remote audio (system or single app) + your microphone simultaneously with `[Remote]` / `[Me]` speaker pills and optional automatic reverse translation (`from ↔ to`) for live bilingual calls and gaming voice chat. |
+| **OBS Transparent Browser Source** | Built-in local loopback server (`http://127.0.0.1:18765/overlay`) streaming sub-millisecond live captions via SSE into OBS Studio with transparent background, customizable query options, and clean CSS class hooks. |
+| **Local LLM (Ollama) + Offline MT** | Dedicated **Ollama Local LLM** translation mode (zero API key, sliding context window of previous sentences, automatic `<think>` stripping for Qwen3/R1), plus 5 offline direct CTranslate2 directions (OPUS-MT / M2M100 / NLLB), Gemini, OpenAI, Custom APIs, and Radix-Trie glossary post-replacement. |
+| **History, AI Summary & Export** | Scroll back live history, auto-save timed SRT / Markdown, export SRT / VTT / TXT, generate **1-click timestamped AI Meeting Notes / Stream Highlights** in Markdown, push to Discord / Telegram / CQHTTP, and keep automatic external backups. |
 
-## <img src="docs/assets/readme/start.svg" width="30" align="absmiddle" alt=""> 三步快速开始
+## <img src="docs/assets/readme/start.svg" width="30" align="absmiddle" alt=""> Start in 30 Seconds
 
-1. **解压启动**：将便携包完整解压到可写目录，双击 **YiFuIF.exe**（自带无缝主题启动进度条）。
-2. **选择音源与方向**：在「实时翻译」选择「电脑声音」与目标语言（如「日语 → 简体中文」），按提示下载离线模型或配置在线接口。
-3. **显示悬浮窗**：点击「开始翻译」并开启「显示悬浮窗」；滚轮可回看历史，右键菜单支持置顶、点击穿透与返回最新字幕。
+1. **Extract & Launch**: Extract the portable ZIP to a writable folder and run **YiFuIF.exe**.
+2. **Finish the 30-Second Onboarding Wizard**: Confirm your detected hardware recommendation (NVIDIA CUDA or CPU), choose your primary scenario (Japanese stream, English meeting, Dual-Channel call, etc.), and pick System or Per-App audio.
+3. **Start & Show Overlay (or Paste into OBS)**: Click **Start translation** for live floating bilingual captions — or enable **OBS Browser Source** in Settings and paste `http://127.0.0.1:18765/overlay` into OBS.
 
-## <img src="docs/assets/readme/spark.svg" width="30" align="absmiddle" alt=""> v0.4.0 主要更新
+## <img src="docs/assets/readme/spark.svg" width="30" align="absmiddle" alt=""> What’s New in v0.5.0
 
-- 新增晴空蓝、晨雾翠、暖阳橙和暗夜墨四套主题，标题栏和右键菜单随主题切换。启动时显示加载进度，减少白屏。
-- 显示组数、线程数和翻译参数等设置可用滑块调整。下拉框支持直接输入和模糊搜索，允许自定义的字段可保留列表之外的值。
-- 字幕可在双语、仅原文和仅译文之间切换，双语历史保持完整。修复渐显和展开动效只播放一次的问题，并增加预览按钮。
-- 识别和翻译模型可在各自的设置页下载。新增识别参数方案，整理音频、YouTube 登录和性能设置。Gemini 使用 Google 官方地址，旧版第三方地址需确认后再切换。
-- 优化大词典匹配和离线翻译调度。翻译期间可继续识别并先显示原文，再按顺序补齐译文。
-
-<p align="center">
-  <a href="CHANGELOG.md"><img src="docs/assets/readme/changes-zh.svg" width="140" alt="更新日志"></a>
-</p>
-
-## <img src="docs/assets/readme/nav.svg" width="30" align="absmiddle" alt=""> 功能指南与界面预览
+- **30-Second First-Run Onboarding Wizard**: Auto-detects CPU/RAM/GPU (including AMD/Intel visibility) and configures optimal local ASR, translation, scenario, and audio input in 3 steps (re-openable anytime from Settings → General).
+- **OBS Transparent Browser Source**: Built-in loopback HTTP + SSE overlay server (`127.0.0.1:<port>/overlay`) mirroring live captions, speaker badges, and styling directly into OBS Studio.
+- **Per-App Audio Capture (Windows 10 Build 20348+ / Win11)**: Isolate audio from a specific running app (`PROCESS_LOOPBACK`) so notification sounds and background apps never pollute captions, with automatic fallback to system audio.
+- **First-Class Local LLM (Ollama) + Sliding Context & SenseVoice Readiness**: Dedicated Ollama translation provider (no API key, `/api/tags` auto-discovery, `<think>` stripping, sliding context window) plus 1-click SenseVoice/Whisper.cpp local ASR presets with clean SenseVoice tag stripping.
+- **Dual-Channel Conversation Mode**: Capture system/app audio and microphone simultaneously with `[Remote]` / `[Me]` badges and optional reverse translation.
+- **1-Click AI Meeting Notes / Timestamped Summary**: Summarize live or archived sessions in History into structured Markdown highlights with timestamps, copyable or saved directly to your Records folder.
+- **Reliability & Native Polish Included**: Fixes post-update startup verification stall, redesigned native close dialog, and refined neutral-first desktop surfaces across all 4 themes.
 
 <p align="center">
-  <a href="GUIDE.zh.md#models"><img src="docs/assets/readme/models-zh.svg" width="244" alt="模型与 GPU · 离线模型与加速"></a>
-  <a href="GUIDE.zh.md#input"><img src="docs/assets/readme/input-zh.svg" width="244" alt="音源与断句 · 设备、直播与 VAD"></a>
-  <a href="GUIDE.zh.md#captions"><img src="docs/assets/readme/captions-zh.svg" width="244" alt="悬浮字幕 · 字体、配色与位置"></a>
-  <a href="GUIDE.zh.md#online"><img src="docs/assets/readme/online-zh.svg" width="244" alt="在线服务 · 接口、密钥与代理"></a>
-  <a href="GUIDE.zh.md#export"><img src="docs/assets/readme/export-zh.svg" width="244" alt="回看与导出 · 时间轴和聊天推送"></a>
-  <a href="GUIDE.zh.md#privacy"><img src="docs/assets/readme/privacy-zh.svg" width="244" alt="数据与隐私 · 会话、存储与日志"></a>
+  <a href="CHANGELOG.en.md"><img src="docs/assets/readme/changes-en.svg" width="140" alt="Changelog"></a>
 </p>
 
-| 悬浮字幕样式 | 历史回看与导出 |
+## <img src="docs/assets/readme/nav.svg" width="30" align="absmiddle" alt=""> Guides & Preview
+
+<p align="center">
+  <a href="GUIDE.en.md#models"><img src="docs/assets/readme/models-en.svg" width="244" alt="Models &amp; GPU · Offline models and CUDA"></a>
+  <a href="GUIDE.en.md#input"><img src="docs/assets/readme/input-en.svg" width="244" alt="Audio input · Devices, streams and VAD"></a>
+  <a href="GUIDE.en.md#captions"><img src="docs/assets/readme/captions-en.svg" width="244" alt="Caption style · Fonts, color and position"></a>
+  <a href="GUIDE.en.md#online"><img src="docs/assets/readme/online-en.svg" width="244" alt="Online services · APIs, keys and proxies"></a>
+  <a href="GUIDE.en.md#export"><img src="docs/assets/readme/export-en.svg" width="244" alt="History &amp; export · Timed files and chat"></a>
+  <a href="GUIDE.en.md#privacy"><img src="docs/assets/readme/privacy-en.svg" width="244" alt="Data &amp; privacy · Sessions, storage and logs"></a>
+</p>
+
+| Caption Style | History & Export |
 | :---: | :---: |
-| [![悬浮字幕](docs/assets/style.png)](GUIDE.zh.md#captions) | [![回看与导出](docs/assets/logs.png)](GUIDE.zh.md#export) |
+| [![Caption style](docs/assets/style-en.png)](GUIDE.en.md#captions) | [![History & export](docs/assets/logs-en.png)](GUIDE.en.md#export) |
 
-> 本地浏览源码时可直接打开 [交互介绍页](docs/index.html) 或 [可搜索指南](docs/guide.html)。
+> When browsing the source locally, open the [interactive overview](docs/index.html?lang=en) or [searchable guide](docs/guide.html?lang=en).
 
-## <img src="docs/assets/readme/credits.svg" width="30" align="absmiddle" alt=""> 开源许可与致谢
+## Roadmap (Focused Strictly on Real-Time Translation)
 
-本项目新增代码采用 **[Apache-2.0](LICENSES.md#apache)** 许可，上游复用代码保留原 **[MIT](LICENSES.md#mit)** 许可；各开源模型、运行库与第三方组件遵循其原始协议。
+- **Non-NVIDIA GPU Acceleration**: Native `whisper.cpp` (Vulkan) / `sherpa-onnx` (DirectML / OpenVINO) backend so AMD Radeon and Intel iGPU laptops run fast local ASR offline.
+- **Bundled Native SenseVoice ONNX Runtime**: Zero-server built-in SenseVoiceSmall for ultra-low-latency CJK streaming ASR.
+- **macOS (Apple Silicon)**: Metal-accelerated native build while keeping the Windows Rust + WebView2 edition lean.
 
-| 类别 | 核心开源项目 | 说明 |
+## <img src="docs/assets/readme/credits.svg" width="30" align="absmiddle" alt=""> Licenses & Acknowledgments
+
+New code in YiFuIF is licensed under **[Apache-2.0](LICENSES.md#apache)**; reused upstream components retain their original **[MIT](LICENSES.md#mit)** license. Third-party models, runtimes, and libraries remain subject to their respective licenses.
+
+| Category | Core Projects | Role |
 | --- | --- | --- |
-| **上游基础** | [stream-translator-gpt](https://github.com/ionic-bond/stream-translator-gpt/tree/4729ff87a3742c657fb122cb11e67ae8f4c0b964) · [stream-translator](https://github.com/fortypercnt/stream-translator) | 音频流解析、VAD 分段与上下文翻译核心架构（MIT） |
-| **语音与翻译** | [Faster-Whisper](https://github.com/SYSTRAN/faster-whisper) · [CTranslate2](https://github.com/OpenNMT/CTranslate2) · [Silero VAD](https://github.com/snakers4/silero-vad) · [OPUS-MT](https://github.com/Helsinki-NLP/OPUS-MT) · [Argos Translate](https://github.com/argosopentech/argospm-index) · [M2M100](https://huggingface.co/facebook/m2m100_418M) · [NLLB](https://huggingface.co/facebook/nllb-200-distilled-600M) | 本地语音识别、语音检测与多方向离线翻译模型 |
-| **桌面与媒体** | [Wry](https://github.com/tauri-apps/wry) · WebView2 · [windows-sys](https://github.com/microsoft/windows-rs) · [yt-dlp](https://github.com/yt-dlp/yt-dlp) · [Deno](https://github.com/denoland/deno) · [FFmpeg](https://ffmpeg.org/) · NVIDIA cuBLAS | Rust / WebView2 / Python 桌面宿主、音视频解码与 GPU 加速 |
+| **Upstream Base** | [stream-translator-gpt](https://github.com/ionic-bond/stream-translator-gpt/tree/826217934b98ebccebd187dd62bf5958a6501c7a) · [stream-translator](https://github.com/fortypercnt/stream-translator) | Stream parsing, VAD segmentation, and translation context architecture (MIT) |
+| **Speech & Translation** | [Faster-Whisper](https://github.com/SYSTRAN/faster-whisper) · [CTranslate2](https://github.com/OpenNMT/CTranslate2) · [Silero VAD](https://github.com/snakers4/silero-vad) · [OPUS-MT](https://github.com/Helsinki-NLP/OPUS-MT) · [Argos Translate](https://github.com/argosopentech/argospm-index) · [M2M100](https://huggingface.co/facebook/m2m100_418M) · [NLLB](https://huggingface.co/facebook/nllb-200-distilled-600M) · [Ollama](https://ollama.com/) | Local ASR, voice activity detection, offline translation weights, and local LLM translation |
+| **Desktop & Media** | [Wry](https://github.com/tauri-apps/wry) · WebView2 · [windows-sys](https://github.com/microsoft/windows-rs) · [yt-dlp](https://github.com/yt-dlp/yt-dlp) · [Deno](https://github.com/denoland/deno) · [FFmpeg](https://ffmpeg.org/) · NVIDIA cuBLAS | Rust / WebView2 / Python desktop host, WASAPI per-app loopback, media decoding, and GPU acceleration |
 
 <p align="center">
-  <a href="NOTICE.md#zh"><img src="docs/assets/readme/credits.svg" width="20" align="absmiddle" alt=""> <strong>完整鸣谢与第三方清单</strong></a>　·　
-  <a href="LICENSES.md"><img src="docs/assets/readme/agreement.svg" width="20" align="absmiddle" alt=""> <strong>开源许可</strong></a>　·　
-  <a href="TERMS.md"><img src="docs/assets/readme/agreement.svg" width="20" align="absmiddle" alt=""> <strong>使用协议</strong></a>　·　
-  <a href="SECURITY.md"><img src="docs/assets/readme/secure.svg" width="20" align="absmiddle" alt=""> <strong>安全反馈</strong></a>
+  <a href="NOTICE.md#en"><img src="docs/assets/readme/credits.svg" width="20" align="absmiddle" alt=""> <strong>Full Credits & Third-Party Notices</strong></a>　·　
+  <a href="LICENSES.md"><img src="docs/assets/readme/agreement.svg" width="20" align="absmiddle" alt=""> <strong>Licenses</strong></a>　·　
+  <a href="TERMS.md#en"><img src="docs/assets/readme/agreement.svg" width="20" align="absmiddle" alt=""> <strong>Terms</strong></a>　·　
+  <a href="SECURITY.md#en"><img src="docs/assets/readme/secure.svg" width="20" align="absmiddle" alt=""> <strong>Security</strong></a>
 </p>

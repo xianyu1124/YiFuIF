@@ -1,12 +1,15 @@
 <!doctype html>
-<html lang="zh-Hans">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; img-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'none'; connect-src 'none'">
 <meta name="referrer" content="no-referrer">
-<meta name="description" content="译浮if · Windows bilingual captions, offline translation and timed subtitle export.">
-<title>译浮if · 双语悬浮字幕</title>
+<meta property="og:image" content="https://xianyu1124.github.io/YiFuIF/assets/social-preview.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta name="description" content="YiFuIF (译浮if) · Open-source, fully-local real-time bilingual captions for Windows built with Rust + WebView2.">
+<title>译浮if · YiFuIF</title>
 <link rel="icon" href="assets/cat.svg">
 <link rel="stylesheet" href="style.css">
 
@@ -27,10 +30,10 @@
 <main id="main" class="wrap">
 <section class="hero">
  <div class="lede">
-  <div class="status"><i></i>Windows x64 <b>v0.4.0</b></div>
   <h1><span data-i="h1">听见原声，</span><br><em data-i="h2">看见双语。</em></h1>
   <p data-i="intro"></p>
   <div class="actions"><a data-guide class="cta" href="guide.html#quick"><span data-i="start">快速开始</span><b>→</b></a><a class="alt" data-file="README" href="../README.md"><span data-i="code">查看源码</span><b>↗</b></a></div>
+  <p class="heroMeta">Windows x64 · Rust + WebView2 · v0.5.0</p>
  </div>
  <section class="playground" aria-labelledby="demoTitle">
   <div class="demoHead"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span data-i="example" id="demoTitle">字幕预览</span><span class="route" data-i="route"></span></div>
@@ -50,23 +53,45 @@
  <a data-guide href="guide.html#input"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4m4-8v12m5-15v18m5-15v12m4-8v4"/></svg><span><strong data-i="f2"></strong><small data-i="sub2"></small></span><b>↗</b></a>
  <a data-guide href="guide.html#export"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h9l5 5v13H5zM14 3v5h5M8 12h8m-8 4h5"/></svg><span><strong data-i="f3"></strong><small data-i="sub3"></small></span><b>↗</b></a>
 </div>
+<section class="showcase" id="showcase">
+ <div class="sectionLead">
+  <h2 data-i="archTitle"></h2>
+  <p data-i="archDesc"></p>
+ </div>
+ <figure class="coverFrame"><img src="assets/promo-cover.png" width="1920" height="1080" alt="YiFuIF desktop studio and bilingual floating caption preview" loading="lazy"></figure>
+ <div class="archPills" id="archPills"></div>
+</section>
+<section class="matrixSection" id="compare">
+ <div class="sectionLead">
+  <h2 data-i="compareTitle"></h2>
+  <p data-i="compareDesc"></p>
+ </div>
+ <div class="tableScroll"><table class="dataTable" id="compareTable"></table></div>
+</section>
+<section class="matrixSection" id="benchmarks">
+ <div class="sectionLead">
+  <h2 data-i="benchTitle"></h2>
+  <p data-i="benchDesc"></p>
+ </div>
+ <div class="tableScroll"><table class="dataTable" id="benchTable"></table></div>
+</section>
 <section class="split" id="explore">
- <div><small>01　/　CAPTIONS</small><h2 data-i="s1"></h2><p data-i="p1"></p><p data-i="p2"></p><a class="read" data-guide href="guide.html#captions"><span data-i="captions"></span> →</a></div>
+ <div><h2 data-i="s1"></h2><p data-i="p1"></p><p data-i="p2"></p><a class="read" data-guide href="guide.html#captions"><span data-i="captions"></span> →</a></div>
  <figure><img src="assets/style.png" width="760" height="699" alt="字幕样式 / Caption style / 字幕スタイル" loading="lazy"></figure>
 </section>
 <section class="split reverse">
- <div><small>02　/　HISTORY</small><h2 data-i="s2"></h2><p data-i="p3"></p><p data-i="p4"></p><a class="read" data-guide href="guide.html#export"><span data-i="export"></span> →</a></div>
+ <div><h2 data-i="s2"></h2><p data-i="p3"></p><p data-i="p4"></p><a class="read" data-guide href="guide.html#export"><span data-i="export"></span> →</a></div>
  <figure><img src="assets/logs.png" width="760" height="699" alt="字幕记录 / History / 字幕履歴" loading="lazy"></figure>
 </section>
 <section id="start">
- <small>03　/　GET STARTED</small><h2 data-i="start"></h2>
+ <h2 data-i="start"></h2>
  <ol><li><span>01</span><h3 data-i="step1"></h3><p data-i="how1"></p></li><li><span>02</span><h3 data-i="step2"></h3><p data-i="how2"></p></li><li><span>03</span><h3 data-i="step3"></h3><p data-i="how3"></p></li></ol>
  <a class="cta" data-guide href="guide.html"><span data-i="guide"></span> →</a>
 </section>
-<section id="terms"><small>04　/　PROJECT</small><h2 data-i="project"></h2>
+<section id="terms"><h2 data-i="project"></h2>
  <details open><summary data-i="terms"></summary><div id="agreement"></div><a class="read" data-file="TERMS.md" href="../TERMS.md"><span data-i="fullTerms"></span> ↗</a></details>
  <details><summary data-i="credits"></summary><p id="creditText" data-i="creditText"></p>
- <a href="https://github.com/ionic-bond/stream-translator-gpt/tree/4729ff87a3742c657fb122cb11e67ae8f4c0b964">ionic-bond / stream-translator-gpt ↗</a> · <a data-file="NOTICE.md" href="../NOTICE.md"><span data-i="credits"></span> ↗</a></details>
+ <a href="https://github.com/ionic-bond/stream-translator-gpt/tree/826217934b98ebccebd187dd62bf5958a6501c7a">ionic-bond / stream-translator-gpt ↗</a> · <a data-file="NOTICE.md" href="../NOTICE.md"><span data-i="credits"></span> ↗</a></details>
 </section>
 </main>
 <noscript>请启用 JavaScript 或打开随附的 README。Enable JavaScript or read the README. JavaScript を有効にするか、README をご覧ください。</noscript>

@@ -352,9 +352,12 @@ pub(super) fn config(c: &Value, task: &str) -> Option<Value> {
         "pack" if c["service"] == "pack" => &["packDir", "from", "to", "mode", "asr", "service"],
         "speech" if c["asr"] == "speech" => &["speechKey", "speechEndpoint"],
         "asr" if c["asr"] == "api" => &["asrKey"],
+        "geminiAsr" if c["asr"] == "geminiAsr" => &["geminiAsrKey", "geminiAsrEndpoint"],
         "custom" if c["service"] == "custom" => &["customKey", "endpoint"],
+        "ollama" if c["service"] == "ollama" => &["ollamaEndpoint"],
         "gpt" if c["service"] == "gpt" => &["gptKey"],
         "gemini" if c["service"] == "gemini" => &["geminiKey", "geminiEndpoint"],
+        "summarize" => &["service", "uiLanguage", "timeout"],
         _ => return None,
     };
     let mut cfg = json!({"_task":task});
@@ -382,6 +385,9 @@ pub(super) fn config(c: &Value, task: &str) -> Option<Value> {
     if task == "formats" {
         crate::session::attach(&mut cfg);
     }
+    if task == "geminiAsr" {
+        crate::settings::gemini_asr_config(c, &mut cfg);
+    }
     if task == "asr"
         && c["inheritKey"] == true
         && c["asrKey"].as_str().unwrap_or("").is_empty()
@@ -393,15 +399,45 @@ pub(super) fn config(c: &Value, task: &str) -> Option<Value> {
         task,
         "speech"
             | "asr"
+            | "geminiAsr"
             | "gpt"
             | "custom"
+            | "ollama"
             | "gemini"
+            | "summarize"
             | "prepare"
             | "downloadModel"
             | "prepareTranslation"
     ) && c["insecureTls"] == true
     {
         cfg["insecureTls"] = json!(true);
+    }
+    if task == "summarize" {
+        let non_empty = |k: &str| c[k].as_str().is_some_and(|s| !s.trim().is_empty());
+        let preferred = c["service"].as_str().unwrap_or("local");
+        let provider = match preferred {
+            "ollama" => Some("ollama"),
+            "gemini" if non_empty("geminiKey") => Some("gemini"),
+            "gpt" if non_empty("gptKey") => Some("gpt"),
+            "custom" if non_empty("endpoint") && non_empty("customModel") => Some("custom"),
+            // Never select an inactive cloud key for an offline session.
+            "local" | "off" | "pack" => Some("ollama"),
+            _ => None,
+        }?;
+        cfg["summaryProvider"] = json!(provider);
+        cfg["summaryLocalOnly"] = json!(matches!(preferred, "local" | "off" | "pack"));
+        let extra: &[&str] = match provider {
+            "ollama" => &["ollamaEndpoint", "ollamaModel"],
+            "gemini" => &["geminiKey", "geminiEndpoint", "geminiModel"],
+            "gpt" => &["gptKey", "gptModel"],
+            "custom" => &["customKey", "endpoint", "customModel"],
+            _ => &[],
+        };
+        for k in extra {
+            if !c[k].is_null() {
+                cfg[*k] = c[*k].clone();
+            }
+        }
     }
     Some(cfg)
 }
@@ -599,6 +635,9 @@ impl App {
         if let Some(items) = msg.get("models") {
             status["models"] = items.clone()
         }
+        if let Some(summary) = msg.get("summary") {
+            status["summary"] = summary.clone()
+        }
         self.post(status)
     }
 
@@ -689,8 +728,41 @@ impl App {
             return;
         }
         let Some(mut input) = config(&self.cfg, task) else {
+            if task == "summarize" {
+                self.post(json!({
+                    "kind": "modelStatus",
+                    "task": "summarize",
+                    "busy": false,
+                    "error": true,
+                    "token": msg["token"],
+                    "text": "请先在「翻译服务」中配置 Ollama 本地大模型或在线大模型密钥，再生成 AI 摘要"
+                }));
+            }
             return;
         };
+        if task == "summarize" {
+            let selected = msg["name"].as_str().unwrap_or("");
+            let transcript = if selected.is_empty() {
+                self.book.recent_transcript()
+            } else {
+                crate::journal::read(&self.cfg, selected).unwrap_or_default()
+            };
+            if transcript.trim().is_empty() {
+                self.post(json!({
+                    "kind": "modelStatus",
+                    "task": "summarize",
+                    "busy": false,
+                    "error": true,
+                    "token": msg["token"],
+                    "text": "当前没有可用于总结的字幕记录"
+                }));
+                return;
+            }
+            input["transcript"] = json!(transcript.chars().take(36000).collect::<String>());
+            if let Some(style) = msg["style"].as_str().filter(|s| matches!(*s, "meeting" | "stream" | "study")) {
+                input["summaryStyle"] = json!(style);
+            }
+        }
         // Only native dialogs can supply an offline import path. Do not accept
         // arbitrary path strings or URLs from UI messages or profiles.
         if task == "gpuInstall" {
@@ -880,9 +952,14 @@ const FIELDS: &[&str] = &[
     "whisperModel",
     "hfModel",
     "simulFaster",
+    "ollamaEndpoint",
+    "ollamaModel",
+    "dualChannel",
+    "dualReverse",
     "jaZhModel",
     "zhJaModel",
     "textCpu",
+    "powerMode",
     "asr",
     "accelerator",
     "gpuInt8",
@@ -902,11 +979,15 @@ const FIELDS: &[&str] = &[
     "languageFilter",
     "instruction",
     "historySize",
+    "asrTimeout",
+    "asrParallel",
+    "translationParallel",
     "timeout",
     "temperature",
     "topP",
     "topK",
     "retry",
+    "retryLimit",
     "jsonResult",
 ];
 
@@ -919,6 +1000,7 @@ fn snapshot(c: &Value) -> Value {
     }
     let extra = match c["asr"].as_str() {
         Some("api") => &["asrModel"][..],
+        Some("geminiAsr") => &["geminiAsrModel", "geminiAsrEndpoint", "inheritGeminiKey"],
         Some("speech") => &["speechEndpoint", "speechModel"],
         Some("local") if c["mode"] == "folder" => &["modelDir"],
         _ => &[],
@@ -926,6 +1008,7 @@ fn snapshot(c: &Value) -> Value {
     let translation = match c["service"].as_str() {
         Some("pack") => &["packDir", "packFrom", "packTo"][..],
         Some("custom") => &["endpoint", "customModel"],
+        Some("ollama") => &["ollamaEndpoint", "ollamaModel"],
         Some("gpt") => &["gptModel"],
         Some("gemini") => &["geminiModel"],
         _ => &[],

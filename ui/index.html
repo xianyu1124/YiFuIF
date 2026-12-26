@@ -96,6 +96,18 @@
     <button data-val="file"><i data-i="folder"></i>本地文件</button>
     <button data-val="url"><i data-i="link"></i>直播链接</button>
   </div>
+  <div id="systemAudioBar" class="systemAudioBar">
+    <div class="appCaptureWrap">
+      <select id="captureAppSelect" aria-label="单应用音频"><option value="0">全部电脑声音</option></select>
+      <button type="button" id="refreshApps" title="刷新运行中的应用" aria-label="刷新运行中的应用"><i data-i="refresh"></i></button>
+    </div>
+    <div class="dualModeWrap">
+      <button type="button" class="toggleBtn compactChipToggle" data-bool="dualChannel">双路对话<span></span></button>
+      <button type="button" id="dualReverseToggle" class="toggleBtn compactChipToggle" data-bool="dualReverse" hidden>我方反向翻译<span></span></button>
+      <button type="button" class="helpBtn" data-help-for="systemAudioHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
+    </div>
+    <p id="systemAudioHelp" class="helpCopy">单应用音频（Win10 Build 20348+ / Win11）可只采集指定软件声音，避免微信等通知音干扰断句；老系统自动回退全部电脑声音。开启「双路对话」后同时采集对方与本机麦克风并标记说话人。</p>
+  </div>
   <div id="fileRow" class="extra"><input data-key="file" aria-label="音视频路径" placeholder="选择本地音频或视频" readonly><button id="pick">浏览文件</button></div>
   <div id="urlRow" class="extra"><input maxlength="16384" data-key="url" aria-label="直播链接" type="url" placeholder="粘贴直播或视频链接"><button id="streamShortcut" title="直播组件" aria-label="直播组件"><i data-i="tune"></i></button><button id="member">网站登录</button></div>
   <div id="webActions" hidden>
@@ -185,6 +197,24 @@
     <button id="older" title="悬浮窗上一句">上一句</button><button id="newer" title="悬浮窗下一句">下一句</button>
   </div>
   <p id="recordHint"></p>
+  <details id="summaryPanel">
+    <summary>AI 重点摘要 / 会议纪要</summary>
+    <div class="exportRow summaryControls">
+      <select id="summaryStyle" aria-label="摘要风格"><option value="meeting">会议纪要</option><option value="stream">直播亮点</option><option value="study">课程笔记</option></select>
+      <button type="button" id="summarizeNow" class="streamPrimary">一键生成摘要</button>
+      <button type="button" class="helpBtn" data-help-for="summaryHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
+    </div>
+    <p id="summaryHelp" class="helpCopy">使用「翻译服务」中已配置的本地 Ollama 或在线大模型，为当前或选中的历史字幕提炼带时间戳的重点摘要，并支持保存为 Markdown。</p>
+    <p id="summaryDestination"></p>
+    <p id="summaryHint" role="status" hidden></p>
+    <div id="summaryResult" hidden>
+      <pre id="summaryText"></pre>
+      <div class="summaryActions">
+        <button type="button" id="copySummary">复制摘要</button>
+        <button type="button" id="saveSummary">保存 Markdown</button>
+      </div>
+    </div>
+  </details>
   <details id="exportPanel">
     <summary>导出字幕与文本</summary>
     <div class="exportRow">
@@ -211,7 +241,7 @@
         <button data-section="models" aria-controls="models"><i data-i="mic"></i>语音识别</button>
         <button data-section="services" aria-controls="services"><i data-i="globe"></i>翻译服务</button>
         <button data-section="dictionary" aria-controls="dictionary"><i data-i="book"></i>术语词典</button>
-        <button data-section="push" aria-controls="push"><i data-i="send"></i>聊天推送</button>
+        <button data-section="push" aria-controls="push"><i data-i="send"></i>推送与 OBS</button>
         <button data-section="storage" aria-controls="storage"><i data-i="folder"></i>存储与导出</button>
         <button data-section="performance" aria-controls="performance"><i data-i="activity"></i>性能与加速</button>
       </div>
@@ -247,9 +277,10 @@
   </div>
   </section>
   <div class="shortcuts">
+  <button id="openOnboarding" class="group"><i data-i="star"></i><span>快速上手向导<small>30 秒检测硬件并推荐配置</small></span><i data-i="right"></i></button>
   <button id="modelShortcut" class="group"><i data-i="tune"></i><span>语音识别<small></small></span><i data-i="right"></i></button>
    <button id="bookShortcut" class="group"><i data-i="book"></i><span>术语词典<small></small></span><i data-i="right"></i></button>
-   <button id="pushShortcut" class="group"><i data-i="send"></i><span>聊天推送<small>Discord · Telegram · CQHTTP</small></span><i data-i="right"></i></button>
+   <button id="pushShortcut" class="group"><i data-i="send"></i><span>推送与 OBS<small>OBS 透明源 · Discord · Telegram</small></span><i data-i="right"></i></button>
    <button id="checkUpdates" class="group"><i data-i="refresh"></i><span>检查更新<small id="localVersion"></small></span><i data-i="right"></i></button>
   </div>
   </div>
@@ -432,6 +463,7 @@
     <select data-key="asr" aria-label="语音识别">
       <option value="local">本地识别</option>
       <option value="api">OpenAI</option>
+      <option value="geminiAsr">Gemini Transcribe</option>
       <option value="speech">自定义接口</option>
       <option value="native">原生 Whisper</option>
       <option value="simul">SimulStreaming</option>
@@ -469,8 +501,16 @@
     </div>
     <p id="apiKeyMultiHelp" class="helpCopy">多个密钥用英文逗号分隔，每次请求依次切换。</p>
     <label>识别密钥<input type="password" maxlength="4096" autocomplete="off" data-key="asrKey" placeholder="OpenAI API Key"></label>
-    <label>识别模型<input data-key="asrModel" maxlength="256" placeholder="输入模型 ID 或获取列表" list="asrModels"><datalist id="asrModels"><option>whisper-1</option><option>gpt-4o-mini-transcribe</option><option>gpt-4o-transcribe</option></datalist></label>
+    <label>识别模型<input data-key="asrModel" maxlength="256" placeholder="输入模型 ID 或获取列表" list="asrModels"><datalist id="asrModels"><option>gpt-transcribe</option><option>whisper-1</option><option>gpt-4o-mini-transcribe</option><option>gpt-4o-transcribe</option></datalist></label>
     <div class="modelPick full"><button data-fetch="asr">获取模型列表</button></div>
+  </div>
+  <div class="fields" id="geminiAsr" hidden>
+    <button class="toggleBtn full" data-bool="inheritGeminiKey">留空时使用 Gemini 翻译密钥<span></span></button>
+    <label class="full">Gemini 转写地址<input type="url" data-key="geminiAsrEndpoint" maxlength="2048" placeholder="https://generativelanguage.googleapis.com/v1beta"></label>
+    <label>识别密钥<input type="password" maxlength="4096" autocomplete="off" data-key="geminiAsrKey" placeholder="Google API Key"></label>
+    <label>识别模型<input data-key="geminiAsrModel" maxlength="256" list="geminiAsrModels" placeholder="输入模型 ID 或获取列表"><datalist id="geminiAsrModels"><option>gemini-transcribe-1</option><option>gemini-3.5-transcribe</option></datalist></label>
+    <div class="modelPick full"><button data-fetch="geminiAsr">获取模型列表</button></div>
+    <p class="helpCopy full">自定义地址须单独填写密钥。识别术语作为自定义词表发送，不传上一句。</p>
   </div>
   <div class="fields" id="speech">
     <div class="endpointHeader full">
@@ -482,6 +522,12 @@
     <label>识别密钥<input type="password" maxlength="4096" autocomplete="off" data-key="speechKey" placeholder="本机服务可留空"></label>
     <label>自定义识别模型<input data-key="speechModel" maxlength="256" placeholder="输入模型 ID 或获取列表" list="speechModels"><datalist id="speechModels"></datalist></label>
     <div class="modelPick full"><button data-fetch="speech">获取模型列表</button></div>
+  </div>
+  <div class="fields" id="remoteRequests" hidden>
+    <label>识别并发数<input data-key="asrParallel" type="number" min="1" max="10" step="1" required></label>
+    <label>识别超时（秒）<input data-key="asrTimeout" type="number" min="0" max="300" step="1" required></label>
+    <p class="helpCopy full" id="serialAsr">参考上一句时，识别请求按顺序发送。</p>
+    <p class="helpCopy full">超时设为 0 表示不限时。并发越高，越容易触发服务限流。</p>
   </div>
   <div id="asrAdvice" hidden></div><p id="asrNote" class="helpCopy"></p>
   <details id="asrDetails">
@@ -587,7 +633,20 @@
     <p>选择本地识别后，可设置加速方式并测试模型性能。</p>
     <button class="pageLink" data-go="models"><i data-i="mic"></i>语音识别<i data-i="right"></i></button>
    </div>
+   <div id="powerSettings">
+    <div class="title">
+     <div class="titleLead"><h3 id="powerLabel">实时负载</h3><button type="button" class="helpBtn" data-help-for="powerHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
+    </div>
+    <div class="choices" role="group" data-choice="powerMode" aria-labelledby="powerLabel" aria-describedby="powerNote">
+     <button type="button" data-val="auto">自动</button>
+     <button type="button" data-val="quiet">安静</button>
+     <button type="button" data-val="standard">标准</button>
+    </div>
+    <p id="powerNote" role="status"></p>
+    <p id="powerHelp" class="helpCopy">安静模式减少临时识别，自动线程数上限为 2。保留最终识别与翻译，不改变手动线程数、系统电源或风扇设置。下次开始实时翻译时生效。</p>
+   </div>
    <div id="benchPanel">
+    <h3 id="accelerationLabel">识别加速方式</h3>
     <div class="choices" data-choice="accelerator" aria-label="识别加速方式"><button data-val="auto">自动</button><button data-val="cpu">CPU</button><button data-val="cuda" aria-describedby="acceleratorSupport">NVIDIA 显卡</button></div>
     <div id="gpuSettings" class="perfSubBox">
       <div class="toggleHelpRow">
@@ -633,6 +692,7 @@
   <label class="providerField">翻译方式
     <select data-key="service" aria-label="翻译服务">
       <option value="local">离线翻译</option>
+      <option value="ollama">本地大模型 (Ollama)</option>
       <option value="pack">本地模型包</option>
       <option value="gpt">OpenAI</option>
       <option value="gemini">Gemini</option>
@@ -661,6 +721,16 @@
   <div id="pack">
     <code id="packPath"></code>
     <div class="modelPick"><button data-folder="packDir">选翻译目录</button><button data-fetch="pack">试载模型</button></div>
+  </div>
+  <div class="fields" id="ollama" hidden>
+    <label class="full">Ollama 本地地址<input type="url" maxlength="2048" data-key="ollamaEndpoint" placeholder="http://127.0.0.1:11434/v1"></label>
+    <label class="full">本地模型<input data-key="ollamaModel" maxlength="256" placeholder="输入模型名或点击检测，如 qwen2.5:3b" list="ollamaModels"><datalist id="ollamaModels"><option>qwen2.5:3b</option><option>qwen3:4b</option><option>gemma3:4b</option><option>qwen2.5:7b</option><option>qwen2.5:1.5b</option><option>translategemma:4b</option></datalist></label>
+    <div class="modelPick full">
+      <button type="button" data-fetch="ollama">检测本机模型</button>
+      <button type="button" class="textlink" data-help="ollama">安装 Ollama</button>
+      <button type="button" class="textlink" id="openOllamaContext">调整上下文</button>
+    </div>
+    <p id="ollamaHint" class="ollamaNote full"></p>
   </div>
   <div class="fields" id="gpt">
     <label>翻译密钥<input type="password" maxlength="4096" autocomplete="off" data-key="gptKey" placeholder="OpenAI API Key"></label>
@@ -692,6 +762,8 @@
   <details id="advancedTranslation">
     <summary>翻译指令与高级参数</summary>
     <div class="fields advParamFields">
+      <label class="full" id="translationConcurrency">翻译并发数<input data-key="translationParallel" type="number" min="1" max="10" step="1" required></label>
+      <p class="helpCopy full" id="translationConcurrencyHelp">超时设为 0 表示不限时。并发越高，越容易触发服务限流。</p>
       <label class="full">补充翻译指令<input data-key="instruction" maxlength="1000" placeholder="例如：保留人名，使用口语表达"></label>
       <label class="rangeField">
         <span class="rangeHead"><span>上下文</span><output id="historySizeValue"></output></span>
@@ -699,7 +771,7 @@
       </label>
       <label class="rangeField">
         <span class="rangeHead"><span>请求超时</span><output id="timeoutValue"></output></span>
-        <input type="range" min="5" max="120" step="1" data-key="timeout" aria-label="请求超时">
+        <input type="range" min="0" max="120" step="1" data-key="timeout" aria-label="请求超时">
       </label>
       <label class="rangeField">
         <span class="rangeHead"><span>温度</span><output id="temperatureValue"></output></span>
@@ -716,17 +788,21 @@
     </div>
     <div class="modelToggles compactToggles advToggles">
       <button class="toggleBtn" data-bool="jsonResult">JSON 输出<span></span></button>
-      <button class="toggleBtn" data-bool="retry">临时失败重试一次<span></span></button>
+      <button class="toggleBtn" data-bool="retry">临时失败时重试<span></span></button>
       <span class="toggleInlineHelp">
         <button class="toggleBtn" data-bool="debugMode">调试请求与用量<span></span></button>
         <button type="button" class="helpBtn" data-help-for="debugModeHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
       </span>
     </div>
     <p id="debugModeHelp" class="helpCopy">调试时，提示词和字幕仅在当前日志窗口显示，令牌用量写入日志。</p>
+    <div id="retryOptions" class="fields" hidden>
+      <label>最多重试次数<input data-key="retryLimit" type="number" min="1" max="5" step="1" required></label>
+      <p class="helpCopy full">仅重试临时错误，逐次延长等待时间。重试计入单句超时，可能产生额外费用。</p>
+    </div>
     <details id="precisionSettings"><summary>手动填写采样与超时</summary>
      <div class="optFields precisionFields">
       <label>上下文<input data-exact="historySize" type="number" min="0" max="100" step="1" required></label>
-      <label>请求超时<input data-exact="timeout" type="number" min="1" max="300" step="1" required></label>
+      <label>请求超时<input data-exact="timeout" type="number" min="0" max="300" step="1" required></label>
       <label>温度<input data-exact="temperature" type="number" min="0" max="2" step="any"></label>
       <label>Top P<input data-exact="topP" type="number" min="0.0001" max="1" step="any"></label>
       <label>Top K<input data-exact="topK" type="number" min="1" max="1000" step="1"></label>
@@ -798,6 +874,25 @@
     </section>
   </div>
   <div id="push" class="settingsPage" hidden>
+   <section class="group" id="obsPanel">
+    <div class="title">
+      <div class="titleLead"><h2><i data-i="window"></i>OBS 透明浏览器源</h2><button type="button" class="helpBtn" data-help-for="obsHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
+      <small id="obsStatus" role="status">未启用</small>
+    </div>
+    <div class="obsTopRow">
+      <button type="button" class="toggleBtn" data-bool="obsEnabled">启用本地 OBS 字幕服务<span></span></button>
+    </div>
+    <div class="optFields obsFields">
+      <label>本机端口<input type="number" min="1024" max="65535" step="1" data-key="obsPort"></label>
+      <label>背景样式<select data-key="obsBg" aria-label="OBS 背景样式"><option value="transparent">透明描边</option><option value="card">跟随悬浮窗卡片</option><option value="dark">深色半透明</option><option value="light">浅色半透明</option></select></label>
+    </div>
+    <div class="obsUrlRow">
+      <code id="obsUrl">http://127.0.0.1:18765/overlay</code>
+      <button type="button" id="copyObsUrl">复制地址</button>
+      <button type="button" id="previewObs">浏览器预览</button>
+    </div>
+    <p id="obsHelp" class="helpCopy">仅监听本机回环地址 127.0.0.1，不对外开放。在 OBS 中新建「浏览器」源并粘贴上方地址即可叠加透明实时字幕；支持查询参数 ?mode=translated、?lines=2、?fade=10 及自定义 CSS 类名 .yifu-source / .yifu-translation。</p>
+   </section>
    <section class="group" id="sendSettings">
     <div class="title">
       <div class="titleLead"><h2><i data-i="send"></i>推送到聊天工具</h2><button type="button" class="helpBtn" data-help-for="pushIntroHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
@@ -999,10 +1094,81 @@
   </div>
  </div>
 </dialog>
+<dialog id="onboarding" aria-labelledby="obTitle">
+  <div class="dialogTop">
+    <i data-i="star"></i>
+    <h2 id="obTitle">30 秒快速上手向导</h2>
+    <button type="button" class="iconClose" id="obClose" aria-label="关闭窗口"><i data-i="close"></i></button>
+  </div>
+  <div class="obBody">
+    <div class="obSteps" role="group" aria-label="引导步骤">
+      <span class="obStepTag" data-ob-tab="1" aria-current="step">1. 硬件推荐</span>
+      <span class="obStepTag" data-ob-tab="2">2. 场景与音源</span>
+      <span class="obStepTag" data-ob-tab="3">3. 确认应用</span>
+    </div>
+    <div class="obPane" id="obStep1">
+      <div class="obHwBox">
+        <strong id="obHwTitle">正在检测本机硬件…</strong>
+        <p id="obHwDetail"></p>
+      </div>
+      <div class="obCards" id="obPresetCards" role="group" aria-label="选择推荐引擎组合">
+        <button type="button" class="obCard" data-ob-preset="recommended" aria-pressed="true">
+          <strong id="obRecName">智能推荐配置</strong>
+          <small id="obRecDesc">按本机显卡与内存自动平衡速度与准确度</small>
+        </button>
+        <button type="button" class="obCard" data-ob-preset="lite" aria-pressed="false">
+          <strong>轻量极速（内置 Tiny）</strong>
+          <small>免等待即刻开用，极低 CPU/内存占用</small>
+        </button>
+        <button type="button" class="obCard" data-ob-preset="ollama" aria-pressed="false">
+          <strong>本地大模型意译（Ollama）</strong>
+          <small>离线免 API 密钥，带上下文记忆，译文更自然</small>
+        </button>
+      </div>
+    </div>
+    <div class="obPane" id="obStep2" hidden>
+      <p class="obSubLabel">常用翻译场景</p>
+      <div class="obCards obGrid2" id="obScenarioCards">
+        <button type="button" class="obCard" data-ob-scene="ja-zh" aria-pressed="true"><strong>日语直播 / 番剧</strong><small>日语 → 简体中文</small></button>
+        <button type="button" class="obCard" data-ob-scene="en-zh" aria-pressed="false"><strong>英语视频 / 会议</strong><small>英语 → 简体中文</small></button>
+        <button type="button" class="obCard" data-ob-scene="zh-en" aria-pressed="false"><strong>中文发声英译</strong><small>简体中文 → 英语</small></button>
+        <button type="button" class="obCard" data-ob-scene="dual" aria-pressed="false"><strong>双路对话同传</strong><small>系统/应用 + 麦克风双向</small></button>
+      </div>
+      <p class="obSubLabel">默认音频来源</p>
+      <div class="obSourceRow" id="obAudioCards">
+        <button type="button" data-ob-audio="system" aria-pressed="true">电脑声音</button>
+        <button type="button" data-ob-audio="mic" aria-pressed="false">麦克风</button>
+        <button type="button" data-ob-audio="url" aria-pressed="false">直播链接</button>
+      </div>
+    </div>
+    <div class="obPane" id="obStep3" hidden>
+      <div class="obSummaryBox" id="obSummaryList"></div>
+      <label class="obCheck"><input type="checkbox" id="obEnableObs"><span>同时开启 OBS 透明浏览器源（127.0.0.1:18765）</span></label>
+    </div>
+  </div>
+  <div class="obFooter">
+    <button type="button" id="obSkip">跳过向导</button>
+    <div class="obFooterRight">
+      <button type="button" id="obPrev" hidden>上一步</button>
+      <button type="button" id="obNext" class="streamPrimary" autofocus>下一步</button>
+    </div>
+  </div>
+</dialog>
 <dialog id="closeApp" aria-labelledby="closeQuestion">
-  <h2 id="closeQuestion">关闭译浮if？</h2>
-  <p>最小化后仍会继续翻译。退出将停止当前任务。</p>
-  <form method="dialog"><button value="cancel">取消</button><button value="quit">退出程序</button><button value="minimize" autofocus>最小化</button></form>
+  <div class="closeBody">
+    <div class="closeHead">
+      <h2 id="closeQuestion">关闭译浮if？</h2>
+      <button type="button" class="iconClose" id="closeAppDismiss" aria-label="关闭窗口"><i data-i="close"></i></button>
+    </div>
+    <p>最小化后仍会继续翻译。退出将停止当前任务。</p>
+  </div>
+  <form method="dialog" class="closeActions">
+    <button value="cancel">取消</button>
+    <div class="closePrimaryGroup">
+      <button value="quit">退出程序</button>
+      <button value="minimize" autofocus>最小化</button>
+    </div>
+  </form>
 </dialog>
 <dialog id="shotZoomDialog" aria-labelledby="shotZoomTitle">
  <div class="dialogTop"><i data-i="book"></i><h2 id="shotZoomTitle">步骤截图</h2><button type="button" class="iconClose" id="closeShotZoom" aria-label="关闭窗口"><i data-i="close"></i></button></div>

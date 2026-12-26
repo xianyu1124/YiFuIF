@@ -1,4 +1,4 @@
-译浮if 0.4.0 (formerly Luma Caption)
+译浮if 0.5.0 (formerly Luma Caption)
 Copyright 2026 Luma Caption contributors
 
 Original contributions to this project are licensed under the Apache License, Version 2.0.
@@ -6,7 +6,7 @@ See LICENSE for the full license and its warranty disclaimer.
 
 Includes code adapted from ionic-bond/stream-translator-gpt
 https://github.com/ionic-bond/stream-translator-gpt
-Revision 4729ff87a3742c657fb122cb11e67ae8f4c0b964
+Revision 826217934b98ebccebd187dd62bf5958a6501c7a
 Based on fortypercnt/stream-translator
 Copyright (c) 2022 fortypercnt
 The original MIT permission and disclaimer are preserved in engine/stream_translator_gpt/LICENSE.
@@ -25,5 +25,9 @@ engine/stream_translator_gpt/simul_streaming/simul_whisper/whisper/LICENSE.
 Models, runtimes, codecs and dependencies are separately licensed.
 See NOTICE.md for references. No endorsement by upstream projects is implied.
 
-Font metadata parsing uses ttf-parser (MIT OR Apache-2.0).
-https://github.com/harfbuzz/ttf-parser
+Font metadata parsing uses read-fonts (MIT OR Apache-2.0).
+https://github.com/googlefonts/fontations
+
+The portable runtime includes Silero VAD 6.3 (MIT).
+https://github.com/snakers4/silero-vad/tree/63d4a2a7bfce8cd9bb39ed8fa0afcb5236d73e01
+The original license is included at runtime/bundled/Silero/LICENSE.
