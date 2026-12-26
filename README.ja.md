@@ -45,7 +45,7 @@
 | **Full 版** | [YiFuIF-0.5.0-full-portable-windows-x64.zip](https://github.com/xianyu1124/YiFuIF/releases/download/v0.5.0/YiFuIF-0.5.0-full-portable-windows-x64.zip) | YouTube ツール + NVIDIA CUDA ランタイム（cuBLAS 12） | すぐに使いたい NVIDIA GPU ユーザー |
 | **Lite 版** | [YiFuIF-0.5.0-lite-portable-windows-x64.zip](https://github.com/xianyu1124/YiFuIF/releases/download/v0.5.0/YiFuIF-0.5.0-lite-portable-windows-x64.zip) | YouTube ツール（NVIDIA ランタイムなし・ローカル CUDA 検出／取込対応） | 軽量構成を好む CPU／既存 CUDA ユーザー |
 
-> CPU と NVIDIA CUDA 12 GPU 高速化に対応しています。AMD Radeon / Intel GPU は自動検出の上で最適化された CPU INT8 で動作します（Vulkan / DirectML 計画はロードマップ参照）。
+> ローカル音声認識は CPU と NVIDIA CUDA 12 に対応しています。ローカルテスト版では Windows 11 の一部の AMD GPU で ROCm も利用できます。非対応の場合は CPU INT8 に切り替わります。 ローカルテスト版では一部の内蔵 GPU で Vulkan 音声認識も利用できます。
 
 ## ハードウェア別 処理時間・VRAM 目安
 

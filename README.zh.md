@@ -45,7 +45,7 @@
 | **Full 完整版** | [YiFuIF-0.5.0-full-portable-windows-x64.zip](https://github.com/xianyu1124/YiFuIF/releases/download/v0.5.0/YiFuIF-0.5.0-full-portable-windows-x64.zip) | YouTube 组件 + NVIDIA CUDA 运行库（cuBLAS 12） | 开箱即用，推荐有 NVIDIA 显卡的用户 |
 | **Lite 轻量版** | [YiFuIF-0.5.0-lite-portable-windows-x64.zip](https://github.com/xianyu1124/YiFuIF/releases/download/v0.5.0/YiFuIF-0.5.0-lite-portable-windows-x64.zip) | YouTube 组件（不含 NVIDIA 运行库，可按需检测/导入） | 体积更小，适合 CPU 用户或已有本地 CUDA 环境 |
 
-> 支持 CPU 与 NVIDIA CUDA 12 显卡加速。非 NVIDIA 显卡（AMD Radeon / Intel 核显）会被明确识别并自动采用 CPU INT8 优化（Vulkan / DirectML 加速规划见下方路线图）。v0.2.0 起可在「设置 → 软件更新」一键更新并在更新前自动备份到程序外独立目录。
+> 本地识别支持 CPU 和 NVIDIA CUDA 12。本地测试版另提供可选的 AMD ROCm 组件，适用于部分 Windows 11 显卡。不兼容时使用 CPU INT8。 v0.2.0 起可在「设置 → 软件更新」一键更新并在更新前自动备份到程序外独立目录。 本地测试版新增可选 Vulkan 识别组件，支持在部分集成显卡上运行。
 
 ## 典型硬件延迟与显存参考
 

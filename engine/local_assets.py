@@ -20,7 +20,8 @@ def roots(cfg):
         return
     home = Path.home()
     paths = [*(cfg.get('searchDirs') or [])[:8], APP/'models', APP/'Extensions'/'speech-models',
-             APP/'Data'/'models', home/'.cache'/'huggingface'/'hub', home/'.cache'/'whisper',
+             APP/'Data'/'models', Path(os.getenv('LUMA_HOME') or APP/'Data')/'models',
+             cfg.get('modelCache'), cfg.get('modelDir'), cfg.get('packDir'), home/'.cache'/'huggingface'/'hub', home/'.cache'/'whisper',
              home/'.local'/'share'/'argos-translate'/'packages']
     if os.getenv('HF_HOME'):
         paths.append(Path(os.environ['HF_HOME']))
@@ -50,10 +51,25 @@ def candidates(root, spec):
             yield root/sub/spec['folder']
     if 'repo' in spec:
         repo = 'models--'+spec['repo'].replace('/','--')
-        yield root/spec['repo'].split('/')[-1]
+        leaf=spec['repo'].split('/')[-1]
+        for prefix in (root,root/'models',root/'Data/models'):
+            yield prefix/leaf
+            if leaf.startswith('faster-whisper-'):
+                yield prefix/leaf.removeprefix('faster-')
         yield root/'snapshots'/spec['revision']
         for sub in ('','hub','hf','models','Data/models','huggingface/hub'):
-            yield root/sub/repo/'snapshots'/spec['revision']
+            snapshots=root/sub/repo/'snapshots'
+            yield snapshots/spec['revision']
+            # Same model files may have been committed under a newer revision.
+            # File sizes are checked during discovery and hashes before use.
+            try:
+                if snapshots.is_dir() and local(snapshots):
+                    from itertools import islice
+                    for other in islice(snapshots.iterdir(),16):
+                        if other.name!=spec['revision']:
+                            yield other
+            except OSError:
+                pass
 
 
 def readable(directory, names):
@@ -149,3 +165,63 @@ def file(cfg, name, digest, subdirs, size=None):
                     return path
             except OSError:
                 continue
+
+
+def ollama_models(cfg):
+    """Find complete tags, never load weights, follow links or start a server."""
+    import json
+    import re
+    from itertools import islice
+    if cfg.get('reuseLocal') is False:
+        return []
+    paths=[Path.home()/'.ollama/models']
+    if os.getenv('OLLAMA_MODELS'):
+        paths.insert(0,Path(os.environ['OLLAMA_MODELS']))
+    for raw in (cfg.get('searchDirs') or [])[:8]:
+        if isinstance(raw,str):
+            root=Path(raw)
+            paths.extend([root,root/'models',root/'ollama-models',root/'.ollama/models'])
+    found=set()
+    def children(path,limit):
+        try:
+            if path.is_dir() and local(path):
+                yield from islice(path.iterdir(),limit)
+        except (ValueError,OSError):
+            pass
+    def present(layer,blobs):
+        if not isinstance(layer,dict):
+            return False
+        sha=layer.get('digest')
+        if not isinstance(sha,str) or not re.fullmatch('sha256:[0-9a-f]{64}',sha):
+            return False
+        f=blobs/sha.replace(':','-')
+        return local(f) and f.is_file() and 0<f.stat().st_size==layer.get('size')
+    seen=set()
+    inspected=0
+    for path in paths:
+        if path in seen or not local(path):
+            continue
+        seen.add(path)
+        registry=path/'manifests/registry.ollama.ai'
+        for namespace in children(registry,16):
+            for model in children(namespace,64):
+                for tag in children(model,16):
+                    inspected+=1
+                    if inspected>256:
+                        return sorted(found)
+                    name=('' if namespace.name=='library' else namespace.name+'/')+model.name+':'+tag.name
+                    try:
+                        if (not re.fullmatch(r'[\w./-]{1,120}:[\w.-]{1,64}',name) or not local(tag)
+                                or not tag.is_file() or tag.stat().st_size>65536):
+                            continue
+                        data=json.loads(tag.read_bytes())
+                        layers=data['layers']
+                        if (isinstance(layers,list) and 0<len(layers)<=128
+                                and all(present(item,path/'blobs') for item in [data['config'],*layers])
+                                and any(item.get('mediaType')=='application/vnd.ollama.image.model' for item in layers)):
+                            found.add(name)
+                            if len(found)>=128:
+                                return sorted(found)
+                    except (ValueError,TypeError,KeyError,RecursionError,OSError):
+                        continue
+    return sorted(found)

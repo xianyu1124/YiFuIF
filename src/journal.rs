@@ -670,6 +670,71 @@ pub fn read(cfg: &Value, name: &str) -> io::Result<String> {
     }
     fs::read_to_string(path)
 }
+/// Normalize history SRT to the same time anchors as the rolling transcript.
+/// Sample whole cues across very long streams, including the ending.
+pub fn stream_excerpt(text: &str, archived: bool) -> String {
+    const LIMIT: usize = 36_000;
+    let normalized;
+    let cues = if archived {
+        let mut out = String::new();
+        for block in text.replace("\r\n", "\n").split("\n\n") {
+            let mut lines = block.trim().lines();
+            if lines.next().and_then(|n| n.parse::<usize>().ok()).is_none() {
+                continue;
+            }
+            let Some((start, end)) = lines.next().and_then(|s| s.split_once(" --> ")) else {
+                continue;
+            };
+            if timecode(start) && timecode(end) {
+                let body = lines.collect::<Vec<_>>().join(" | ");
+                if !body.is_empty() {
+                    out.push_str(&format!("[{}] {body}\n", &start[..start.len()-4]));
+                }
+            }
+        }
+        normalized = out;
+        normalized.as_str()
+    } else {
+        text
+    };
+    if cues.chars().count() <= LIMIT {
+        return cues.to_owned();
+    }
+    let rows: Vec<_> = cues.lines().filter(|s| !s.is_empty()).collect();
+    let mut out = String::new();
+    // Bound each range independently. Never splice half a timestamp into
+    // another cue or allow a large opening monologue to consume the budget.
+    let windows = rows.len().min(48);
+    for i in 0..windows {
+        let chunk = &rows[i*rows.len()/windows..(i+1)*rows.len()/windows];
+        let mut remaining = LIMIT / windows;
+        let mut sample = Vec::new();
+        let tail = i+1 == windows;
+        for j in 0..chunk.len() {
+            let row = chunk[if tail { chunk.len()-1-j } else { j }];
+            let len = row.chars().count()+1;
+            if len <= remaining {
+                sample.push(row.to_owned());
+                remaining -= len;
+            } else if sample.is_empty() {
+                sample.push(row.chars().take(remaining-1).collect());
+                break;
+            }
+            if remaining < 12 {
+                break;
+            }
+        }
+        if tail {
+            sample.reverse();
+        }
+        for row in sample {
+            out.push_str(&row);
+            out.push('\n');
+        }
+    }
+    out
+}
+
 fn timecode(value: &str) -> bool {
     let Some((h, rest)) = value.split_once(':') else {
         return false;

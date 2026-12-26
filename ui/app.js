@@ -101,7 +101,10 @@ function mergeLocal(){
 function sourceStatus(){
  const locked=probing||busy||moving||running;
  const total=[...Object.values(inventory),...Object.values(translationModels||{})].filter(x=>x.external).length;
- $('#localStatus').textContent=tr(cfg.reuseLocal===false?'已暂停查找外部目录':probing?'正在查找本地模型…':probeError?'检测未完成，请刷新重试。':total?'可复用的外部模型 · {count}':'未发现可复用的外部模型').replace('{count}',total);
+ const ready=items=>Object.values(items||{}).filter(x=>x.ready).length;
+ const status=tr('已就绪 · 识别 {s} · 翻译 {t} · 其中外部复用 {count}').replace('{s}',ready(inventory)).replace('{t}',ready(translationModels)).replace('{count}',total);
+ $('#localStatus').textContent=probing?tr('正在查找本地模型…'):probeError?tr('检测未完成，请刷新重试。'):
+  status+(cfg.reuseLocal===false?' · '+tr('已暂停查找外部目录'):'');
  for(const b of all('#localSources button'))b.disabled=locked;
  const dirs=cfg.searchDirs||[],list=$('#sourcePaths'),stamp=JSON.stringify([locale,dirs]);
  if(list.dataset.stamp===stamp)return;
@@ -126,12 +129,19 @@ function inspectMachine(quick=false){
  $('#cudaFolder').disabled=$('#cudaZip').disabled=true;
  command('inspect',{quick:quick===true})
 }
+function showDiskModels(){
+ const tags=cfg.reuseLocal===false?[]:machine?.ollamaLocal||[],note=$('#ollamaDisk');
+ note.hidden=!tags.length;
+ note.textContent=tags.length?tr('磁盘上的模型 · {list}。可用性取决于当前 Ollama 服务。').replace('{list}',tags.slice(0,6).join('、')+(tags.length>6?' …':'')):'';
+ modelMenus.get('ollama')?.local(tags)
+}
 function hardwareResult(msg){
  probing=false;
  missingFile=msg.missingFile||'';probeError=!!msg.error;
  $('#checkAll').disabled=false;
  $('#refreshDevices').disabled=$('#refreshMachine').disabled=false;
  machine=msg.info||null;
+ showDiskModels();
  renderPowerMode();
  mergeLocal();sourceStatus();populateModels();
  if(!machine){
@@ -160,13 +170,15 @@ function hardwareResult(msg){
 function recommendation(){
  if(!machine)return null;
  const {gpu,ram,free,threads}=machine,en=cfg.from==='en';
+ const vkOK=gpu.vulkan?.available&&!gpu.driverOK&&ram>=8000&&free>=2500;
+ const amdOK=gpu.amd?.available&&!gpu.available&&ram>=12000&&free>=3500;
  const gpuOK=gpu.available&&gpu.vram>=3000&&ram>=8000&&free>=2000;
- const limit=gpuOK&&gpu.vram>=6000&&free>=4500?2:gpuOK||(free>=4000&&threads>=8)?1:0;
+ const limit=amdOK||vkOK?2:gpuOK&&gpu.vram>=6000&&free>=4500?2:gpuOK||(free>=4000&&threads>=8)?1:0;
  const names=['tiny','base','small'].slice(0,limit+1).reverse();
  const ids=names.flatMap(k=>en?[k+'.en',k]:[k]);
  const bench=cfg.lastBenchmark;
  const chosen=ids.find(k=>inventory[k]?.ready&&!(bench?.mode===k&&bench.speed<1&&limit>0&&k!=='tiny'))||'tiny';
- const accel=gpuOK&&!chosen.startsWith('tiny')?'cuda':'cpu';
+ const accel=chosen.startsWith('tiny')?'cpu':gpuOK?'cuda':amdOK?'amd':vkOK?'vulkan':'cpu';
  return {mode:chosen,accelerator:accel,threads:Math.min(threads<=2?1:chosen.startsWith('tiny')?2:4,4),
          next:!inventory[names[0]]?.ready&&!inventory[names[0]+(en?'.en':'')]?.ready?names[0]:null}
 }
@@ -179,10 +191,10 @@ function describeHardware(){
  const rec=recommendation();
  if(!rec)return;
  const {cpu,threads,gpu,ram}=machine;
- const chosen=modelNames[rec.mode]+' · '+(rec.accelerator==='cuda'?(cfg.gpuInt8?tr('GPU INT8 优先'):'GPU FP16'):'CPU INT8');
+ const chosen=modelNames[rec.mode]+' · '+(rec.accelerator==='vulkan'?'Vulkan FP16':rec.accelerator==='amd'?'AMD ROCm FP16':rec.accelerator==='cuda'?(cfg.gpuInt8?tr('GPU INT8 优先'):'GPU FP16'):'CPU INT8');
  $('#suggestion').textContent=chosen+'　'+(rec.mode.startsWith('tiny')?tr('低占用'):tr('均衡'));
  if(!probing)$('#hardwareDetail').textContent=cpu+' · '+threads+tr(' 线程 · ')+(ram/1024).toFixed(1)+tr(' GiB 物理内存\n')+
-   [gpu.name,gpu.vram?(gpu.vram/1024).toFixed(1)+' GB':'',gpu.reason?tr(gpu.reason):''].filter(Boolean).join(' · ');
+   [gpu.name,gpu.vram?(gpu.vram/1024).toFixed(1)+' GB':'',gpu.vendor==='amd'&&gpu.vulkan?.card&&!gpu.amd?.available?vkSummary(gpu.vulkan):gpu.vendor==='amd'&&gpu.amd?.name?amdSummary(gpu.amd):gpu.reason?tr(gpu.reason):''].filter(Boolean).join(' · ');
  $('#recommend').textContent=running?tr('应用并重启'):tr('应用推荐');
  $('#recommend').disabled=!inventory[rec.mode]?.ready||busy||probing;
  $('#optionalModel').hidden=!rec.next||!inventory[rec.next]?.size||cfg.asr!=='local';
@@ -217,8 +229,21 @@ function setupIssue(settings=false){
   return issue(tr('识别模型未安装')+' · '+modelNames[cfg.mode],tr('下载量')+' · '+modelSize(inventory[cfg.mode].size),'下载并试载','prepare',true)
  }
  if(!settings&&(!local||cfg.accelerator==='cpu'))return null;
+ if(local&&cfg.accelerator==='vulkan'){
+  if(!g.vulkan?.card)return issue(tr('GPU 暂不可用'),vkSummary(g.vulkan),'使用 CPU','cpu');
+  if(!g.vulkan.available)return settings?null:issue(tr('Vulkan 识别组件'),vkSummary(g.vulkan),'安装 Vulkan 组件','vulkanInstall',false,true);
+  if(active?.backend==='CPU INT8'&&active.accelerator==='vulkan')return issue(tr('已切换为 CPU 识别'),tr('GPU 启动失败，字幕继续输出。复检后重启翻译可再次尝试 GPU。'),'完整复检','retry');
+  return null
+ }
+ if(local&&cfg.accelerator==='amd'){
+  const state=g.amd?.state||'none';
+  if(['missing','repair'].includes(state))return settings?null:issue(tr('AMD 识别组件'),amdSummary(g.amd),'一键安装 AMD 组件','amdInstall',false,true);
+  if(state!=='installed')return issue(tr('GPU 暂不可用'),amdSummary(g.amd),'使用 CPU','cpu');
+  if(active?.backend==='CPU INT8'&&active.accelerator==='amd')return issue(tr('已切换为 CPU 识别'),tr('GPU 启动失败，字幕继续输出。复检后重启翻译可再次尝试 GPU。'),'完整复检','retry');
+  return null
+ }
  const forced=local&&cfg.accelerator==='cuda';
- if(g.state==='cpu'&&!g.driverOK&&forced)return issue(tr('GPU 暂不可用'),tr('支持 CPU 和 NVIDIA 显卡。暂不支持 AMD 显卡加速，使用 AMD 显卡的电脑请选择 CPU。'),'使用 CPU','cpu',true);
+ if(g.state==='cpu'&&!g.driverOK&&forced)return issue(tr('GPU 暂不可用'),tr('本地识别支持 CPU、NVIDIA CUDA、AMD ROCm 和 Vulkan。ROCm 和 Vulkan 按需安装，仅加速语音识别。不兼容时自动使用 CPU。'),'使用 CPU','cpu',true);
  if(g.state==='unsupported')return forced?issue(tr('GPU 暂不可用'),tr(g.reason),'使用 CPU','cpu',true):null;
  if(g.state==='driverMissing'||g.state==='oldDriver'||(!g.driverOK&&!g.available&&forced)){
   return issue(tr('需要 NVIDIA 驱动'),tr('安装或更新驱动后复检。没有 NVIDIA 显卡可使用 CPU。'),'打开驱动官网','driver',forced,true)
@@ -268,7 +293,7 @@ function displaySetup(settings){
  const card=$(settings?'#gpuNotice':'#startupIssue');
  card.hidden=!issue||(!settings&&running&&!issue.block&&issue.action!=='retry');
  if(!issue)return;
- const locked = running&&['coreRepair','gpuInstall','prepare','asrInstall'].includes(issue.action);
+ const locked = running&&['coreRepair','gpuInstall','amdInstall','vulkanInstall','vulkanRemove','prepare','asrInstall'].includes(issue.action);
  card.dataset.level=issue.block?'block':'optional';
  $(settings?'#gpuTitle':'#setupTitle').textContent=issue.title;
  $(settings?'#gpuMessage':'#setupText').textContent=locked?tr('停止翻译后可安装，当前任务不受影响。'):issue.text;
@@ -289,6 +314,9 @@ function healthRows(){
   ['CUDA / cuBLAS',g?.cudaMissing?.join(' · ')||tr(!g?'待检测':!g.driverOK?'CPU 可用，无需安装':g.state==='detected'?'已找到，待校验':g.available?'就绪':'待检测'),!!g?.cudaMissing?.length],
   ...[['语音分段','vad'],['语音识别','speech'],['离线翻译','text'],['音频设备','audio'],['FFmpeg','ffmpeg'],['yt-dlp','stream']].map(([name,id])=>[name,tr(c[id]===undefined?'待检测':c[id]?'就绪':'缺失'),c[id]===false])
  ];
+ if(g?.vendor==='amd'&&!g.driverOK)rows[2][1]=tr('未检测到 NVIDIA 设备');
+ if(g?.vulkan?.card)rows.push(['Vulkan',vkSummary(g.vulkan),g.vulkan.state==='repair']);
+ if(g?.amd?.name)rows.splice(4,0,['AMD ROCm',amdSummary(g.amd),g.amd.state==='repair']);
  if(g?.driverOK&&!g.driver)rows[2][1]=tr('就绪');
  const stamp=locale+JSON.stringify(rows);if(healthStamp===stamp)return;healthStamp=stamp;
  $('#healthRows').replaceChildren(...rows.map(([key,value,warn])=>{
@@ -297,12 +325,48 @@ function healthRows(){
    row.append(title,status);return row
  }))
 }
+let vkConfirm=false,vkTimer;
+function vkSummary(vk){
+ return tr(({driver:'没有可用的 Vulkan 1.2 设备，请更新显卡驱动。',missing:'下载约 39 MB。首次使用时从已有模型转换，原模型保留。',
+  repair:'Vulkan 组件不完整，请重新安装。',installed:'已安装 · 仅加速本地识别。不兼容时自动回退 CPU。'})[vk?.state]||'正在检测本机硬件…')
+}
+function amdSummary(amd){
+ return tr(({
+  unsupported:'当前型号不在组件支持范围内。选择 AMD 时将自动使用 CPU。',
+  platform:'需要 Windows 11 和程序自带的 64 位 Python 3.12。',
+  unavailable:'未找到可用的 HIP 设备，请更新 AMD 驱动后重新检查。',
+  driver:'未检测到 AMD 驱动版本。请安装驱动后重新检查。',
+  missing:'可安装语音识别组件，约 184 MB。沿用本机模型，安装后自动试跑 Tiny。',
+  repair:'AMD 组件不完整或校验失败，请重新安装。',
+  installed:'已安装 · 本地识别使用 FP16。启动时复核驱动与组件。'
+ })[amd?.state]||'未检测到 AMD 显卡，使用 CPU。')
+}
 function gpuStatus(){
  const gpu=machine?.gpu,missing=gpu?.missing||[];
  displaySetup(false);displaySetup(true);healthRows();
  $('#checkAll').disabled=probing||busy;
  $('#checkGPU').disabled=probing||busy;
- const needCuda=!!(gpu?.driverOK&&gpu?.cudaMissing?.length);
+ const amd=gpu?.amd,vk=gpu?.vulkan,chosenVk=cfg.accelerator==='vulkan';
+ const showAmd=(!!amd?.name&&amd.state!=='unsupported')||cfg.accelerator==='amd';
+ const selected=vk?.card;
+ $('#vkPanel').hidden=!vk&&!chosenVk;
+ $('#vkCard').textContent=['Vulkan',selected?.api,selected?.name].filter(Boolean).join(' · ');
+ $('#vkState').textContent=(chosenVk&&cfg.mode==='folder'?tr('自定义模型目录使用 CPU，请选择模型列表中的标准模型。'):vkSummary(vk))+(vk?.bytes?' · '+modelSize(vk.bytes):'');
+ $('#vkInstall').hidden=!['missing','repair'].includes(vk?.state);
+ $('#vkRemove').hidden=!vk?.bytes;
+ $('#vkRemove').textContent=tr(vkConfirm?'确认移除，保留原模型':'移除组件和缓存');
+ $('#vkInstall').disabled=!!(busy||running||probing||gpu?.coreMissing?.length);
+ $('#vkRemove').disabled=!!(busy||running||probing);
+ $('[data-choice=accelerator] [data-val=vulkan]').disabled=!selected;
+ const amdChoice=$('[data-choice=accelerator] [data-val=amd]');
+ amdChoice.hidden=$('#amdPanel').hidden=!showAmd;
+ amdChoice.disabled=!['installed','repair','missing'].includes(amd?.state);
+ $('#amdCard').textContent=[amd?.name,amd?.driver&&tr('驱动版本')+' '+amd.driver].filter(Boolean).join(' · ');
+ $('#amdState').textContent=amdSummary(amd);
+ $('#amdInstall').hidden=!['missing','repair'].includes(amd?.state);
+ $('#amdInstall').disabled=!!(running||busy||probing||gpu?.coreMissing?.length);
+ $('#amdDriver').hidden=!['driver','unavailable','repair'].includes(amd?.state);
+ const needCuda=!!(!chosenVk&&cfg.accelerator!=='amd'&&gpu?.driverOK&&gpu?.cudaMissing?.length);
  $('#cudaSource').hidden=!needCuda;
  $('#cudaFolder').disabled=$('#cudaZip').disabled=!!(probing||busy||running||gpu?.coreMissing?.length);
  $('#cudaSourceHint').textContent=tr('支持 cuBLAS 12.8.4.1 官方 ZIP、解压目录或 bin 文件夹。导入需约 830 MB 可用空间，联网安装请预留 1.5 GB。');
@@ -310,7 +374,13 @@ function gpuStatus(){
  $('#cudaEdition').hidden=!gpu||cpuOnly;
  $('[data-choice=accelerator] [data-val=cuda]').disabled=!!cpuOnly;
  $('#cudaEdition').textContent=tr(gpu?.lite?'轻量版不含 NVIDIA 运行库。可在本页导入或下载 cuBLAS，显卡驱动需另行安装。':'已内置 CUDA 运行库（cuBLAS 12）。使用 NVIDIA 加速需安装兼容的显卡驱动。');
- $('#gpuQuant').disabled=cfg.accelerator==='cpu'||!gpu?.available||busy;
+ $('#gpuSettings .toggleHelpRow').hidden=cfg.accelerator==='amd'||cpuOnly;
+ $('#gpuQuant').disabled=cfg.accelerator==='amd'||cfg.accelerator==='cpu'||!gpu?.available||busy;
+ const amdOnly=showAmd&&(cfg.accelerator==='amd'||gpu?.vendor==='amd');
+ const showVkCheck=chosenVk||!!(selected&&cpuOnly&&!amdOnly);
+ const check=$('#checkGPU'),row=showVkCheck?$('#vkPanel .gpuStateRow'):amdOnly?$('#amdPanel .gpuStateRow'):$('#gpuSettings .gpuStateRow');
+ if(check.parentNode!==row)row.append(check);
+ $('#gpuSettings').hidden=amdOnly||showVkCheck;
  $('#gpuHint').textContent=gpu?(gpu.state==='detected'?tr(gpu.reason):gpu.available?tr('已安装 · GPU / cuBLAS-')+gpu.version:
   missing.length?tr('缺失或校验异常 · ')+missing.join('、'):tr(gpu.reason)):tr('正在检测 NVIDIA 驱动与程序目录…');
 }
@@ -352,11 +422,11 @@ function updateControls(){
   $('#scores').dataset.stamp=JSON.stringify(list);
   $('#scores').replaceChildren(...list.map(stat=>{
     const item=document.createElement('p');
-    item.textContent=modelNames[stat.mode]+' · '+(stat.device==='cuda'?(stat.precision==='int8_float16'?'GPU INT8':'GPU FP16'):'CPU')+tr(' · 搜索 ')+stat.beam+' · '+stat.average+' ms · '+stat.speed+'×';
+    item.textContent=modelNames[stat.mode]+' · '+(stat.device==='vulkan'?'Vulkan FP16':stat.device==='amd'?'AMD ROCm FP16':stat.device==='cuda'?(stat.precision==='int8_float16'?'GPU INT8':'GPU FP16'):'CPU')+tr(' · 搜索 ')+stat.beam+' · '+stat.average+' ms · '+stat.speed+'×';
     return item
   }))
  }
- if(b)panel.textContent=tr('上次 · ')+modelNames[b.mode]+' / '+(b.device==='cuda'?(b.precision==='int8_float16'?'GPU INT8':'GPU FP16'):'CPU')+' · '+b.speed+tr(' 倍实时\n加载 ')+b.load+tr(' ms · 首轮 ')+b.first+tr(' ms\n预热后 ')+b.average+' ms · '+(b.memory??'—')+tr(' MiB 私有内存')+(b.device==='cuda'?tr('\n专用显存峰值 · ')+(b.vramPeak==null?tr('计数器不可用'):b.vramPeak+' MiB'):'');
+ if(b)panel.textContent=tr('上次 · ')+modelNames[b.mode]+' / '+(b.device==='vulkan'?'Vulkan FP16':b.device==='amd'?'AMD ROCm FP16':b.device==='cuda'?(b.precision==='int8_float16'?'GPU INT8':'GPU FP16'):'CPU')+' · '+b.speed+tr(' 倍实时\n加载 ')+b.load+tr(' ms · 首轮 ')+b.first+tr(' ms\n预热后 ')+b.average+' ms · '+(b.memory??'—')+tr(' MiB 私有内存')+(['cuda','amd','vulkan'].includes(b.device)?tr('\n专用显存峰值 · ')+(b.vramPeak==null?tr('计数器不可用'):b.vramPeak+' MiB'):'');
  $('#benchNote').textContent=running?tr('请先停止翻译'):tr('随附样本 · 3 轮识别');
  $('[data-fetch=benchmark]').disabled=busy||running;
  describeHardware();storage();translationLibrary();
@@ -541,6 +611,13 @@ function initHardware(){
  $('#refreshMachine').onclick=$('#refreshDevices').onclick=inspectMachine;
  $('#pickDevice').onclick=focusDevice;
  $('#checkGPU').onclick=inspectMachine;
+ $('#vkRemove').onclick=()=>{
+  clearTimeout(vkTimer);
+  if(vkConfirm){vkConfirm=false;taskStart('vulkanRemove');return}
+  vkConfirm=true;gpuStatus();
+  vkTimer=setTimeout(()=>{vkConfirm=false;gpuStatus()},6000)
+ };
+ $('#amdDriver').onclick=()=>command('setupHelp',{page:'amdDriver'});
  $('#cudaFolder').onclick=()=>taskStart('gpuInstall','folder');
  $('#cudaZip').onclick=()=>taskStart('gpuInstall','zip');
  $('#upgradeModel').onclick=()=>{
@@ -867,6 +944,10 @@ function taskState(msg){
  const current=msg.task||contextToken?.task;
  lastModelTask=busy?{task:current,target:msg.target||contextToken?.mode||contextToken?.pair,msg}:null;
  if(msg.streamTools)streamState=msg.streamTools;
+ if(current==='ollama'&&!busy&&msg.error&&cfg.reuseLocal!==false&&machine?.ollamaLocal?.length){
+  showDiskModels();
+  msg={...msg,text:tr('连接 Ollama 失败。已列出磁盘上的模型，请确认服务已启动，并使用同一个模型目录。')}
+ }
  const picker=modelMenus.get(current);
  let candidates;
  if(!busy&&picker&&!msg.error&&!msg.cancelled&&Array.isArray(msg.models)){
@@ -877,21 +958,29 @@ function taskState(msg){
   }else $('#modelFeedback').hidden=true
  }else if(current!=='streamInfo'||msg.error)renderTask(msg,current);
  if(busy&&alreadyBusy)return;
- benchmarking=busy&&[...streamChanges,'downloadModel','asrInstall','benchmark','gpuInstall','coreRepair','prepareTranslation','removeTranslation'].includes(current);
- if(!busy&&['gpuInstall','coreRepair','asrInstall'].includes(current))inspectMachine();
+ benchmarking=busy&&[...streamChanges,'downloadModel','asrInstall','benchmark','gpuInstall','amdInstall','vulkanInstall','vulkanRemove','coreRepair','prepareTranslation','removeTranslation'].includes(current);
+ if(!busy&&['gpuInstall','amdInstall','vulkanInstall','vulkanRemove','coreRepair','asrInstall'].includes(current))inspectMachine();
  if(!running)$('#start').disabled=moving||benchmarking;
+ if(!busy&&current==='vulkanRemove'&&!msg.error&&!msg.cancelled&&cfg.accelerator==='vulkan'){cfg.accelerator='auto';commit()}
  if(msg.benchmark)cfg.lastBenchmark=msg.benchmark;
  if(msg.benchmarks)cfg.benchmarks=msg.benchmarks;
  if(!busy&&!msg.error&&!msg.cancelled&&msg.text!=='已取消'&&contextToken?.task==='prepare'&&contextToken.candidate&&msg.token===contextToken.token&&cfg.asr==='local'&&!running&&contextToken.original===cfg.mode){
   Object.assign(cfg,{mode:contextToken.candidate,accelerator:'auto',threads:0,beam:1});commit()
  }
  for(const b of all('[data-fetch], #models [data-folder], #services [data-folder], #modelLocation [data-folder], #localSources [data-folder]'))b.disabled=busy;
+ $('#vkInstall').disabled=busy||running||probing||!!machine?.gpu?.coreMissing?.length;
+ $('#vkRemove').disabled=busy||running||probing;
+ $('#amdInstall').disabled=busy||running||probing||!!machine?.gpu?.coreMissing?.length;
  $('#installAsr').disabled=busy||running;
  $('#loadFormats').disabled=busy;
  if(!busy&&msg.formats&&msg.token===contextToken?.token&&cfg.url===contextToken?.url){
    const list=$('#formatList');
    fillMenu(list,[new Option(tr('选择音频格式'),''),...Object.entries(msg.formats).map(([v,label])=>new Option(label,v))]);
    list.hidden=false;list.focus()
+ }
+ if(current==='summarize'){
+  for(const id of ['summaryTopic','summaryStyle','summaryTerms'])$('#'+id).disabled=busy;
+  if(!busy)hint();
  }
  if(current==='summarize'&&!busy&&contextToken?.name===sessions.value){
   $('#summarizeNow').disabled=false;
@@ -1391,6 +1480,7 @@ function modelSuggestions(input){
  }
  modelMenus.set(provider,{
   reset:()=>replace(presets),
+  local:ids=>replace(ids.length?[...new Set([...ids,...presets])]:presets),
   update(ids){
    replace(ids);
    // A slow response may arrive after the user has moved to another field.
@@ -2048,7 +2138,8 @@ const settingIndex=[
  ['performance','#machine','本机硬件与一键推荐','gpu hardware 硬件 检测 推荐 性能 加速'],
  ['style','#passBar','点击穿透','沉浸 点击穿透 click through mouse passthrough 透過'],
  ['models','#recognition','语音识别','whisper small tiny model asr 模型 语音 转写 下载'],
- ['performance','#gpuSettings','GPU 与运行库','accelerator cuda cublas 显卡 加速 安装 修复 依赖 int8 显存'],
+ ['performance','#vkPanel','Vulkan 识别组件','Vulkan AMD Radeon Intel 显卡 识别 组件 下载 加速'],
+ ['performance','#gpuSettings','GPU 与运行库','accelerator cuda cublas amd rocm 显卡 加速 安装 修复 依赖 int8 显存'],
  ['performance','#benchPanel','开始测速','benchmark testing 测速 性能测试 显存'],
  ['models','#asrDetails','识别参数与术语','beam 线程 搜索宽度 上下文 过滤 词汇 关键词'],
  ['models','#modelFiles','模型与空间管理','cache files delete 模型 删除 下载 路径 文件 空间'],
@@ -2716,7 +2807,7 @@ $('#apply').onclick=()=>{if(validate()){latest=null;send('switch',true)}};
 $('#start').onclick=()=>{
  if(running){send('stop');return}
  if(!validate())return;
- latest=null;$('#start').disabled=true;send('start',true);
+ latest=null;$('#start').disabled=true;$('#message').textContent=tr('正在加载引擎…');send('start',true);
 };
 document.addEventListener('keydown',e=>{
  if(e.key==='Escape'&&helpTrigger&&!e.isComposing){
@@ -3015,12 +3106,12 @@ $('#exportNow').onclick=()=>{
  command('export',{name:sessions.value,format:$('#exportType').value,lines:$('#exportLines').value})
 };
 sessions.onchange=()=>{
- resetSummary();
+ resetStreamContext();
  $('#search').value='';
  if(sessions.value){archived=[];renderRecords();command('history',{name:sessions.value})}else renderRecords()
 };
 $('#latest').onclick=()=>{
- if(sessions.value)resetSummary();
+ if(sessions.value)resetStreamContext();
  sessions.value='';$('#search').value='';renderRecords();
  if(recent.length)command('scroll',{step:0})
 };
@@ -3314,7 +3405,7 @@ window.receive=msg=>{
    break;
   case 'migration':handleMove(msg);break;
   case 'searchRefresh':
-   probing=true;if(machine)machine.localAssets=null;mergeLocal();sourceStatus();break;
+   probing=true;if(machine){machine.localAssets=null;machine.ollamaLocal=[]}showDiskModels();mergeLocal();sourceStatus();break;
   case 'modelScan':
    setBootProgress(94,'正在完成初始化…');
    lastScan=msg;cfg.searchDirs=msg.searchDirs||[];cfg.reuseLocal=msg.reuseLocal!==false;
@@ -3360,7 +3451,7 @@ window.receive=msg=>{
    break;
   case 'passThrough':cfg.passThrough=msg.enabled;refresh();break;
   case 'archive':if(msg.name===sessions.value){archived=archive(msg.body);renderRecords()}break;
-  case 'newSession':drafts.clear();clearPromptLogs();recent=[];offset=0;latest=null;sessions.value='';renderRecords();preview();break;
+  case 'newSession':resetStreamContext();drafts.clear();clearPromptLogs();recent=[];offset=0;latest=null;sessions.value='';renderRecords();preview();break;
   case 'offset':if(offset!==msg.value){offset=msg.value;hint();preview()}break;
   case 'fontList':setBootProgress(84,'正在检查模型状态…');systemFonts=msg.items;customFonts=new Set(msg.custom);listFonts();break;
   case 'fontData':receiveFont(msg);break;
@@ -3371,6 +3462,9 @@ window.receive=msg=>{
   case 'actualBackend':if(active){active.backend=msg.value;pending();gpuStatus()}break;
   case 'active':active=msg.config;editedKeys.clear();pending();break;
   case 'askClose':if(!closeApp.open){closeApp.returnValue='';closeApp.showModal()}break;
+  case 'startupWait':
+   if(running&&!lastState.error)$('#message').textContent=tr(msg.text)+' · '+Number(msg.seconds)+' s';
+   break;
   case 'state':if(!msg.running)drafts.clear();state(msg);break;
   case 'notice':if(busy&&msg.text.includes('输入内容过长'))taskState({busy:false,error:true,text:msg.text});notice(msg.text,msg.error??true);break;
   case 'file':cfg.file=msg.path;commit();break;
@@ -3464,21 +3558,44 @@ $('#openOllamaContext').onclick=()=>{
 };
 
 // History AI Summary
+function resetStreamContext(){
+ if(contextToken?.task==='summarize')contextToken.name=null;
+ $('#summaryTopic').value='';
+ $('#summaryTerms').checked=false;
+ resetSummary();
+}
 function resetSummary(){
  lastSummarySavedMsg=null;
  $('#summaryResult').hidden=true;
  $('#summaryText').textContent='';
  $('#summaryHint').hidden=true;
 }
+const streamFocus={
+ stream:'综合直播中的互动、剧情讨论和游戏进展',
+ vtuber:'关注嘉宾联动、粉丝梗、新衣装和已确认的告知',
+ anime:'区分剧情、声优与观众推测，标记剧透',
+ game:'保留关卡、技能、比分与抽卡结果，区分目标和实际进展'
+};
+let summaryScope='';
 function updateSummaryTarget(){
+ const scope=JSON.stringify([cfg.service,cfg.from,cfg.to,cfg[cfg.service+'Endpoint'],cfg.service==='custom'?cfg.endpoint:undefined]);
+ if(scope!==summaryScope)$('#summaryTerms').checked=false;
+ summaryScope=scope;
+ const enabled=cfg.useTerms!==false&&Boolean(cfg.terms?.trim());
+ $('#summaryTerms').disabled=!enabled||Boolean(busy);
+ if(!enabled)$('#summaryTerms').checked=false;
+ const focus=streamFocus[$('#summaryStyle').value];
+ $('#streamSummaryOptions').hidden=!focus;
+ $('#streamFocus').textContent=focus?tr(focus):'';
  const local=['local','off','pack'].includes(cfg.service);
  let address=cfg.service==='custom'?cfg.endpoint:cfg.ollamaEndpoint||'http://127.0.0.1:11434/v1';
  let host='';
  try{host=new URL(address).hostname}catch{}
  const provider=cfg.service==='gpt'?'OpenAI':cfg.service==='gemini'?'Google Gemini':local?'Ollama':host;
- $('#summaryDestination').textContent=tr('摘要服务')+' · '+(local?tr('仅本机 Ollama'):provider)+' · '+tr('最多处理前 36,000 个字符');
+ $('#summaryDestination').textContent=tr('摘要服务')+' · '+(local?tr('仅本机 Ollama'):provider)+' · '+(focus?tr('长直播分时段选取片段，可能遗漏细节'):tr('最多处理前 36,000 个字符'));
  return !local||['localhost','127.0.0.1','[::1]'].includes(host)
 }
+$('#summaryStyle').onchange=()=>{updateSummaryTarget();resetSummary()};
 $('#summarizeNow').onclick=()=>{
  if(busy||moving)return;
  if(!updateSummaryTarget())return notice(tr('离线模式仅使用本机 Ollama 生成摘要'));
@@ -3489,7 +3606,10 @@ $('#summarizeNow').onclick=()=>{
  $('#summaryHint').hidden=false;$('#summaryHint').classList.remove('failed');
  $('#summaryHint').textContent=tr('正在生成 AI 重点摘要…');
  $('#summarizeNow').disabled=true;
- taskStart('summarize',null,{name:sessions.value,style:$('#summaryStyle').value})
+ const style=$('#summaryStyle').value;
+ taskStart('summarize',null,{name:sessions.value,style,...(streamFocus[style]?{
+  topic:$('#summaryTopic').value.trim(),includeTerms:$('#summaryTerms').checked
+ }:{})})
 };
 $('#copySummary').onclick=async()=>{
  const text=$('#summaryText').textContent;
@@ -3515,6 +3635,12 @@ function obHardwarePlan(){
  if(gpuOK&&(g.vram||0)>=3000){
   return {mode:'small',accelerator:'cuda',label:tr('推荐：Small + NVIDIA CUDA'),detail:tr('检测到 NVIDIA 显卡，兼顾速度、准确度与低显存占用')};
  }
+ if(g?.amd?.available&&ram>=12000&&machine.free>=3500){
+  return {mode:'small',accelerator:'amd',label:'Small + AMD ROCm',detail:amdSummary(g.amd)};
+ }
+ if(g?.vulkan?.available&&!g.driverOK&&ram>=8000&&machine.free>=2500){
+  return {mode:'small',accelerator:'vulkan',label:'Small + Vulkan',detail:vkSummary(g.vulkan)};
+ }
  if(threads>=8&&ram>=12000){
   return {mode:'small',accelerator:'cpu',label:tr('推荐：Small + CPU INT8'),detail:tr('多核 CPU 环境，无需独立显卡也能流畅离线识别')};
  }
@@ -3537,8 +3663,8 @@ function renderOnboarding(){
  $('#obRecDesc').textContent=plan.detail;
  if(machine){
   const g=machine.gpu||{};
-  const gpuLine=g.name?[g.name,g.vram?(g.vram/1024).toFixed(1)+' GB':'',g.reason?tr(g.reason):''].filter(Boolean).join(' · '):tr('使用 CPU INT8 本地识别');
-  $('#obHwTitle').textContent=g.driverOK&&g.name?tr('检测到 NVIDIA 显卡 · ')+g.name:g.vendor==='amd'?tr('检测到 AMD 显卡 · 自动优化 CPU INT8'):tr('本机硬件检测完成');
+  const gpuLine=g.name?[g.name,g.vram?(g.vram/1024).toFixed(1)+' GB':'',g.vendor==='amd'&&g.vulkan?.card&&!g.amd?.available?vkSummary(g.vulkan):g.vendor==='amd'&&g.amd?.name?amdSummary(g.amd):g.reason?tr(g.reason):''].filter(Boolean).join(' · '):tr('使用 CPU INT8 本地识别');
+  $('#obHwTitle').textContent=g.driverOK&&g.name?tr('检测到 NVIDIA 显卡 · ')+g.name:g.amd?.available?g.amd.name:g.vulkan?.available?g.vulkan.card.name:g.vendor==='amd'?tr('检测到 AMD 显卡 · 自动优化 CPU INT8'):tr('本机硬件检测完成');
   $('#obHwDetail').textContent=`${machine.cpu} · ${machine.threads} ${tr('线程')} · ${(machine.ram/1024).toFixed(1)} GiB RAM\n${gpuLine}`;
  }else{
   $('#obHwTitle').textContent=tr('正在检测本机硬件…');
@@ -3551,7 +3677,7 @@ function renderOnboarding(){
   b.setAttribute('aria-pressed',String(obScene==='dual'?b.dataset.obAudio!=='url':b.dataset.obAudio===obAudio))
  }
  if(obStep===3){
-  const asrText=modelNames[obModel(plan)]+' · '+(obPreset==='lite'||plan.accelerator==='cpu'?'CPU INT8':'CUDA');
+  const asrText=modelNames[obModel(plan)]+' · '+(obPreset==='lite'||plan.accelerator==='cpu'?'CPU INT8':plan.accelerator==='amd'?'AMD ROCm':plan.accelerator==='vulkan'?'Vulkan':'CUDA');
   $('#obEnableObs + span').textContent=tr('同时开启 OBS 透明浏览器源（127.0.0.1:18765）').replace('18765',String(Number(cfg.obsPort)||18765));
   const trText=obPreset==='ollama'?tr('本地大模型 (Ollama)')+' · '+(cfg.ollamaModel||'qwen2.5:3b'):tr('离线直译模型（零联网免费用）');
   const sceneText={

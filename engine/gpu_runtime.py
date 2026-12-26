@@ -77,6 +77,16 @@ def file_ok(path, size, digest, deep):
 
 
 def broken(package,directory,deep=True):
+    if deep and package.get('url') and package.get('url')==CUDA.get('url') and directory.is_dir() and (os.cpu_count() or 1)>=6:
+        # Validate cuBLAS and cuBLASLt concurrently only on multi-core hosts.
+        # Do not cache a successful hash between launches.
+        from concurrent.futures import ThreadPoolExecutor
+        def check_entry(entry):
+            key,(size,digest)=entry
+            return file_ok(directory/Path(key).name,size,digest,True)
+        files=package['files']
+        with ThreadPoolExecutor(2) as pool:
+            return [Path(k).name for k,ok in zip(files,pool.map(check_entry,files.items())) if not ok]
     return [Path(key).name for key,(size,digest) in package['files'].items()
             if not file_ok(directory/Path(key).name,size,digest,deep)]
 

@@ -45,7 +45,7 @@ Most desktop AI tools ship a full Chromium + Node.js Electron bundle that idles 
 | **Full Portable** | [YiFuIF-0.5.0-full-portable-windows-x64.zip](https://github.com/xianyu1124/YiFuIF/releases/download/v0.5.0/YiFuIF-0.5.0-full-portable-windows-x64.zip) | YouTube tools + NVIDIA CUDA runtime (cuBLAS 12) | Ready out of the box for NVIDIA GPU users |
 | **Lite Portable** | [YiFuIF-0.5.0-lite-portable-windows-x64.zip](https://github.com/xianyu1124/YiFuIF/releases/download/v0.5.0/YiFuIF-0.5.0-lite-portable-windows-x64.zip) | YouTube tools (no NVIDIA runtime; auto-detects or imports local CUDA) | Smaller footprint for CPU users or existing CUDA setups |
 
-> Supports CPU and NVIDIA CUDA 12 GPU acceleration. Non-NVIDIA GPUs (AMD Radeon / Intel) are clearly detected and automatically run optimized CPU INT8 mode (see Roadmap below for Vulkan/DirectML plans). From v0.2.0 onward, update in place via **Settings → Software updates** with automatic pre-update external backups.
+> Local recognition supports CPUs and NVIDIA CUDA 12. The local preview offers optional AMD ROCm acceleration on select Windows 11 systems. Unsupported configurations fall back to CPU INT8. From v0.2.0 onward, update in place via **Settings → Software updates** with automatic pre-update external backups. The local preview also offers optional Vulkan recognition on compatible integrated GPUs.
 
 ## Typical Hardware Latency & VRAM Reference
 

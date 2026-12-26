@@ -231,7 +231,7 @@ impl App {
             return;
         }
         let mut spec = json!({"_task":"inspect","quick":quick});
-        for key in ["modelCache", "searchDirs", "reuseLocal"] {
+        for key in ["modelCache", "modelDir", "packDir", "searchDirs", "reuseLocal"] {
             if !self.cfg[key].is_null() {
                 spec[key] = self.cfg[key].clone();
             }
@@ -337,7 +337,8 @@ pub(super) fn config(c: &Value, task: &str) -> Option<Value> {
             "from",
         ],
         "streamCheck" | "streamInfo" | "streamInstall" | "streamUpdate" | "streamRemove"
-        | "streamReset" | "gpuInstall" | "coreRepair" => &[],
+        | "streamReset" | "gpuInstall" | "amdInstall" | "vulkanInstall" | "vulkanRemove"
+        | "coreRepair" => &[],
         "downloadModel" | "prepareTranslation" | "removeTranslation" => &["modelCache"],
         "prepare" | "benchmark" if c["asr"] == "local" => &[
             "mode",
@@ -367,7 +368,7 @@ pub(super) fn config(c: &Value, task: &str) -> Option<Value> {
         .chain(["proxyMode", "proxy"].into_iter().filter(|_| {
             !matches!(
                 task,
-                "benchmark" | "removeTranslation" | "streamInfo" | "streamRemove" | "streamReset"
+                "benchmark" | "vulkanRemove" | "removeTranslation" | "streamInfo" | "streamRemove" | "streamReset"
             )
         }))
     {
@@ -589,7 +590,7 @@ impl App {
             self.models.job = None;
             if matches!(
                 self.models.latest["task"].as_str(),
-                Some("gpuInstall" | "coreRepair" | "asrInstall")
+                Some("gpuInstall" | "amdInstall" | "vulkanInstall" | "vulkanRemove" | "coreRepair" | "asrInstall")
             ) {
                 self.models.last_probe = Value::Null;
             }
@@ -660,6 +661,9 @@ impl App {
                 Some(
                     "benchmark"
                         | "gpuInstall"
+                        | "amdInstall"
+                        | "vulkanInstall"
+                        | "vulkanRemove"
                         | "streamUpdate"
                         | "streamInstall"
                         | "streamRemove"
@@ -707,6 +711,9 @@ impl App {
             task,
             "benchmark"
                 | "gpuInstall"
+                | "amdInstall"
+                | "vulkanInstall"
+                | "vulkanRemove"
                 | "streamUpdate"
                 | "streamInstall"
                 | "streamRemove"
@@ -758,9 +765,23 @@ impl App {
                 }));
                 return;
             }
-            input["transcript"] = json!(transcript.chars().take(36000).collect::<String>());
-            if let Some(style) = msg["style"].as_str().filter(|s| matches!(*s, "meeting" | "stream" | "study")) {
+            let style = msg["style"].as_str().unwrap_or("meeting");
+            if matches!(style, "stream" | "anime" | "vtuber" | "game") {
                 input["summaryStyle"] = json!(style);
+                input["transcript"] = json!(crate::journal::stream_excerpt(&transcript, !selected.is_empty()));
+                if let Some(topic) = msg["topic"].as_str() {
+                    input["summaryTopic"] = json!(topic.chars().take(100).collect::<String>());
+                }
+                // Only with explicit opt-in. The worker selects literal matches
+                // locally, and never forwards the whole book or other directions.
+                if msg["includeTerms"] == true && self.cfg["useTerms"] != false {
+                    input["terms"] = self.cfg["terms"].clone();
+                }
+            } else {
+                input["transcript"] = json!(transcript.chars().take(36000).collect::<String>());
+                if style == "study" {
+                    input["summaryStyle"] = json!(style);
+                }
             }
         }
         // Only native dialogs can supply an offline import path. Do not accept
@@ -841,6 +862,9 @@ impl App {
                         "prepare"
                             | "benchmark"
                             | "gpuInstall"
+                            | "amdInstall"
+                            | "vulkanInstall"
+                            | "vulkanRemove"
                             | "streamUpdate"
                             | "streamInstall"
                             | "streamRemove"
@@ -851,11 +875,13 @@ impl App {
                             | "prepareTranslation"
                             | "removeTranslation"
                     ) {
-                        if task == "asrInstall" {
+                        if matches!(task, "asrInstall" | "amdInstall" | "vulkanInstall") {
                             3_600_000
                         } else {
                             600_000
                         }
+                    } else if task == "summarize" {
+                        190_000
                     } else {
                         45_000
                     },

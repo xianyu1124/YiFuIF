@@ -2313,7 +2313,20 @@ html[data-theme=amber] input.hasSuggestions:not([type=range],[type=color]){
 
 /* AI Summary panel in History (#records) */
 #summaryPanel{margin-bottom:10px}
-#summaryPanel .summaryControls{align-items:center}
+#summaryPanel .summaryControls{display:grid;grid-template-columns:minmax(0,1fr) auto 30px;gap:8px;align-items:center}
+#summaryPanel .summaryControls .helpBtn{width:28px;height:28px;min-width:28px;min-height:28px;padding:0;justify-self:center}
+#summaryPanel .summaryControls select{width:100%;min-width:0}
+@media(max-width:680px){
+ #summaryPanel .summaryControls{grid-template-columns:minmax(0,1fr) 30px}
+ #summaryPanel .summaryControls .helpBtn{grid-column:2;grid-row:1}
+ #summaryPanel #summarizeNow{grid-column:1 / -1;grid-row:2}
+}
+#streamSummaryOptions{margin-top:10px;min-width:0}
+#streamFocus{margin:0 0 8px;color:var(--dim);font-size:13px;line-height:1.55;overflow-wrap:anywhere}
+#summaryTopic{width:100%;min-width:0;text-overflow:ellipsis}
+#streamSummaryOptions .updateAuto{margin-top:6px;font-weight:500;font-size:13px;flex-wrap:nowrap;line-height:1.5}
+#streamSummaryOptions .updateAuto span{min-width:0;overflow-wrap:anywhere}
+#streamSummaryOptions #summaryTerms{flex:0 0 17px;width:17px;min-width:17px;height:17px;min-height:17px;margin:0;padding:0;accent-color:var(--blue);cursor:pointer}
 #summaryDestination,#summaryHint{margin:8px 0 0;font-size:13px;color:var(--dim);overflow-wrap:anywhere}
 #summaryHint.failed{color:var(--danger)}
 #summaryResult{
@@ -2399,3 +2412,10 @@ html[data-theme=amber] input.hasSuggestions:not([type=range],[type=color]){
 #powerSettings .title{margin:0 0 8px}
 #powerLabel,#accelerationLabel{font-size:15px;margin:0;color:var(--ink)}
 #powerNote{margin:6px 0 0;color:var(--dim);font-size:13px;overflow-wrap:anywhere}
+
+#amdPanel p,#vkPanel p,#ollamaDisk{margin:0;line-height:1.55;font-size:13px;overflow-wrap:anywhere;color:var(--dim)}
+#amdPanel strong,#vkPanel strong{font-size:14px;overflow-wrap:anywhere}
+#vkCard{flex:1 1 180px}
+#vkPanel .gpuStateRow button{max-width:100%;white-space:normal;height:auto}
+#performance [data-choice=accelerator]{display:flex;flex-wrap:wrap}
+#performance [data-choice=accelerator] button{flex:1 1 92px;min-width:0;white-space:normal;overflow-wrap:anywhere;height:auto;padding:6px}

@@ -57,6 +57,8 @@ class StreamAudioGetter(LoopWorkerBase):
         while True:
             monitor = StreamMonitor(notify, recovering=last_frame is not None)
             monitor.resume = resume
+            monitor.retrying = attempts > 0
+            monitor.allow_retry = bool(delays)
             frames = 0
             stalled = False
             def read_audio(process):
@@ -70,7 +72,9 @@ class StreamAudioGetter(LoopWorkerBase):
                     while not stop.wait(2):
                         if output_queue.full():
                             tick = time.monotonic()
-                        elif time.monotonic() - tick > 30:
+                        elif time.monotonic() - tick >= (12 if monitor.quick_start and not frames else 30):
+                            if not frames:
+                                monitor.warn('等待首个音频分片超时')
                             stalled = True
                             process.kill()
                             return
@@ -103,6 +107,10 @@ class StreamAudioGetter(LoopWorkerBase):
                     stop.set()
                     self.ffmpeg_process = None
 
+            if not attempts:
+                monitor.warn('正在解析直播地址…')
+            elif last_frame is None:
+                monitor.warn('正在重新解析直播地址…')
             cookies = io.StringIO(self.cookies.getvalue()) if isinstance(self.cookies, io.StringIO) else self.cookies
             try:
                 code = run_yt_dlp(self.url, cookies, self.proxy, format=self.format, read_audio=read_audio,
@@ -118,12 +126,16 @@ class StreamAudioGetter(LoopWorkerBase):
             # A known working proxy can return 502/503 while the network is down.
             # Still fail promptly on invalid setup or explicit authentication errors.
             permanent = monitor.category in ('session', 'region', 'invalid', 'offline', 'format')
+            # A reduced metadata response may not list every audio format.
+            # Retry once with the complete extractor, never on an access denial.
+            if monitor.quick_start and not frames and monitor.category == 'format':
+                permanent = False
             if monitor.category == 'proxy' and (last_frame is None or monitor.proxy_auth):
                 permanent = True
             if permanent or (frames and not monitor.live) or monitor.ended or attempts >= len(delays):
                 kind = monitor.category if monitor.failed else None
                 raise UserError(HINTS[kind or ('decode' if frames and not monitor.live else 'network')])
-            if monitor.failed and monitor.category == 'tools' and not frames:
+            if monitor.failed and monitor.category == 'tools' and not frames and not monitor.quick_start:
                 raise UserError(HINTS['tools'])
             # Re-open a previously playing HLS stream after a stall. An expired
             # link or decoder failure falls back to fresh extraction. Always

@@ -25,6 +25,11 @@
 !/engine/hardware.py
 !/engine/gpu_metrics.py
 !/engine/gpu_runtime.py
+!/engine/amd_runtime.py
+!/engine/amd_install.py
+!/engine/vulkan_runtime.py
+!/engine/vulkan_whisper.py
+!/engine/vulkan_model.py
 !/engine/glossary.py
 !/engine/model_store.py
 !/engine/local_assets.py
@@ -67,6 +72,7 @@
 !/docs/guide.html
 !/docs/guide.js
 !/engine/advanced.py
+!/engine/live_summary.py
 !/engine/asr_extra.py
 !/engine/asr_wheels.json
 !/engine/proxy_bridge.py

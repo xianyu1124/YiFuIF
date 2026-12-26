@@ -63,6 +63,9 @@ class StreamMonitor:
         self.proxy_auth = False
         self.resume = self.live_input = None
         self.retry_manifest = False
+        self.retrying = False
+        self.quick_start = False
+        self.allow_retry = True
         self.next_sequence = None
         self.last_notice = {}
 
@@ -86,8 +89,22 @@ class StreamMonitor:
         if gap:
             self.warn('检测到直播缺片，部分字幕可能不完整')
 
-    def debug(self, _message):
-        pass
+    def debug(self, message):
+        # Forward allowlisted stages only. Extractor messages can include
+        # signed playback URLs, request headers or the title of the stream.
+        if not isinstance(message, str):
+            return
+        msg = message[:360].lower()
+        if 'downloading webpage' in msg:
+            self.warn('正在读取直播页面…')
+        elif 'player api json' in msg or 'player response' in msg:
+            self.warn('正在获取播放器信息…')
+        elif 'downloading player' in msg or 'solving js' in msg:
+            self.warn('正在准备直播播放器…')
+        elif 'downloading m3u8' in msg or 'downloading mpd' in msg:
+            self.warn('正在获取直播分片列表…')
+        elif 'retrying' in msg:
+            self.warn('直播解析未完成，正在重试…')
 
     def warning(self, message):
         if re.search(r'(?:skipping|missing|unable to download).*fragment|fragment.*not found', message, re.I):
@@ -183,6 +200,7 @@ def _relay(ydl, url, headers, interval, monitor=None):
     def update_manifest():
         nonlocal manifest, manifest_error
         while not stop_event.is_set():
+            fetch_start = time.monotonic()
             new_manifest = None
             new_error = None
             try:
@@ -210,7 +228,12 @@ def _relay(ydl, url, headers, interval, monitor=None):
                 else:
                     manifest_error = new_error
             ready_event.set()
-            if stop_event.wait(interval):
+            # Limit successful live polls by request start time. Waiting the
+            # full interval *after* a slow proxy response compounds latency.
+            delay = interval
+            if new_manifest is not None and monitor and monitor.live:
+                delay = max(min(interval, .25), interval - (time.monotonic() - fetch_start))
+            if stop_event.wait(delay):
                 break
 
     class Handler(BaseHTTPRequestHandler):
@@ -309,8 +332,18 @@ def _open_stream(ydl, info, interval):
     if proxy := ydl.params.get('proxy'):
         env['http_proxy'] = env['HTTP_PROXY'] = proxy
     relay = nullcontext(url)
-    if protocol in ('m3u8', 'm3u8_native') and interval > 0:
-        monitor = ydl.params.get('logger')
+    monitor = ydl.params.get('logger')
+    hls = protocol in ('m3u8', 'm3u8_native')
+    if (hls and isinstance(monitor, StreamMonitor) and monitor.live
+            and not monitor.recovering and not monitor.retrying
+            and info.get('vcodec') == 'none'):
+        # Start at the latest complete segment. Allow bounded catch-up
+        # only after input stalls. Keep normal pacing for VOD, mixed
+        # streams and retries. The bundled FFmpeg supports this option.
+        cmd += ['-readrate_catchup', '2.5']
+        cmd += ['-live_start_index', '-1', '-analyzeduration', '350000',
+                '-probesize', '131072']
+    if hls and interval > 0:
         if (isinstance(monitor, StreamMonitor) and monitor.live and not ydl.params.get('cookiefile')
                 and _youtube_media(url)):
             # Only the current anonymous live session retains the resolved HLS
@@ -340,7 +373,12 @@ def run_yt_dlp(url, cookies, proxy, *, format=None, read_audio=None, manifest_pr
             if monitor.recovering and not monitor.live and (info.get('duration') or info.get('live_status') in ('was_live', 'post_live', 'not_live')):
                 monitor.ended = True
                 return [], info
+            # Restore the regular timeout for sustained media downloads.
+            if monitor.quick_start:
+                self._downloader.params.update(socket_timeout=18, retries=1)
+            monitor.warn('已选定音频，正在连接媒体服务器…')
             with _open_stream(self._downloader, info, manifest_proxy_interval) as process:
+                monitor.warn('正在等待首个音频分片…')
                 read_audio(process)
             return [], info
 
@@ -366,6 +404,16 @@ def run_yt_dlp(url, cookies, proxy, *, format=None, read_audio=None, manifest_pr
             'fragment_retries': 1,
         })
 
+    host=(urlsplit(url).hostname or '').lower()
+    if (read_audio and cookies is None and format in ('ba/wa*',None)
+            and not monitor.recovering and not monitor.retrying and monitor.allow_retry
+            and (host in ('youtu.be','youtube.com') or host.endswith('.youtube.com'))):
+        # The player response already supplies audio formats. Skip extra
+        # page metadata and per-client config requests on anonymous starts.
+        # Keep the normal clients, access checks and complete retry path.
+        monitor.quick_start = True
+        options.update(socket_timeout=9, extractor_retries=0, retries=0,
+                       extractor_args={'youtube':{'player_skip':['initial_data','configs']}})
     try:
         with YoutubeDL(options) as ydl:
             if read_audio and monitor.resume:

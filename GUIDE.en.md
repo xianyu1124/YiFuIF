@@ -56,9 +56,25 @@ Select Download models on the home screen, or go to Settings and open Speech rec
 
 Japanese ↔ Chinese, Japanese ↔ English and English → Chinese work offline once installed. Each direction has a separate glossary (up to 8 MiB, batch paste supported) that replaces translated output without altering recognized source text, including post-translation replacement in both online and offline modes. For Japanese ↔ Chinese choose OPUS-MT, M2M100 or NLLB (NLLB is for noncommercial research only). Model download lists show 3 items by default; click the "?" icon beside the heading to view full model ratings and guidance.
 
+**Local model discovery**
+
+Model management shows separate counts for speech and translation models. For a custom Ollama store, add the directory containing manifests and blobs to the local search paths. An Ollama server must be running and have access to those models to use them.
+
+### Vulkan acceleration in the local preview
+
+Open Settings → Performance & GPU to check the detected device. Choose Install Vulkan to download and verify the runtime (about 39 MB) and run a Tiny inference check. Then select Vulkan. On hybrid systems, Vulkan prefers Radeon while Auto prefers available NVIDIA CUDA.
+
+The first use of a standard Faster-Whisper model creates a GGML copy under GPU. Small requires about 465 MiB of extra space. Custom model folders and unsupported devices fall back to CPU. Removing the component and cache preserves the original models. Offline text translation uses the existing translation model.
+
+### AMD acceleration in the local preview
+
+Go to Settings → Performance & GPU to check your GPU, driver version and runtime. On eligible Windows 11 x64 systems, choose Install AMD runtime. Allow 1 GB of free space for a download of about 184 MB. YiFuIF installs the required ROCm 7.2 and CTranslate2 4.9.4 files in its own GPU folder and reuses your Faster-Whisper models. Use AMD’s website for system driver updates. A Tiny inference check must pass before the app activates the new runtime.
+
+The component accelerates local speech recognition only. Auto mode prefers an available NVIDIA GPU and defaults to CPU for Tiny models. If you select AMD and the GPU, driver or component is incompatible, recognition falls back to CPU INT8. This component does not support Radeon 610M. Check the benchmark or log for the actual backend.
+
 ### NVIDIA acceleration
 
-CPU and NVIDIA GPUs are supported. AMD GPU acceleration is not available. CPU mode needs no NVIDIA files. Full includes cuBLAS. For GPU acceleration in Lite, use a compatible driver and cuBLAS 12.8.4.1. In Settings → Performance & GPU, YiFuIF checks its own folders, CUDA 12.8 locations, the default Downloads folder and enabled local search folders. Choose Import offline when a match appears, or select the extracted folder, its bin folder or the official ZIP. You can also download and install in the app or get the ZIP directly from NVIDIA. Only files matching the pinned hashes are copied to the app’s GPU folder. Your originals are kept. Allow 830 MB for import or 1.5 GB for online installation.
+CPU mode needs no NVIDIA files. Full includes cuBLAS. For GPU acceleration in Lite, use a compatible driver and cuBLAS 12.8.4.1. In Settings → Performance & GPU, YiFuIF checks its own folders, CUDA 12.8 locations, the default Downloads folder and enabled local search folders. Choose Import offline when a match appears, or select the extracted folder, its bin folder or the official ZIP. You can also download and install in the app or get the ZIP directly from NVIDIA. Only files matching the pinned hashes are copied to the app’s GPU folder. Your originals are kept. Allow 830 MB for import or 1.5 GB for online installation.
 
 ### Optional speech engines
 
@@ -165,7 +181,7 @@ Use a webhook URL for Discord, a bot token and chat ID for Telegram, or an endpo
 
 ### Summarize a session
 
-In History, select a session and open AI summary. Choose a style and check the provider before generating, copying or saving Markdown. Up to the first 36,000 characters are processed. Online mode sends captions to the selected provider. Offline and transcription-only modes use Ollama on this PC only. Verify timestamps and details.
+In History, select a session and open AI summary. Choose a style and check the provider before generating, copying or saving Markdown. Stream, VTuber, anime and gameplay summaries sample up to 36,000 characters across the timeline. Local Ollama uses a further selection of about 1,250 characters. Optionally add a topic or title, or allow matching glossary entries to be sent to the summary model. Meetings and study notes use the first 36,000 characters. Online mode sends captions to the selected provider. Offline and transcription-only modes use Ollama on this PC only. Verify timestamps and details.
 
 <a id="privacy"></a>
 

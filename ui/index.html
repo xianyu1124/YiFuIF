@@ -200,11 +200,16 @@
   <details id="summaryPanel">
     <summary>AI 重点摘要 / 会议纪要</summary>
     <div class="exportRow summaryControls">
-      <select id="summaryStyle" aria-label="摘要风格"><option value="meeting">会议纪要</option><option value="stream">直播亮点</option><option value="study">课程笔记</option></select>
+      <select id="summaryStyle" aria-label="摘要风格"><option value="stream">直播亮点</option><option value="vtuber">VTuber 直播</option><option value="anime">动画同看</option><option value="game">游戏实况</option><option value="meeting">会议纪要</option><option value="study">课程笔记</option></select>
       <button type="button" id="summarizeNow" class="streamPrimary">一键生成摘要</button>
       <button type="button" class="helpBtn" data-help-for="summaryHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
     </div>
     <p id="summaryHelp" class="helpCopy">使用「翻译服务」中已配置的本地 Ollama 或在线大模型，为当前或选中的历史字幕提炼带时间戳的重点摘要，并支持保存为 Markdown。</p>
+    <div id="streamSummaryOptions">
+      <p id="streamFocus"></p>
+      <input id="summaryTopic" maxlength="100" aria-label="直播主题或专有名词（选填）" placeholder="直播主题、主播名或作品名（选填）" autocomplete="off">
+      <label class="updateAuto"><input type="checkbox" id="summaryTerms"><span>将字幕命中的当前词典词条提供给摘要模型</span></label>
+    </div>
     <p id="summaryDestination"></p>
     <p id="summaryHint" role="status" hidden></p>
     <div id="summaryResult" hidden>
@@ -610,7 +615,7 @@
    </div>
    <p id="perfIntroHelp" class="helpCopy">用于检测本机硬件并一键推荐本地识别配置、切换 CPU / NVIDIA 显卡加速，以及实测识别速度与排查运行环境。</p>
    <p id="machineHelp" class="helpCopy">自动读取本机处理器、内存和 NVIDIA 显卡信息，给出兼顾速度与准确度的默认模型与加速方案，点击「应用推荐」即可套用。</p>
-   <p id="acceleratorSupport" class="helpCopy">支持 CPU 和 NVIDIA 显卡。暂不支持 AMD 显卡加速，使用 AMD 显卡的电脑请选择 CPU。</p>
+   <p id="acceleratorSupport" class="helpCopy">本地识别支持 CPU、NVIDIA CUDA、AMD ROCm 和 Vulkan。ROCm 和 Vulkan 按需安装，仅加速语音识别。不兼容时自动使用 CPU。</p>
    <div id="machine" class="perfRecommendBox">
      <div class="machineRow"><div><strong id="suggestion">检测处理器、内存与显卡…</strong><small id="hardwareDetail" role="status"></small></div>
      <button id="recommend" disabled>应用推荐</button></div>
@@ -647,7 +652,7 @@
    </div>
    <div id="benchPanel">
     <h3 id="accelerationLabel">识别加速方式</h3>
-    <div class="choices" data-choice="accelerator" aria-label="识别加速方式"><button data-val="auto">自动</button><button data-val="cpu">CPU</button><button data-val="cuda" aria-describedby="acceleratorSupport">NVIDIA 显卡</button></div>
+    <div class="choices" data-choice="accelerator" aria-label="识别加速方式"><button data-val="auto">自动</button><button data-val="cpu">CPU</button><button data-val="cuda" aria-describedby="acceleratorSupport">NVIDIA 显卡</button><button data-val="amd" aria-describedby="amdState" hidden>AMD ROCm</button><button data-val="vulkan" aria-describedby="vkState">Vulkan</button></div>
     <div id="gpuSettings" class="perfSubBox">
       <div class="toggleHelpRow">
         <button class="toggleBtn" data-bool="gpuInt8" id="gpuQuant">节省显存 · INT8<span></span></button>
@@ -659,6 +664,23 @@
         <button class="textlink" id="checkGPU">检查依赖</button>
       </div>
       <p id="cudaEdition" class="helpCopy" hidden></p>
+    </div>
+    <div id="vkPanel" class="perfSubBox" hidden>
+      <div class="gpuStateRow">
+        <strong id="vkCard">Vulkan</strong>
+        <button type="button" id="vkInstall" data-fetch="vulkanInstall" hidden>安装 Vulkan 组件</button>
+        <button type="button" id="vkRemove" class="textlink" hidden>移除组件和缓存</button>
+      </div>
+      <p id="vkState" role="status"></p>
+    </div>
+    <div id="amdPanel" class="perfSubBox" hidden>
+      <div class="gpuStateRow">
+        <strong>AMD ROCm 7.2</strong>
+        <button type="button" id="amdInstall" data-fetch="amdInstall" hidden>一键安装 AMD 组件</button>
+        <button type="button" class="textlink" id="amdDriver" hidden>打开驱动官网</button>
+      </div>
+      <p id="amdCard"></p>
+      <p id="amdState" role="status"></p>
     </div>
     <div class="perfSubBox benchSubBox">
       <div class="modelPick"><button data-fetch="benchmark">开始测速</button><span id="benchNote">随附样本 · 3 轮识别</span></div>
@@ -724,6 +746,7 @@
   </div>
   <div class="fields" id="ollama" hidden>
     <label class="full">Ollama 本地地址<input type="url" maxlength="2048" data-key="ollamaEndpoint" placeholder="http://127.0.0.1:11434/v1"></label>
+    <p class="full" id="ollamaDisk" hidden></p>
     <label class="full">本地模型<input data-key="ollamaModel" maxlength="256" placeholder="输入模型名或点击检测，如 qwen2.5:3b" list="ollamaModels"><datalist id="ollamaModels"><option>qwen2.5:3b</option><option>qwen3:4b</option><option>gemma3:4b</option><option>qwen2.5:7b</option><option>qwen2.5:1.5b</option><option>translategemma:4b</option></datalist></label>
     <div class="modelPick full">
       <button type="button" data-fetch="ollama">检测本机模型</button>

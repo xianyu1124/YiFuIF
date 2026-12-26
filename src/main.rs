@@ -56,6 +56,7 @@ fn examples() -> &'static [[String; 3]; 10] {
     SAMPLES.get_or_init(|| serde_json::from_str(include_str!("../ui/examples.json")).unwrap())
 }
 const STARTUP: usize = 63;
+const FIRST_CAPTION: usize = 83;
 const EXPIRY: usize = 64;
 const GUARD: usize = 65;
 const IDLE_DIM: usize = 68;
@@ -66,6 +67,7 @@ const EXPORT_ID: u64 = u64::MAX - 2;
 const WEBVIEW_URL: &str = "https://developer.microsoft.com/en-us/microsoft-edge/webview2/";
 fn official_page(page: &str) -> Option<&'static str> {
     match page{
+        "amdDriver"=>Some("https://www.amd.com/en/support/download/drivers.html"),
         "driver"=>Some("https://www.nvidia.com/en-us/drivers/"),
         "cublas"=>Some("https://developer.download.nvidia.com/compute/cuda/redist/libcublas/windows-x86_64/libcublas-windows-x86_64-12.8.4.1-archive.zip"),
         "cuda"=>Some("https://developer.nvidia.com/cuda-12-8-1-download-archive"),
@@ -549,6 +551,8 @@ struct App {
     minimized: bool,
     bus: Bus,
     job: Option<worker::Job>,
+    first_caption: Option<std::time::Instant>,
+    first_stage: u8,
     id: u64,
     cfg: Value,
     overlay: Overlay,
@@ -672,6 +676,30 @@ impl App {
             json!({"kind":"state","running":self.job.is_some(),"text":text,"error":error});
         self.post(self.status.clone());
     }
+    fn advance_start(&mut self, stage: u8, text: &str) {
+        if self.first_caption.is_some() && stage > self.first_stage {
+            self.first_stage = stage;
+            self.status(text, false);
+        }
+    }
+    fn report_wait(&self) {
+        let Some(start) = self.first_caption else { return };
+        let seconds = start.elapsed().as_secs();
+        // Give useful feedback even when Python is blocked in a native
+        // driver call. Keep silent sessions from filling the log.
+        if seconds < 32 || seconds % 60 < 4 {
+            let step = match self.first_stage {
+                1 | 2 if self.active["source"] == "mic" => "等待语音，请检查麦克风和输入音量",
+                1 | 2 if self.active["source"] == "system" => "等待语音，请检查播放设备和应用音量",
+                1 | 2 => "等待可识别的语音",
+                3 => "等待首句识别完成",
+                4 => "等待首句翻译完成",
+                _ => self.status["text"].as_str().unwrap_or("正在加载引擎…"),
+            };
+            self.log("INFO", &format!("已等待 {seconds} 秒 · {step}"));
+            self.post(json!({"kind":"startupWait","seconds":seconds,"text":step}));
+        }
+    }
     unsafe fn save_later(&mut self) {
         self.dirty = true;
         SetTimer(self.h, SAVE, 350, None);
@@ -791,6 +819,8 @@ impl App {
     }
     unsafe fn finish(&mut self, text: &str, error: bool) {
         KillTimer(self.h, STARTUP);
+        KillTimer(self.h, FIRST_CAPTION);
+        self.first_caption = None;
         self.disarm_overlay_idle();
         self.book.close();
         self.pending_lines.clear();
@@ -903,6 +933,11 @@ impl App {
                     self.post(msg);
                 }
                 "caption" => {
+                    if let Some(start) = self.first_caption.take() {
+                        KillTimer(self.h, FIRST_CAPTION);
+                        self.log("INFO", &format!("启动至首条完整字幕 · {} ms", start.elapsed().as_millis()));
+                        self.status("正在识别", false);
+                    }
                     let before = self.pending_lines.len();
                     self.pending_lines.retain(|row| row["seq"] != msg["seq"]);
                     let fresh =
@@ -940,8 +975,14 @@ impl App {
                 }
                 "inputReady" => {
                     KillTimer(self.h, STARTUP);
-                    self.log("DEBUG", "音频输入已就绪");
+                    if msg["frames"] == true {
+                        self.advance_start(2, "已收到音频，等待语音…");
+                    } else {
+                        self.advance_start(1, "设备已打开，等待音频…");
+                    }
                 }
+                "speechReady" => self.advance_start(3, "已检测到语音，正在识别…"),
+                "translating" => self.advance_start(4, "已识别原文，正在翻译…"),
                 "debugPrompt" if self.active["debugMode"] == true => {
                     self.post(json!({"kind":"debugPrompt","text":text}));
                 }
@@ -1389,7 +1430,9 @@ impl App {
                     obs.clear();
                 }
                 self.post(json!({"kind":"newSession"}));
-                self.log("DEBUG", "创建隔离引擎并初始化音频输入");
+                self.first_caption = Some(std::time::Instant::now());
+                self.first_stage = 0;
+                self.log("INFO", "创建隔离引擎并初始化音频输入");
                 match worker::start(&self.cfg, self.id, self.bus.clone()) {
                     Ok(job) => {
                         self.job = Some(job);
@@ -1407,6 +1450,7 @@ impl App {
                                 60_000
                             };
                         SetTimer(self.h, STARTUP, timeout, None);
+                        SetTimer(self.h, FIRST_CAPTION, 4000, None);
                         self.tray.update(true);
                         self.active = settings::public(&self.cfg);
                         self.post(json!({"kind":"active","config":self.active}));
@@ -1468,6 +1512,8 @@ unsafe fn run() -> Result<(), String> {
         minimized: false,
         bus,
         job: None,
+        first_caption: None,
+        first_stage: 0,
         id: 0,
         cfg,
         overlay,
@@ -1609,6 +1655,8 @@ unsafe fn run() -> Result<(), String> {
             app.probe_done(&Value::Null);
         } else if msg.hwnd == h && msg.message == WM_TIMER && msg.wParam == models::TIMER {
             app.cancel_model("模型操作超时，请检查网络与代理")
+        } else if msg.hwnd == h && msg.message == WM_TIMER && msg.wParam == FIRST_CAPTION {
+            app.report_wait();
         } else if msg.hwnd == h && msg.message == WM_TIMER && msg.wParam == STARTUP {
             KillTimer(h, STARTUP);
             if app.job.is_some() {

@@ -272,7 +272,7 @@ pub fn accept(prev: &Value, raw: &Value) -> Option<Value> {
                     })
             }),
             "powerMode" => matches!(v.as_str(), Some("auto" | "quiet" | "standard")),
-            "accelerator" => matches!(v.as_str(), Some("auto" | "cpu" | "cuda")),
+            "accelerator" => matches!(v.as_str(), Some("auto" | "cpu" | "cuda" | "amd" | "vulkan")),
             "systemDevice" | "micDevice" => v.as_str().is_some_and(|v| {
                 v.is_empty() || (v.len() == 64 && v.bytes().all(|b| b.is_ascii_hexdigit()))
             }),

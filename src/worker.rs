@@ -97,11 +97,17 @@ pub fn missing_bootstrap(app: &std::path::Path, python: &std::path::Path) -> Opt
     [
         "engine/run.py",
         "engine/advanced.py",
+        "engine/live_summary.py",
         "engine/stream_tools.py",
         "engine/stream_translator_gpt/stream_source.py",
         "engine/proxy_bridge.py",
         "engine/hardware.py",
         "engine/gpu_runtime.py",
+        "engine/amd_runtime.py",
+        "engine/amd_install.py",
+        "engine/vulkan_runtime.py",
+        "engine/vulkan_whisper.py",
+        "engine/vulkan_model.py",
         "engine/models.json",
         "engine/model_store.py",
         "engine/translations.json",
@@ -120,6 +126,7 @@ pub fn launch(config: Value, id: u64, bus: Bus) -> io::Result<Job> {
     let home = data_dir();
     std::fs::create_dir_all(home.join("Temp"))?;
     std::fs::create_dir_all(home.join("Cache"))?;
+    std::fs::create_dir_all(home.join("Cache/cuda"))?;
     let job = unsafe { Job::create()? };
     let mut child = Command::new(py)
         .current_dir(&dir)

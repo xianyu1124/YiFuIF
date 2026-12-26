@@ -709,6 +709,7 @@ class Online:
 
 class EnglishChinese:
     multilingual=False
+    marian=False
 
     def __init__(self,folder=None,target='zh'):
         self.target = target
@@ -736,6 +737,19 @@ class EnglishChinese:
 
     def __call__(self, line):
         result = self._translate(line)
+        if (self.marian and self.target=='zh' and len(line)<=500 and re.search(r'[ぁ-ヿ]',line)
+                and self._loop(result) and not self._loop(line)):
+            # Retry only a degenerate generation. Break up emphatic speech
+            # at natural boundaries and keep deliberate repeats in order.
+            parts=[v.strip() for v in re.split(r'(?<=[。？！!?])\s*',line) if v.strip()]
+            if not 2<=len(parts)<=6:
+                parts=[line]
+            pieces={v:self._translate(v,guard=True) for v in dict.fromkeys(parts)}
+            retry=''.join(pieces[v] for v in parts)
+            if re.search(r'[\u3400-\u9fff]',retry) and not self._loop(retry):
+                return retry
+            # Leave the source visible if the bounded retry also failed.
+            return ''
         # Some short, non-repeated inputs produce one token in a comma loop.
         # Never rewrite the source or suppress an intentionally repeated phrase.
         if self.target=='zh' and len(line)<=100:
@@ -815,14 +829,25 @@ class EnglishChinese:
                 return line+'。'
         return line
 
-    def _translate(self, line):
+    @staticmethod
+    def _loop(text):
+        return re.search(r'(?i)\b([a-z]{2,20})(?:\s+\1\b){3,}|([^\s。！？!?]{1,20}[。！？!?])(?:\s*\2){3,}',text)
+
+    def _translate(self, line, guard=False):
         if self.source_ids is not None:
             tokens = [self.source_ids[i] for i in self.pieces.encode(line, out_type=int)]
         else:
             tokens = self.pieces.encode(self._source(line), out_type=str)
         if self.marian:
             tokens.append('</s>')
-        output = self.model.translate_batch([tokens], beam_size=4, max_decoding_length=200)[0].hypotheses[0]
+        # Short Japanese caption fragments use a slightly narrower search.
+        # Retain the full search for long text and glossary alignment.
+        width=3 if self.marian and self.target=='zh' and len(tokens)<=32 and re.search(r'[ぁ-ヿ]',line) else 4
+        if guard:
+            width=2
+        options=dict(no_repeat_ngram_size=4) if guard else {}
+        limit=min(200,24+len(tokens)*3) if self.marian and self.target=='zh' else 200
+        output = self.model.translate_batch([tokens], beam_size=width, max_decoding_length=limit, **options)[0].hypotheses[0]
         return self._decode(output,original=True)
 
     def _decode(self,output,original=False):
@@ -847,7 +872,20 @@ def session_type(base):
         previous_features = None
         encoded = None
 
+        def transcribe(self, audio, **kwargs):
+            # Bound silent padding on short single-phrase VAD slices. Preserve
+            # 30 s context for long-form decoding, language ID and timestamps.
+            n=getattr(audio,'size',0)
+            self.context_frames=3000
+            if (0<n<=16000*10 and kwargs.get('language') and kwargs.get('without_timestamps')
+                    and not kwargs.get('word_timestamps') and kwargs.get('task','transcribe')=='transcribe'):
+                self.context_frames=max(640,((n+15999)//16000+2)*100)
+            return super().transcribe(audio,**kwargs)
+
         def encode(self, features):
+            if getattr(self,'context_frames',3000)<features.shape[-1]:
+                import numpy as np
+                features=np.ascontiguousarray(features[...,:self.context_frames])
             if not self.shared:
                 return super().encode(features)
             import numpy as np
@@ -871,22 +909,64 @@ def whisper(cfg, *, on_loading=None):
     prefer = cfg.get('accelerator','cpu')
     cuda = prefer=='cuda' or (prefer=='auto' and not cfg['mode'].startswith('tiny'))
     model = None
-    if cuda:
-        # A hybrid laptop can have an inactive NVIDIA display but working CUDA.
-        # Ask the driver before accessing any large runtime files.
-        gpu=hardware.driver_info()
-        if not gpu['driverOK']:
+    def open_amd():
+        import amd_runtime
+        try:
+            state=hardware.amd_info()
+            if state.get('available'):
+                if on_loading:
+                    on_loading()
+                worker=amd_runtime.Session(amd_runtime.ROOT,path,threads,cfg.get('from'))
+                emit('diagnostic',text='实际识别后端 · '+backend(worker)+' · '+worker.name,
+                     backend=backend(worker))
+                return worker
+        except (OSError,RuntimeError,MemoryError,ValueError,KeyError):
+            pass
+        emit('diagnostic',text='AMD 组件未就绪或推理不可用，已回退 CPU INT8')
+
+    # On AMD-only systems avoid importing a second native inference stack.
+    if prefer=='auto' and cuda:
+        import amd_runtime
+        if amd_runtime.ROOT.is_dir() and not hardware.driver_info()['driverOK'] and hardware.amd_info()['available']:
+            prefer='amd'
             cuda=False
-            emit('diagnostic',text=gpu['reason'])
-    # Validate the two large app-private DLLs concurrently with Python imports.
-    # No GPU model may be constructed until integrity and loading both succeed.
+    if prefer=='auto' and cuda:
+        import vulkan_runtime
+        if vulkan_runtime.ROOT.is_dir() and not hardware.driver_info()['driverOK']:
+            prefer='vulkan'
+    if prefer=='vulkan':
+        import vulkan_runtime
+        cuda=False
+        try:
+            if on_loading:
+                on_loading()
+            model=vulkan_runtime.open_model(cfg,path,threads,progress)
+            emit('diagnostic',text='实际识别后端 · '+backend(model)+' · '+model.name,backend=backend(model))
+            return model
+        except (RuntimeError,MemoryError,ValueError,OSError,KeyError,UserError) as error:
+            detail=str(error) if isinstance(error,UserError) else 'Vulkan 推理不可用'
+            emit('diagnostic',text=detail+' · 已回退 CPU INT8')
+            model=None
+    if prefer=='amd':
+        model=open_amd()
+        if model is not None:
+            return model
     if cuda:
         from concurrent.futures import ThreadPoolExecutor
+        def initialize():
+            gpu=hardware.driver_info()
+            if gpu['driverOK']:
+                hardware.load_cuda(cfg)
+            return gpu
+        # Overlap driver setup and DLL verification with Python imports. Never
+        # create a model until the GPU files and the driver have both passed.
         with ThreadPoolExecutor(1) as pool:
-            loading=pool.submit(hardware.load_cuda,cfg)
+            loading=pool.submit(initialize)
             from faster_whisper import WhisperModel
             try:
-                loading.result()
+                gpu=loading.result()
+                if not gpu['driverOK']:
+                    raise UserError(gpu['reason'])
                 precision='float16'
                 if cfg.get('gpuInt8'):
                     import ctranslate2
@@ -896,6 +976,8 @@ def whisper(cfg, *, on_loading=None):
                     on_loading()
                 model = session_type(WhisperModel)(str(path),device='cuda',compute_type=precision,device_index=0,
                                      cpu_threads=threads,num_workers=1,local_files_only=True)
+            except UserError as exc:
+                emit('diagnostic',text=str(exc))
             except Exception:
                 emit('diagnostic',text='GPU 初始化失败，请检查驱动与程序内的运行库，已回退 CPU INT8')
     else:
@@ -915,6 +997,10 @@ def whisper(cfg, *, on_loading=None):
 
 
 def backend(model):
+    if model.model.device=='vulkan':
+        return 'Vulkan FP16'
+    if model.model.device=='amd':
+        return 'AMD ROCm FP16'
     if model.model.device!='cuda':
         return 'CPU INT8'
     return 'GPU CUDA INT8/FP16' if model.model.compute_type=='int8_float16' else 'GPU CUDA FP16'
@@ -928,8 +1014,10 @@ def recognize(cfg, model, audio, **kwargs):
     try:
         text,language=process(model)
     except (RuntimeError,MemoryError,OSError):
-        if model.model.device!='cuda':
+        if model.model.device not in ('cuda','amd','vulkan'):
             raise
+        if model.model.device in ('amd','vulkan'):
+            model.close()
         emit('diagnostic',text='GPU 推理异常，已回退至 CPU，重试当前语音段')
         model=whisper(dict(cfg,accelerator='cpu'))
         text,language=process(model)
@@ -1111,6 +1199,11 @@ def filter_names(cfg):
 
 def filter_text(text, spoken, cfg):
     from stream_translator_gpt import filters
+    if cfg.get('source')=='url' and cfg.get('asr')=='local' and spoken=='ja':
+        # Suppress runaway filler, not emphatic words or ordinary repeats.
+        if re.fullmatch(r'[ぁ-ヿ]?(?:([ぁ-ヿ])\1{11,})',text.strip().strip('\ufffd')):
+            return ''
+        text=re.sub(r'([ぁ-ヿ])\1{11,}',r'\1\1\1',text)
     chain=[getattr(filters,name) for name in filter_names(cfg)]
     if cfg.get('languageFilter',True):
         chain+=filters.get_language_filters(spoken)
@@ -1159,8 +1252,15 @@ def summarize_transcript(cfg):
         headings, language = (('概述、重点、结论与行动', '简体中文') if ui_lang == 'zh' else
                               ('概要・要点・結論と次の行動', '日本語'))
         system += f'\nWrite every section in {language}, with these headings: {headings}.'
-    user = 'Transcript:\n' + transcript[:36000]
-    timeout = max(30, min(180, int(cfg.get('timeout') or 45)))
+    import live_summary
+    if style in live_summary.STYLES:
+        excerpt = live_summary.select(transcript[:36000], 1250 if provider=='ollama' else 36000, cfg)
+        if not excerpt:
+            raise UserError('当前没有可用于总结的字幕记录')
+        system, user = live_summary.prompt(cfg, excerpt, provider)
+    else:
+        user = 'Transcript:\n' + transcript[:36000]
+    timeout = max(120 if provider=='ollama' else 30, min(180, int(cfg.get('timeout') or 45)))
     opts = {'timeout': timeout}
     if cfg.get('insecureTls'):
         opts['insecure'] = True
@@ -1180,9 +1280,22 @@ def summarize_transcript(cfg):
             'model': model,
             'messages': [{'role': 'system', 'content': system}, {'role': 'user', 'content': user}],
         }
-        resp = request(base + '/chat/completions', headers, body, **opts)
+        if style in live_summary.STYLES and provider=='ollama':
+            body.update(temperature=0.1, max_tokens=750, response_format=live_summary.local_format(excerpt))
+        try:
+            resp = request(base + '/chat/completions', headers, body, **opts)
+        except UserError as exc:
+            # Older Ollama endpoints may only accept generic JSON mode.
+            if (provider!='ollama' or style not in live_summary.STYLES or
+                    getattr(exc,'status',None) not in (400,422)):
+                raise
+            body['response_format']={'type':'json_object'}
+            resp = request(base + '/chat/completions', headers, body, **opts)
         return resp['choices'][0]['message']['content']
     text = strip_thinking(pool.call(send))
+    if style in live_summary.STYLES:
+        text = (live_summary.render(text,excerpt,ui_lang,cfg) if provider=='ollama'
+                else live_summary.grounded_times(text,excerpt))
     if not text:
         raise UserError('模型未返回摘要内容，请重试或更换模型')
     return text
@@ -1213,8 +1326,14 @@ def model_task(cfg):
     if provider=='benchmark':
         from gpu_metrics import DedicatedMemory
         with DedicatedMemory() as memory:
-            stats=hardware.benchmark(dict(cfg,**{'from':'en'}),whisper,progress,recognize)
-        if stats['device']=='cuda':
+            def load_test(settings):
+                model=whisper(settings)
+                if model.model.device in ('amd','vulkan'):
+                    memory.prefix=f'pid_{model.proc.pid}_'
+                    memory.peak=None
+                return model
+            stats=hardware.benchmark(dict(cfg,**{'from':'en'}),load_test,progress,recognize)
+        if stats['device'] in ('cuda','amd','vulkan'):
             stats['vramPeak']=memory.peak
         emit('done',text='识别性能测试完成',benchmark=stats)
         return
@@ -1239,6 +1358,11 @@ def model_task(cfg):
         except OSError as exc:
             raise UserError('翻译模型操作失败，请检查目录、网络或文件占用') from exc
         return
+    if provider=='vulkanRemove':
+        import vulkan_runtime
+        vulkan_runtime.remove()
+        emit('done',text='已移除 Vulkan 组件和转换缓存，保留原模型')
+        return
     if provider!='gpuInstall' or not cfg.get('localOnly'):
         cfg['_proxy']=network(cfg)
     if provider=='formats':
@@ -1258,6 +1382,14 @@ def model_task(cfg):
         hardware.gpu_runtime.install(progress,with_cuda=False)
         import ctranslate2
         emit('done',text='本地推理组件已修复，使用 CPU')
+    elif provider == 'vulkanInstall':
+        import vulkan_runtime
+        card=vulkan_runtime.install(progress,transfer_progress)
+        emit('done',text='Vulkan 组件已安装，Tiny 推理验证通过 · '+card)
+    elif provider == 'amdInstall':
+        import amd_install
+        amd_install.install(hardware.amd_info(True),progress,transfer_progress)
+        emit('done',text='AMD 组件已安装，Tiny 推理验证通过')
     elif provider == 'gpuInstall':
         if not hardware.driver_info()['driverOK']:
             if not cfg.get('localOnly') and hardware.gpu_runtime.check(with_cuda=False)['missing']:
@@ -1292,7 +1424,7 @@ def model_task(cfg):
         progress('正在试载模型…')
         model = whisper(cfg)
         label = '多语种' if model.model.is_multilingual else '英语专用'
-        if model.model.device=='cuda':
+        if model.model.device in ('cuda','amd','vulkan'):
             import numpy as np
             model,_,_=recognize(cfg,model,np.zeros(16000,dtype='float32'),language='en',beam_size=1)
         emit('done',text='识别模型试载成功 · '+label+' · '+backend(model))
@@ -1426,7 +1558,16 @@ def split_audio(frames, tasks, pace, slicer=None, on_speech=None, stream_timeout
         while True:
             if stream_timeout and slicer.speech_count >= 3:
                 try:
-                    audio = frames.get(timeout=stream_timeout)
+                    # A gap between network segments isn't a pause in
+                    # speech. Give a clipped syllable a little more time.
+                    timeout = stream_timeout
+                    if pace in ('normal','fast'):
+                        length = len(slicer.audio_buffer)*FRAME_DURATION
+                        if length < slicer.min_audio_length:
+                            timeout += .9
+                        elif length >= 1.4 or slicer.continuous_no_speech_count >= 3:
+                            timeout = min(timeout, .85)
+                    audio = frames.get(timeout=timeout)
                 except queue.Empty:
                     # Finish speech with its actual timestamp even while FFmpeg
                     # is still waiting for a new segment or the network.
@@ -1435,7 +1576,7 @@ def split_audio(frames, tasks, pace, slicer=None, on_speech=None, stream_timeout
             else:
                 audio = frames.get()
             if first and audio is not None and not isinstance(audio,Exception):
-                emit('inputReady')
+                emit('inputReady',frames=True)
                 first=False
             if isinstance(audio,Exception):
                 raise audio
@@ -1461,6 +1602,7 @@ def split_audio(frames, tasks, pace, slicer=None, on_speech=None, stream_timeout
             last_frame_ns = timestamp
             slicer.put(audio)
             if on_speech and slicer.speech_count>=3:
+                emit('speechReady')
                 on_speech()
                 on_speech=None
             if segment_ready(slicer,pace):
@@ -1509,7 +1651,8 @@ def warm_recognizer(transcriber,language):
             without_timestamps=True,max_new_tokens=1)
         next(iter(pieces),None)
         emit('diagnostic',text='GPU 识别预热完成')
-    except (RuntimeError,MemoryError,OSError,ValueError):
+    except Exception:
+        # A speculative warmup must not prevent regular inference or CPU retry.
         emit('diagnostic',text='已跳过 GPU 预热')
 
 
@@ -1540,7 +1683,7 @@ def warm_local_ollama(client):
             return
     except UserError:
         return  # Custom /v1 gateways may not expose the native API.
-    progress('正在预热本机 Ollama，完成后开始采集音频…')
+    emit('diagnostic',text='正在后台预热本机 Ollama，语音识别继续运行')
     try:
         # One token also initializes the decoder. No transcript is sent.
         request(base + '/generate', {}, {'model': client.model, 'stream': False,
@@ -1610,6 +1753,7 @@ def quiet_session(cfg):
 
 
 def run(cfg):
+    progress('正在检查识别和翻译配置…')
     quiet=quiet_session(cfg)
     # Respect the configured repetition filter before a very short utterance
     # can spend hundreds of decoder steps in a repeated phrase.
@@ -1627,6 +1771,16 @@ def run(cfg):
     cfg['_proxy']=network(cfg)
     preflight(cfg)
     cold_file=needs_file_warmup(cfg)
+    # The first kernel compilation can exceed the length of several utterances.
+    # Start it during live buffering; don't burn an extra decode on warm starts.
+    cold_live=False
+    cache=os.environ.get('CUDA_CACHE_PATH')
+    if (cache and cfg['asr']=='local' and cfg.get('accelerator') in ('auto','cuda')
+            and cfg['source'] in ('system','mic','url')):
+        try:
+            cold_live=not any(Path(cache).iterdir())
+        except OSError:
+            pass
     emit('diagnostic',text='网络模式 · '+{'manual':'手动代理','direct':'直连'}.get(cfg.get('proxyMode'),'系统设置'))
     language = None if cfg['from']=='auto' else cfg['from']
     offline = cfg['service']=='local'
@@ -1634,14 +1788,39 @@ def run(cfg):
     # competes with library verification and Python imports on laptop CPUs.
     from concurrent.futures import ThreadPoolExecutor
     publisher=advanced.Publisher(cfg,endpoint,emit)
+    online = Online(cfg) if cfg['service'] in ('ollama','gpt','gemini','custom') else None
+    ollama_ready = threading.Event()
+    if online and online.service == 'ollama':
+        def prime_local():
+            try:
+                warm_local_ollama(online)
+            except Exception:
+                emit('diagnostic',text='Ollama 预热未完成，将按单句超时设置继续翻译')
+            finally:
+                ollama_ready.set()
+        threading.Thread(target=prime_local,daemon=True).start()
     extension=None
     if cfg['asr'] in ('native','simul','hf'):
         import asr_extra
         progress('正在加载识别扩展…')
         extension=asr_extra.Backend(cfg)
         emit('diagnostic',text='识别扩展 · '+cfg['asr'],backend=cfg['asr']+' · CPU')
+    # Capture during model loading. The bounded queue preserves the start
+    # of speech and original timestamps. Dual inputs still start together.
+    getter=frames=None
+    if (cfg['asr']=='local' and cfg['mode']!='tiny' and
+            not (cfg['source']=='system' and cfg.get('dualChannel'))):
+        progress('正在连接直播音频…' if cfg['source']=='url' else '正在打开音频…')
+        getter=source(cfg)
+        getter.on_ready=lambda:emit('inputReady')
+        frames=InputFrames(255)
+        threading.Thread(target=pump,args=(getter,frames),daemon=True).start()
     slicer=transcriber=None
     if cfg['asr']=='local' and cfg['mode']!='tiny':
+        if cfg['source']=='url' and getter is not None:
+            emit('diagnostic',text='正在加载识别模型…')
+        else:
+            progress('正在加载识别模型…')
         with ThreadPoolExecutor(1) as pool:
             ready=None
             def begin_vad():
@@ -1725,7 +1904,6 @@ def run(cfg):
     pack = EnglishChinese(Path(cfg['packDir']),cfg['to']) if cfg['service']=='pack' else None
     beam = cfg.get('beam',1)
     previous = {}
-    online = Online(cfg) if cfg['service'] in ('ollama','gpt','gemini','custom') else None
     book=cfg.get('reverseBook') or {}
     reverse_cfg=dict(cfg, **{'from':cfg['to'], 'to':cfg['from'],
                              'terms':book.get('terms',''), 'useTerms':book.get('useTerms',True)})
@@ -1737,10 +1915,9 @@ def run(cfg):
         cfg['_asrPool']=KeyPool(cfg,asr_provider(cfg))
     glossary=online.glossary if online else Glossary(cfg)
     reverse_glossary=reverse_online.glossary if reverse_online else Glossary(reverse_cfg)
-    if online and online.service == 'ollama':
-        warm_local_ollama(online)
-    progress('正在打开音频…')
-    getter = source(cfg)
+    if getter is None:
+        progress('正在打开音频…')
+        getter = source(cfg)
     mic_getter = None
     if dual_mode:
         try:
@@ -1748,6 +1925,21 @@ def run(cfg):
         except Exception:
             emit('diagnostic', text='双路对话麦克风初始化失败，已保持单路系统音频')
             dual_mode = dual_reverse = False
+    # Avoid serializing the first real utterances behind CUDA JIT. Limit
+    # the temporary same-model INT8 copy to small models and roomy hosts.
+    # Never call into the same Whisper model concurrently.
+    priming=None
+    cuda_model=None
+    if (transcriber and transcriber.model.device=='cuda' and
+            cfg['mode'] in ('tiny.en','base','base.en','small','small.en') and
+            hardware.memory()[1]>=3072 and not (offline and cfg.get('_textCuda'))):
+        cuda_model=transcriber
+        emit('diagnostic',text='正在后台预热 GPU')
+        pool=ThreadPoolExecutor(1)
+        prime_deadline=time.monotonic()+1.05
+        priming=pool.submit(warm_recognizer,cuda_model,language)
+        pool.shutdown(wait=False)
+        warm_cuda=cold_live=False
     if warm_cuda and cold_file:
         # First-use driver compilation can take longer than several phrases.
         # Start the file clock only after this one-off preparation.
@@ -1759,14 +1951,18 @@ def run(cfg):
     # Only this decoder thread touches Whisper. The capture thread and slicer
     # must stay free to read frames if the network is faster than the warmup.
     # Start the dual capture before warming the decoder, not on first speech.
-    if dual_mode:
+    cold_live=bool(cold_live and transcriber and transcriber.model.device=='cuda')
+    if dual_mode or cold_live:
         warm_cuda=False
     warm_stream = warm_cuda and cfg['source'] == 'url'
-    if warm_stream:
+    if warm_stream or (cold_live and warm_key and pending is None and not dual_mode):
         prepare_translation()
         warm_cuda = False
     getter.on_ready=lambda:emit('inputReady')
-    frames, tasks = InputFrames(255), queue.Queue(4)
+    prefetched=frames is not None
+    if not prefetched:
+        frames=InputFrames(255)
+    tasks=queue.Queue(4)
     stream_timeout = 1.5 if cfg['source'] == 'url' else None
     previews=cfg['source'] in ('mic','system','url') and cfg['asr']=='local' and (
         not cfg.get('translationOnly') or cfg['service']=='off')
@@ -1803,15 +1999,15 @@ def run(cfg):
         threading.Thread(target=pump_mic,daemon=True).start()
     else:
         threading.Thread(target=split_audio, args=(frames,tasks,cfg['pace'],slicer,on_speech,stream_timeout,previews),daemon=True).start()
-        threading.Thread(target=pump,args=(getter,frames),daemon=True).start()
-    warm_live=bool(dual_mode and transcriber and transcriber.model.device=='cuda')
-    if not warm_stream and not warm_live:
-        progress('正在识别')
+        if not prefetched:
+            threading.Thread(target=pump,args=(getter,frames),daemon=True).start()
+    warm_live=priming is None and (cold_live or bool(dual_mode and transcriber and transcriber.model.device=='cuda'))
     if warm_stream or warm_live:
         progress('正在预热 GPU，首次使用可能需要十几秒…')
         warm_recognizer(transcriber, language)
-        progress('正在识别')
+        progress('正在连接直播音频…' if cfg['source']=='url' and frames.empty() else '正在识别')
     count, last = 0, 0
+    first_text=True
     def publish(task, direct_key=None, translator_override=None, response=None):
         nonlocal count,last
         warning=''
@@ -1821,6 +2017,11 @@ def run(cfg):
         if active_online:
             try:
                 if response is None:
+                    # Only the ordered translation consumer waits for the local
+                    # model. Audio, decoding and source captions remain live.
+                    if active_online.service=='ollama' and not ollama_ready.is_set():
+                        emit('diagnostic',text='原文已就绪，正在等待本机 Ollama')
+                        ollama_ready.wait(20)
                     result=active_online.translate(task)
                 else:
                     future,until=response
@@ -1872,7 +2073,8 @@ def run(cfg):
     asr_parallel=remote and (cfg['asr']=='geminiAsr' or not cfg.get('asrContext'))
     stream=remote_segments(tasks,cfg,language,dual_reverse) if asr_parallel else iter(tasks.get,None)
     drafted={}
-    preview_cost=0
+    preview_resume=0
+    preview_backoff=12
     for task in stream:
         if task is warmup:
             if tasks.empty():
@@ -1881,7 +2083,29 @@ def run(cfg):
         if isinstance(task,Exception):
             raise task
         draft=getattr(task,'draft',False)
-        if draft and (not tasks.empty() or latency_ms(task.final_frame_ns)>450 or preview_cost>650
+        if priming is not None:
+            if not priming.done() and transcriber is cuda_model:
+                # Do not allocate a second model for an ordinary warm start.
+                if draft:
+                    continue
+                try:
+                    priming.result(timeout=max(0,prime_deadline-time.monotonic()))
+                except TimeoutError:
+                    if hardware.memory()[1]>=2048:
+                        emit('diagnostic',text='GPU 仍在预热，先用 CPU 识别')
+                        try:
+                            transcriber=whisper(dict(cfg,accelerator='cpu',threads=2))
+                        except (MemoryError,OSError,RuntimeError,UserError):
+                            transcriber=cuda_model
+                    if transcriber is cuda_model:
+                        priming.result()
+            if priming.done():
+                priming.result()
+                if transcriber is not cuda_model:
+                    transcriber=cuda_model
+                    emit('diagnostic',text='GPU 预热完成，已切回 GPU 识别',backend=backend(transcriber))
+                priming=cuda_model=None
+        if draft and (not tasks.empty() or latency_ms(task.final_frame_ns)>450 or time.monotonic()<preview_resume
                       or (quiet and len(inflight)>=2 and not inflight[0].done())):
             continue
         speaker = getattr(task, 'speaker', None)
@@ -1911,13 +2135,26 @@ def run(cfg):
             finally:
                 transcriber.release_segment()
             if preview_cost>650:
-                emit('diagnostic',text='实时预览负载较高，已切换为断句后显示原文')
+                # Recover after a transient GPU stall. Retry only on a
+                # fresh preview with no waiting work. Back off on slow PCs.
+                preview_resume=time.monotonic()+preview_backoff
+                preview_backoff=min(120,preview_backoff*2)
+                emit('diagnostic',text='实时预览负载较高，暂时切换为断句后显示原文')
+            elif preview_resume:
+                preview_resume=0
+                preview_backoff=12
+                emit('diagnostic',text='已恢复实时预览')
             continue
         if transcriber:
             transcriber.release_segment()
             transcriber.shared=offline and not pair and not is_reverse and task_lang not in ('en',task_target)
             limits={}
-            if guard_repeats:
+            if cfg['source']=='url' and task_lang=='ja' and len(task.audio)<3*16000:
+                # A short fragment at an HLS boundary can otherwise use the
+                # whole Whisper output window generating the same syllable.
+                limits['max_new_tokens']=48 if len(task.audio)<2*16000 else 72
+                limits['no_repeat_ngram_size']=12
+            elif guard_repeats:
                 limits['no_repeat_ngram_size']=12
                 if len(task.audio)<=8*16000:
                     limits['max_new_tokens']=min(192,64+24*(len(task.audio)//16000))
@@ -1948,6 +2185,9 @@ def run(cfg):
             continue
         drafted.pop(speaker,None)
         task.asr_ms=latency_ms(task.final_frame_ns)
+        if first_text and cfg['service']!='off':
+            first_text=False
+            emit('translating')
         if cfg['service']!='off' and not cfg.get('translationOnly'):
             extra = {'speaker': speaker} if speaker else {}
             emit('partial',seq=task.seq,a=task.transcript,draft=False,latencyMs=task.asr_ms,**extra)

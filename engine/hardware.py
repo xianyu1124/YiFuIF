@@ -11,7 +11,7 @@ import wave
 from model_store import UserError
 
 
-def display_adapters():
+def display_rows():
     """Enumerate physical display adapters (NVIDIA, AMD, Intel) without loading CUDA."""
     class Display(ct.Structure):
         _fields_=[('cb',ct.c_uint32),('name',ct.c_wchar*32),('description',ct.c_wchar*128),
@@ -26,17 +26,36 @@ def display_adapters():
             desc=(row.description or '').strip()[:128]
             dev_id=(row.id or '').upper()
             upper=desc.upper()
-            if not desc or desc in seen or 'MICROSOFT BASIC' in upper or 'VIRTUAL' in upper or 'MIRROR' in upper:
+            if not desc or desc in seen or ('MICROSOFT BASIC' in upper and 'VEN_1002' not in dev_id) or 'VIRTUAL' in upper or 'MIRROR' in upper:
                 continue
             vendor=('nvidia' if ('VEN_10DE' in dev_id or 'NVIDIA' in upper) else
                     'amd' if ('VEN_1002' in dev_id or 'AMD' in upper or 'RADEON' in upper) else
                     'intel' if ('VEN_8086' in dev_id or 'INTEL' in upper) else '')
             if vendor:
                 seen.add(desc)
-                found.append((vendor, desc))
+                version=''
+                if vendor=='amd' and 'MICROSOFT BASIC' not in upper:
+                    import winreg
+                    prefix='\\Registry\\Machine\\'
+                    if row.key.lower().startswith(prefix.lower()):
+                        try:
+                            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,row.key[len(prefix):]) as key:
+                                version=str(winreg.QueryValueEx(key,'DriverVersion')[0])[:48]
+                        except OSError:
+                            pass
+                found.append((vendor, desc, version))
     except (OSError,AttributeError):
         pass
     return found
+
+
+def display_adapters():
+    return [(v,n) for v,n,_ in display_rows()]
+
+
+def amd_info(deep=False):
+    import amd_runtime
+    return amd_runtime.status(display_rows(),deep)
 
 
 def nvidia_adapter():
@@ -79,6 +98,11 @@ def driver_info():
 
 def gpu_info(cfg):
     result=driver_info()
+    import vulkan_runtime
+    result['vulkan']=vulkan_runtime.status(not cfg.get('quick'))
+    result['amd']=amd_info(not cfg.get('quick'))
+    if result.get('vendor')=='amd' and result['amd'].get('available'):
+        result['reason']='AMD 组件已安装，识别时验证 GPU'
     try:
         quick=cfg.get('quick') is True
         roots=cfg.get('searchDirs') if cfg.get('reuseLocal') is not False else None
@@ -181,7 +205,7 @@ def inspect(cfg):
         pass
     total,free=memory()
     import local_assets
-    data=dict(laptopPower=laptop_power(),localAssets=local_assets.inspect(cfg),cpu=cpu,threads=os.cpu_count() or 1,ram=total,free=free,gpu=gpu_info(cfg),checks=prerequisites(),
+    data=dict(ollamaLocal=local_assets.ollama_models(cfg),laptopPower=laptop_power(),localAssets=local_assets.inspect(cfg),cpu=cpu,threads=os.cpu_count() or 1,ram=total,free=free,gpu=gpu_info(cfg),checks=prerequisites(),
               devices={'system':[],'mic':[]})
     try:
         import asr_extra
@@ -197,12 +221,12 @@ def inspect(cfg):
     return data
 
 
-def private_mib():
+def private_mib(handle=-1):
     class Stats(ct.Structure):
         _fields_=[('size',ct.c_uint32),('faults',ct.c_uint32),('counters',ct.c_size_t*9)]
     stats=Stats()
     stats.size=ct.sizeof(stats)
-    if ct.windll.psapi.GetProcessMemoryInfo(ct.c_void_p(-1),ct.byref(stats),stats.size):
+    if ct.windll.psapi.GetProcessMemoryInfo(ct.c_void_p(handle),ct.byref(stats),stats.size):
         return round(stats.counters[8]/1048576)
     return None
 
@@ -234,7 +258,11 @@ def benchmark(cfg,load,progress,recognize):
         elapsed.append(time.perf_counter()-start)
     seconds=len(pcm)/16000
     mean=sum(elapsed[1:])/2
+    memory=private_mib()
+    if model.model.device in ('amd','vulkan'):
+        child=private_mib(int(model.proc._handle))
+        memory=memory+child if memory is not None and child is not None else None
     return dict(mode=cfg['mode'],device=model.model.device,precision=model.model.compute_type,seconds=round(seconds,2),
                 load=round(loaded*1000),first=round(elapsed[0]*1000),average=round(mean*1000),
-                speed=round(seconds/max(mean,1e-6),2),memory=private_mib(),
+                speed=round(seconds/max(mean,1e-6),2),memory=memory,
                 beam=cfg.get('beam',1),threads=cfg.get('threads',0))
