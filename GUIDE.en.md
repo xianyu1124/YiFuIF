@@ -22,7 +22,7 @@
   <a href="#privacy"><img src="docs/assets/readme/privacy-en.svg" width="244" alt="Data and privacy"></a>
 </p>
 
-<p align="center"><strong>Windows x64　·　v0.5.0</strong></p>
+<p align="center"><strong>Windows x64　·　v0.5.1</strong></p>
 
 <a id="quick"></a>
 
@@ -56,17 +56,17 @@ Select Download models on the home screen, or go to Settings and open Speech rec
 
 Japanese ↔ Chinese, Japanese ↔ English and English → Chinese work offline once installed. Each direction has a separate glossary (up to 8 MiB, batch paste supported) that replaces translated output without altering recognized source text, including post-translation replacement in both online and offline modes. For Japanese ↔ Chinese choose OPUS-MT, M2M100 or NLLB (NLLB is for noncommercial research only). Model download lists show 3 items by default; click the "?" icon beside the heading to view full model ratings and guidance.
 
-**Local model discovery**
+### Local model discovery
 
 Model management shows separate counts for speech and translation models. For a custom Ollama store, add the directory containing manifests and blobs to the local search paths. An Ollama server must be running and have access to those models to use them.
 
-### Vulkan acceleration in the local preview
+### Vulkan acceleration (optional download)
 
 Open Settings → Performance & GPU to check the detected device. Choose Install Vulkan to download and verify the runtime (about 39 MB) and run a Tiny inference check. Then select Vulkan. On hybrid systems, Vulkan prefers Radeon while Auto prefers available NVIDIA CUDA.
 
 The first use of a standard Faster-Whisper model creates a GGML copy under GPU. Small requires about 465 MiB of extra space. Custom model folders and unsupported devices fall back to CPU. Removing the component and cache preserves the original models. Offline text translation uses the existing translation model.
 
-### AMD acceleration in the local preview
+### AMD acceleration (optional download)
 
 Go to Settings → Performance & GPU to check your GPU, driver version and runtime. On eligible Windows 11 x64 systems, choose Install AMD runtime. Allow 1 GB of free space for a download of about 184 MB. YiFuIF installs the required ROCm 7.2 and CTranslate2 4.9.4 files in its own GPU folder and reuses your Faster-Whisper models. Use AMD’s website for system driver updates. A Tiny inference check must pass before the app activates the new runtime.
 
@@ -181,7 +181,7 @@ Use a webhook URL for Discord, a bot token and chat ID for Telegram, or an endpo
 
 ### Summarize a session
 
-In History, select a session and open AI summary. Choose a style and check the provider before generating, copying or saving Markdown. Stream, VTuber, anime and gameplay summaries sample up to 36,000 characters across the timeline. Local Ollama uses a further selection of about 1,250 characters. Optionally add a topic or title, or allow matching glossary entries to be sent to the summary model. Meetings and study notes use the first 36,000 characters. Online mode sends captions to the selected provider. Offline and transcription-only modes use Ollama on this PC only. Verify timestamps and details.
+In History, select a session and open AI summary. Choose a style and check the provider before generating, copying or saving Markdown. Stream, VTuber, anime and gameplay summaries sample up to 36,000 characters across the timeline. Local Ollama uses a further selection of about 1,250 characters. Optionally add a topic or title, or allow matching glossary entries to be sent to the summary model. Meetings and study notes use the first 36,000 characters. Online mode sends captions to the selected provider. Offline and transcription-only modes use Ollama on this PC only. Verify timestamps and details. For Japanese gameplay summarized in Chinese, local Ollama summaries are checked against the source for some outcomes, numbers and terms. When the app finds unsupported claims, it shows timestamped source cues for review. Check the transcript for recognition errors.
 
 <a id="privacy"></a>
 

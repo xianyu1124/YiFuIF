@@ -9,7 +9,7 @@
 <p align="center">Zero cloud fees, zero subscriptions, zero Electron bloat. Built with native <strong>Rust + WebView2</strong> for sub-second live bilingual captions across streams, meetings, games, and local videos — with Per-App Audio Capture, OBS Browser Source, Local LLM (Ollama) translation, Dual-Channel Conversation Mode, and 1-click AI Meeting Notes.</p>
 
 <p align="center">
-  <a href="https://github.com/xianyu1124/YiFuIF/releases/download/v0.5.0/YiFuIF-0.5.0-full-portable-windows-x64.zip"><img src="docs/assets/readme/download-en.svg" width="140" alt="Download"></a>
+  <a href="https://github.com/xianyu1124/YiFuIF/releases/download/v0.5.1/YiFuIF-0.5.1-full-portable-windows-x64.zip"><img src="docs/assets/readme/download-en.svg" width="140" alt="Download"></a>
   <a href="GUIDE.en.md"><img src="docs/assets/readme/guide-en.svg" width="140" alt="User guide"></a>
   <a href="GUIDE.en.md#build"><img src="docs/assets/readme/build-en.svg" width="140" alt="Build"></a>
   <a href="GUIDE.en.md#help"><img src="docs/assets/readme/help-en.svg" width="140" alt="Help"></a>
@@ -38,14 +38,14 @@ Most desktop AI tools ship a full Chromium + Node.js Electron bundle that idles 
 - **Native Windows feel**: DWM theme-synced titlebars, crisp ClearType popup menus, DPI-aware icons, DPAPI account-encrypted secrets, and isolated worker Job Objects.
 - **30-second first-run setup**: Built-in hardware onboarding detects your CPU/GPU/VRAM and configures the optimal local ASR + translation setup in 3 clicks.
 
-## Editions & Download · v0.5.0 (Windows x64)
+## Editions & Download · v0.5.1 (Windows x64)
 
 | Edition | Download | Bundled Runtime | Recommended For |
 | --- | --- | --- | --- |
-| **Full Portable** | [YiFuIF-0.5.0-full-portable-windows-x64.zip](https://github.com/xianyu1124/YiFuIF/releases/download/v0.5.0/YiFuIF-0.5.0-full-portable-windows-x64.zip) | YouTube tools + NVIDIA CUDA runtime (cuBLAS 12) | Ready out of the box for NVIDIA GPU users |
-| **Lite Portable** | [YiFuIF-0.5.0-lite-portable-windows-x64.zip](https://github.com/xianyu1124/YiFuIF/releases/download/v0.5.0/YiFuIF-0.5.0-lite-portable-windows-x64.zip) | YouTube tools (no NVIDIA runtime; auto-detects or imports local CUDA) | Smaller footprint for CPU users or existing CUDA setups |
+| **Full Portable** | [YiFuIF-0.5.1-full-portable-windows-x64.zip](https://github.com/xianyu1124/YiFuIF/releases/download/v0.5.1/YiFuIF-0.5.1-full-portable-windows-x64.zip) | YouTube tools + NVIDIA CUDA runtime (cuBLAS 12) | Ready out of the box for NVIDIA GPU users |
+| **Lite Portable** | [YiFuIF-0.5.1-lite-portable-windows-x64.zip](https://github.com/xianyu1124/YiFuIF/releases/download/v0.5.1/YiFuIF-0.5.1-lite-portable-windows-x64.zip) | YouTube tools (no NVIDIA runtime; auto-detects or imports local CUDA) | Smaller footprint for CPU users or existing CUDA setups |
 
-> Local recognition supports CPUs and NVIDIA CUDA 12. The local preview offers optional AMD ROCm acceleration on select Windows 11 systems. Unsupported configurations fall back to CPU INT8. From v0.2.0 onward, update in place via **Settings → Software updates** with automatic pre-update external backups. The local preview also offers optional Vulkan recognition on compatible integrated GPUs.
+> CPU and NVIDIA CUDA 12 are supported for speech recognition. Both editions offer AMD ROCm and Vulkan as optional downloads. For a Radeon 610M, try Vulkan and compare it with the CPU in Settings → Performance & GPU. The ROCm component does not support this GPU. To update in place, use Settings → Software updates.
 
 ## Typical Hardware Latency & VRAM Reference
 
@@ -74,15 +74,13 @@ Most desktop AI tools ship a full Chromium + Node.js Electron bundle that idles 
 2. **Finish the 30-Second Onboarding Wizard**: Confirm your detected hardware recommendation (NVIDIA CUDA or CPU), choose your primary scenario (Japanese stream, English meeting, Dual-Channel call, etc.), and pick System or Per-App audio.
 3. **Start & Show Overlay (or Paste into OBS)**: Click **Start translation** for live floating bilingual captions — or enable **OBS Browser Source** in Settings and paste `http://127.0.0.1:18765/overlay` into OBS.
 
-## <img src="docs/assets/readme/spark.svg" width="30" align="absmiddle" alt=""> What’s New in v0.5.0
+## <img src="docs/assets/readme/spark.svg" width="30" align="absmiddle" alt=""> What’s New in v0.5.1
 
-- **30-Second First-Run Onboarding Wizard**: Auto-detects CPU/RAM/GPU (including AMD/Intel visibility) and configures optimal local ASR, translation, scenario, and audio input in 3 steps (re-openable anytime from Settings → General).
-- **OBS Transparent Browser Source**: Built-in loopback HTTP + SSE overlay server (`127.0.0.1:<port>/overlay`) mirroring live captions, speaker badges, and styling directly into OBS Studio.
-- **Per-App Audio Capture (Windows 10 Build 20348+ / Win11)**: Isolate audio from a specific running app (`PROCESS_LOOPBACK`) so notification sounds and background apps never pollute captions, with automatic fallback to system audio.
-- **First-Class Local LLM (Ollama) + Sliding Context & SenseVoice Readiness**: Dedicated Ollama translation provider (no API key, `/api/tags` auto-discovery, `<think>` stripping, sliding context window) plus 1-click SenseVoice/Whisper.cpp local ASR presets with clean SenseVoice tag stripping.
-- **Dual-Channel Conversation Mode**: Capture system/app audio and microphone simultaneously with `[Remote]` / `[Me]` badges and optional reverse translation.
-- **1-Click AI Meeting Notes / Timestamped Summary**: Summarize live or archived sessions in History into structured Markdown highlights with timestamps, copyable or saved directly to your Records folder.
-- **Reliability & Native Polish Included**: Fixes post-update startup verification stall, redesigned native close dialog, and refined neutral-first desktop surfaces across all 4 themes.
+- **Live startup and catch-up**　Live audio connects while speech models load. Startup now shows each stage, and audio-only HLS streams can catch up after network stalls.
+- **Japanese captions**　Live previews retry after high load. Speech segmentation and decoding changes reduce repeated Japanese syllables and looping offline Chinese translations.
+- **Stream highlights**　New livestream, VTuber, anime and game summaries support topics, terminology and timestamps. For Japanese gameplay summarized in Chinese with local Ollama, the app shows source cues when it detects unsupported claims.
+- **Optional GPU acceleration**　Optional AMD ROCm and Vulkan speech recognition components include device checks, a test run and CPU fallback. Both editions download them on demand.
+- **Local models**　Model management counts speech and translation models separately and can find Ollama models in custom folders.
 
 <p align="center">
   <a href="CHANGELOG.en.md"><img src="docs/assets/readme/changes-en.svg" width="140" alt="Changelog"></a>

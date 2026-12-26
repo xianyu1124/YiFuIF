@@ -3135,36 +3135,27 @@ function sessionInfo(expires){
 
 // Only the installed version ships in the client. Earlier releases live in CHANGELOG*.md.
 const currentRelease=[
- "0.5.0",
+ "0.5.1",
  [
-  "新增 30 秒首次启动硬件向导，自动检测本机 CPU、内存与显卡（含 AMD/Intel 明确提示）并一键推荐本地识别与翻译组合。",
-  "新增 Gemini Transcribe 语音识别，支持独立密钥和自定义词表。在线识别与翻译可分别调整并发数和超时，字幕按原顺序显示。语音活动检测升级至 Silero VAD 6.3。",
-  "在线翻译支持设置 1–5 次临时失败重试。AMD 和 Intel 显卡设备可直接使用 CPU INT8，避免加载无用的 CUDA 组件。更换自定义字体解析库。",
-  "新增内置 OBS 透明浏览器源（本机回环 HTTP + SSE），复制地址即可在 OBS 中叠加透明双语实时字幕并支持自定义 CSS。",
-  "新增按单应用定向捕获音频（Windows 10 Build 20348+ / Win11），可只听指定浏览器、播放器或会议软件，彻底避免通知音干扰。",
-  "新增一级 Ollama 本地大模型翻译模式（免 API 密钥、自动检测本机模型、过滤思考标签、滑窗上下文记忆）与 SenseVoice / Whisper.cpp 快捷预设。",
-  "新增双路对话同传（系统/单应用 + 麦克风同时识别与可选反向翻译）以及历史记录一键生成带时间戳的 AI 重点摘要 / 会议纪要。",
-  "修复软件更新试运行启动卡顿问题，重构关闭确认弹窗并进一步打磨四套主题的原生桌面质感。"
+  "直播启动时并行连接音频和加载模型，分阶段显示进度。纯音频 HLS 直播遇到网络波动后可加快读取，减少积压。",
+  "实时原文预览因负载过高暂停后会自动重试。优化直播断句，减少日语短音节和离线中文译文异常重复。",
+  "新增直播、VTuber、动画和游戏四种摘要风格，支持主题提示、术语和时间轴。本机 Ollama 生成日语游戏实况的中文摘要时，若发现部分推断缺乏依据，会保留对应原文供核对。",
+  "新增按需安装的 AMD ROCm 和 Vulkan 语音识别组件。先检测设备并试运行，不兼容时回退 CPU。两种组件均不随安装包分发。",
+  "模型管理分别统计可用的识别模型和翻译模型，支持查找自定义目录中的 Ollama 模型。"
  ],
  [
-  "Added a 30-second first-run hardware onboarding wizard that detects CPU, RAM, and GPU (including clear AMD/Intel notices) and applies an optimal local preset in 3 steps.",
-  "Added Gemini Transcribe with a separate API key and custom vocabulary. Online transcription and translation now have independent concurrency limits and timeouts. Captions stay in speech order. Updated voice activity detection to Silero VAD 6.3.",
-  "Online translation now supports 1–5 retries for temporary errors. Systems with only AMD or Intel graphics use CPU INT8 without loading the CUDA runtime. Updated the custom font reader.",
-  "Added a built-in loopback OBS Transparent Browser Source (HTTP + SSE) with real-time styling sync, query overrides, and custom CSS hooks.",
-  "Added per-application audio capture (Windows 10 Build 20348+ / Win11 PROCESS_LOOPBACK) to isolate a single app without system notification noise, with automatic fallback.",
-  "Added a first-class Ollama Local LLM translation mode (no API key, automatic local model discovery, thinking-tag cleanup, sliding context window) plus SenseVoice / Whisper.cpp local ASR presets.",
-  "Added Dual-Channel Conversation Mode (simultaneous system/app + mic with speaker badges and optional reverse translation) and 1-click timestamped AI Meeting Notes in History.",
-  "Fixed post-update startup verification stalls, redesigned the native close confirmation dialog, and polished neutral desktop surfaces across all four themes."
+  "Live audio connects while speech models load. Startup now shows each stage, and audio-only HLS streams can catch up after network stalls.",
+  "Live previews retry after high load. Speech segmentation and decoding changes reduce repeated Japanese syllables and looping offline Chinese translations.",
+  "New livestream, VTuber, anime and game summaries support topics, terminology and timestamps. For Japanese gameplay summarized in Chinese with local Ollama, the app shows source cues when it detects unsupported claims.",
+  "Optional AMD ROCm and Vulkan speech recognition components include device checks, a test run and CPU fallback. Both editions download them on demand.",
+  "Model management counts speech and translation models separately and can find Ollama models in custom folders."
  ],
  [
-  "CPU・メモリ・GPU（AMD/Intel の明示表示を含む）を自動検出し、3 ステップで最適なローカル構成を適用する 30 秒初回ガイドを追加しました。",
-  "Gemini Transcribe に対応し、専用の API キーとカスタム語彙を設定できるようになりました。オンラインの文字起こしと翻訳で同時リクエスト数とタイムアウトを個別に設定しても、字幕は発話順に表示されます。音声区間の検出には Silero VAD 6.3 を採用しました。",
-  "オンライン翻訳の一時的なエラーに対する再試行回数を 1～5 回に設定できます。AMD または Intel の GPU のみを搭載した環境では CUDA ランタイムを読み込まず、CPU INT8 で処理します。フォントの読み取りライブラリを変更しました。",
-  "ローカルループバック HTTP + SSE の OBS 透過ブラウザーソースを内蔵し、リアルタイムなスタイル連動とカスタム CSS に対応しました。",
-  "Windows 10 Build 20348+ / Win11 向けのアプリ別音声キャプチャ（PROCESS_LOOPBACK）を追加し、通知音の混入を防止します（非対応環境では自動フォールバック）。",
-  "API キー不要の専用 Ollama ローカル LLM 翻訳モード（モデル自動検出・思考タグ除去・文脈スライダー）および SenseVoice / Whisper.cpp プリセットを追加しました。",
-  "2 チャンネル会話同時通訳（PC/アプリ音声＋マイク同時取得・話者バッジ・逆方向翻訳）と、履歴からのワンクリック AI 要約・議事録生成を追加しました。",
-  "更新後の起動検証ハングを修正し、終了確認ダイアログと 4 テーマ全体のネイティブ質感を改善しました。"
+  "ライブ音声への接続と音声認識モデルの読み込みを並行して行い、起動時の進み具合を段階ごとに表示します。音声のみの HLS 配信では、通信の停滞後に読み込みを速めて遅れを抑えます。",
+  "高負荷で一時停止した原文プレビューを自動で再試行します。発話の区切り方を見直し、日本語の短い音やオフライン翻訳の中国語が繰り返される現象を軽減しました。",
+  "ライブ配信、VTuber、アニメ、ゲーム実況の要約に対応しました。テーマや用語を指定でき、タイムスタンプも付きます。ローカルの Ollama で日本語のゲーム実況を中国語に要約する際、根拠が不十分な記述を検出すると確認用の原文を表示します。",
+  "AMD ROCm と Vulkan の音声認識コンポーネントを必要に応じて追加できます。機器を検出して試運転し、非対応の場合は CPU に切り替えます。どちらの配布版にも同梱されません。",
+  "モデル管理で音声認識用と翻訳用のモデル数を別々に表示します。保存先を変更した Ollama のモデルも検索できます。"
  ]
 ];
 const updateDialog=$('#updateDialog');
@@ -3484,7 +3475,7 @@ window.receive=msg=>{
   break;
  }
 };
-// --- v0.5.0: Per-App Audio, OBS Browser Source, Ollama Context, AI Summary & 30s Onboarding ---
+// --- Per-App Audio, OBS Browser Source, Ollama Context, AI Summary & 30s Onboarding ---
 let audioAppsData={supported:true,apps:[]},obsState={running:false,port:18765,url:'http://127.0.0.1:18765/overlay'},lastExportMsg=null,lastSummarySavedMsg=null;
 function renderAudioApps(){
  const sel=$('#captureAppSelect');

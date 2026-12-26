@@ -14,6 +14,14 @@
 
 The first stable release is v0.1.0.
 
+## <img src="docs/assets/readme/spark.svg" width="30" align="absmiddle" alt=""> **v0.5.1**
+
+- Live audio connects while speech models load. Startup now shows each stage, and audio-only HLS streams can catch up after network stalls.
+- Live previews retry after high load. Speech segmentation and decoding changes reduce repeated Japanese syllables and looping offline Chinese translations.
+- New livestream, VTuber, anime and game summaries support topics, terminology and timestamps. For Japanese gameplay summarized in Chinese with local Ollama, the app shows source cues when it detects unsupported claims.
+- Optional AMD ROCm and Vulkan speech recognition components include device checks, a test run and CPU fallback. Both editions download them on demand.
+- Model management counts speech and translation models separately and can find Ollama models in custom folders.
+
 ## <img src="docs/assets/readme/spark.svg" width="30" align="absmiddle" alt=""> **v0.5.0**
 
 - Added a 30-second first-run hardware onboarding wizard that detects CPU, RAM, and GPU (including clear AMD/Intel notices) and applies an optimal local preset in 3 steps.

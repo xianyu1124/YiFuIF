@@ -136,6 +136,6 @@
   <a href="CHANGELOG.ja.md"><img src="docs/assets/readme/changes-ja.svg" width="140" alt="更新履歴"></a>
 </p>
 
-### Vulkan speech recognition (optional local preview)
+### Vulkan speech recognition (optional download)
 
 [Whisper.net.Runtime.Vulkan 1.9.6](https://www.nuget.org/packages/Whisper.net.Runtime.Vulkan/1.9.6) is downloaded separately on request from NuGet. It provides a Windows x64 build of [whisper.cpp and ggml](https://github.com/ggml-org/whisper.cpp/tree/96ec4d9823e9d0211944172da35f9f29134af990). See the [Whisper.net license](https://github.com/sandrohanea/whisper.net/blob/1.9.6/LICENSE) and [whisper.cpp license](https://github.com/ggml-org/whisper.cpp/blob/96ec4d9823e9d0211944172da35f9f29134af990/LICENSE). Model conversion runs locally and does not change the model license.

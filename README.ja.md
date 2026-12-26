@@ -9,7 +9,7 @@
 <p align="center">クラウド課金なし、サブスクなし、重い Electron なし。ネイティブ <strong>Rust + WebView2</strong> で配信・会議・ゲーム・動画に超低遅延の二言語字幕を表示 — アプリ別音声キャプチャ、OBS 透過ブラウザーソース、Ollama ローカル LLM 翻訳、2 チャンネル同時通訳、ワンクリック AI 議事録を搭載。</p>
 
 <p align="center">
-  <a href="https://github.com/xianyu1124/YiFuIF/releases/download/v0.5.0/YiFuIF-0.5.0-full-portable-windows-x64.zip"><img src="docs/assets/readme/download-ja.svg" width="140" alt="ダウンロード"></a>
+  <a href="https://github.com/xianyu1124/YiFuIF/releases/download/v0.5.1/YiFuIF-0.5.1-full-portable-windows-x64.zip"><img src="docs/assets/readme/download-ja.svg" width="140" alt="ダウンロード"></a>
   <a href="GUIDE.ja.md"><img src="docs/assets/readme/guide-ja.svg" width="140" alt="使い方"></a>
   <a href="GUIDE.ja.md#build"><img src="docs/assets/readme/build-ja.svg" width="140" alt="ビルド"></a>
   <a href="GUIDE.ja.md#help"><img src="docs/assets/readme/help-ja.svg" width="140" alt="よくある質問"></a>
@@ -38,14 +38,14 @@
 - **Windows に馴染む質感**：DWM テーマ連動タイトルバー、高 DPI アイコン、ClearType 右クリックメニュー、DPAPI アカウント暗号化。
 - **30 秒の初回セットアップ**：初回起動時に CPU / GPU / VRAM を自動判定し、最適なローカル認識・翻訳構成を 3 ステップで設定できます。
 
-## エディションとダウンロード · v0.5.0（Windows x64）
+## エディションとダウンロード · v0.5.1（Windows x64）
 
 | エディション | ダウンロード | 同梱コンポーネント | おすすめの対象 |
 | --- | --- | --- | --- |
-| **Full 版** | [YiFuIF-0.5.0-full-portable-windows-x64.zip](https://github.com/xianyu1124/YiFuIF/releases/download/v0.5.0/YiFuIF-0.5.0-full-portable-windows-x64.zip) | YouTube ツール + NVIDIA CUDA ランタイム（cuBLAS 12） | すぐに使いたい NVIDIA GPU ユーザー |
-| **Lite 版** | [YiFuIF-0.5.0-lite-portable-windows-x64.zip](https://github.com/xianyu1124/YiFuIF/releases/download/v0.5.0/YiFuIF-0.5.0-lite-portable-windows-x64.zip) | YouTube ツール（NVIDIA ランタイムなし・ローカル CUDA 検出／取込対応） | 軽量構成を好む CPU／既存 CUDA ユーザー |
+| **Full 版** | [YiFuIF-0.5.1-full-portable-windows-x64.zip](https://github.com/xianyu1124/YiFuIF/releases/download/v0.5.1/YiFuIF-0.5.1-full-portable-windows-x64.zip) | YouTube ツール + NVIDIA CUDA ランタイム（cuBLAS 12） | すぐに使いたい NVIDIA GPU ユーザー |
+| **Lite 版** | [YiFuIF-0.5.1-lite-portable-windows-x64.zip](https://github.com/xianyu1124/YiFuIF/releases/download/v0.5.1/YiFuIF-0.5.1-lite-portable-windows-x64.zip) | YouTube ツール（NVIDIA ランタイムなし・ローカル CUDA 検出／取込対応） | 軽量構成を好む CPU／既存 CUDA ユーザー |
 
-> ローカル音声認識は CPU と NVIDIA CUDA 12 に対応しています。ローカルテスト版では Windows 11 の一部の AMD GPU で ROCm も利用できます。非対応の場合は CPU INT8 に切り替わります。 ローカルテスト版では一部の内蔵 GPU で Vulkan 音声認識も利用できます。
+> ローカル音声認識は CPU と NVIDIA CUDA 12 に対応します。どちらの版でも AMD ROCm と Vulkan を必要に応じて追加できます。Radeon 610M は本アプリの ROCm コンポーネントに対応していません。Vulkan を試す場合は設定画面で CPU と速度を比較してください。更新は「設定 → ソフトウェア更新」から行えます。
 
 ## ハードウェア別 処理時間・VRAM 目安
 
@@ -64,15 +64,13 @@
 2. **初回ガイドで環境を自動設定**：検出されたハードウェアのおすすめ構成と用途（配信・会議・2 チャンネル通話など）を選ぶだけで完了します。
 3. **字幕を表示（または OBS に貼り付け）**：「翻訳開始」で即座に二言語字幕を表示。OBS 配信では設定から「OBS 透過ブラウザーソース」を有効にし、`http://127.0.0.1:18765/overlay` を貼り付けます。
 
-## <img src="docs/assets/readme/spark.svg" width="30" align="absmiddle" alt=""> v0.5.0 の主な更新
+## <img src="docs/assets/readme/spark.svg" width="30" align="absmiddle" alt=""> v0.5.1 の主な更新
 
-- **30 秒の初回ハードウェアガイド**：CPU・メモリ・GPU を自動検出し、最適なモデルと用途別プリセットを 3 ステップで適用（「設定 → 一般」からいつでも再表示可能）。
-- **OBS 透過ブラウザーソース**：ローカル HTTP + SSE サーバー（`127.0.0.1:<ポート>/overlay`）を内蔵。透過背景・カスタム CSS 対応で OBS Studio にそのまま組み込めます。
-- **アプリ別音声キャプチャ（Win10 Build 20348+ / Win11）**：ネイティブ WASAPI `PROCESS_LOOPBACK` で指定アプリのみの音声を取得し、通知音の混入を防止（非対応環境は自動で PC 全体音声へフォールバック）。
-- **Ollama ローカル LLM 翻訳＆文脈ウィンドウ**：API キー不要の専用 Ollama 翻訳モード、インストール済みモデルの自動取得、`<think>` タグ除去、直近文脈スライダーを追加。カスタム認識には SenseVoice / Whisper.cpp プリセットも追加。
-- **2 チャンネル会話同時通訳**：PC/アプリ音声とマイクを同時取得し、`[相手]` / `[自分]` バッジと逆方向翻訳に対応。
-- **ワンクリック AI 要約・議事録生成**：履歴タブから現在または過去のセッションをタイムスタンプ付き Markdown 要約に変換し、コピーまたは保存できます。
-- **安定性とデザインの改善**：更新後の起動検証ハング修正、終了ダイアログ刷新、4 テーマ全体のネイティブ質感向上。
+- **配信開始と遅延の軽減**　ライブ音声への接続と音声認識モデルの読み込みを並行して行い、起動時の進み具合を段階ごとに表示します。音声のみの HLS 配信では、通信の停滞後に読み込みを速めて遅れを抑えます。
+- **日本語字幕**　高負荷で一時停止した原文プレビューを自動で再試行します。発話の区切り方を見直し、日本語の短い音やオフライン翻訳の中国語が繰り返される現象を軽減しました。
+- **配信の要約**　ライブ配信、VTuber、アニメ、ゲーム実況の要約に対応しました。テーマや用語を指定でき、タイムスタンプも付きます。ローカルの Ollama で日本語のゲーム実況を中国語に要約する際、根拠が不十分な記述を検出すると確認用の原文を表示します。
+- **GPU による高速化**　AMD ROCm と Vulkan の音声認識コンポーネントを必要に応じて追加できます。機器を検出して試運転し、非対応の場合は CPU に切り替えます。どちらの配布版にも同梱されません。
+- **ローカルモデル**　モデル管理で音声認識用と翻訳用のモデル数を別々に表示します。保存先を変更した Ollama のモデルも検索できます。
 
 <p align="center">
   <a href="CHANGELOG.ja.md"><img src="docs/assets/readme/changes-ja.svg" width="140" alt="更新履歴"></a>

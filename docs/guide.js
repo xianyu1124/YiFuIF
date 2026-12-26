@@ -24,8 +24,14 @@ const chapters={
         "在首页点「模型下载」，或在「设置 → 语音识别」和「设置 → 翻译服务」分别下载识别和翻译模型。进度条旁的日志按钮可查看下载与校验情况。识别模型下载后，在「语音识别」选择要用的模型。在「性能与加速」检测设备和测速。在「设置 → 存储与导出 → 本地模型与组件」启用「优先复用本地文件」。程序只读查找常用缓存和最多 8 个指定的本地目录。可选择 Hugging Face 缓存根目录、单个模型目录、其他译浮if 的模型目录或扩展安装包目录。点击「重新查找」刷新列表。匹配的目录会标为「本地复用」，使用前会校验文件。移除路径不会删除模型。若文件不匹配，可更换目录或关闭复用后按需下载。",
         "离线语言对",
         "日中、日英支持双向直译，另有英译中。每个方向有独立词典。日中可选 OPUS-MT、M2M100 或 NLLB。NLLB 仅限非商业研究。首次下载需要网络。术语词典按翻译方向独立保存，支持批量粘贴（单方向上限 8 MiB），仅替换译文而不改动识别原文，在线与离线模式均支持译文后置替换。模型下载列表默认折叠显示 3 项，点击标题旁「?」可查看完整评分与推荐。",
+        "本地模型查找",
+        "模型管理会分别显示已就绪的识别和翻译模型数量。若 Ollama 模型放在自定义目录，请把包含 manifests 和 blobs 的目录加入本地搜索路径。磁盘上存在的模型仍需通过正在运行的 Ollama 服务调用。",
+        "Vulkan 加速（按需安装）",
+        "在「设置 → 性能与加速」检查实际设备。点击「安装 Vulkan 组件」后，程序会下载并校验约 39 MB 的运行库，用 Tiny 验证推理。安装成功后选择 Vulkan。双显卡电脑上，Vulkan 优先选择 AMD 显卡，自动模式优先使用可用的 NVIDIA CUDA。 首次使用标准 Faster-Whisper 模型时，程序会把原权重转换为 GGML，保存在程序的 GPU 目录。转换 Small 会另占约 465 MiB。自定义模型文件夹或不兼容设备会回退 CPU。移除组件和缓存不会删除原模型。离线文字翻译继续使用原译文模型。",
+        "AMD 显卡加速（按需安装）",
+        "在「设置 → 性能与加速」检查显卡、驱动版本和组件状态。Windows 11 x64 上的部分 Radeon 显卡可选择「一键安装 AMD 组件」。约下载 184 MB，安装前请预留 1 GB。程序只在自身 GPU 目录中安装 ROCm 7.2 和 CTranslate2 4.9.4 的运行文件，复用已有的 Faster-Whisper 模型。系统驱动请通过 AMD 官网安装或更新。通过内置 Tiny 试跑后才会启用新组件。 此组件仅加速本地语音识别。自动模式优先使用可用的 NVIDIA 显卡，Tiny 系列默认使用 CPU。选择 AMD 后，若驱动、显卡或组件不兼容，识别会自动切换到 CPU INT8。Radeon 610M 不在此组件的支持范围内。可在测速结果和日志中查看实际使用的后端。",
         "NVIDIA 加速",
-        "支持 CPU 和 NVIDIA 显卡，暂不支持 AMD 显卡加速。CPU 无需安装 NVIDIA 组件。Full 已内置 cuBLAS，Lite 使用 NVIDIA 加速时需兼容的显卡驱动和 cuBLAS 12.8.4.1。打开「设置 → 性能与加速」。程序会检查自身目录、CUDA 12.8 安装位置、默认下载目录和已启用的本地搜索目录。发现候选组件后点「离线导入」，也可选解压目录、bin 文件夹或官方 ZIP。若未找到，请点「下载并安装」或「从 NVIDIA 下载 ZIP」后导入。仅接受与固定版本哈希匹配的完整文件。导入会复制到程序的 GPU 目录，需约 830 MB，原文件不变。联网安装请预留 1.5 GB。",
+        "CPU 无需安装 NVIDIA 组件。Full 已内置 cuBLAS，Lite 使用 NVIDIA 加速时需兼容的显卡驱动和 cuBLAS 12.8.4.1。打开「设置 → 性能与加速」。程序会检查自身目录、CUDA 12.8 安装位置、默认下载目录和已启用的本地搜索目录。发现候选组件后点「离线导入」，也可选解压目录、bin 文件夹或官方 ZIP。若未找到，请点「下载并安装」或「从 NVIDIA 下载 ZIP」后导入。仅接受与固定版本哈希匹配的完整文件。导入会复制到程序的 GPU 目录，需约 830 MB，原文件不变。联网安装请预留 1.5 GB。",
         "可选识别扩展",
         "原生 Whisper、SimulStreaming、HF ASR 共用 CPU 扩展，约 233 MB，模型另计。选择型号，点「安装扩展并试载」。从早期试用版升级后需重新安装扩展。HF 仅支持公开且兼容的 safetensors 权重。"
       ]
@@ -89,7 +95,7 @@ const chapters={
         "配置聊天推送",
         "Discord 填写 Webhook 地址。Telegram 填写机器人令牌与会话 ID。CQHTTP 填写发送地址和可选令牌。所有推送默认关闭，共用程序代理。请先确认发送权限。",
         "生成摘要",
-        "在「记录」选择本次或历史记录，展开 AI 摘要，选择风格并核对服务，再生成、复制或保存 Markdown。摘要最多使用前 36,000 个字符。在线模式会向所选服务发送字幕，离线翻译和仅转写模式只使用本机 Ollama。请核对时间戳与内容。"
+        "在「记录」选择本次或历史记录，展开 AI 摘要，选择风格并核对服务，再生成、复制或保存 Markdown。直播亮点、VTuber 直播、动画同看和游戏实况会按时间段抽取字幕，最多取 36,000 个字符。本机 Ollama 再选取约 1,250 个字符。可填写主题或作品名，也可勾选将本次片段命中的词条发给摘要模型。会议纪要和课程笔记只处理前 36,000 个字符。在线模式会向所选服务发送字幕，离线翻译和仅转写模式只使用本机 Ollama。请核对时间戳与内容。用本机 Ollama 将日语游戏实况总结成中文时，程序会核对部分结果、数字和术语。发现依据不足的内容时，会显示带时间的原文方便回看。仍需人工核对识别结果。"
       ]
     },
     {
@@ -160,8 +166,14 @@ const chapters={
         "Select Download models on the home screen, or go to Settings and open Speech recognition or Translation. The log button beside the progress bar shows download and verification details. Choose the active speech model under Speech recognition. Run hardware checks and benchmarks under Performance & GPU. In Settings → Storage & export → Local models and components, enable Use local files first. YiFuIF checks common caches and up to eight selected folders without changing them. Choose a Hugging Face cache, an individual model folder, another YiFuIF model directory or a folder with extension packages. Select Rescan to refresh. Items marked Local are verified before use. Removing a path leaves the files in place. If verification fails, choose another folder or turn off local reuse and download the model.",
         "Offline directions",
         "Japanese ↔ Chinese, Japanese ↔ English and English → Chinese work offline once installed. Each direction has a separate glossary (up to 8 MiB, batch paste supported) that replaces translated output without altering recognized source text, including post-translation replacement in both online and offline modes. For Japanese ↔ Chinese choose OPUS-MT, M2M100 or NLLB (NLLB is for noncommercial research only). Model download lists show 3 items by default; click the \"?\" icon beside the heading to view full model ratings and guidance.",
+        "Local model discovery",
+        "Model management shows separate counts for speech and translation models. For a custom Ollama store, add the directory containing manifests and blobs to the local search paths. An Ollama server must be running and have access to those models to use them.",
+        "Vulkan acceleration (optional download)",
+        "Open Settings → Performance & GPU to check the detected device. Choose Install Vulkan to download and verify the runtime (about 39 MB) and run a Tiny inference check. Then select Vulkan. On hybrid systems, Vulkan prefers Radeon while Auto prefers available NVIDIA CUDA. The first use of a standard Faster-Whisper model creates a GGML copy under GPU. Small requires about 465 MiB of extra space. Custom model folders and unsupported devices fall back to CPU. Removing the component and cache preserves the original models. Offline text translation uses the existing translation model.",
+        "AMD acceleration (optional download)",
+        "Go to Settings → Performance & GPU to check your GPU, driver version and runtime. On eligible Windows 11 x64 systems, choose Install AMD runtime. Allow 1 GB of free space for a download of about 184 MB. YiFuIF installs the required ROCm 7.2 and CTranslate2 4.9.4 files in its own GPU folder and reuses your Faster-Whisper models. Use AMD’s website for system driver updates. A Tiny inference check must pass before the app activates the new runtime. The component accelerates local speech recognition only. Auto mode prefers an available NVIDIA GPU and defaults to CPU for Tiny models. If you select AMD and the GPU, driver or component is incompatible, recognition falls back to CPU INT8. This component does not support Radeon 610M. Check the benchmark or log for the actual backend.",
         "NVIDIA acceleration",
-        "CPU and NVIDIA GPUs are supported. AMD GPU acceleration is not available. CPU mode needs no NVIDIA files. Full includes cuBLAS. For GPU acceleration in Lite, use a compatible driver and cuBLAS 12.8.4.1. In Settings → Performance & GPU, YiFuIF checks its own folders, CUDA 12.8 locations, the default Downloads folder and enabled local search folders. Choose Import offline when a match appears, or select the extracted folder, its bin folder or the official ZIP. You can also download and install in the app or get the ZIP directly from NVIDIA. Only files matching the pinned hashes are copied to the app’s GPU folder. Your originals are kept. Allow 830 MB for import or 1.5 GB for online installation.",
+        "CPU mode needs no NVIDIA files. Full includes cuBLAS. For GPU acceleration in Lite, use a compatible driver and cuBLAS 12.8.4.1. In Settings → Performance & GPU, YiFuIF checks its own folders, CUDA 12.8 locations, the default Downloads folder and enabled local search folders. Choose Import offline when a match appears, or select the extracted folder, its bin folder or the official ZIP. You can also download and install in the app or get the ZIP directly from NVIDIA. Only files matching the pinned hashes are copied to the app’s GPU folder. Your originals are kept. Allow 830 MB for import or 1.5 GB for online installation.",
         "Optional speech engines",
         "Whisper, SimulStreaming and HF ASR share a CPU extension of about 233 MB, plus model weights. Choose a model and install the extension. Reinstall after upgrading from a preview build. HF requires compatible public safetensors weights."
       ]
@@ -225,7 +237,7 @@ const chapters={
         "Configure chat delivery",
         "Use a webhook URL for Discord, a bot token and chat ID for Telegram, or an endpoint and optional token for CQHTTP. Delivery is off by default and uses the app’s proxy settings. Confirm permission to share before sending.",
         "Summarize a session",
-        "In History, select a session and open AI summary. Choose a style and check the provider before generating, copying or saving Markdown. Up to the first 36,000 characters are processed. Online mode sends captions to the selected provider. Offline and transcription-only modes use Ollama on this PC only. Verify timestamps and details."
+        "In History, select a session and open AI summary. Choose a style and check the provider before generating, copying or saving Markdown. Stream, VTuber, anime and gameplay summaries sample up to 36,000 characters across the timeline. Local Ollama uses a further selection of about 1,250 characters. Optionally add a topic or title, or allow matching glossary entries to be sent to the summary model. Meetings and study notes use the first 36,000 characters. Online mode sends captions to the selected provider. Offline and transcription-only modes use Ollama on this PC only. Verify timestamps and details. For Japanese gameplay summarized in Chinese, local Ollama summaries are checked against the source for some outcomes, numbers and terms. When the app finds unsupported claims, it shows timestamped source cues for review. Check the transcript for recognition errors."
       ]
     },
     {
@@ -296,8 +308,14 @@ const chapters={
         "ホームの「モデルのダウンロード」または「設定」の「音声認識」「翻訳サービス」から認識・翻訳モデルを取得します。進捗バー横のログボタンでダウンロードと検証の状況を確認できます。使用するモデルは「音声認識」で選択し、機器の確認と速度測定は「性能と高速化」で行います。「設定 → 保存と書き出し → ローカルモデルとコンポーネント」で「ローカルファイルを優先」をオンにします。一般的なキャッシュと指定した最大 8 件のフォルダーを読み取り専用で検索します。Hugging Face のキャッシュ、個別モデル、別の YiFuIF のモデル、拡張パッケージのフォルダーを指定し、「再検索」を押してください。ローカルモデルは使用前に検証されます。検索先から外してもファイルは残ります。検証に失敗した場合は検索先を変更するか、優先設定をオフにしてダウンロードしてください。",
         "オフラインの言語ペア",
         "日中・日英の双方向と英中に対応します。初回ダウンロード後はオフラインで利用でき、方向ごとに辞書（各上限 8 MiB、一括貼り付け対応）を保存できます。用語集は認識原文を変更せず訳文のみを置換し、オンライン・オフラインの両方で訳文の後置置換に対応します。日中は OPUS-MT、M2M100、NLLB（非商用研究のみ）から選択できます。モデル一覧は既定で 3 件に折りたたまれ、見出し横の「?」から評価と推奨を確認できます。",
+        "ローカルモデルの検索",
+        "モデル管理画面では、音声認識モデルと翻訳モデルの件数を別々に表示します。Ollama の保存先を変更している場合は、manifests と blobs を含むフォルダーをローカル検索先に追加してください。ディスク上のモデルを使うには、同じ保存先を参照する Ollama サービスを起動してください。",
+        "Vulkan による高速化（必要に応じて追加）",
+        "「設定 → 性能と高速化」で検出された GPU を確認します。「Vulkan をインストール」を押すと、約 39 MB のランタイムをダウンロードして検証し、Tiny で推論を確認します。完了後に Vulkan を選択してください。複数の GPU がある場合、Vulkan は AMD、自動モードは利用可能な NVIDIA CUDA を優先します。 標準の Faster-Whisper モデルは初回使用時に GGML に変換され、GPU フォルダーに保存されます。Small は追加で約 465 MiB を使います。カスタムモデルや非対応の環境では CPU に切り替わります。コンポーネントとキャッシュを削除しても元のモデルは残ります。オフラインのテキスト翻訳では従来の翻訳モデルを使用します。",
+        "AMD GPU による高速化（必要に応じて追加）",
+        "「設定 → 性能と高速化」で GPU、ドライバーのバージョン、コンポーネントの状態を確認します。対応する Windows 11 x64 環境では「AMD コンポーネントをインストール」を選択できます。ダウンロードは約 184 MB です。空き容量を 1 GB 確保してください。必要な ROCm 7.2 と CTranslate2 4.9.4 のファイルはアプリ内の GPU フォルダーに保存され、既存の Faster-Whisper モデルを利用できます。ドライバーの更新には AMD 公式サイトをご利用ください。Tiny の推論テストに成功した場合のみ新しいコンポーネントが有効になります。 高速化の対象はローカル音声認識のみです。自動モードは利用可能な NVIDIA GPU を優先し、Tiny 系のモデルは CPU で動作します。AMD を選択しても GPU、ドライバー、コンポーネントが非対応の場合は CPU INT8 に切り替わります。Radeon 610M は非対応です。実際の処理方式はベンチマーク結果またはログで確認できます。",
         "NVIDIA で高速化",
-        "CPU と NVIDIA GPU に対応します。AMD GPU による高速化は未対応です。CPU では NVIDIA のファイルは不要です。Full 版は cuBLAS を同梱しています。Lite 版で GPU を使うには、対応ドライバーと cuBLAS 12.8.4.1 が必要です。「設定 → 性能と高速化」でアプリ内、CUDA 12.8 のインストール先、標準のダウンロードフォルダー、有効なローカル検索先を確認します。候補が見つかったら「オフラインで取り込む」を選択します。展開先、bin フォルダー、公式 ZIP を手動で選択することもできます。アプリ内でダウンロードしてインストールするか、NVIDIA から ZIP を取得して取り込めます。ハッシュが一致したファイルだけをアプリの GPU フォルダーにコピーし、元のファイルは保持します。取り込みには約 830 MB、オンラインでのインストールには 1.5 GB の空き容量が必要です。",
+        "CPU では NVIDIA のファイルは不要です。Full 版は cuBLAS を同梱しています。Lite 版で GPU を使うには、対応ドライバーと cuBLAS 12.8.4.1 が必要です。「設定 → 性能と高速化」でアプリ内、CUDA 12.8 のインストール先、標準のダウンロードフォルダー、有効なローカル検索先を確認します。候補が見つかったら「オフラインで取り込む」を選択します。展開先、bin フォルダー、公式 ZIP を手動で選択することもできます。アプリ内でダウンロードしてインストールするか、NVIDIA から ZIP を取得して取り込めます。ハッシュが一致したファイルだけをアプリの GPU フォルダーにコピーし、元のファイルは保持します。取り込みには約 830 MB、オンラインでのインストールには 1.5 GB の空き容量が必要です。",
         "オプションの認識エンジン",
         "Whisper、SimulStreaming、HF ASR は約 233 MB の CPU 拡張を共有します。モデルは別途取得します。モデルを選んで拡張を導入し、試用版からの更新時は再導入してください。HF は互換性のある公開 safetensors 重みのみ対応です。"
       ]
@@ -361,7 +379,7 @@ const chapters={
         "チャット転送の設定",
         "Discord には Webhook URL、Telegram にはボットのトークンとチャット ID、CQHTTP には送信先 URL と必要に応じてトークンを入力します。転送は初期状態ではオフで、アプリのプロキシ設定を使用します。送信前に共有の許可を確認してください。",
         "要約の作成",
-        "履歴から対象を選び、AI 要約を開きます。形式と送信先を確認してから生成し、コピーまたは Markdown で保存します。処理対象は先頭の 36,000 文字までです。オンラインでは選択したサービスに字幕を送信し、オフラインと文字起こしのみの場合はこの PC の Ollama のみを使います。時刻と内容を確認してください。"
+        "履歴から対象を選び、AI 要約を開きます。形式と送信先を確認してから生成し、コピーまたは Markdown で保存します。配信ハイライト、VTuber 配信、アニメ同時視聴、ゲーム実況では時間帯ごとに字幕を最大 36,000 文字抜粋します。ローカルの Ollama ではさらに約 1,250 文字に絞ります。テーマや作品名の入力、字幕に一致した用語集の項目を要約モデルに送る設定も可能です。議事録と講義ノートは先頭の 36,000 文字までが対象です。オンラインでは選択したサービスに字幕を送信し、オフラインと文字起こしのみの場合はこの PC の Ollama のみを使います。時刻と内容を確認してください。ローカルの Ollama で日本語のゲーム実況を中国語に要約する場合、一部の結果、数値、用語を原文と照合します。根拠が不十分な記述が見つかると、確認用にタイムスタンプ付きの原文を表示します。聞き取りの誤りがないかご確認ください。"
       ]
     },
     {

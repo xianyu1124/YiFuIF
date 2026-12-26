@@ -9,7 +9,7 @@
 <p align="center">零云端订阅费、无限时长、拒绝 Electron 臃肿。基于原生 <strong>Rust + WebView2</strong> 架构打造，专注直播、会议、游戏与视频的超低延迟双语悬浮字幕 —— 内置按单应用捕获音频、OBS 透明浏览器源、Ollama 本地大模型意译、双路对话同传与一键 AI 会议纪要。</p>
 
 <p align="center">
-  <a href="https://github.com/xianyu1124/YiFuIF/releases/download/v0.5.0/YiFuIF-0.5.0-full-portable-windows-x64.zip"><img src="docs/assets/readme/download-zh.svg" width="140" alt="下载软件"></a>
+  <a href="https://github.com/xianyu1124/YiFuIF/releases/download/v0.5.1/YiFuIF-0.5.1-full-portable-windows-x64.zip"><img src="docs/assets/readme/download-zh.svg" width="140" alt="下载软件"></a>
   <a href="GUIDE.zh.md"><img src="docs/assets/readme/guide-zh.svg" width="140" alt="使用指南"></a>
   <a href="GUIDE.zh.md#build"><img src="docs/assets/readme/build-zh.svg" width="140" alt="源码构建"></a>
   <a href="GUIDE.zh.md#help"><img src="docs/assets/readme/help-zh.svg" width="140" alt="常见问题"></a>
@@ -38,14 +38,14 @@
 - **贴合 Windows 的原生质感**：DWM 主题同步标题栏、高 DPI 锐利图标、ClearType 原生右键菜单、DPAPI 当前账户加密凭据与隔离进程作业管理。
 - **30 秒新手引导**：首次启动自动检测 CPU / 内存 / 显卡并给出推荐配置，3 步即可直达翻译。
 
-## 版本与下载 · v0.5.0（Windows x64）
+## 版本与下载 · v0.5.1（Windows x64）
 
 | 版本 | 下载链接 | 内置组件 | 适用场景 |
 | --- | --- | --- | --- |
-| **Full 完整版** | [YiFuIF-0.5.0-full-portable-windows-x64.zip](https://github.com/xianyu1124/YiFuIF/releases/download/v0.5.0/YiFuIF-0.5.0-full-portable-windows-x64.zip) | YouTube 组件 + NVIDIA CUDA 运行库（cuBLAS 12） | 开箱即用，推荐有 NVIDIA 显卡的用户 |
-| **Lite 轻量版** | [YiFuIF-0.5.0-lite-portable-windows-x64.zip](https://github.com/xianyu1124/YiFuIF/releases/download/v0.5.0/YiFuIF-0.5.0-lite-portable-windows-x64.zip) | YouTube 组件（不含 NVIDIA 运行库，可按需检测/导入） | 体积更小，适合 CPU 用户或已有本地 CUDA 环境 |
+| **Full 完整版** | [YiFuIF-0.5.1-full-portable-windows-x64.zip](https://github.com/xianyu1124/YiFuIF/releases/download/v0.5.1/YiFuIF-0.5.1-full-portable-windows-x64.zip) | YouTube 组件 + NVIDIA CUDA 运行库（cuBLAS 12） | 开箱即用，推荐有 NVIDIA 显卡的用户 |
+| **Lite 轻量版** | [YiFuIF-0.5.1-lite-portable-windows-x64.zip](https://github.com/xianyu1124/YiFuIF/releases/download/v0.5.1/YiFuIF-0.5.1-lite-portable-windows-x64.zip) | YouTube 组件（不含 NVIDIA 运行库，可按需检测/导入） | 体积更小，适合 CPU 用户或已有本地 CUDA 环境 |
 
-> 本地识别支持 CPU 和 NVIDIA CUDA 12。本地测试版另提供可选的 AMD ROCm 组件，适用于部分 Windows 11 显卡。不兼容时使用 CPU INT8。 v0.2.0 起可在「设置 → 软件更新」一键更新并在更新前自动备份到程序外独立目录。 本地测试版新增可选 Vulkan 识别组件，支持在部分集成显卡上运行。
+> CPU 和 NVIDIA CUDA 12 可用于本地识别。两种版本都可按需安装 AMD ROCm 或 Vulkan 识别组件。Radeon 610M 不支持本程序的 ROCm 组件，可在「设置 → 性能与加速」试用 Vulkan 并与 CPU 测速对比。升级请使用「设置 → 软件更新」。
 
 ## 典型硬件延迟与显存参考
 
@@ -74,15 +74,13 @@
 2. **完成 30 秒首次启动向导**：确认本机硬件检测推荐（NVIDIA CUDA 或 CPU），点选常用场景（日语直播、英语会议、双路对话等）及音频来源（电脑声音或单应用捕获）。
 3. **开启悬浮窗（或贴入 OBS）**：点击「开始翻译」即可看见实时双语字幕；主播或录屏用户可在设置中开启「OBS 透明浏览器源」，将 `http://127.0.0.1:18765/overlay` 直接贴入 OBS。
 
-## <img src="docs/assets/readme/spark.svg" width="30" align="absmiddle" alt=""> v0.5.0 主要更新
+## <img src="docs/assets/readme/spark.svg" width="30" align="absmiddle" alt=""> v0.5.1 主要更新
 
-- **30 秒首次启动硬件向导**：自动检测 CPU/内存/显卡（明确识别 AMD/Intel 显卡并给优化建议），3 步完成模型、场景与音源配置（随时可在「设置 → 常用设置」重开）。
-- **OBS 透明浏览器源**：内置本机回环 HTTP + SSE 字幕服务（`127.0.0.1:<端口>/overlay`），实时同步字幕、说话人标签与样式，支持透明背景与自定义 CSS。
-- **按单应用定向捕获音频（Win10 Build 20348+ / Win11）**：基于原生 WASAPI `PROCESS_LOOPBACK` 单独采集指定应用声音，彻底避免微信/系统提示音混入，老系统自动回退全部电脑声音。
-- **Ollama 本地大模型翻译 + 滑窗上下文 + SenseVoice 适配**：新增一级 Ollama 翻译服务（免密钥、自动识别本机模型、自动过滤 `<think>`、前文滑窗上下文）；自定义转写新增 SenseVoice / Whisper.cpp 一键地址并自动清理 SenseVoice 情绪事件标签。
-- **双路对话同传**：支持电脑/单应用声音与麦克风并行采集，区分「对方 / 我」并支持我方反向翻译。
-- **一键生成 AI 会议纪要 / 时间戳摘要**：在「记录」页对当前会话或历史记录一键提炼重点与时间戳，支持一键复制与保存 Markdown 到记录目录。
-- **稳定性与界面细节**：修复更新试运行卡顿问题，重构原生关闭确认弹窗，消除整套界面的视觉冗余感。
+- **直播启动与追赶**　直播启动时并行连接音频和加载模型，分阶段显示进度。纯音频 HLS 直播遇到网络波动后可加快读取，减少积压。
+- **日语字幕**　实时原文预览因负载过高暂停后会自动重试。优化直播断句，减少日语短音节和离线中文译文异常重复。
+- **直播重点摘要**　新增直播、VTuber、动画和游戏四种摘要风格，支持主题提示、术语和时间轴。本机 Ollama 生成日语游戏实况的中文摘要时，若发现部分推断缺乏依据，会保留对应原文供核对。
+- **可选 GPU 加速**　新增按需安装的 AMD ROCm 和 Vulkan 语音识别组件。先检测设备并试运行，不兼容时回退 CPU。两种组件均不随安装包分发。
+- **本地模型**　模型管理分别统计可用的识别模型和翻译模型，支持查找自定义目录中的 Ollama 模型。
 
 <p align="center">
   <a href="CHANGELOG.md"><img src="docs/assets/readme/changes-zh.svg" width="140" alt="更新日志"></a>
