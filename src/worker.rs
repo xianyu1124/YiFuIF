@@ -251,6 +251,12 @@ fn worker_config(c: &Value) -> Value {
         config["ollamaEndpoint"] = Value::Null;
         config["ollamaModel"] = Value::Null;
     }
+    if c["asr"] == "geminiAsr" {
+        crate::settings::gemini_asr_config(c, &mut config);
+    } else {
+        config["geminiAsrKey"] = Value::Null;
+        config["geminiAsrEndpoint"] = Value::Null;
+    }
     // Never forward an inactive service's key.
     for (service, field) in [
         ("gpt", "gptKey"),

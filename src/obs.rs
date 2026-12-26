@@ -20,7 +20,7 @@ const MAX_CLIENTS: usize = 16;
 struct Shared {
     style: Value,
     lines: VecDeque<Value>,
-    draft: Option<Value>,
+    pending: VecDeque<Value>,
     clients: Vec<SyncSender<String>>,
 }
 
@@ -29,7 +29,8 @@ impl Shared {
         json!({
             "style": self.style,
             "lines": self.lines,
-            "draft": self.draft,
+            "draft": self.pending.back(),
+            "pending": self.pending,
         })
     }
 
@@ -77,13 +78,13 @@ impl ObsServer {
         let addr = listener
             .local_addr()
             .map_err(|e| format!("无法获取本地监听地址：{e}"))?;
-        let _ = listener.set_nonblocking(true);
+        // Drop wakes this blocking accept with a loopback connection.
         let actual_port = addr.port();
         let running = Arc::new(AtomicBool::new(true));
         let shared = Arc::new(Mutex::new(Shared {
             style: style_snapshot(cfg),
             lines: VecDeque::with_capacity(MAX_RECENT),
-            draft: None,
+            pending: VecDeque::with_capacity(MAX_RECENT),
             clients: Vec::new(),
         }));
         let flag = running.clone();
@@ -103,9 +104,6 @@ impl ObsServer {
                         let s = state.clone();
                         let f = flag.clone();
                         let _ = thread::Builder::new().spawn(move || handle_client(stream, s, f));
-                    }
-                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                        thread::sleep(Duration::from_millis(60));
                     }
                     Err(_) => {
                         if !flag.load(Ordering::Acquire) {
@@ -144,31 +142,37 @@ impl ObsServer {
 
     pub fn push_partial(&self, msg: &Value) {
         if let Ok(mut s) = self.shared.lock() {
+            let existing = s.pending.iter().position(|row| row["seq"] == msg["seq"]);
             if msg["discard"] == true {
-                if !s.draft.as_ref().is_some_and(|d| d["seq"] == msg["seq"]) {
-                    return;
+                if let Some(i) = existing {
+                    s.pending.remove(i);
+                    s.broadcast("discard", &msg["seq"]);
                 }
-                s.draft = None;
-            } else {
-                s.draft = Some(json!({
-                    "seq": msg["seq"],
-                    "a": msg["a"].as_str().unwrap_or(""),
-                    "b": "",
-                    "speaker": msg["speaker"],
-                    "latencyMs": msg["latencyMs"],
-                    "draft": msg["draft"] == true,
-                }));
+                return;
             }
-            let payload = s.draft.clone().unwrap_or(Value::Null);
+            let payload = json!({
+                "seq": msg["seq"],
+                "a": msg["a"].as_str().unwrap_or(""),
+                "b": "",
+                "speaker": msg["speaker"],
+                "latencyMs": msg["latencyMs"],
+                "draft": msg["draft"] == true,
+            });
+            if let Some(i) = existing {
+                s.pending[i] = payload.clone();
+            } else {
+                if s.pending.len() >= MAX_RECENT {
+                    s.pending.pop_front();
+                }
+                s.pending.push_back(payload.clone());
+            }
             s.broadcast("partial", &payload);
         }
     }
 
     pub fn push_caption(&self, msg: &Value) {
         if let Ok(mut s) = self.shared.lock() {
-            if s.draft.as_ref().is_some_and(|d| d["seq"] == msg["seq"]) {
-                s.draft = None;
-            }
+            s.pending.retain(|row| row["seq"] != msg["seq"]);
             let row = json!({
                 "seq": msg["seq"],
                 "a": msg["a"].as_str().unwrap_or(""),
@@ -189,7 +193,7 @@ impl ObsServer {
     pub fn clear(&self) {
         if let Ok(mut s) = self.shared.lock() {
             s.lines.clear();
-            s.draft = None;
+            s.pending.clear();
             s.broadcast("clear", &json!({}));
         }
     }
@@ -336,21 +340,16 @@ fn stream_events(mut stream: TcpStream, shared: Arc<Mutex<Shared>>, running: Arc
     if stream.write_all(init_frame.as_bytes()).is_err() || stream.flush().is_err() {
         return;
     }
-    let mut last_ping = Instant::now();
     while running.load(Ordering::Acquire) {
-        match rx.recv_timeout(Duration::from_millis(500)) {
+        match rx.recv_timeout(Duration::from_secs(15)) {
             Ok(frame) => {
                 if stream.write_all(frame.as_bytes()).is_err() || stream.flush().is_err() {
                     break;
                 }
-                last_ping = Instant::now();
             }
             Err(mpsc::RecvTimeoutError::Timeout) => {
-                if last_ping.elapsed() >= Duration::from_secs(15) {
-                    if stream.write_all(b": keepalive\n\n").is_err() || stream.flush().is_err() {
-                        break;
-                    }
-                    last_ping = Instant::now();
+                if stream.write_all(b": keepalive\n\n").is_err() || stream.flush().is_err() {
+                    break;
                 }
             }
             Err(mpsc::RecvTimeoutError::Disconnected) => break,
@@ -373,14 +372,25 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:transparent!impor
 .yifu-box.bg-transparent{background:transparent!important;padding:4px 8px}
 .yifu-box.bg-dark{background:rgba(9,21,30,.78);backdrop-filter:blur(8px)}
 .yifu-box.bg-light{background:rgba(245,248,252,.84);backdrop-filter:blur(8px)}
-.yifu-pair{display:flex;flex-direction:column;gap:3px;min-width:0}
-.yifu-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.yifu-align-center .yifu-meta{justify-content:center}
-.yifu-align-right .yifu-meta{justify-content:flex-end}
+.yifu-box{flex:none}
+.yifu-pair{display:grid;grid-template-columns:minmax(0,1fr);row-gap:3px;min-width:0;flex:none}
+.yifu-meta{display:flex;align-items:center;gap:7px;flex-wrap:wrap;align-self:center}
+.yifu-pair.has-meta{grid-template-columns:min(126px,26%) minmax(0,1fr);column-gap:8px}
+.has-meta .yifu-source,.has-meta .yifu-translation{grid-column:2}
+.yifu-box.dense{gap:6px}
+.dense .yifu-pair{row-gap:1px}
+.dense .yifu-source,.dense .yifu-translation{line-height:1.25}
+@media(max-width:520px){
+ .yifu-stage{padding-inline:8px}
+ .yifu-pair.has-meta{grid-template-columns:70px minmax(0,1fr)}
+ .yifu-meta{gap:2px}
+}
 .yifu-speaker{display:inline-flex;align-items:center;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:700;letter-spacing:.02em;line-height:1.4}
 .yifu-speaker.remote{background:rgba(29,95,209,.88);color:#fff}
 .yifu-speaker.local{background:rgba(17,115,90,.88);color:#fff}
-.yifu-ms{font-size:12px;font-weight:600;opacity:.75;font-variant-numeric:tabular-nums;color:#dbeafe}
+.yifu-ms{font-size:12px;font-weight:600;white-space:nowrap;opacity:.9;font-variant-numeric:tabular-nums;color:#dbeafe}
+.bg-transparent .yifu-ms{text-shadow:0 1px 3px #000}
+.bg-light .yifu-ms{color:#213248}
 .yifu-source,.yifu-translation{overflow-wrap:anywhere;line-height:1.38}
 .bg-transparent .yifu-source,.bg-transparent .yifu-translation{
   text-shadow:0 2px 6px rgba(0,0,0,.92),0 0 2px rgba(0,0,0,.95),1px 1px 0 rgba(0,0,0,.85),-1px -1px 0 rgba(0,0,0,.85)
@@ -388,8 +398,8 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:transparent!impor
 .yifu-pair.is-draft{opacity:.86}
 @keyframes yifu-fade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
 @keyframes yifu-wipe{from{clip-path:inset(0 100% 0 0);opacity:.2}to{clip-path:inset(0 0 0 0);opacity:1}}
-.motion-fade .yifu-pair:last-child{animation:yifu-fade .24s ease-out both}
-.motion-wipe .yifu-pair:last-child{animation:yifu-wipe .34s cubic-bezier(.2,.8,.2,1) both}
+.motion-fade .yifu-pair.is-new:last-child{animation:yifu-fade .24s ease-out both}
+.motion-wipe .yifu-pair.is-new:last-child{animation:yifu-wipe .34s cubic-bezier(.2,.8,.2,1) both}
 </style>
 </head>
 <body>
@@ -402,7 +412,7 @@ const q=new URLSearchParams(location.search);
 const stage=document.getElementById("stage");
 const box=document.getElementById("box");
 let style={bg:"#09151e",obsBg:"transparent",opacity:78,colorA:"#ffffff",colorB:"#9bd6ff",sizeA:24,sizeB:34,boldA:false,boldB:true,fontA:"Microsoft YaHei UI",fontB:"Microsoft YaHei UI",alignA:"center",alignB:"center",pairs:2,motion:"fade",showLatency:false,translationOnly:false,sourceOnly:false,uiLanguage:"zh"};
-let lines=[],draft=null,idleTimer=0;
+let lines=[],pending=[],idleTimer=0;
 const speakerNames={
  zh:{remote:"对方",local:"我"},
  en:{remote:"Remote",local:"Me"},
@@ -418,6 +428,7 @@ function hexAlpha(hex,pct){
  const a=Math.round(Math.max(0,Math.min(100,pct))*2.55).toString(16).padStart(2,"0");
  return (hex||"#09151e")+a;
 }
+let rowNodes=new WeakMap(), lastVisible=null;
 function render(){
  const bgMode=q.get("bg")||style.obsBg||"transparent";
  const modeOverride=q.get("mode");
@@ -431,22 +442,27 @@ function render(){
  const showSpeaker=q.get("speaker")!=="0";
  const motion=q.get("motion")||style.motion||"fade";
  box.className="yifu-box bg-"+(["transparent","card","dark","light"].includes(bgMode)?bgMode:"transparent")+" motion-"+motion;
+ box.classList.toggle("dense",maxPairs>=7);
  if(bgMode==="card"){
   box.style.background=hexAlpha(style.bg,style.opacity);
  }else{
   box.style.background="";
  }
  const list=lines.slice(-maxPairs);
- if(draft&&!onlyB)list.push(draft);
+ if(!onlyB)list.push(...pending);
  const visible=list.slice(-maxPairs);
  const lang=speakerNames[style.uiLanguage]||speakerNames.zh;
- const frag=document.createDocumentFragment();
+ const next=[];
  for(const row of visible){
+  const cached=rowNodes.get(row);
+  if(cached){next.push(cached);continue}
   const pair=document.createElement("div");
-  pair.className="yifu-pair yifu-align-"+alignB+(row.draft?" is-draft":"");
+  const animate=row===visible[visible.length-1]&&row.seq!==lastVisible;
+  pair.className="yifu-pair yifu-align-"+alignB+(row.draft?" is-draft":"")+(animate?" is-new":"");
   const hasSpk=showSpeaker&&(row.speaker==="remote"||row.speaker==="local");
   const hasMs=showMs&&Number.isFinite(row.latencyMs);
   if(hasSpk||hasMs){
+   pair.classList.add("has-meta");
    const meta=document.createElement("div");meta.className="yifu-meta";
    if(hasSpk){
     const badge=document.createElement("span");
@@ -485,10 +501,27 @@ function render(){
    el.style.textAlign=alignB;
    pair.append(el);
   }
-  if(pair.childElementCount)frag.append(pair);
+  if(a||b){rowNodes.set(row,pair);next.push(pair)}
  }
- box.replaceChildren(frag);
+ lastVisible=visible.length?visible[visible.length-1].seq:null;
+ // Preserve unchanged caption nodes and their layout when a draft changes.
+ for(const el of Array.from(box.children))if(!next.includes(el))el.remove();
+ next.forEach((node,i)=>{
+  const at=box.children[i];
+  if(at!==node)box.insertBefore(node,at||null);
+ });
+ // Keep the newest complete pairs when the browser source is too short.
+ // Measure once per caption update, without a frame loop or a timer.
+ const room=stage.clientHeight-2*stage.clientTop-36;
+ let excess=box.offsetHeight-room;
+ if(excess>0&&next.length>1){
+  const gap=parseFloat(getComputedStyle(box).rowGap)||0;
+  let trim=0;
+  while(excess>0&&trim<next.length-1)excess-=next[trim++].offsetHeight+gap;
+  for(let i=0;i<trim;i++)next[i].remove();
+ }
 }
+window.addEventListener("resize",render);
 function connect(){
  const es=new EventSource("/events");
  es.addEventListener("init",e=>{
@@ -496,26 +529,39 @@ function connect(){
    const d=JSON.parse(e.data);
    if(d.style)style={...style,...d.style};
    lines=Array.isArray(d.lines)?d.lines:[];
-   draft=d.draft||null;
-   render();if(lines.length||draft)resetIdle();
+   pending=d.pending||(d.draft?[d.draft]:[]);
+   render();if(lines.length||pending.length)resetIdle();
   }catch{}
  });
  es.addEventListener("style",e=>{
-  try{style={...style,...JSON.parse(e.data)};render()}catch{}
+  try{style={...style,...JSON.parse(e.data)};rowNodes=new WeakMap();render()}catch{}
  });
  es.addEventListener("partial",e=>{
-  try{draft=JSON.parse(e.data);render();if(draft)resetIdle()}catch{}
+  try{
+   const row=JSON.parse(e.data);
+   const i=pending.findIndex(r=>r.seq===row.seq);
+   if(i>=0)pending[i]=row;
+   else{pending.push(row);if(pending.length>10)pending.shift()}
+   if(!style.translationOnly||q.has("mode")){render();resetIdle()}
+  }catch{}
+ });
+ es.addEventListener("discard",e=>{
+  try{
+   const seq=JSON.parse(e.data);
+   pending=pending.filter(r=>r.seq!==seq);
+   render();
+  }catch{}
  });
  es.addEventListener("caption",e=>{
   try{
    const row=JSON.parse(e.data);
-   if(draft?.seq===row.seq)draft=null;
+   pending=pending.filter(r=>r.seq!==row.seq);
    lines.push(row);
    if(lines.length>10)lines.shift();
    render();resetIdle();
   }catch{}
  });
- es.addEventListener("clear",()=>{lines=[];draft=null;render()});
+ es.addEventListener("clear",()=>{lines=[];pending=[];render()});
  es.onerror=()=>{es.close();setTimeout(connect,2000)};
 }
 connect();

@@ -68,11 +68,12 @@ const appearance={passThrough:false,translationOnly:false,sourceOnly:false,showL
 
 const slicingDefaults={minAudio:.5,maxAudio:30,targetAudio:5,silence:1,prefix:.5,vad:.35,dynamicSilence:true,dynamicVad:true};
 const extensionAsr=asr=>['native','simul','hf'].includes(asr);
-const asrLabel=c=>({local:modelNames[c.mode],native:'Whisper · '+c.whisperModel,simul:'SimulStreaming · '+c.whisperModel,hf:c.hfModel,api:c.asrModel,speech:c.speechModel})[c.asr];
+const asrLabel=c=>({local:modelNames[c.mode],native:'Whisper · '+c.whisperModel,simul:'SimulStreaming · '+c.whisperModel,hf:c.hfModel,api:c.asrModel,geminiAsr:c.geminiAsrModel,speech:c.speechModel})[c.asr];
 const modelDefaults={...slicingDefaults,streamFormat:'ba/wa*',deviceInterval:.16,manifestInterval:2,filterSymbols:false,filterChain:'',whisperModel:'tiny',hfModel:'openai/whisper-tiny',simulFaster:false,inheritKey:false,
- geminiEndpoint:'',ollamaEndpoint:'http://127.0.0.1:11434/v1',ollamaModel:'qwen2.5:3b',captureAppPid:0,captureAppName:'',dualChannel:false,dualReverse:true,obsEnabled:false,obsPort:18765,obsBg:'transparent',cacheKey:'',reasoning:'',verbosity:'',serviceTier:'',extraBody:'',debugMode:false,insecureTls:false,
+ powerMode:'auto',geminiEndpoint:'',ollamaEndpoint:'http://127.0.0.1:11434/v1',ollamaModel:'qwen2.5:3b',captureAppPid:0,captureAppName:'',dualChannel:false,dualReverse:true,obsEnabled:false,obsPort:18765,obsBg:'transparent',cacheKey:'',reasoning:'',verbosity:'',serviceTier:'',extraBody:'',debugMode:false,insecureTls:false,
  liveTxt:false,outputTime:true,outputName:'',saveTranslatedSrt:false,translatedName:'',sendCq:false,cqUrl:'',cqToken:'',sendDiscord:false,discordHook:'',sendTelegram:false,chatId:'',telegramToken:'',gpuInt8:false,accelerator:'auto',jaZhModel:'opus',zhJaModel:'opus',textCpu:false,terms:'',useTerms:true,micDevice:'',systemDevice:'',threads:0,beam:1,keywords:'',asrContext:false,filterEmoji:false,filterRepetition:false,languageFilter:true,
- instruction:'',historySize:2,timeout:20,temperature:-1,topP:-1,topK:-1,jsonResult:false,retry:false,
+ geminiAsrKey:'',geminiAsrModel:'gemini-transcribe-1',geminiAsrEndpoint:'',inheritGeminiKey:true,
+ asrParallel:2,asrTimeout:15,translationParallel:2,instruction:'',historySize:2,timeout:20,temperature:-1,topP:-1,topK:-1,jsonResult:false,retry:false,retryLimit:1,
  speechEndpoint:'http://127.0.0.1:8000/v1',speechModel:'whisper-1',speechKey:''};
 const modelNames=localized({tiny:'Tiny',base:'Base',small:'Small',medium:'Medium',turbo:'Large v3 Turbo','large-v3':'Large v3','large-v2':'Large v2',
  'tiny.en':'Tiny.en','base.en':'Base.en','small.en':'Small.en','medium.en':'Medium.en',folder:'本地文件夹'});
@@ -131,6 +132,7 @@ function hardwareResult(msg){
  $('#checkAll').disabled=false;
  $('#refreshDevices').disabled=$('#refreshMachine').disabled=false;
  machine=msg.info||null;
+ renderPowerMode();
  mergeLocal();sourceStatus();populateModels();
  if(!machine){
   $('#upgradeModel').hidden=true;
@@ -167,6 +169,11 @@ function recommendation(){
  const accel=gpuOK&&!chosen.startsWith('tiny')?'cuda':'cpu';
  return {mode:chosen,accelerator:accel,threads:Math.min(threads<=2?1:chosen.startsWith('tiny')?2:4,4),
          next:!inventory[names[0]]?.ready&&!inventory[names[0]+(en?'.en':'')]?.ready?names[0]:null}
+}
+function renderPowerMode(){
+ const note=cfg.powerMode==='quiet'?'减少临时识别，保留最终字幕':cfg.powerMode==='standard'?'优先实时预览的刷新频率':
+  !machine||typeof machine.laptopPower!=='boolean'?'笔记本自动使用安静模式':(machine.laptopPower?'已检测到笔记本，自动使用安静模式':'当前设备自动使用标准模式');
+ $('#powerNote').textContent=tr(note)
 }
 function describeHardware(){
  const rec=recommendation();
@@ -299,7 +306,9 @@ function gpuStatus(){
  $('#cudaSource').hidden=!needCuda;
  $('#cudaFolder').disabled=$('#cudaZip').disabled=!!(probing||busy||running||gpu?.coreMissing?.length);
  $('#cudaSourceHint').textContent=tr('支持 cuBLAS 12.8.4.1 官方 ZIP、解压目录或 bin 文件夹。导入需约 830 MB 可用空间，联网安装请预留 1.5 GB。');
- $('#cudaEdition').hidden=!gpu;
+ const cpuOnly=gpu?.state==='cpu'&&['amd','intel'].includes(gpu.vendor);
+ $('#cudaEdition').hidden=!gpu||cpuOnly;
+ $('[data-choice=accelerator] [data-val=cuda]').disabled=!!cpuOnly;
  $('#cudaEdition').textContent=tr(gpu?.lite?'轻量版不含 NVIDIA 运行库。可在本页导入或下载 cuBLAS，显卡驱动需另行安装。':'已内置 CUDA 运行库（cuBLAS 12）。使用 NVIDIA 加速需安装兼容的显卡驱动。');
  $('#gpuQuant').disabled=cfg.accelerator==='cpu'||!gpu?.available||busy;
  $('#gpuHint').textContent=gpu?(gpu.state==='detected'?tr(gpu.reason):gpu.available?tr('已安装 · GPU / cuBLAS-')+gpu.version:
@@ -598,15 +607,19 @@ function describeModel(){
  modelInput('hfModel').parentElement.hidden=cfg.asr!=='hf';
  modelInput('whisperModel').parentElement.hidden=cfg.asr==='hf';
  $('[data-bool=simulFaster]').hidden=cfg.asr!=='simul';
- $('[data-bool=asrContext]').disabled=['hf','simul'].includes(cfg.asr);
+ const context=$('[data-bool=asrContext]');
+ context.disabled=['hf','simul','geminiAsr'].includes(cfg.asr);
+ context.setAttribute('aria-pressed',!context.disabled&&cfg.asrContext);
+ updateGeminiInheritance();
  modelInput('keywords').disabled=cfg.asr==='hf';
  $('#keyHelp').hidden=!['gpt','gemini','custom'].includes(cfg.service);
+ $('#retryOptions').hidden=!cfg.retry;
  $('#openAiParams').hidden=!['gpt','custom','ollama'].includes(cfg.service);
  const svc=serviceNames[cfg.service];
  $('#modeHint').textContent=(local?asr+' · '+status:asr||tr('选择接口模型'))+' ›';
  $('#modeHint').title=tr('模型设置 · ')+asr;
  $('#modelShortcut small').textContent=asr+'  /  '+svc;
- $('#asrTag').textContent=ext?'CPU':local?'CPU · INT8':cfg.asr==='api'?'OpenAI':tr('自定义接口');
+ $('#asrTag').textContent=ext?'CPU':local?'CPU · INT8':cfg.asr==='api'?'OpenAI':cfg.asr==='geminiAsr'?'Gemini':tr('自定义接口');
  $('#route').textContent=lang[cfg.from]+(cfg.service==='off'?'':' → '+lang[cfg.to]);
  $('#localModel').hidden=$('#compute').hidden=!local;
  $('#localPath').hidden=!folder;
@@ -614,6 +627,15 @@ function describeModel(){
  $('#localState').textContent=status+(size?' · '+size:'');
  $('#prepareModel').textContent=folder?tr('试载模型'):cfg.mode==='tiny'?tr('校验并试载'):spec?.ready?tr('校验与修复'):tr('下载并试载');
  $('#api').hidden=cfg.asr!=='api';
+ $('#geminiAsr').hidden=cfg.asr!=='geminiAsr';
+ $('#remoteRequests').hidden=!['api','geminiAsr','speech'].includes(cfg.asr);
+ const serial=['api','speech'].includes(cfg.asr)&&cfg.asrContext;
+ const parallel=modelInput('asrParallel');
+ if(serial||parallel.disabled)parallel.value=serial?1:cfg.asrParallel;
+ parallel.disabled=serial;
+ $('#serialAsr').hidden=!serial;
+ $('#translationConcurrency').hidden=cfg.service==='ollama';
+ $('#translationConcurrencyHelp').hidden=cfg.service==='ollama';
  $('#speech').hidden=cfg.asr!=='speech';
  $('#asrNote').textContent=ext?tr('语音在本机处理，首次使用请安装扩展。'):local?(folder?tr('只支持 Faster-Whisper 的 CTranslate2 格式。'):cfg.mode.endsWith('.en')?tr('英语专用。原文请选择英语或自动检测。'):cfg.mode==='turbo'&&!directPair()?tr('适合多语转写。非英语原文请搭配其他翻译服务。'):cfg.mode==='tiny'?tr('在本机处理语音，适合低负载运行。'):(spec?.size>1e9?tr('模型较大，CPU 实时识别可能较慢。'):'')+(spec?.ready?tr('校验失败时会从 Hugging Face 重新下载文件。'):tr('从 Hugging Face 下载，安装后可离线识别。'))):tr('语音片段会发送到所选转写接口。获取列表只请求模型名称。');
  for(const id of ['ollama','gpt','gemini','custom','pack'])$('#'+id).hidden=cfg.service!==id;
@@ -733,11 +755,12 @@ const modelMenus=new Map();
 function clearList(id){
  modelMenus.get(id)?.reset();
  if(contextToken?.task===id)contextToken=null;
+ if(id==='gemini'&&cfg.inheritGeminiKey&&!saved('geminiAsrKey'))clearList('geminiAsr');
  if(id==='gpt'&&cfg.inheritKey&&!saved('asrKey'))clearList('asr')
 }
 function resetEndpoint(k,value){
  if(k==='geminiEndpoint'?canonicalEndpoint(k,value)===canonicalEndpoint(k,cfg[k]):value===cfg[k])return;
- const id={endpoint:'custom',speechEndpoint:'speech',cqUrl:'cq',geminiEndpoint:'gemini'}[k],key=id==='cq'?'cqToken':id+'Key';
+ const id={endpoint:'custom',speechEndpoint:'speech',cqUrl:'cq',geminiEndpoint:'gemini',geminiAsrEndpoint:'geminiAsr'}[k],key=id==='cq'?'cqToken':id+'Key';
  clearList(id);
  if(cfg[key]!==''){
   cfg[key]='';modelInput(key).value='';editedKeys.add(key);keys();notice(tr('地址已改变，原密钥已清除'))
@@ -904,6 +927,7 @@ function taskStart(task,candidate=null,extra={}){
   if(cleaned&&cleaned!==cfg[address]){cfg[address]=cleaned;modelInput(address).value=cleaned;send('config',true)}
   if(!validBase(cfg[address],kind)){modelInput(address).focus();return modelFeedback(tr('请填写 HTTPS 或本机 HTTP 基础地址'))}
  }
+ if(task==='geminiAsr'&&!checkGeminiAsr())return;
  if(task==='gemini'&&legacyGemini()){
   $('#useGoogle').focus();return modelFeedback(tr('请先处理旧版 Gemini 地址'))
  }
@@ -923,7 +947,7 @@ function applyPack(){
 function initModels(){
  function restoreParams(keys){for(const k of keys)cfg[k]=modelDefaults[k];commit()}
  $('#resetAsr').onclick=()=>{restoreParams(ASR_PARAM_KEYS);syncActiveAsrPreset();send('config',true)};
- $('#resetOnline').onclick=()=>restoreParams(['instruction','historySize','timeout','temperature','topP','topK','retry','jsonResult','cacheKey','reasoning','verbosity','serviceTier','extraBody','debugMode']);
+ $('#resetOnline').onclick=()=>restoreParams(['instruction','historySize','timeout','translationParallel','temperature','topP','topK','retry','retryLimit','jsonResult','cacheKey','reasoning','verbosity','serviceTier','extraBody','debugMode']);
  for(const b of all('[data-fetch]'))b.onclick=()=>taskStart(b.dataset.fetch);
  for(const b of all('[data-base]'))b.onclick=()=>{
   resetEndpoint('endpoint',b.dataset.base);
@@ -954,14 +978,14 @@ function initModels(){
 }
 
 const cfg={...modelDefaults,...appearance,onboarded:true,reuseLocal:true,uiLanguage:'zh',uiTheme:'sky',endpointPresets:[],asrPresets:[],activeAsrPreset:'',proxyMode:"system",proxy:"http://127.0.0.1:7890",autoBackup:true,streamReconnect:true,useSession:false,keepDays:7,panelFade:0,tray:true,source:'system',url:'',file:'',mode:'tiny',from:'en',to:'zh',pace:'normal',asr:'local',service:'local',asrKey:'',asrModel:'whisper-1',geminiKey:'',geminiModel:'gemini-2.5-flash-lite',gptKey:'',gptModel:'gpt-4o-mini',customKey:'',endpoint:'http://127.0.0.1:11434/v1',customModel:''};
-const ASR_PARAM_KEYS=['threads','beam','keywords','asrContext','languageFilter','filterSymbols','filterEmoji','filterRepetition','filterChain'];
+const ASR_PARAM_KEYS=['asrParallel','asrTimeout','threads','beam','keywords','asrContext','languageFilter','filterSymbols','filterEmoji','filterRepetition','filterChain'];
 function snapshotAsrParams(name,langCode){
  const item={name,lang:langCode||''};
  for(const k of ASR_PARAM_KEYS)item[k]=cfg[k];
  return item
 }
 function applyAsrPresetData(item){
- for(const k of ASR_PARAM_KEYS)cfg[k]=item?item[k]:modelDefaults[k]
+ for(const k of ASR_PARAM_KEYS)cfg[k]=item?.[k]??modelDefaults[k]
 }
 function syncActiveAsrPreset(){
  if(!cfg.activeAsrPreset||!Array.isArray(cfg.asrPresets))return;
@@ -1637,7 +1661,10 @@ function latencyText(row){
 function speakerLabel(role){
  return role==='remote'?tr('对方'):role==='local'?tr('我'):''
 }
+// Keep receiving captions while minimized, but defer layout until restore.
+let panelHidden=false, recordsPending=false;
 function preview(animate=false,roll=false){
+ if(panelHidden)return;
  const sample=$('#sample'),scene=$('#scene');
  if(scene.hidden)return;
  const end=Math.max(1,recent.length-offset);
@@ -1720,7 +1747,7 @@ function rangeControlValue(k,v){
  if(k==='topP')return v<0?0:Math.min(1,v);
  if(k==='topK')return v<0?0:Math.min(100,v);
  if(k==='historySize')return Math.min(20,Math.max(0,v));
- if(k==='timeout')return Math.min(120,Math.max(5,v));
+ if(k==='timeout')return Math.min(120,Math.max(0,v));
  return v
 }
 function parseRangeValue(k,raw){
@@ -1753,7 +1780,7 @@ function updateSliderLabels(){
  const beamTag={1:tr('1 · 最快'),3:tr('3 · 均衡'),5:tr('5 · 精细')}[cfg.beam];
  set('beamValue',beamTag||String(cfg.beam));
  set('historySizeValue',cfg.historySize===0?tr('关闭'):cfg.historySize+tr(' 句'),cfg.historySize===0);
- set('timeoutValue',cfg.timeout+tr(' 秒'));
+ set('timeoutValue',cfg.timeout?cfg.timeout+tr(' 秒'):tr('不限时'));
  set('temperatureValue',cfg.temperature<0?tr('模型默认'):formatNumber(cfg.temperature),cfg.temperature<0);
  set('topPValue',cfg.topP<0?tr('模型默认'):formatNumber(cfg.topP),cfg.topP<0);
  set('topKValue',cfg.topK<0?tr('模型默认'):String(cfg.topK),cfg.topK<0);
@@ -1987,6 +2014,9 @@ const settingIndex=[
  ['audio','[data-choice=pace]','字幕节奏与断句','vad 断句 速度 delay latency 延迟 节奏'],
  ['audio','[data-choice=pace]','自定义断句','vad dynamic silence min max target audio prefix 前缀 静音 阈值'],
  ['services','#advancedTranslation','推理强度','reasoning effort verbosity top p top k temperature tier cache extra body json debug 调试 缓存 用量 详略'],
+ ['models','#recognition','Gemini Transcribe','gemini api 识别 转写 密钥 词表 transcription'],
+ ['models','#recognition','识别并发数','timeout parallel 超时 并发 transcription'],
+ ['services','#advancedTranslation','翻译并发数','timeout parallel 超时 并发 translation'],
  ['models','#recognition','扩展识别','simulstreaming whisper hugging face hf asr'],
  ['storage','#exportShortcut','导出字幕与文本','export captions webvtt vtt srt txt 导出 字幕 导出与备份 存储与导出 書き出し'],
  ['storage','[data-bool=saveTranslatedSrt]','自动保存译文 SRT','srt result subtitles 字幕 导出 仅译文 时间轴 字幕文件'],
@@ -2000,6 +2030,7 @@ const settingIndex=[
  ['push','[data-bool=sendCq]','CQHTTP','cqhttp 发送地址 令牌 消息 token address 送信先 トークン'],
  ['push','#pushFormat','推送格式','推送 时间戳 仅译文 timestamp translation only 書式'],
  ['storage','#modelLocation','模型下载位置','cache path 模型 文件夹 存储 目录 ディレクトリ download folder'],
+ ['performance','#powerSettings','实时负载','安静 风扇 笔记本 节能 电源 laptop power quiet fan battery noise 静音 電力 省電力 ノートPC'],
  ['performance','#localCompute','速度测试','cpu cuda 显卡 gpu 加速 自动 acceleration 自動 nvidia amd 硬件 性能 测速 benchmark'],
  ['storage','#liveOutput','实时输出','txt output timestamps 时间戳 文件名'],
  ['network','[data-choice=proxyMode]','网络代理','proxy http https socks 代理 网络 直连 系统 手动 direct system manual プロキシ 直接 手動 システム'],
@@ -2126,6 +2157,7 @@ function refresh(){
   document.fonts.delete(face);previewFaces.delete(name)
  }
  updateLanguage();
+ renderPowerMode();
  updateSummaryTarget();
  for(const input of all('[data-exact]')){
   const k=input.dataset.exact,v=cfg[k];
@@ -2199,18 +2231,32 @@ function notice(text,error=true){
  else clearErrorToast(false),$('.status').classList.remove('error'),$('#dismissStatus').hidden=true;
  $('#start').disabled=(moving||benchmarking)&&!running
 }
+const validationFailure=(text,page,field)=>{chooseTab(page);if(page==='engine')section(field==='proxy'?'network':(field&&modelInput(field)?.closest('#services'))||(!field&&cfg.service==='pack')?'services':'models');if(field)$('[data-key="'+field+'"]').focus();notice(text);return false};
+function updateGeminiInheritance(){
+ const button=$('[data-bool=inheritGeminiKey]');
+ button.disabled=!!cfg.geminiAsrEndpoint.trim()||legacyGemini();
+ button.setAttribute('aria-pressed',!button.disabled&&cfg.inheritGeminiKey)
+}
+function checkGeminiAsr(){
+ const url=cfg.geminiAsrEndpoint.trim();
+ if(url&&!validBase(url,'gemini'))return validationFailure(tr('请填写有效的转写地址'),'engine','geminiAsrEndpoint');
+ if(!saved('geminiAsrKey')&&(url||!cfg.inheritGeminiKey||legacyGemini()||!saved('geminiKey')))
+  return validationFailure(tr('请填写语音识别密钥'),'engine','geminiAsrKey');
+ return true
+}
 function validate(){
+ const fail=validationFailure;
  const issue=setupIssue();
  if(issue?.block&&issue.action!=='prepare'){
   chooseTab('main');$('#setupAction').focus();notice(issue.title);return false
  }
- const fail=(text,page,field)=>{chooseTab(page);if(page==='engine')section(field==='proxy'?'network':(field&&modelInput(field)?.closest('#services'))||(!field&&cfg.service==='pack')?'services':'models');if(field)$('[data-key="'+field+'"]').focus();notice(text);return false};
  if(cfg.proxyMode==='manual'&&!saveProxyAddress())return fail(tr('请填写有效的代理地址和端口'),'engine','proxy');
  const alertField=(page,id,message)=>{
   chooseTab('engine');section(page);const el=$(id);revealDetails(el);
   el.focus();notice(tr(message));return false
  };
  if(['gpt','custom','gemini','ollama'].includes(cfg.service)){
+  if(cfg.retry&&!modelInput('retryLimit').validity.valid)return alertField('services','[data-key=retryLimit]','请检查数值范围');
   const bad=all('[data-exact]').find(el=>!el.parentElement.hidden&&!el.validity.valid);
   if(bad){$('#advancedTranslation').open=true;return alertField('services','[data-exact='+bad.dataset.exact+']','请检查数值范围')}
  }
@@ -2259,8 +2305,15 @@ function validate(){
   if(clean!==cfg.speechEndpoint){cfg.speechEndpoint=clean;modelInput('speechEndpoint').value=clean}
   if(!validBase(cfg.speechEndpoint,'speech'))return fail(tr('请填写有效的转写地址'),'engine','speechEndpoint');
  }
- if(['api','speech'].includes(cfg.asr)){
-  const k=cfg.asr==='api'?'asrModel':'speechModel';
+ for(const k of ['asrParallel','asrTimeout','translationParallel']){
+  const el=modelInput(k);
+  const translation=k==='translationParallel';
+  const enabled=translation?['gpt','gemini','custom'].includes(cfg.service):['api','speech','geminiAsr'].includes(cfg.asr);
+  if(enabled&&!el.validity.valid)return alertField(translation?'services':'models','[data-key="'+k+'"]','请检查数值范围')
+ }
+ if(cfg.asr==='geminiAsr'&&!checkGeminiAsr())return false;
+ if(['api','speech','geminiAsr'].includes(cfg.asr)){
+  const k=cfg.asr==='api'?'asrModel':cfg.asr+'Model';
   if(!cfg[k].trim())return fail(tr('请填写识别模型名称'),'engine',k)
  }
  if(extensionAsr(cfg.asr)&&cfg.asr!=='hf'&&cfg.whisperModel.endsWith('.en')&&!['en','auto'].includes(cfg.from))return fail(tr('英语专用模型不支持当前原文语言'),'main','from');
@@ -2290,6 +2343,7 @@ all('[data-bool]').forEach(b=>b.onclick=()=>{
  if(ASR_PARAM_KEYS.includes(k))syncActiveAsrPreset();
  if(k==='debugMode'&&!cfg[k])clearPromptLogs();
  if(k==='inheritKey')clearList('asr');
+ if(k==='inheritGeminiKey')clearList('geminiAsr');
  if(k==='reuseLocal')mergeLocal();
  commit();
  if(k==='reuseLocal')command('chooseDir',{target:'refreshSearch'})
@@ -2346,10 +2400,11 @@ all('[data-key]').forEach(el=>el.addEventListener('input',()=>{
  if(k==='terms')return editTerms(el);
  if(k==='proxy'){proxyEditing=true;showProxyError(false);return}
  if(k==='url')$('#formatList').hidden=true;
- if(['endpoint','speechEndpoint','cqUrl','geminiEndpoint'].includes(k))resetEndpoint(k,el.value);
+ if(['endpoint','speechEndpoint','cqUrl','geminiEndpoint','geminiAsrEndpoint'].includes(k))resetEndpoint(k,el.value);
  if(el.type==='number'&&k!=='keepDays'){
   if(!el.value||!el.validity.valid)return;
   cfg[k]=Number(el.value);
+  if(ASR_PARAM_KEYS.includes(k))syncActiveAsrPreset();
   if(k==='obsPort'){renderObsStatus();send('config',true);return}
   $('#sliceIssue').hidden=cfg.minAudio<=cfg.targetAudio&&cfg.targetAudio<=cfg.maxAudio;
   pending();send('config',true);return
@@ -2362,6 +2417,7 @@ all('[data-key]').forEach(el=>el.addEventListener('input',()=>{
  if(k==='bg')setBackground(el.value);
  const prevFrom=cfg.from;
  cfg[k]=el.type==='range'?parseRangeValue(k,el.value):el.value;
+ if(k==='geminiAsrEndpoint'||k==='geminiEndpoint')updateGeminiInheritance();
  if(k==='from')autoSwitchAsrPreset(prevFrom,cfg.from);
  if(ASR_PARAM_KEYS.includes(k))syncActiveAsrPreset();
  if(k==='filterChain')for(const name of ['filterEmoji','filterRepetition','filterSymbols'])$('[data-bool='+name+']').disabled=!!cfg.filterChain.trim();
@@ -2837,7 +2893,7 @@ function clearPromptLogs(){
 function appendLog(line){
  const removed=logs.length===300?logs.shift():null;
  logs.push(line);
- if(drawer.hidden)return;
+ if(drawer.hidden||panelHidden)return;
  if(removed!==null&&output.firstElementChild?.dataset.source===removed)output.firstElementChild.remove();
  const el=logRow(line);
  if(logMatches(el))output.append(el);
@@ -2940,8 +2996,9 @@ function renderRecords(){
 list.onscroll=()=>{if(list.scrollTop<32&&cursor>0)earlier()};
 function addCaption(item){
  recent.push(item);if(recent.length>2000)recent.shift();
- if(tab!=='records'||sessions.value)return;
+ if(tab!=='records'||sessions.value||recordsPending)return;
  const bottom=list.scrollHeight-list.clientHeight-list.scrollTop<45;
+ if(panelHidden&&bottom){recordsPending=true;return}
  if(!visibleRows.length||$('#search').value.trim()){renderRecords();return}
  visibleRows.push(item);list.append(rowNode(item));
  if(visibleRows.length>2000){visibleRows.shift();if(cursor>0)cursor--;else list.firstElementChild?.remove()}
@@ -2990,6 +3047,8 @@ const currentRelease=[
  "0.5.0",
  [
   "新增 30 秒首次启动硬件向导，自动检测本机 CPU、内存与显卡（含 AMD/Intel 明确提示）并一键推荐本地识别与翻译组合。",
+  "新增 Gemini Transcribe 语音识别，支持独立密钥和自定义词表。在线识别与翻译可分别调整并发数和超时，字幕按原顺序显示。语音活动检测升级至 Silero VAD 6.3。",
+  "在线翻译支持设置 1–5 次临时失败重试。AMD 和 Intel 显卡设备可直接使用 CPU INT8，避免加载无用的 CUDA 组件。更换自定义字体解析库。",
   "新增内置 OBS 透明浏览器源（本机回环 HTTP + SSE），复制地址即可在 OBS 中叠加透明双语实时字幕并支持自定义 CSS。",
   "新增按单应用定向捕获音频（Windows 10 Build 20348+ / Win11），可只听指定浏览器、播放器或会议软件，彻底避免通知音干扰。",
   "新增一级 Ollama 本地大模型翻译模式（免 API 密钥、自动检测本机模型、过滤思考标签、滑窗上下文记忆）与 SenseVoice / Whisper.cpp 快捷预设。",
@@ -2998,6 +3057,8 @@ const currentRelease=[
  ],
  [
   "Added a 30-second first-run hardware onboarding wizard that detects CPU, RAM, and GPU (including clear AMD/Intel notices) and applies an optimal local preset in 3 steps.",
+  "Added Gemini Transcribe with a separate API key and custom vocabulary. Online transcription and translation now have independent concurrency limits and timeouts. Captions stay in speech order. Updated voice activity detection to Silero VAD 6.3.",
+  "Online translation now supports 1–5 retries for temporary errors. Systems with only AMD or Intel graphics use CPU INT8 without loading the CUDA runtime. Updated the custom font reader.",
   "Added a built-in loopback OBS Transparent Browser Source (HTTP + SSE) with real-time styling sync, query overrides, and custom CSS hooks.",
   "Added per-application audio capture (Windows 10 Build 20348+ / Win11 PROCESS_LOOPBACK) to isolate a single app without system notification noise, with automatic fallback.",
   "Added a first-class Ollama Local LLM translation mode (no API key, automatic local model discovery, thinking-tag cleanup, sliding context window) plus SenseVoice / Whisper.cpp local ASR presets.",
@@ -3006,6 +3067,8 @@ const currentRelease=[
  ],
  [
   "CPU・メモリ・GPU（AMD/Intel の明示表示を含む）を自動検出し、3 ステップで最適なローカル構成を適用する 30 秒初回ガイドを追加しました。",
+  "Gemini Transcribe に対応し、専用の API キーとカスタム語彙を設定できるようになりました。オンラインの文字起こしと翻訳で同時リクエスト数とタイムアウトを個別に設定しても、字幕は発話順に表示されます。音声区間の検出には Silero VAD 6.3 を採用しました。",
+  "オンライン翻訳の一時的なエラーに対する再試行回数を 1～5 回に設定できます。AMD または Intel の GPU のみを搭載した環境では CUDA ランタイムを読み込まず、CPU INT8 で処理します。フォントの読み取りライブラリを変更しました。",
   "ローカルループバック HTTP + SSE の OBS 透過ブラウザーソースを内蔵し、リアルタイムなスタイル連動とカスタム CSS に対応しました。",
   "Windows 10 Build 20348+ / Win11 向けのアプリ別音声キャプチャ（PROCESS_LOOPBACK）を追加し、通知音の混入を防止します（非対応環境では自動フォールバック）。",
   "API キー不要の専用 Ollama ローカル LLM 翻訳モード（モデル自動検出・思考タグ除去・文脈スライダー）および SenseVoice / Whisper.cpp プリセットを追加しました。",
@@ -3213,6 +3276,14 @@ if(!window.ipc){
 }
 window.receive=msg=>{
  switch(msg.kind){
+  case 'panelVisibility':
+   panelHidden=msg.hidden===true;
+   if(!panelHidden){
+    preview();
+    if(!drawer.hidden)drawLog();
+    if(recordsPending){recordsPending=false;renderRecords()}
+   }
+   break;
   case 'bootDone':finishBoot(false);break;
   case 'confirmExpiry':if(updatePageVisible())promptRestore({action:'retention',days:msg.days,id:msg.id});break;
   case 'updateTrial':
@@ -3258,8 +3329,9 @@ window.receive=msg=>{
    fillMenu($('#profileSelect'),[new Option(msg.names.length?tr('套用模型方案'):tr('我的方案'),''),...msg.names.map(v=>new Option(v,v))]);
    $('#removeProfile').hidden=true;$('#profileEditor').hidden=true;$('#profileName').value='';break;
   case 'profileLoaded':
-   const changedAddress=['endpoint','speechEndpoint'].some(k=>k in msg.config&&msg.config[k]!==cfg[k]&&saved(k==='endpoint'?'customKey':'speechKey'));
-   for(const k of ['endpoint','speechEndpoint'])if(k in msg.config)resetEndpoint(k,msg.config[k]);
+   const profileKeys={endpoint:'customKey',speechEndpoint:'speechKey',geminiAsrEndpoint:'geminiAsrKey'};
+   const changedAddress=Object.keys(profileKeys).some(k=>k in msg.config&&msg.config[k]!==cfg[k]&&saved(profileKeys[k]));
+   for(const k of Object.keys(profileKeys))if(k in msg.config)resetEndpoint(k,msg.config[k]);
    cfg.activeAsrPreset='';asrPresetStamp='';
    Object.assign(cfg,msg.config);commit();
    notice((running?tr('方案已载入，请应用切换'):tr('模型方案已载入'))+(changedAddress?tr(' · 已清除旧地址密钥'):''),false);break;
@@ -3436,7 +3508,7 @@ const onboardingDialog=$('#onboarding');
 let obStep=1,obPreset='recommended',obScene='ja-zh',obAudio='system';
 function obHardwarePlan(){
  const g=machine?.gpu,ram=machine?.ram||0,threads=machine?.threads||4;
- const gpuOK=g?.driverOK&&(g.available||g.state==='detected'||(g.vram||0)>=4000);
+ const gpuOK=g?.driverOK&&g.available;
  if(gpuOK&&(g.vram||0)>=6000){
   return {mode:'turbo',accelerator:'cuda',label:tr('推荐：Large v3 Turbo + NVIDIA CUDA'),detail:tr('检测到高性能 NVIDIA 显卡，适合极速高精度多语实时翻译')};
  }

@@ -352,6 +352,7 @@ pub(super) fn config(c: &Value, task: &str) -> Option<Value> {
         "pack" if c["service"] == "pack" => &["packDir", "from", "to", "mode", "asr", "service"],
         "speech" if c["asr"] == "speech" => &["speechKey", "speechEndpoint"],
         "asr" if c["asr"] == "api" => &["asrKey"],
+        "geminiAsr" if c["asr"] == "geminiAsr" => &["geminiAsrKey", "geminiAsrEndpoint"],
         "custom" if c["service"] == "custom" => &["customKey", "endpoint"],
         "ollama" if c["service"] == "ollama" => &["ollamaEndpoint"],
         "gpt" if c["service"] == "gpt" => &["gptKey"],
@@ -384,6 +385,9 @@ pub(super) fn config(c: &Value, task: &str) -> Option<Value> {
     if task == "formats" {
         crate::session::attach(&mut cfg);
     }
+    if task == "geminiAsr" {
+        crate::settings::gemini_asr_config(c, &mut cfg);
+    }
     if task == "asr"
         && c["inheritKey"] == true
         && c["asrKey"].as_str().unwrap_or("").is_empty()
@@ -395,6 +399,7 @@ pub(super) fn config(c: &Value, task: &str) -> Option<Value> {
         task,
         "speech"
             | "asr"
+            | "geminiAsr"
             | "gpt"
             | "custom"
             | "ollama"
@@ -954,6 +959,7 @@ const FIELDS: &[&str] = &[
     "jaZhModel",
     "zhJaModel",
     "textCpu",
+    "powerMode",
     "asr",
     "accelerator",
     "gpuInt8",
@@ -973,11 +979,15 @@ const FIELDS: &[&str] = &[
     "languageFilter",
     "instruction",
     "historySize",
+    "asrTimeout",
+    "asrParallel",
+    "translationParallel",
     "timeout",
     "temperature",
     "topP",
     "topK",
     "retry",
+    "retryLimit",
     "jsonResult",
 ];
 
@@ -990,6 +1000,7 @@ fn snapshot(c: &Value) -> Value {
     }
     let extra = match c["asr"].as_str() {
         Some("api") => &["asrModel"][..],
+        Some("geminiAsr") => &["geminiAsrModel", "geminiAsrEndpoint", "inheritGeminiKey"],
         Some("speech") => &["speechEndpoint", "speechModel"],
         Some("local") if c["mode"] == "folder" => &["modelDir"],
         _ => &[],

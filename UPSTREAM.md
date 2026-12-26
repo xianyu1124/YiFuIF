@@ -7,9 +7,9 @@
   <a href="CHANGELOG.md"><img src="docs/assets/readme/changes-zh.svg" width="140" alt="更新日志"></a>
 </p>
 
-本次逐项对照的上游提交为 [4729ff8](https://github.com/ionic-bond/stream-translator-gpt/blob/4729ff87a3742c657fb122cb11e67ae8f4c0b964/stream_translator_gpt/main.py)。按 Config 的 63 个用户输入项统计，含 URL 位置参数，不计内部派生字段 parsed_extra_body，不对别名和布尔反向开关重复计数。另将 [WebUI 的 52 个 INPUT_KEYS](https://github.com/ionic-bond/stream-translator-gpt/blob/4729ff87a3742c657fb122cb11e67ae8f4c0b964/webui/webui.py) 映射至相应功能。表中最后一列为上游名称，非桌面版的配置文件格式。
+本次逐项对照的上游提交为 [8262179](https://github.com/ionic-bond/stream-translator-gpt/blob/826217934b98ebccebd187dd62bf5958a6501c7a/stream_translator_gpt/main.py)。按 Config 的 70 个用户输入项统计，含 URL 位置参数，不计内部派生字段 parsed_extra_body，不对别名和布尔反向开关重复计数。另将 [WebUI 的 58 个 INPUT_KEYS](https://github.com/ionic-bond/stream-translator-gpt/blob/826217934b98ebccebd187dd62bf5958a6501c7a/webui/webui.py) 映射至相应功能。表中最后一列为上游名称，非桌面版的配置文件格式。
 
-**共 63 项，54 项已接入、3 项共用、6 项部分支持。** 输入、处理、输出三种代理沿用同一全局配置。部分支持的具体限制见表格。表中统计屏幕控件和实际调用路径，不代表测试过所有服务端和模型组合。
+**共 70 项，61 项已接入、3 项共用、6 项部分支持。** 输入、处理、输出三种代理沿用同一全局配置。部分支持的具体限制见表格。表中统计屏幕控件和实际调用路径，不代表测试过所有服务端和模型组合。
 
 「直播与 YouTube」单独管理 yt-dlp、Deno 和 EJS。断线重连、缺片与音频积压提示属于桌面端功能，不计入下表的命令行参数数量。
 
@@ -19,7 +19,7 @@
 | 部分 | 有限选项、组合预设、不同输出方式或仅支持一种使用路径 |
 | 共用 | 由全局网络代理统一控制，不另设专用输入框 |
 
-检查从 UI 事件、设置校验、工作进程配置到 engine/run.py 实际调用，另核对 [音源](https://github.com/ionic-bond/stream-translator-gpt/blob/4729ff87a3742c657fb122cb11e67ae8f4c0b964/stream_translator_gpt/audio_getter.py)、[转写](https://github.com/ionic-bond/stream-translator-gpt/blob/4729ff87a3742c657fb122cb11e67ae8f4c0b964/stream_translator_gpt/audio_transcriber.py)、[翻译](https://github.com/ionic-bond/stream-translator-gpt/blob/4729ff87a3742c657fb122cb11e67ae8f4c0b964/stream_translator_gpt/llm_translator.py) 和 [输出](https://github.com/ionic-bond/stream-translator-gpt/blob/4729ff87a3742c657fb122cb11e67ae8f4c0b964/stream_translator_gpt/result_exporter.py)。属于源码对照，未逐一实测外部付费服务和第三方推送。
+检查从 UI 事件、设置校验、工作进程配置到 engine/run.py 实际调用，另核对 [音源](https://github.com/ionic-bond/stream-translator-gpt/blob/826217934b98ebccebd187dd62bf5958a6501c7a/stream_translator_gpt/audio_getter.py)、[转写](https://github.com/ionic-bond/stream-translator-gpt/blob/826217934b98ebccebd187dd62bf5958a6501c7a/stream_translator_gpt/audio_transcriber.py)、[翻译](https://github.com/ionic-bond/stream-translator-gpt/blob/826217934b98ebccebd187dd62bf5958a6501c7a/stream_translator_gpt/llm_translator.py) 和 [输出](https://github.com/ionic-bond/stream-translator-gpt/blob/826217934b98ebccebd187dd62bf5958a6501c7a/stream_translator_gpt/result_exporter.py)。属于源码对照，未逐一实测外部付费服务和第三方推送。
 
 ## <img src="docs/assets/readme/nav.svg" width="30" align="absmiddle" alt=""> **音源和设备**
 
@@ -49,7 +49,7 @@
 | `--dynamic-no-speech-threshold` | 已接入 | 自定义断句 → 动态静音阈值，默认开，可关闭 | `dynamic_no_speech_threshold` |
 | `--prefix-retention-length` | 已接入 | 自定义断句 → 保留前缀，默认 0.5 秒，0 完全不保留 | `prefix_retention_len` |
 | `--vad-threshold` | 已接入 | 自定义断句 → 语音阈值，范围 0–1，默认 0.35 | `vad_threshold` |
-| `--dynamic-vad-threshold` | 已接入 | 自定义断句 → 动态 VAD 阈值，默认开，可关闭 | `dynamic_vad_threshold` |
+| `--dynamic-vad-threshold` | 已接入 | 自定义断句 → 动态 VAD 阈值，默认开。优先使用 Silero VAD 6.3，未随附新版模型的旧运行库回退到 v6 | `dynamic_vad_threshold` |
 
 ## <img src="docs/assets/readme/nav.svg" width="30" align="absmiddle" alt=""> **语音转写**
 
@@ -63,11 +63,17 @@
 | `--openai-transcription-api-key` | 已接入 | 独立密钥支持英文逗号轮换，可选择留空时继承 OpenAI 翻译密钥。兼容转写地址不继承 | `openai_transcription_api_key` |
 | `--openai-transcription-base-url` | 已接入 | 选择兼容接口后单独填写转写基础地址，自动追加 /audio/transcriptions。HTTPS 或本机回环 HTTP | `openai_transcription_base_url` |
 | `--openai-transcription-model` | 已接入 | 可选预设、手动输入或主动获取接口候选列表。默认 whisper-1 | `openai_transcription_model` |
+| `--use-gemini-transcription-api` | 已接入 | 语音识别 → Gemini Transcribe。音频片段发送到所选接口，不携带上一句 | — |
+| `--gemini-transcription-api-key` | 已接入 | 独立密钥支持轮换。密钥和转写地址都留空时，可选择沿用官方 Gemini 翻译密钥 | `gemini_transcription_api_key` |
+| `--gemini-transcription-base-url` | 已接入 | 留空使用 Google 官方地址。单独填写地址时须单独填写密钥，切换地址清除旧密钥 | `gemini_transcription_base_url` |
+| `--gemini-transcription-model` | 已接入 | 默认 gemini-transcribe-1。可选 gemini-3.5-transcribe、获取列表或手动输入 | `gemini_transcription_model` |
 | `--use-hf-asr` | 部分 | 语音识别 → HF ASR。Transformers CPU 管线，仅公开且具备 safetensors 的兼容模型。不运行仓库的自定义代码 | `hf_model_name` |
 | `--transcription-filters` | 已接入 | 识别参数与术语 → 排序输入框或过滤开关。支持 emoji_filter、symbol_filter、repetition_filter、chinese_filter、english_filter、japanese_filter，重复检查分块 512 字 | `filter_emoji`、`filter_repetition` |
-| `--language-based-filter` | 已接入 | 按语言过滤可关闭，默认开启 | `filter_language_based` |
-| `--transcription-keywords` | 已接入 | 识别术语用于初始提示或 API prompt，gpt-transcribe 传 keywords。HF 由模型管线决定，桌面端不向其传入提示 | `transcription_keywords` |
-| `--transcription-context` | 已接入 | 可携带上句有效原文末尾最多 240 字。SimulStreaming 维护内部上下文，HF 不使用上文 | `transcription_context` |
+| `--language-based-filter` | 已接入 | 默认开启。支持 cmn、yue 以及带地区后缀的中、日、英语代码 | `filter_language_based` |
+| `--transcription-keywords` | 已接入 | 识别术语用于初始提示或 API prompt，gpt-transcribe 传 keywords，Gemini Transcribe 传自定义词表。HF 由模型管线决定，桌面端不向其传入提示 | `transcription_keywords` |
+| `--transcription-context` | 已接入 | 可携带上句有效原文末尾最多 240 字。SimulStreaming 维护内部上下文，Gemini Transcribe 和 HF 不使用上文 | `transcription_context` |
+| `--transcription-timeout` | 已接入 | 接口转写每句 0–300 秒，默认 15 秒，0 不限时。超时跳过该句并写入日志 | `transcription_timeout` |
+| `--transcription-max-parallel` | 已接入 | 接口转写 1–10 路，默认 2 路。OpenAI 或兼容接口启用上句上下文时串行处理 | `transcription_max_parallel` |
 
 ## <img src="docs/assets/readme/nav.svg" width="30" align="absmiddle" alt=""> **翻译和网络**
 
@@ -81,9 +87,10 @@
 | `--google-base-url` | 已接入 | Gemini 基础地址，留空使用官方 v1beta。切换地址清除旧密钥 | `google_base_url` |
 | `--gemini-model` | 已接入 | 支持输入模型名，默认 gemini-2.5-flash-lite | `gemini_model` |
 | `--translation-history-size` | 已接入 | 在线翻译上下文 0–100 句，默认 2，0 关闭 | `history_size` |
-| `--translation-timeout` | 已接入 | 按句计算超时，1–300 秒。重试使用剩余时间，逾期结果不显示。网络读操作可能延迟返回 | `translation_timeout` |
+| `--translation-timeout` | 已接入 | 按句计算超时，0–300 秒，0 不限时。重试使用剩余时间，逾期结果不显示。网络读操作可能延迟返回 | `translation_timeout` |
+| `--translation-max-parallel` | 已接入 | OpenAI、Gemini 和兼容接口 1–10 路。桌面默认 2 路，按原顺序输出。Ollama 与本地离线模型保持串行 | `translation_max_parallel` |
 | `--use-json-result` | 已接入 | 可选 JSON 输出，读取 translation 字段，需模型支持 | `use_json_result` |
-| `--retry-if-translation-fails` | 部分 | 临时网络错误、408、429 和部分 5xx 在剩余时间内最多重试一次。鉴权和参数错误不重试 | `retry_if_translation_fails` |
+| `--retry-if-translation-fails` | 部分 | 临时网络错误、408、429 和部分 5xx 在剩余时间内逐次延长等待时间，最多重试 1–5 次，默认 1 次。鉴权和参数错误不重试。即使不限时也保留次数上限 | `retry_if_translation_fails` |
 | `--temperature` | 已接入 | 预设或输入 0–2，留空使用服务默认值 | — |
 | `--top-p` | 已接入 | 预设或输入 0.0001–1，留空使用服务默认值 | — |
 | `--top-k` | 已接入 | Gemini 预设或输入 1–1000，留空使用服务默认值 | — |

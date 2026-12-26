@@ -820,6 +820,7 @@ impl App {
                 return Ok(());
             }
             self.minimized = true;
+            self.post(json!({"kind":"panelVisibility", "hidden":true}));
             if let Some(view) = &self.ui {
                 let _ = view.set_visible(false);
                 let _ = view.set_memory_usage_level(MemoryUsageLevel::Low);
@@ -829,6 +830,7 @@ impl App {
                 self.minimized = false;
                 let _ = view.set_memory_usage_level(MemoryUsageLevel::Normal);
                 let _ = view.set_visible(true);
+                self.post(json!({"kind":"panelVisibility", "hidden":false}));
             }
         } else if IsWindowVisible(self.h) != 0 {
             self.minimized = false;
@@ -1396,8 +1398,9 @@ impl App {
                                 || (self.cfg["asr"] == "local" && self.cfg["mode"] != "tiny")
                             {
                                 600_000
-                            } else if self.cfg["source"] == "url"
-                                && self.cfg["streamReconnect"] != false
+                            } else if self.cfg["service"] == "ollama"
+                                || (self.cfg["source"] == "url"
+                                    && self.cfg["streamReconnect"] != false)
                             {
                                 240_000
                             } else {

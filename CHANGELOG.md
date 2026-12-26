@@ -17,6 +17,8 @@
 ## <img src="docs/assets/readme/spark.svg" width="30" align="absmiddle" alt=""> **v0.5.0**
 
 - 新增 30 秒首次启动硬件向导，自动检测本机 CPU、内存与显卡（含 AMD/Intel 明确提示）并一键推荐本地识别与翻译组合。
+- 新增 Gemini Transcribe 语音识别，支持独立密钥和自定义词表。在线识别与翻译可分别调整并发数和超时，字幕按原顺序显示。语音活动检测升级至 Silero VAD 6.3。
+- 在线翻译支持设置 1–5 次临时失败重试。AMD 和 Intel 显卡设备可直接使用 CPU INT8，避免加载无用的 CUDA 组件。更换自定义字体解析库。
 - 新增内置 OBS 透明浏览器源（本机回环 HTTP + SSE），复制地址即可在 OBS 中叠加透明双语实时字幕并支持自定义 CSS。
 - 新增按单应用定向捕获音频（Windows 10 Build 20348+ / Win11），可只听指定浏览器、播放器或会议软件，彻底避免通知音干扰。
 - 新增一级 Ollama 本地大模型翻译模式（免 API 密钥、自动检测本机模型、过滤思考标签、滑窗上下文记忆）与 SenseVoice / Whisper.cpp 快捷预设。

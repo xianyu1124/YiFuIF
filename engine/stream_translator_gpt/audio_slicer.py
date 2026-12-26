@@ -12,13 +12,17 @@ warnings.filterwarnings('ignore')
 
 
 class VAD:
-    """Desktop adaptation: reuse Silero v6 from Faster-Whisper, without PyTorch."""
+    """Silero 6.3 at 16 kHz. Older portable runtimes supply Faster-Whisper v6."""
     def __init__(self):
         # The VAD-only path does not need PyAV, tokenizer or a Whisper model.
         from importlib.util import find_spec
         from pathlib import Path
         import onnxruntime as ort
-        path=Path(find_spec('faster_whisper').origin).parent/'assets/silero_vad_v6.onnx'
+        path=Path(__file__).resolve().parents[2]/'runtime/bundled/Silero/silero_vad_16k_op15.onnx'
+        self.bundled=path.is_file()
+        if not self.bundled:
+            path=Path(find_spec('faster_whisper').origin).parent/'assets/silero_vad_v6.onnx'
+        self.sr=np.array(SAMPLE_RATE, dtype=np.int64)
         options=ort.SessionOptions()
         options.intra_op_num_threads=options.inter_op_num_threads=1
         options.enable_cpu_mem_arena=False
@@ -30,13 +34,19 @@ class VAD:
 
     def get_speech_prob(self, audio):
         self.frame[0,64:] = audio
-        out, self.h, self.c = self.model.run(None, {"input": self.frame, "h": self.h, "c": self.c})
+        if self.bundled:
+            out, self.state = self.model.run(None, {"input": self.frame, "state": self.state, "sr": self.sr})
+        else:
+            out, self.h, self.c = self.model.run(None, {"input": self.frame, "h": self.h, "c": self.c})
         self.frame[0,:64] = audio[-64:]
         return out.item()
 
     def reset_states(self):
-        self.h = np.zeros((1, 1, 128), np.float32)
-        self.c = np.zeros_like(self.h)
+        if self.bundled:
+            self.state = np.zeros((2, 1, 128), np.float32)
+        else:
+            self.h = np.zeros((1, 1, 128), np.float32)
+            self.c = np.zeros_like(self.h)
         self.frame.fill(0)
 
 

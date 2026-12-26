@@ -526,9 +526,9 @@ body:has(#logDrawer:not([hidden])) #transcript{height:max(106px,calc(60vh - 312p
 #optionalModel{margin:6px 0 0;font-size:12px}
 #recommend{background:var(--teal);color:white;border-color:var(--teal);flex-shrink:0}
 #recommend:hover:not(:disabled){background:var(--hover)}
-#performance [data-choice=accelerator]{margin-top:12px;gap:4px;padding:4px;background:#f0f6ff;border-radius:10px}
-#performance [data-choice=accelerator] button{height:34px;min-height:34px;border:none;box-shadow:none;background:transparent}
-#performance [data-choice=accelerator] button[aria-pressed=true]{background:white;box-shadow:0 1px 3px #15393520;color:var(--teal)}
+#performance :is([data-choice=accelerator],[data-choice=powerMode]){margin-top:12px;gap:4px;padding:4px;background:#f0f6ff;border-radius:10px}
+#performance :is([data-choice=accelerator],[data-choice=powerMode]) button{height:34px;min-height:34px;border:none;box-shadow:none;background:transparent}
+#performance :is([data-choice=accelerator],[data-choice=powerMode]) button[aria-pressed=true]{background:white;box-shadow:0 1px 3px #15393520;color:var(--teal)}
 #benchPanel{margin-top:10px}
 #benchNote{font-size:12px;color:var(--dim);text-align:right}
 #benchResults{white-space:pre-line;font-variant-numeric:tabular-nums;color:var(--hover);background:var(--mint);border-radius:10px;padding:10px 12px;margin:10px 0;font-size:13px;line-height:1.8}
@@ -2127,9 +2127,9 @@ html[data-theme=dark] #tones button::before{box-shadow:inset 0 0 0 1px rgba(255,
 #settingsContent .channel .channelSwitch{color:var(--ink);background:transparent;border-radius:var(--r-lg)}
 #settingsContent .channel .channelSwitch:hover{background:var(--surface-hover)}
 #settingsContent #push .channel:has([aria-pressed=true]){border-color:var(--teal)}
-#performance [data-choice=accelerator]{background:var(--nav-track);border-radius:var(--r-md)}
-#performance [data-choice=accelerator] button{color:var(--dim);background:transparent;border-radius:var(--r-sm)}
-#performance [data-choice=accelerator] button[aria-pressed=true]{background:var(--white);color:var(--accent-ink);box-shadow:0 1px 2px rgba(15,23,42,.10)}
+#performance :is([data-choice=accelerator],[data-choice=powerMode]){background:var(--nav-track);border-radius:var(--r-md)}
+#performance :is([data-choice=accelerator],[data-choice=powerMode]) button{color:var(--dim);background:transparent;border-radius:var(--r-sm)}
+#performance :is([data-choice=accelerator],[data-choice=powerMode]) button[aria-pressed=true]{background:var(--white);color:var(--accent-ink);box-shadow:0 1px 2px rgba(15,23,42,.10)}
 #performance #gpuQuant{background:var(--surface-sub);color:var(--ink)}
 .guideTabs{background:var(--nav-track);border-radius:var(--r-md)}
 .guideTabs button{color:var(--dim);border-radius:var(--r-sm)}
@@ -2395,3 +2395,7 @@ html[data-theme=amber] input.hasSuggestions:not([type=range],[type=color]){
  .obBody{padding:14px}
  .obFooter{padding:10px 14px}
 }
+#powerSettings{margin:14px 0 16px;min-width:0}
+#powerSettings .title{margin:0 0 8px}
+#powerLabel,#accelerationLabel{font-size:15px;margin:0;color:var(--ink)}
+#powerNote{margin:6px 0 0;color:var(--dim);font-size:13px;overflow-wrap:anywhere}

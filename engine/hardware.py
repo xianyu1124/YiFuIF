@@ -110,6 +110,17 @@ def load_cuda(cfg):
     gpu_runtime.load()
 
 
+def laptop_power():
+    # No WMI subprocess or polling. Unknown/no battery is a desktop fallback.
+    try:
+        status=(ct.c_ubyte*12)()
+        if ct.windll.kernel32.GetSystemPowerStatus(ct.byref(status)):
+            return status[1] not in (128,255) or status[3]==1
+    except (AttributeError, OSError):
+        pass
+    return False
+
+
 def memory():
     class Status(ct.Structure):
         _fields_=[('length',ct.c_uint32),('load',ct.c_uint32)]+[(k,ct.c_uint64) for k in
@@ -152,7 +163,9 @@ def prerequisites():
         if not spec or not spec.origin:
             return False
         return not asset or any(f.is_file() and f.stat().st_size>0 for f in Path(spec.origin).parent.glob(asset))
-    return dict(vad=present('faster_whisper','assets/silero_vad_v6.onnx') and present('onnxruntime') and present('numpy') and present('soxr'),
+    bundled_vad=Path(__file__).resolve().parents[1]/'runtime/bundled/Silero/silero_vad_16k_op15.onnx'
+    vad=bundled_vad.is_file() or present('faster_whisper','assets/silero_vad_v6.onnx')
+    return dict(vad=vad and present('onnxruntime') and present('numpy') and present('soxr'),
                 speech=present('av') and present('tokenizers'),
                 text=present('sentencepiece'),ffmpeg=present('imageio_ffmpeg','binaries/ffmpeg-win-x86_64-*.exe'),
                 stream=present('yt_dlp'),audio=present('pyaudiowpatch'))
@@ -168,7 +181,7 @@ def inspect(cfg):
         pass
     total,free=memory()
     import local_assets
-    data=dict(localAssets=local_assets.inspect(cfg),cpu=cpu,threads=os.cpu_count() or 1,ram=total,free=free,gpu=gpu_info(cfg),checks=prerequisites(),
+    data=dict(laptopPower=laptop_power(),localAssets=local_assets.inspect(cfg),cpu=cpu,threads=os.cpu_count() or 1,ram=total,free=free,gpu=gpu_info(cfg),checks=prerequisites(),
               devices={'system':[],'mic':[]})
     try:
         import asr_extra

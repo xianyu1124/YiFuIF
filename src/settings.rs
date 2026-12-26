@@ -47,17 +47,30 @@ impl TermBuffer {
     }
 }
 
-pub const KEYS: [&str; 9] = [
+pub const KEYS: [&str; 10] = [
     "gptKey",
     "geminiKey",
     "customKey",
     "asrKey",
+    "geminiAsrKey",
     "speechKey",
     "cqToken",
     "discordHook",
     "telegramToken",
     "chatId",
 ];
+
+// The shared Google credential always travels with its original endpoint.
+// Any separate ASR endpoint, even on the same host, requires its own key.
+pub fn gemini_asr_config(c: &Value, dst: &mut Value) {
+    if c["inheritGeminiKey"] == true
+        && c["geminiAsrKey"].as_str().unwrap_or("").trim().is_empty()
+        && c["geminiAsrEndpoint"].as_str().unwrap_or("").trim().is_empty()
+    {
+        dst["geminiAsrKey"] = c["geminiKey"].clone();
+        dst["geminiAsrEndpoint"] = c["geminiEndpoint"].clone();
+    }
+}
 
 pub fn migrate(cfg: &mut Value) {
     // Ignore legacy paths. Only the app's verified CUDA package is loaded.
@@ -186,6 +199,8 @@ pub fn accept(prev: &Value, raw: &Value) -> Option<Value> {
                     != norm_gemini(raw["geminiEndpoint"].as_str().unwrap_or("")))
                 || (key == "cqToken" && prev["cqUrl"] != raw["cqUrl"])
                 || (key == "customKey" && prev["endpoint"] != raw["endpoint"])
+                || (key == "geminiAsrKey"
+                    && prev["geminiAsrEndpoint"] != raw["geminiAsrEndpoint"])
                 || (key == "speechKey" && prev["speechEndpoint"] != raw["speechEndpoint"])
             {
                 cfg[key] = json!("");
@@ -220,6 +235,12 @@ pub fn accept(prev: &Value, raw: &Value) -> Option<Value> {
                             && item["keywords"].as_str().is_some_and(|s| {
                                 s.len() <= 1200 && !s.chars().any(char::is_control)
                             })
+                            && item.get("asrParallel").is_none_or(|v| {
+                                v.as_u64().is_some_and(|n| (1..=10).contains(&n))
+                            })
+                            && item.get("asrTimeout").is_none_or(|v| {
+                                v.as_u64().is_some_and(|n| n <= 300)
+                            })
                             && item["asrContext"].is_boolean()
                             && item["languageFilter"].is_boolean()
                             && item["filterSymbols"].is_boolean()
@@ -250,6 +271,7 @@ pub fn accept(prev: &Value, raw: &Value) -> Option<Value> {
                             )
                     })
             }),
+            "powerMode" => matches!(v.as_str(), Some("auto" | "quiet" | "standard")),
             "accelerator" => matches!(v.as_str(), Some("auto" | "cpu" | "cuda")),
             "systemDevice" | "micDevice" => v.as_str().is_some_and(|v| {
                 v.is_empty() || (v.len() == 64 && v.bytes().all(|b| b.is_ascii_hexdigit()))
@@ -266,7 +288,7 @@ pub fn accept(prev: &Value, raw: &Value) -> Option<Value> {
                 .is_some_and(|m| m == "folder" || crate::models::catalog().get(m).is_some()),
             "asr" => matches!(
                 v.as_str(),
-                Some("local" | "api" | "speech" | "native" | "simul" | "hf")
+                Some("local" | "api" | "geminiAsr" | "speech" | "native" | "simul" | "hf")
             ),
             "service" => matches!(
                 v.as_str(),
@@ -282,7 +304,7 @@ pub fn accept(prev: &Value, raw: &Value) -> Option<Value> {
                 v.as_f64().is_some_and(|x| (0.0..=60.0).contains(&x))
             }
             "dynamicSilence" | "dynamicVad" | "sendTelegram" | "sendDiscord" | "sendCq"
-            | "outputTime" | "liveTxt" | "saveTranslatedSrt" | "inheritKey" | "simulFaster"
+            | "outputTime" | "liveTxt" | "saveTranslatedSrt" | "inheritKey" | "inheritGeminiKey" | "simulFaster"
             | "insecureTls" | "debugMode" | "reuseLocal" => v.is_boolean(),
             "extraBody" => v.as_str().is_some_and(|s| s.len() <= 8192),
             "filterChain" | "outputName" | "translatedName" => v
@@ -291,7 +313,11 @@ pub fn accept(prev: &Value, raw: &Value) -> Option<Value> {
             "threads" => v.as_u64().is_some_and(|n| n <= 16),
             "beam" => v.as_u64().is_some_and(|n| (1..=5).contains(&n)),
             "historySize" => v.as_u64().is_some_and(|n| n <= 100),
-            "timeout" => v.as_u64().is_some_and(|n| (1..=300).contains(&n)),
+            "retryLimit" => v.as_u64().is_some_and(|n| (1..=5).contains(&n)),
+            "timeout" | "asrTimeout" => v.as_u64().is_some_and(|n| n <= 300),
+            "asrParallel" | "translationParallel" => {
+                v.as_u64().is_some_and(|n| (1..=10).contains(&n))
+            }
             "temperature" => v
                 .as_f64()
                 .is_some_and(|n| n == -1. || (0.0..=2.).contains(&n)),
@@ -321,13 +347,13 @@ pub fn accept(prev: &Value, raw: &Value) -> Option<Value> {
             | "instruction" | "pace" | "from" | "to" | "speechKey" | "speechEndpoint"
             | "speechModel" | "fontA" | "fontB" | "gptModel" | "geminiModel" | "customModel"
             | "asrModel" | "file" | "url" | "endpoint" | "gptKey" | "geminiKey" | "customKey"
-            | "asrKey" => v.as_str().is_some_and(|s| {
+            | "geminiAsrKey" | "geminiAsrModel" | "geminiAsrEndpoint" | "asrKey" => v.as_str().is_some_and(|s| {
                 s.len()
                     <= match key {
                         "file" => 32768,
                         "url" => 16384,
                         "endpoint" | "speechEndpoint" | "geminiEndpoint" | "ollamaEndpoint"
-                        | "cqUrl" => 2048,
+                        | "geminiAsrEndpoint" | "cqUrl" => 2048,
                         "keywords" => 1200,
                         "instruction" => 4000,
                         "captureAppName" => 128,
@@ -534,7 +560,10 @@ mod tests {
             json!({"sizeA":"48"}),
             json!({"mode":"../test"}),
             json!({"threads":18}),
-            json!({"timeout":0}),
+            json!({"timeout":301}),
+            json!({"asrTimeout":-1}),
+            json!({"asrParallel":0}),
+            json!({"translationParallel":11}),
             json!({"temperature":3.0}),
             json!({"keywords":"a\rb"}),
             json!({"historySize":-1}),

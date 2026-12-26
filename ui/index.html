@@ -463,6 +463,7 @@
     <select data-key="asr" aria-label="语音识别">
       <option value="local">本地识别</option>
       <option value="api">OpenAI</option>
+      <option value="geminiAsr">Gemini Transcribe</option>
       <option value="speech">自定义接口</option>
       <option value="native">原生 Whisper</option>
       <option value="simul">SimulStreaming</option>
@@ -500,8 +501,16 @@
     </div>
     <p id="apiKeyMultiHelp" class="helpCopy">多个密钥用英文逗号分隔，每次请求依次切换。</p>
     <label>识别密钥<input type="password" maxlength="4096" autocomplete="off" data-key="asrKey" placeholder="OpenAI API Key"></label>
-    <label>识别模型<input data-key="asrModel" maxlength="256" placeholder="输入模型 ID 或获取列表" list="asrModels"><datalist id="asrModels"><option>whisper-1</option><option>gpt-4o-mini-transcribe</option><option>gpt-4o-transcribe</option></datalist></label>
+    <label>识别模型<input data-key="asrModel" maxlength="256" placeholder="输入模型 ID 或获取列表" list="asrModels"><datalist id="asrModels"><option>gpt-transcribe</option><option>whisper-1</option><option>gpt-4o-mini-transcribe</option><option>gpt-4o-transcribe</option></datalist></label>
     <div class="modelPick full"><button data-fetch="asr">获取模型列表</button></div>
+  </div>
+  <div class="fields" id="geminiAsr" hidden>
+    <button class="toggleBtn full" data-bool="inheritGeminiKey">留空时使用 Gemini 翻译密钥<span></span></button>
+    <label class="full">Gemini 转写地址<input type="url" data-key="geminiAsrEndpoint" maxlength="2048" placeholder="https://generativelanguage.googleapis.com/v1beta"></label>
+    <label>识别密钥<input type="password" maxlength="4096" autocomplete="off" data-key="geminiAsrKey" placeholder="Google API Key"></label>
+    <label>识别模型<input data-key="geminiAsrModel" maxlength="256" list="geminiAsrModels" placeholder="输入模型 ID 或获取列表"><datalist id="geminiAsrModels"><option>gemini-transcribe-1</option><option>gemini-3.5-transcribe</option></datalist></label>
+    <div class="modelPick full"><button data-fetch="geminiAsr">获取模型列表</button></div>
+    <p class="helpCopy full">自定义地址须单独填写密钥。识别术语作为自定义词表发送，不传上一句。</p>
   </div>
   <div class="fields" id="speech">
     <div class="endpointHeader full">
@@ -513,6 +522,12 @@
     <label>识别密钥<input type="password" maxlength="4096" autocomplete="off" data-key="speechKey" placeholder="本机服务可留空"></label>
     <label>自定义识别模型<input data-key="speechModel" maxlength="256" placeholder="输入模型 ID 或获取列表" list="speechModels"><datalist id="speechModels"></datalist></label>
     <div class="modelPick full"><button data-fetch="speech">获取模型列表</button></div>
+  </div>
+  <div class="fields" id="remoteRequests" hidden>
+    <label>识别并发数<input data-key="asrParallel" type="number" min="1" max="10" step="1" required></label>
+    <label>识别超时（秒）<input data-key="asrTimeout" type="number" min="0" max="300" step="1" required></label>
+    <p class="helpCopy full" id="serialAsr">参考上一句时，识别请求按顺序发送。</p>
+    <p class="helpCopy full">超时设为 0 表示不限时。并发越高，越容易触发服务限流。</p>
   </div>
   <div id="asrAdvice" hidden></div><p id="asrNote" class="helpCopy"></p>
   <details id="asrDetails">
@@ -618,7 +633,20 @@
     <p>选择本地识别后，可设置加速方式并测试模型性能。</p>
     <button class="pageLink" data-go="models"><i data-i="mic"></i>语音识别<i data-i="right"></i></button>
    </div>
+   <div id="powerSettings">
+    <div class="title">
+     <div class="titleLead"><h3 id="powerLabel">实时负载</h3><button type="button" class="helpBtn" data-help-for="powerHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
+    </div>
+    <div class="choices" role="group" data-choice="powerMode" aria-labelledby="powerLabel" aria-describedby="powerNote">
+     <button type="button" data-val="auto">自动</button>
+     <button type="button" data-val="quiet">安静</button>
+     <button type="button" data-val="standard">标准</button>
+    </div>
+    <p id="powerNote" role="status"></p>
+    <p id="powerHelp" class="helpCopy">安静模式减少临时识别，自动线程数上限为 2。保留最终识别与翻译，不改变手动线程数、系统电源或风扇设置。下次开始实时翻译时生效。</p>
+   </div>
    <div id="benchPanel">
+    <h3 id="accelerationLabel">识别加速方式</h3>
     <div class="choices" data-choice="accelerator" aria-label="识别加速方式"><button data-val="auto">自动</button><button data-val="cpu">CPU</button><button data-val="cuda" aria-describedby="acceleratorSupport">NVIDIA 显卡</button></div>
     <div id="gpuSettings" class="perfSubBox">
       <div class="toggleHelpRow">
@@ -734,6 +762,8 @@
   <details id="advancedTranslation">
     <summary>翻译指令与高级参数</summary>
     <div class="fields advParamFields">
+      <label class="full" id="translationConcurrency">翻译并发数<input data-key="translationParallel" type="number" min="1" max="10" step="1" required></label>
+      <p class="helpCopy full" id="translationConcurrencyHelp">超时设为 0 表示不限时。并发越高，越容易触发服务限流。</p>
       <label class="full">补充翻译指令<input data-key="instruction" maxlength="1000" placeholder="例如：保留人名，使用口语表达"></label>
       <label class="rangeField">
         <span class="rangeHead"><span>上下文</span><output id="historySizeValue"></output></span>
@@ -741,7 +771,7 @@
       </label>
       <label class="rangeField">
         <span class="rangeHead"><span>请求超时</span><output id="timeoutValue"></output></span>
-        <input type="range" min="5" max="120" step="1" data-key="timeout" aria-label="请求超时">
+        <input type="range" min="0" max="120" step="1" data-key="timeout" aria-label="请求超时">
       </label>
       <label class="rangeField">
         <span class="rangeHead"><span>温度</span><output id="temperatureValue"></output></span>
@@ -758,17 +788,21 @@
     </div>
     <div class="modelToggles compactToggles advToggles">
       <button class="toggleBtn" data-bool="jsonResult">JSON 输出<span></span></button>
-      <button class="toggleBtn" data-bool="retry">临时失败重试一次<span></span></button>
+      <button class="toggleBtn" data-bool="retry">临时失败时重试<span></span></button>
       <span class="toggleInlineHelp">
         <button class="toggleBtn" data-bool="debugMode">调试请求与用量<span></span></button>
         <button type="button" class="helpBtn" data-help-for="debugModeHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
       </span>
     </div>
     <p id="debugModeHelp" class="helpCopy">调试时，提示词和字幕仅在当前日志窗口显示，令牌用量写入日志。</p>
+    <div id="retryOptions" class="fields" hidden>
+      <label>最多重试次数<input data-key="retryLimit" type="number" min="1" max="5" step="1" required></label>
+      <p class="helpCopy full">仅重试临时错误，逐次延长等待时间。重试计入单句超时，可能产生额外费用。</p>
+    </div>
     <details id="precisionSettings"><summary>手动填写采样与超时</summary>
      <div class="optFields precisionFields">
       <label>上下文<input data-exact="historySize" type="number" min="0" max="100" step="1" required></label>
-      <label>请求超时<input data-exact="timeout" type="number" min="1" max="300" step="1" required></label>
+      <label>请求超时<input data-exact="timeout" type="number" min="0" max="300" step="1" required></label>
       <label>温度<input data-exact="temperature" type="number" min="0" max="2" step="any"></label>
       <label>Top P<input data-exact="topP" type="number" min="0.0001" max="1" step="any"></label>
       <label>Top K<input data-exact="topK" type="number" min="1" max="1000" step="1"></label>
