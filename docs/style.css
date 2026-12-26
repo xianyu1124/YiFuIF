@@ -102,6 +102,7 @@ article h2{margin:0 0 23px;font-size:clamp(24px,2.1vw,30px);gap:13px}
 .manual h2 span{margin:0;background:var(--pale)}
 article h3{font-size:17px;margin-top:22px}
 article p{margin:7px 0 0}
+.manual:lang(en) article p{max-width:60ch}
 #result:not(:empty){margin-bottom:16px}
 pre{background:#112b4d;color:#f3f8ff;border-radius:14px;white-space:pre-wrap;overflow-wrap:anywhere;padding:20px;font-size:14px}
 .footlinks{gap:14px 24px}
