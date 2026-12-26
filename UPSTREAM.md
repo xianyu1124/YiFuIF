@@ -2,7 +2,7 @@
 <h1 align="center"><img src="docs/assets/readme/brand.svg" alt="译浮if" width="255"><br><strong>上游参数对照表</strong></h1>
 
 <p align="center">
-  <a href="README.md"><img src="docs/assets/readme/home-zh.svg" width="140" alt="项目首页"></a>
+  <a href="README.zh.md"><img src="docs/assets/readme/home-zh.svg" width="140" alt="项目首页"></a>
   <a href="GUIDE.zh.md"><img src="docs/assets/readme/guide-zh.svg" width="140" alt="使用指南"></a>
   <a href="CHANGELOG.md"><img src="docs/assets/readme/changes-zh.svg" width="140" alt="更新日志"></a>
 </p>
@@ -122,7 +122,7 @@
 工作区内运行 `python -X utf8 tools/check_upstream.py upstream`。脚本静态解析 Config 与 WebUI 列表，检查本表是否漏项、重项或版本漂移。切换上游版本后仍须人工检查字段语义与执行路径。
 
 <p align="center">
-  <a href="README.md"><img src="docs/assets/readme/home-zh.svg" width="140" alt="项目首页"></a>
+  <a href="README.zh.md"><img src="docs/assets/readme/home-zh.svg" width="140" alt="项目首页"></a>
   <a href="README.en.md"><img src="docs/assets/readme/home-en.svg" width="140" alt="Overview"></a>
   <a href="README.ja.md"><img src="docs/assets/readme/home-ja.svg" width="140" alt="トップ"></a>
 </p>

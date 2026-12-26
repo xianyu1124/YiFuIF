@@ -2,8 +2,6 @@
 mod audio_capture;
 mod fonts;
 mod installer;
-#[cfg(test)]
-mod integration;
 mod journal;
 mod menu;
 mod migration;

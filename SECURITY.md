@@ -9,7 +9,7 @@
 <p align="center"><strong>Security　·　セキュリティ</strong></p>
 
 <p align="center">
-  <a href="README.md"><img src="docs/assets/readme/home-zh.svg" width="140" alt="项目首页"></a>
+  <a href="README.zh.md"><img src="docs/assets/readme/home-zh.svg" width="140" alt="项目首页"></a>
   <a href="README.en.md"><img src="docs/assets/readme/home-en.svg" width="140" alt="Overview"></a>
   <a href="README.ja.md"><img src="docs/assets/readme/home-ja.svg" width="140" alt="トップ"></a>
 </p>
@@ -30,7 +30,7 @@
 如果误发凭据，请尽快在对应服务撤销并更换。删除一条消息或一个文件可能仍会留下历史副本。普通问题请使用虚构示例。参阅 [使用条款](TERMS.md)。
 
 <p align="center">
-  <a href="README.md"><img src="docs/assets/readme/home-zh.svg" width="140" alt="项目首页"></a>
+  <a href="README.zh.md"><img src="docs/assets/readme/home-zh.svg" width="140" alt="项目首页"></a>
   <a href="GUIDE.zh.md"><img src="docs/assets/readme/guide-zh.svg" width="140" alt="使用指南"></a>
   <a href="CHANGELOG.md"><img src="docs/assets/readme/changes-zh.svg" width="140" alt="更新日志"></a>
 </p>

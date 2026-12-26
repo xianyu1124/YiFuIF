@@ -7,7 +7,7 @@
 <h1 align="center"><img src="docs/assets/readme/brand.svg" alt="译浮if" width="255"><br><strong>使用指南</strong></h1>
 
 <p align="center">
-  <a href="README.md"><img src="docs/assets/readme/home-zh.svg" width="140" alt="项目首页"></a>
+  <a href="README.zh.md"><img src="docs/assets/readme/home-zh.svg" width="140" alt="项目首页"></a>
   <a href="CHANGELOG.md"><img src="docs/assets/readme/changes-zh.svg" width="140" alt="更新日志"></a>
   <a href="#build"><img src="docs/assets/readme/build-zh.svg" width="140" alt="源码构建"></a>
   <a href="#help"><img src="docs/assets/readme/help-zh.svg" width="140" alt="常见问题"></a>
@@ -22,7 +22,7 @@
   <a href="#privacy"><img src="docs/assets/readme/privacy-zh.svg" width="244" alt="数据与隐私"></a>
 </p>
 
-<p align="center"><strong>Windows x64　·　v0.4.0</strong></p>
+<p align="center"><strong>Windows x64　·　v0.5.0</strong></p>
 
 <a id="quick"></a>
 
@@ -39,6 +39,10 @@
 ### 显示浮窗
 
 播放一段有权使用的对话，点「开始翻译」和「显示悬浮窗」。看到第一句后就可以最小化到托盘。按 Ctrl + K 可搜索设置。
+
+### 首次启动向导
+
+新安装会引导你检查硬件、选择场景和音源、确认配置。升级时会保留已有设置。在「设置 → 常用设置」可以重新打开向导。
 
 <a id="models"></a>
 
@@ -85,6 +89,10 @@
 
 短对话先用自然断句。等待过长可试快速短句，句子常被拆开可试完整长句。自定义模式先只改连续静音，并保持最短 ≤ 目标 ≤ 最长。采集间隔越短，CPU 唤醒越频繁。
 
+### 单应用捕获与双路对话
+
+选「电脑声音」并刷新应用列表。单应用捕获需要 Windows Build 20348 或更高版本。捕获不可用时可能回退到全部电脑声音，开始前请关闭无关音源。「双路对话」同时采集麦克风。开启「我方反向翻译」需明确指定原文语言，离线翻译还需要对应的反向模型。
+
 <a id="captions"></a>
 
 ## <img src="docs/assets/readme/screen.svg" width="30" align="absmiddle" alt=""> **调整悬浮字幕**
@@ -101,6 +109,10 @@
 
 左侧数值是从一句话的最后一帧音频进入程序，到该句字幕生成所用的时间，包含排队和推理，不含播放器缓冲和屏幕刷新。可在「字幕样式」中关闭。示例数值不代表实测性能。
 
+### 连接 OBS
+
+在「设置 → 推送与 OBS」启动字幕服务，复制地址到 OBS 的浏览器源。默认地址为 `http://127.0.0.1:18765/overlay`。可加 `?mode=translated&lines=2&align=left` 仅显示两组左对齐译文。服务仅在本机监听，其他本机程序也能读取字幕，用完请关闭。
+
 <a id="online"></a>
 
 ## <img src="docs/assets/readme/nav.svg" width="30" align="absmiddle" alt=""> **配置在线服务**
@@ -116,6 +128,10 @@
 ### 统一代理
 
 顶部「代理」可快速切换模式。「设置 → 网络代理」统一配置直播、下载、接口、聊天推送和更新，可跟随系统、直连或使用带端口的 HTTP、HTTPS、SOCKS 地址。保持 TLS 校验开启。网站会话在「YouTube 与登录」管理。
+
+### Ollama 和本地转写服务
+
+先运行 Ollama 并安装模型。在「翻译服务」选择 Ollama，检测并选择模型。默认地址为 `http://127.0.0.1:11434/v1` ，无需密钥。可调整上下文句数。「语音识别」中的 SenseVoice 和 Whisper.cpp 预设需要另行启动兼容的转写服务。
 
 <a id="export"></a>
 
@@ -142,6 +158,10 @@
 ### 配置聊天推送
 
 Discord 填写 Webhook 地址。Telegram 填写机器人令牌与会话 ID。CQHTTP 填写发送地址和可选令牌。所有推送默认关闭，共用程序代理。请先确认发送权限。
+
+### 生成摘要
+
+在「记录」选择本次或历史记录，展开 AI 摘要，选择风格并核对服务，再生成、复制或保存 Markdown。摘要最多使用前 36,000 个字符。在线模式会向所选服务发送字幕，离线翻译和仅转写模式只使用本机 Ollama。请核对时间戳与内容。
 
 <a id="privacy"></a>
 
@@ -193,14 +213,6 @@ cargo build --release --locked
 
 [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/)　·　[uv](https://docs.astral.sh/uv/)　·　[Rust](https://www.rust-lang.org/tools/install)
 
-运行完整的 Python 回归测试前，先为相应测试准备离线翻译模型。页面测试需要本地 Edge 和 playwright-core。
-
-```powershell
-cargo test --release --locked
-dist/YiFuIF/runtime/python.exe -E -s -B -X utf8 tools/test_engine.py
-node tools/docs.cjs
-```
-
 [查看上游参数对照表（中文）](UPSTREAM.md)
 
 <a id="updates"></a>
@@ -220,7 +232,7 @@ node tools/docs.cjs
 从 v0.2.0 起，在「设置 → 软件更新」中检查新版，可按需开启自动检查与空闲自动更新。每次安装更新前都会先在外部备份目录生成 `PreUpdate` 数据快照（含记录与配置），再验证发布信息的签名、文件大小和 SHA-256，保留设置、模型、词典与翻译记录。更新失败时自动恢复。可设置旧版保留天数，在备份有效期内手动回滚。
 
 <p align="center">
-  <a href="README.md"><img src="docs/assets/readme/home-zh.svg" width="140" alt="项目首页"></a>
+  <a href="README.zh.md"><img src="docs/assets/readme/home-zh.svg" width="140" alt="项目首页"></a>
   <a href="CHANGELOG.md"><img src="docs/assets/readme/changes-zh.svg" width="140" alt="更新日志"></a>
 </p>
 

@@ -415,21 +415,12 @@ pub(super) fn config(c: &Value, task: &str) -> Option<Value> {
             "gemini" if non_empty("geminiKey") => Some("gemini"),
             "gpt" if non_empty("gptKey") => Some("gpt"),
             "custom" if non_empty("endpoint") && non_empty("customModel") => Some("custom"),
-            _ => {
-                if non_empty("geminiKey") && non_empty("geminiModel") {
-                    Some("gemini")
-                } else if non_empty("gptKey") && non_empty("gptModel") {
-                    Some("gpt")
-                } else if non_empty("endpoint") && non_empty("customModel") {
-                    Some("custom")
-                } else if non_empty("ollamaModel") {
-                    Some("ollama")
-                } else {
-                    None
-                }
-            }
+            // Never select an inactive cloud key for an offline session.
+            "local" | "off" | "pack" => Some("ollama"),
+            _ => None,
         }?;
         cfg["summaryProvider"] = json!(provider);
+        cfg["summaryLocalOnly"] = json!(matches!(preferred, "local" | "off" | "pack"));
         let extra: &[&str] = match provider {
             "ollama" => &["ollamaEndpoint", "ollamaModel"],
             "gemini" => &["geminiKey", "geminiEndpoint", "geminiModel"],

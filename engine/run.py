@@ -1002,6 +1002,9 @@ def summarize_transcript(cfg):
     if not transcript:
         raise UserError('当前没有可用于总结的字幕记录')
     base, _ = connection(dict(cfg, _keyCursor={}), provider)
+    if cfg.get('summaryLocalOnly') and (
+            provider != 'ollama' or urllib.parse.urlsplit(base).hostname not in ('127.0.0.1','localhost','::1')):
+        raise UserError('离线模式仅使用本机 Ollama 生成摘要')
     model = model_id(cfg.get(provider + 'Model') or ('qwen2.5:3b' if provider == 'ollama' else ''))
     ui_lang = cfg.get('uiLanguage', 'zh')
     lang_label = {'zh': 'Simplified Chinese', 'ja': 'Japanese', 'en': 'English'}.get(ui_lang, 'Simplified Chinese')
@@ -1409,7 +1412,7 @@ def run(cfg):
         pool=ThreadPoolExecutor(1)
         pending=pool.submit(translator_for,cfg,warm_key)
         pool.shutdown(wait=False)
-    def translate(key,line):
+    def translate(key,line,reverse=False):
         nonlocal translator,loaded_key,pending
         if loaded_key!=key:
             translator=None
@@ -1420,7 +1423,8 @@ def run(cfg):
             device=translator.model.device
             emit('diagnostic',text=f'离线文本模型 · {key} · {choice} · {device}',
                  translationModel=choice,translationPair=key,translationDevice=device)
-        return glossary.apply(line,translator,cfg['to'])
+        terms = reverse_glossary if reverse else glossary
+        return terms.apply(line,translator,cfg['from'] if reverse else cfg['to'])
     warmup=object()
     def on_speech():
         if warm_key and pending is None:
@@ -1432,13 +1436,16 @@ def run(cfg):
     warm_cuda=bool(pair in TRANSLATION_FIELDS and transcriber and transcriber.model.device=='cuda')
     pack = EnglishChinese(Path(cfg['packDir']),cfg['to']) if cfg['service']=='pack' else None
     beam = cfg.get('beam',1)
-    previous = ''
+    previous = {}
     online = Online(cfg) if cfg['service'] in ('ollama','gpt','gemini','custom') else None
     dual_mode = cfg['source'] == 'system' and bool(cfg.get('dualChannel'))
     dual_reverse = dual_mode and bool(cfg.get('dualReverse', True)) and cfg['from'] != 'auto' and cfg['from'] != cfg['to']
-    reverse_online = (Online(dict(cfg, **{'from': cfg['to'], 'to': cfg['from']}))
-                      if dual_reverse and online else None)
+    book=cfg.get('reverseBook') or {}
+    reverse_cfg=dict(cfg, **{'from':cfg['to'], 'to':cfg['from'],
+                             'terms':book.get('terms',''), 'useTerms':book.get('useTerms',True)})
+    reverse_online = Online(reverse_cfg) if dual_reverse and online else None
     glossary=online.glossary if online else Glossary(cfg)
+    reverse_glossary=reverse_online.glossary if reverse_online else Glossary(reverse_cfg)
     progress('正在打开音频…')
     getter = source(cfg)
     mic_getter = None
@@ -1507,10 +1514,12 @@ def run(cfg):
     def publish(task, direct_key=None, translator_override=None):
         nonlocal count,last
         warning=''
+        reverse = bool(dual_reverse and getattr(task,'speaker',None)=='local')
+        terms = reverse_glossary if reverse else glossary
         active_online = translator_override or online
         if active_online:
             try:
-                task.translation = glossary.replace_output(active_online.translate(task))
+                task.translation = terms.replace_output(active_online.translate(task))
                 if not isinstance(task.translation,str) or len(task.translation)>8192:
                     raise UserError('翻译服务返回的字幕过长')
             except UserError as exc:
@@ -1518,13 +1527,13 @@ def run(cfg):
                 warning = str(exc)
             except Exception:
                 warning = '翻译响应异常，请检查模型设置'
-        elif pack:
+        elif pack and not reverse:
             task.translation = glossary.replace_output(glossary.apply(task.transcript,pack,cfg['to']))
         elif direct_key is not None:
             source_text = getattr(task, 'transcript_for_zh', None)
             try:
-                task.translation = glossary.replace_output(
-                    translate(direct_key, task.transcript if source_text is None else source_text)
+                task.translation = terms.replace_output(
+                    translate(direct_key, task.transcript if source_text is None else source_text, reverse)
                 )
             except UserError as exc:
                 task.translation = ''
@@ -1548,7 +1557,7 @@ def run(cfg):
     inflight=deque()
     async_translate=bool(online or pack or (offline and not cfg.get('_textCuda')))
     translate_pool=ThreadPoolExecutor(1) if async_translate else None
-    drafted=None
+    drafted={}
     preview_cost=0
     while True:
         task = tasks.get()
@@ -1568,7 +1577,7 @@ def run(cfg):
         task_lang = cfg['to'] if is_reverse else language
         task_target = cfg['from'] if is_reverse else cfg['to']
         spoken = task_lang
-        prompt = single_line(cfg.get('keywords','')+' '+previous)
+        prompt = single_line(cfg.get('keywords','')+' '+previous.get(speaker,''))
         if cfg['asr']=='local' and transcriber is None:
             transcriber=whisper(cfg)
         if draft:
@@ -1580,8 +1589,8 @@ def run(cfg):
                     without_timestamps=True,max_new_tokens=128)
                 text=filter_text(''.join(s.text for s in parts),info.language,cfg)
                 preview_cost=latency_ms(started)
-                if text and len(text)<=8192 and tasks.empty() and drafted!=(task.seq,text):
-                    drafted=(task.seq,text)
+                if text and len(text)<=8192 and tasks.empty() and drafted.get(speaker)!=(task.seq,text):
+                    drafted[speaker]=(task.seq,text)
                     extra = {'speaker': speaker} if speaker else {}
                     emit('partial',seq=task.seq,a=text,draft=True,latencyMs=latency_ms(task.final_frame_ns),**extra)
             except (RuntimeError,ValueError,OSError,MemoryError):
@@ -1605,19 +1614,19 @@ def run(cfg):
             raise UserError('识别响应格式或长度异常')
         task.transcript = filter_text(text, spoken, cfg)
         if not task.transcript:
-            if drafted and drafted[0]==task.seq:
+            if drafted.get(speaker) and drafted[speaker][0]==task.seq:
                 emit('partial',seq=task.seq,a='',discard=True)
-                drafted=None
+                drafted.pop(speaker,None)
             if transcriber:
                 transcriber.release_segment()
             continue
-        drafted=None
+        drafted.pop(speaker,None)
         task.asr_ms=latency_ms(task.final_frame_ns)
         if cfg['service']!='off' and not cfg.get('translationOnly'):
             extra = {'speaker': speaker} if speaker else {}
             emit('partial',seq=task.seq,a=task.transcript,draft=False,latencyMs=task.asr_ms,**extra)
         if cfg.get('asrContext'):
-            previous = task.transcript[-240:]
+            previous[speaker] = task.transcript[-240:]
         direct_key=None
         translator_override=None
         use_pool=False
@@ -1632,11 +1641,11 @@ def run(cfg):
                         direct_key = rev_key
                         use_pool = True
                     else:
-                        task.translation = glossary.replace_output(translate(rev_key, task.transcript))
+                        task.translation = reverse_glossary.replace_output(translate(rev_key, task.transcript, True))
                 elif task_target == 'en' and transcriber is not None:
                     transcriber,english,_=recognize(cfg,transcriber,task.audio,language=spoken,task='translate',
                                                      beam_size=beam,temperature=0,without_timestamps=True)
-                    task.translation = glossary.replace_output(single_line(english))
+                    task.translation = reverse_glossary.replace_output(single_line(english))
                 else:
                     task.translation = ''
         elif online or pack:

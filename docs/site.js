@@ -18,7 +18,7 @@ const messages={
     "archDesc": "宿主仅 ~35–60 MB 内存，原生 DWM 标题栏、ClearType 右键菜单与零闪烁分层悬浮窗，把显卡和内存留给实时语音识别与大模型翻译。",
     "archPills": [
       ["零闪烁 GDI 分层悬浮窗", "支持边缘吸附、鼠标点击穿透、静默 10 秒淡出与 30 秒隐藏唤醒。"],
-      ["按单应用捕获 + OBS 源", "Win10 2004+ / Win11 只听指定应用过滤通知音；内置本机透明 OBS 浏览器源。"],
+      ["按单应用捕获 + OBS 源", "Win10 Build 20348+ / Win11 只听指定应用过滤通知音；内置本机透明 OBS 浏览器源。"],
       ["30 秒硬件引导上手", "首次启动自动检测 CPU / NVIDIA 显卡并一键应用推荐模型与场景方案。"]
     ],
     "compareTitle": "为什么选择译浮if？",
@@ -108,7 +108,7 @@ const messages={
     "archDesc": "The desktop host idles at ~35–60 MB RAM with native DWM titlebars, ClearType context menus, and a flicker-free layered caption overlay, saving VRAM and memory for speech recognition and local models.",
     "archPills": [
       ["Flicker-free GDI overlay", "Edge snapping, click-through mode, and automatic silence dim (10s) & hide (30s)."],
-      ["Per-app audio + OBS source", "Isolate Chrome, PotPlayer, or Zoom on Win10 2004+/Win11; stream transparent HTML captions into OBS."],
+      ["Per-app audio + OBS source", "Isolate Chrome, PotPlayer, or Zoom on Win10 Build 20348+/Win11; stream transparent HTML captions into OBS."],
       ["30-second hardware setup", "Detects your CPU and NVIDIA GPU on first run and configures the optimal preset in 3 clicks."]
     ],
     "compareTitle": "Why YiFuIF?",
@@ -198,7 +198,7 @@ const messages={
     "archDesc": "ホストのメモリ消費は約 35〜60 MB。DWM タイトルバー、ClearType メニュー、ちらつきのないレイヤード字幕窓で、GPU とメモリを音声認識・翻訳に集中させます。",
     "archPills": [
       ["ちらつきのない字幕窓", "画面端スナップ、クリック透過、10 秒無音フェード・30 秒自動非表示に対応。"],
-      ["アプリ別取得 + OBS ソース", "Win10 2004+/Win11 で指定アプリ音のみ分離。OBS 用ローカル透過字幕を内蔵。"],
+      ["アプリ別取得 + OBS ソース", "Win10 Build 20348+/Win11 で指定アプリ音のみ分離。OBS 用ローカル透過字幕を内蔵。"],
       ["30 秒の初回ガイド", "初回起動時に CPU・NVIDIA GPU を判定し、推奨構成を 3 ステップで適用。"]
     ],
     "compareTitle": "なぜ YiFuIF を選ぶのか？",
@@ -370,7 +370,7 @@ function render(code){
    el.href=(el.hasAttribute('data-guide')?'guide':'index')+'.html?lang='+lang+el.hash
  }
  for(const el of document.querySelectorAll('[data-file]')){
-  el.href=base+(el.dataset.file==='README'?(lang==='en'?'README.md':'README.'+lang+'.md'):el.dataset.file)
+  el.href=el.dataset.file==='README'&&lang==='zh'&&base==='../'&&document.querySelector('meta[name="yifu-portable"]')?'README.zh.md':base+(el.dataset.file==='README'?(lang==='en'?'README.md':'README.'+lang+'.md'):el.dataset.file)
  }
  if(page==='guide'){
    documentation();

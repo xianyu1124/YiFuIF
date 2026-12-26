@@ -22,7 +22,7 @@
   <a href="#privacy"><img src="docs/assets/readme/privacy-ja.svg" width="244" alt="データとプライバシー"></a>
 </p>
 
-<p align="center"><strong>Windows x64　·　v0.4.0</strong></p>
+<p align="center"><strong>Windows x64　·　v0.5.0</strong></p>
 
 <a id="quick"></a>
 
@@ -39,6 +39,10 @@
 ### 字幕を表示
 
 利用許可のある会話を再生し、翻訳を開始して字幕ウィンドウを表示します。字幕が出たらトレイに最小化できます。設定の検索は Ctrl + K です。
+
+### 初回起動
+
+新規インストール時には、ハードウェアの確認、用途と音源の選択、設定の確認を順に行います。更新時には既存の設定を引き継ぎます。設定の一般項目から再度開けます。
 
 <a id="models"></a>
 
@@ -85,6 +89,10 @@ Whisper、SimulStreaming、HF ASR は約 233 MB の CPU 拡張を共有します
 
 まず自然な区切りを試します。待ち時間を減らすには短文、文が切れる場合は長文を選びます。カスタムでは連続無音から調整し、最短 ≤ 目標 ≤ 最長を保ちます。録音間隔を短くすると CPU 負荷が増えます。
 
+### アプリ別の音声と会話
+
+PC 音声を選び、アプリ一覧を更新します。アプリ別の取得には Windows ビルド 20348 以降が必要です。取得できない場合は PC 全体の音声に切り替わることがあるため、不要な音源は事前にミュートしてください。2 チャンネルではマイクも使用します。逆翻訳には原文言語を明示し、オフラインの場合は逆方向のモデルも用意してください。
+
 <a id="captions"></a>
 
 ## <img src="docs/assets/readme/screen.svg" width="30" align="absmiddle" alt=""> **字幕の見た目**
@@ -101,6 +109,10 @@ Whisper、SimulStreaming、HF ASR は約 233 MB の CPU 拡張を共有します
 
 左端の数値は、各発話の最後の音声フレームを受け取ってから字幕を生成するまでの時間です。処理待ちと推論の時間を含み、プレーヤーのバッファリングや画面の更新時間は含みません。字幕の設定で非表示にできます。プレビューの値は一例です。
 
+### OBS との接続
+
+「設定 → 外部送信と OBS」で字幕サービスを有効にし、コピーした URL を OBS のブラウザソースに貼り付けます。既定の URL は `http://127.0.0.1:18765/overlay` です。末尾に `?mode=translated&lines=2&align=left` を付けると訳文のみを左寄せで 2 組表示します。起動中は同じ PC の他のプログラムからも字幕を読めるため、使用後は停止してください。
+
 <a id="online"></a>
 
 ## <img src="docs/assets/readme/nav.svg" width="30" align="absmiddle" alt=""> **オンラインサービス**
@@ -116,6 +128,10 @@ Whisper、SimulStreaming、HF ASR は約 233 MB の CPU 拡張を共有します
 ### 共通プロキシ
 
 上部の「プロキシ」で接続方法を切り替えます。「設定 → プロキシ」は配信、ダウンロード、API、チャット送信、更新に共通です。システム設定、直接接続、ポート付きの HTTP・HTTPS・SOCKS から選択します。TLS 検証は有効のままにしてください。セッションは「YouTube とログイン」で管理します。
+
+### Ollama とローカル文字起こし
+
+Ollama を起動し、モデルを用意します。「翻訳サービス」で Ollama を選び、検出されたモデルを指定します。既定の `http://127.0.0.1:11434/v1` にはキーが不要です。文脈に含める文の数も変更できます。「音声認識」の SenseVoice と Whisper.cpp のプリセットには、別途対応するサーバーが必要です。
 
 <a id="export"></a>
 
@@ -142,6 +158,10 @@ Whisper、SimulStreaming、HF ASR は約 233 MB の CPU 拡張を共有します
 ### チャット転送の設定
 
 Discord には Webhook URL、Telegram にはボットのトークンとチャット ID、CQHTTP には送信先 URL と必要に応じてトークンを入力します。転送は初期状態ではオフで、アプリのプロキシ設定を使用します。送信前に共有の許可を確認してください。
+
+### 要約の作成
+
+履歴から対象を選び、AI 要約を開きます。形式と送信先を確認してから生成し、コピーまたは Markdown で保存します。処理対象は先頭の 36,000 文字までです。オンラインでは選択したサービスに字幕を送信し、オフラインと文字起こしのみの場合はこの PC の Ollama のみを使います。時刻と内容を確認してください。
 
 <a id="privacy"></a>
 
@@ -192,14 +212,6 @@ cargo build --release --locked
 ```
 
 [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/)　·　[uv](https://docs.astral.sh/uv/)　·　[Rust](https://www.rust-lang.org/tools/install)
-
-Python テスト全体には対象のオフライン翻訳モデルが必要です。ページの確認には Edge と playwright-core を利用します。
-
-```powershell
-cargo test --release --locked
-dist/YiFuIF/runtime/python.exe -E -s -B -X utf8 tools/test_engine.py
-node tools/docs.cjs
-```
 
 [上流オプション対応表（中国語）](UPSTREAM.md)
 

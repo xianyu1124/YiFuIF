@@ -106,7 +106,7 @@
       <button type="button" id="dualReverseToggle" class="toggleBtn compactChipToggle" data-bool="dualReverse" hidden>我方反向翻译<span></span></button>
       <button type="button" class="helpBtn" data-help-for="systemAudioHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
     </div>
-    <p id="systemAudioHelp" class="helpCopy">单应用音频（Win10 2004+ / Win11）可只采集指定软件声音，避免微信等通知音干扰断句；老系统自动回退全部电脑声音。开启「双路对话」后同时采集对方与本机麦克风并标记说话人。</p>
+    <p id="systemAudioHelp" class="helpCopy">单应用音频（Win10 Build 20348+ / Win11）可只采集指定软件声音，避免微信等通知音干扰断句；老系统自动回退全部电脑声音。开启「双路对话」后同时采集对方与本机麦克风并标记说话人。</p>
   </div>
   <div id="fileRow" class="extra"><input data-key="file" aria-label="音视频路径" placeholder="选择本地音频或视频" readonly><button id="pick">浏览文件</button></div>
   <div id="urlRow" class="extra"><input maxlength="16384" data-key="url" aria-label="直播链接" type="url" placeholder="粘贴直播或视频链接"><button id="streamShortcut" title="直播组件" aria-label="直播组件"><i data-i="tune"></i></button><button id="member">网站登录</button></div>
@@ -205,6 +205,7 @@
       <button type="button" class="helpBtn" data-help-for="summaryHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
     </div>
     <p id="summaryHelp" class="helpCopy">使用「翻译服务」中已配置的本地 Ollama 或在线大模型，为当前或选中的历史字幕提炼带时间戳的重点摘要，并支持保存为 Markdown。</p>
+    <p id="summaryDestination"></p>
     <p id="summaryHint" role="status" hidden></p>
     <div id="summaryResult" hidden>
       <pre id="summaryText"></pre>
@@ -1066,7 +1067,7 @@
     <button type="button" class="iconClose" id="obClose" aria-label="关闭窗口"><i data-i="close"></i></button>
   </div>
   <div class="obBody">
-    <div class="obSteps" role="tablist" aria-label="引导步骤">
+    <div class="obSteps" role="group" aria-label="引导步骤">
       <span class="obStepTag" data-ob-tab="1" aria-current="step">1. 硬件推荐</span>
       <span class="obStepTag" data-ob-tab="2">2. 场景与音源</span>
       <span class="obStepTag" data-ob-tab="3">3. 确认应用</span>
@@ -1076,7 +1077,7 @@
         <strong id="obHwTitle">正在检测本机硬件…</strong>
         <p id="obHwDetail"></p>
       </div>
-      <div class="obCards" id="obPresetCards" role="radiogroup" aria-label="选择推荐引擎组合">
+      <div class="obCards" id="obPresetCards" role="group" aria-label="选择推荐引擎组合">
         <button type="button" class="obCard" data-ob-preset="recommended" aria-pressed="true">
           <strong id="obRecName">智能推荐配置</strong>
           <small id="obRecDesc">按本机显卡与内存自动平衡速度与准确度</small>

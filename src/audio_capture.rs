@@ -1,4 +1,4 @@
-//! Windows 10 2004+ / Win11 Per-App Audio Loopback (`PROCESS_LOOPBACK`) and running app enumeration.
+//! Windows 10 Build 20348+ / Win11 Per-App Audio Loopback (`PROCESS_LOOPBACK`) and running app enumeration.
 //! Uses dynamic loading (`GetProcAddress`) for `ActivateAudioInterfaceAsync` and `RtlGetVersion`
 //! so older Windows builds continue running with automatic fallback to full system audio.
 use serde_json::{json, Value};
@@ -24,7 +24,7 @@ use windows_sys::Win32::{
     UI::WindowsAndMessaging::*,
 };
 
-const MIN_PROCESS_LOOPBACK_BUILD: u32 = 19041; // Windows 10 2004 (May 2020)
+const MIN_PROCESS_LOOPBACK_BUILD: u32 = 20348; // Minimum documented PROCESS_LOOPBACK build
 
 #[repr(C)]
 struct Guid {
@@ -425,7 +425,7 @@ pub fn enumerate_audio_apps() -> Value {
     })
 }
 
-// --- Windows 10 2004+ / Win11 PROCESS_LOOPBACK CLI helper (`YiFuIF.exe --capture-pid <pid>`) ---
+// --- Windows 10 Build 20348+ / Win11 PROCESS_LOOPBACK CLI helper (`YiFuIF.exe --capture-pid <pid>`) ---
 
 #[repr(C)]
 struct AudioClientProcessLoopbackParams {

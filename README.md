@@ -24,7 +24,7 @@
 | **Price & Quota** | **100% Free & Open Source** (Apache-2.0), unlimited hours | \$10–\$30/mo subscriptions or per-minute billing | Free (Windows 11 only) |
 | **Offline & Privacy** | **Fully local** ASR + Offline MT / **Ollama Local LLM**; audio stays on your PC | Audio uploaded to cloud servers; account required | Local ASR; limited offline translation |
 | **Bilingual Overlay** | **Native GDI layered window** — bilingual / source-only / translation-only, click-through, auto-dim & hide | Often single-language or basic web overlay | Single-language bar; limited styling |
-| **Per-App Audio Capture** | **Yes** (Windows 10 2004+ / Win11 `PROCESS_LOOPBACK` — isolate Chrome, PotPlayer, Zoom, Discord) | Rare; mixes notification pings into captions | System-wide only |
+| **Per-App Audio Capture** | **Yes** (Windows 10 Build 20348+ / Win11 `PROCESS_LOOPBACK` — isolate Chrome, PotPlayer, Zoom, Discord) | Rare; mixes notification pings into captions | System-wide only |
 | **OBS Transparent Source** | **Built-in loopback HTTP + SSE** (`127.0.0.1:18765/overlay`) with custom CSS hooks | Paid tier or external plugin required | Not supported |
 | **Dual-Channel Conversation** | **Yes** — System/App + Mic simultaneously with `[Remote]` / `[Me]` tags & reverse translation | Enterprise / meeting-bot only | Not supported |
 | **Glossary & AI Summary** | **Radix-Trie custom glossary** (post-translation replacement) + **1-click timestamped AI meeting notes** | Basic glossary or paid add-on | Not supported |
@@ -78,11 +78,11 @@ Most desktop AI tools ship a full Chromium + Node.js Electron bundle that idles 
 
 - **30-Second First-Run Onboarding Wizard**: Auto-detects CPU/RAM/GPU (including AMD/Intel visibility) and configures optimal local ASR, translation, scenario, and audio input in 3 steps (re-openable anytime from Settings → General).
 - **OBS Transparent Browser Source**: Built-in loopback HTTP + SSE overlay server (`127.0.0.1:<port>/overlay`) mirroring live captions, speaker badges, and styling directly into OBS Studio.
-- **Per-App Audio Capture (Windows 10 2004+ / Win11)**: Isolate audio from a specific running app (`PROCESS_LOOPBACK`) so notification sounds and background apps never pollute captions, with automatic fallback to system audio.
+- **Per-App Audio Capture (Windows 10 Build 20348+ / Win11)**: Isolate audio from a specific running app (`PROCESS_LOOPBACK`) so notification sounds and background apps never pollute captions, with automatic fallback to system audio.
 - **First-Class Local LLM (Ollama) + Sliding Context & SenseVoice Readiness**: Dedicated Ollama translation provider (no API key, `/api/tags` auto-discovery, `<think>` stripping, sliding context window) plus 1-click SenseVoice/Whisper.cpp local ASR presets with clean SenseVoice tag stripping.
 - **Dual-Channel Conversation Mode**: Capture system/app audio and microphone simultaneously with `[Remote]` / `[Me]` badges and optional reverse translation.
 - **1-Click AI Meeting Notes / Timestamped Summary**: Summarize live or archived sessions in History into structured Markdown highlights with timestamps, copyable or saved directly to your Records folder.
-- **v0.4.1 Reliability & Native Polish Included**: Fixes post-update startup verification stall, redesigned native close dialog, and refined neutral-first desktop surfaces across all 4 themes.
+- **Reliability & Native Polish Included**: Fixes post-update startup verification stall, redesigned native close dialog, and refined neutral-first desktop surfaces across all 4 themes.
 
 <p align="center">
   <a href="CHANGELOG.en.md"><img src="docs/assets/readme/changes-en.svg" width="140" alt="Changelog"></a>
@@ -103,7 +103,7 @@ Most desktop AI tools ship a full Chromium + Node.js Electron bundle that idles 
 | :---: | :---: |
 | [![Caption style](docs/assets/style-en.png)](GUIDE.en.md#captions) | [![History & export](docs/assets/logs-en.png)](GUIDE.en.md#export) |
 
-> When browsing the source locally, open the [interactive overview](docs/index.html?lang=en) or [searchable guide](docs/guide.html?lang=en). For detailed v0.5.0 design & test notes, see [v0.5.0 Upgrade Record](docs/v0.5.0-upgrade-record.md).
+> When browsing the source locally, open the [interactive overview](docs/index.html?lang=en) or [searchable guide](docs/guide.html?lang=en).
 
 ## Roadmap (Focused Strictly on Real-Time Translation)
 

@@ -1,5 +1,6 @@
 """Build from the project root using the .runtime Python 3.12 environment."""
 import hashlib
+import re
 from pathlib import Path
 import shutil
 import struct
@@ -129,10 +130,13 @@ try {
                    check=True,timeout=30,env=dict(os.environ,LUMA_SAMPLE=str(sample)))
 
 
-DOCUMENTS = ('CHANGELOG.md','CHANGELOG.en.md','CHANGELOG.ja.md','LICENSES.md','README.md','README.zh.md','README.en.md','README.ja.md','GUIDE.zh.md','GUIDE.en.md','GUIDE.ja.md',
+DOCUMENTS = ('CHANGELOG.md','CHANGELOG.en.md','CHANGELOG.ja.md','LICENSES.md','README.md','README.en.md','README.ja.md','GUIDE.zh.md','GUIDE.en.md','GUIDE.ja.md',
              'NOTICE.md','UPSTREAM.md','LICENSE','NOTICE','TERMS.md','SECURITY.md')
-SITE_FILES = ['docs/'+name for name in ('index.html','guide.html','site.js','guide.js','style.css')]
-SITE_FILES += ['docs/assets/'+name for name in ('cat.svg','lake.svg','promo-cover.png','social-preview.png','cover-zh.png','cover-en.png','cover-ja.png','logs.png','style.png','style-en.png','style-ja.png','logs-en.png','logs-ja.png')]
+# Clients through v0.4.0 reject unknown top-level update files. Keep the
+# Chinese README under docs in portable builds, with links relative to it.
+SITE_FILES = ['docs/README.zh.md']
+SITE_FILES += ['docs/'+name for name in ('index.html','guide.html','site.js','guide.js','style.css')]
+SITE_FILES += ['docs/assets/'+name for name in ('cat.svg','lake.svg','promo-cover.png','social-preview.png','logs.png','style.png','style-en.png','style-ja.png','logs-en.png','logs-ja.png')]
 
 
 # Keep the README navigation available offline. Never glob an unreviewed asset directory.
@@ -146,9 +150,22 @@ for language in ('zh','en','ja'):
 
 def document_bytes(path):
     """Keep offline links working without shipping the repository's release archive."""
+    if path.name in ('index.html','guide.html') and path.parent.name=='docs':
+        return path.read_bytes().replace(b'<head>',b'<head>\n<meta name="yifu-portable" content="1">',1)
+    if path.name == 'README.zh.md' and path.parent.name == 'docs':
+        text=(path.parent.parent/path.name).read_text('utf8')
+        def parent_link(match):
+            prefix,link=match.groups()
+            if link.startswith(('#','/','README.zh.md')) or ':' in link:
+                return match[0]
+            return prefix+'../'+link
+        return re.sub(r'((?:href|src)="|\]\()([^")\s]+)', parent_link, text).encode('utf8')
+    if path.name != 'README.zh.md' and path.suffix == '.md':
+        text=path.read_text('utf8').replace('README.zh.md','docs/README.zh.md')
+        if not path.name.startswith('CHANGELOG'):
+            return text.encode('utf8')
     if path.name not in ('CHANGELOG.md','CHANGELOG.en.md','CHANGELOG.ja.md'):
         return path.read_bytes()
-    text=path.read_text('utf8')
     end=text.rindex('<p align="center">')
     head,first,*_=text[:end].split('## <img ')
     if not first.splitlines()[0].endswith(f'**v{APP_VERSION}**'):
@@ -227,9 +244,9 @@ if __name__=='__main__':
         except PermissionError:
             print('Existing LumaCaption.exe is in use. Restart with '+PROGRAM)
     for name in (*DOCUMENTS,*SITE_FILES):
-        if (ROOT/name).is_file():
+        if name=='docs/README.zh.md' or (ROOT/name).is_file():
             (OUT/name).parent.mkdir(parents=True,exist_ok=True)
-            if name.startswith('CHANGELOG'):
+            if name.endswith(('.md','.html')):
                 (OUT/name).write_bytes(document_bytes(ROOT/name))
             else:
                 shutil.copy2(ROOT/name,OUT/name)

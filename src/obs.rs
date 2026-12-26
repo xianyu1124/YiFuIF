@@ -3,11 +3,11 @@
 use serde_json::{json, Value};
 use std::{
     collections::VecDeque,
-    io::{BufRead, BufReader, Write},
+    io::{BufRead, BufReader, Read, Write},
     net::{SocketAddr, TcpListener, TcpStream},
     sync::{
         atomic::{AtomicBool, Ordering},
-        mpsc::{self, Sender},
+        mpsc::{self, SyncSender},
         Arc, Mutex,
     },
     thread,
@@ -21,7 +21,7 @@ struct Shared {
     style: Value,
     lines: VecDeque<Value>,
     draft: Option<Value>,
-    clients: Vec<Sender<String>>,
+    clients: Vec<SyncSender<String>>,
 }
 
 impl Shared {
@@ -35,7 +35,7 @@ impl Shared {
 
     fn broadcast(&mut self, event: &str, payload: &Value) {
         let frame = format!("event: {event}\ndata: {payload}\n\n");
-        self.clients.retain(|tx| tx.send(frame.clone()).is_ok());
+        self.clients.retain(|tx| tx.try_send(frame.clone()).is_ok());
     }
 }
 
@@ -95,9 +95,14 @@ impl ObsServer {
                         if !flag.load(Ordering::Acquire) {
                             break;
                         }
+                        // Each request holds one flag reference until it exits.
+                        // Reserve a few slots for overlay reloads and /state.json.
+                        if Arc::strong_count(&flag) >= MAX_CLIENTS + 2 + 8 {
+                            continue;
+                        }
                         let s = state.clone();
                         let f = flag.clone();
-                        thread::spawn(move || handle_client(stream, s, f));
+                        let _ = thread::Builder::new().spawn(move || handle_client(stream, s, f));
                     }
                     Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
                         thread::sleep(Duration::from_millis(60));
@@ -140,6 +145,9 @@ impl ObsServer {
     pub fn push_partial(&self, msg: &Value) {
         if let Ok(mut s) = self.shared.lock() {
             if msg["discard"] == true {
+                if !s.draft.as_ref().is_some_and(|d| d["seq"] == msg["seq"]) {
+                    return;
+                }
                 s.draft = None;
             } else {
                 s.draft = Some(json!({
@@ -158,7 +166,9 @@ impl ObsServer {
 
     pub fn push_caption(&self, msg: &Value) {
         if let Ok(mut s) = self.shared.lock() {
-            s.draft = None;
+            if s.draft.as_ref().is_some_and(|d| d["seq"] == msg["seq"]) {
+                s.draft = None;
+            }
             let row = json!({
                 "seq": msg["seq"],
                 "a": msg["a"].as_str().unwrap_or(""),
@@ -201,18 +211,42 @@ fn handle_client(mut stream: TcpStream, shared: Arc<Mutex<Shared>>, running: Arc
     let _ = stream.set_write_timeout(Some(Duration::from_secs(4)));
     let mut request_line = String::new();
     {
-        let mut reader = BufReader::new(&stream);
-        if reader.read_line(&mut request_line).is_err() || request_line.is_empty() {
+        // Bound both the header count and the total number of bytes read.
+        let mut reader = BufReader::new((&stream).take(16 * 1024));
+        let Ok(addr) = stream.local_addr() else { return };
+        let expected_host = addr.to_string();
+        let expected_origin = format!("http://{expected_host}");
+        if reader.read_line(&mut request_line).is_err() || !request_line.ends_with('\n') {
             return;
         }
-        // Drain remaining request headers (bounded to prevent abuse)
+        let mut valid_host = false;
+        let mut complete = false;
+        let deadline = Instant::now() + Duration::from_secs(4);
         for _ in 0..64 {
+            if Instant::now() >= deadline {
+                return;
+            }
             let mut hdr = String::new();
             match reader.read_line(&mut hdr) {
-                Ok(0) | Err(_) => break,
-                Ok(_) if hdr == "\r\n" || hdr == "\n" => break,
+                Ok(0) | Err(_) => return,
+                Ok(_) if hdr == "\r\n" || hdr == "\n" => {
+                    complete = true;
+                    break;
+                }
                 Ok(_) => {}
             }
+            let Some((key, value)) = hdr.split_once(':') else { return };
+            let value = value.trim();
+            match key.to_ascii_lowercase().as_str() {
+                "host" if !valid_host && value == expected_host => valid_host = true,
+                "host" => return,
+                "origin" if value != expected_origin => return,
+                "sec-fetch-site" if !matches!(value, "none" | "same-origin") => return,
+                _ => {}
+            }
+        }
+        if !valid_host || !complete || !running.load(Ordering::Acquire) {
+            return;
         }
     }
     let mut parts = request_line.split_whitespace();
@@ -267,7 +301,7 @@ fn write_response(
     head_only: bool,
 ) -> std::io::Result<()> {
     let header = format!(
-        "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n",
+        "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nCross-Origin-Resource-Policy: same-origin\r\nContent-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'\r\nConnection: close\r\n\r\n",
         body.len()
     );
     stream.write_all(header.as_bytes())?;
@@ -278,7 +312,7 @@ fn write_response(
 }
 
 fn stream_events(mut stream: TcpStream, shared: Arc<Mutex<Shared>>, running: Arc<AtomicBool>) {
-    let (tx, rx) = mpsc::channel::<String>();
+    let (tx, rx) = mpsc::sync_channel::<String>(32);
     let init_payload = {
         let Ok(mut s) = shared.lock() else { return };
         if s.clients.len() >= MAX_CLIENTS {
@@ -292,6 +326,7 @@ fn stream_events(mut stream: TcpStream, shared: Arc<Mutex<Shared>>, running: Arc
         "Content-Type: text/event-stream; charset=utf-8\r\n",
         "Cache-Control: no-cache\r\n",
         "Connection: keep-alive\r\n",
+        "Cross-Origin-Resource-Policy: same-origin\r\n",
         "X-Accel-Buffering: no\r\n\r\n"
     );
     if stream.write_all(head.as_bytes()).is_err() {
@@ -474,7 +509,8 @@ function connect(){
  es.addEventListener("caption",e=>{
   try{
    const row=JSON.parse(e.data);
-   draft=null;lines.push(row);
+   if(draft?.seq===row.seq)draft=null;
+   lines.push(row);
    if(lines.length>10)lines.shift();
    render();resetIdle();
   }catch{}

@@ -1,5 +1,6 @@
 'use strict';
 const labels={
+"摘要服务": ["Summary service", "要約サービス"], "仅本机 Ollama": ["Ollama on this PC only", "この PC の Ollama のみ"], "最多处理前 36,000 个字符": ["Up to the first 36,000 characters", "先頭の 36,000 文字まで"], "离线模式仅使用本机 Ollama 生成摘要": ["Offline summaries require Ollama on this PC.", "オフライン時の要約にはこの PC の Ollama が必要です。"],
  "旧版 Gemini 使用了第三方地址，已暂停请求。请改用自定义接口，或清除旧地址和密钥后切换到 Google 官方服务。":["Requests are paused for the third-party Gemini address saved in the previous version. Choose Custom API, or clear the old address and key to use Google directly.", "旧バージョンで設定した外部の Gemini 接続先へのリクエストを停止しました。カスタム API を選択するか、以前の接続先とキーを削除して Google 公式 API に切り替えてください。"],
  "清除旧地址和密钥，使用 Google":["Clear old address and key, then use Google", "以前の接続先とキーを削除して Google に切り替える"],
  "请先处理旧版 Gemini 地址":["Review your previous Gemini address first", "以前の Gemini 接続先を確認してください"],
@@ -1224,9 +1225,9 @@ const labels={
  "刷新运行中的应用":["Refresh running apps","実行中のアプリを更新"],
  "双路对话":["Dual-channel","2 チャンネル"],
  "我方反向翻译":["Reverse translate me","自分の発言を逆翻訳"],
- "单应用音频（Win10 2004+ / Win11）可只采集指定软件声音，避免微信等通知音干扰断句；老系统自动回退全部电脑声音。开启「双路对话」后同时采集对方与本机麦克风并标记说话人。":["Per-app audio capture (Win10 2004+ / Win11) isolates a single app so notification sounds never pollute captions; older Windows versions automatically fall back to system audio. Dual-channel captures both remote audio and your mic with speaker tags.","アプリ別音声（Win10 2004+ / Win11）は指定アプリのみの音を取得し、通知音の混入を防ぎます（旧 OS は自動で PC 全体音声へフォールバック）。2 チャンネルは PC 音声とマイクを同時取得し話者を表示します。"],
+ "单应用音频（Win10 Build 20348+ / Win11）可只采集指定软件声音，避免微信等通知音干扰断句；老系统自动回退全部电脑声音。开启「双路对话」后同时采集对方与本机麦克风并标记说话人。":["Per-app audio capture (Win10 Build 20348+ / Win11) isolates a single app so notification sounds never pollute captions; older Windows versions automatically fall back to system audio. Dual-channel captures both remote audio and your mic with speaker tags.","アプリ別音声（Win10 Build 20348+ / Win11）は指定アプリのみの音を取得し、通知音の混入を防ぎます（旧 OS は自動で PC 全体音声へフォールバック）。2 チャンネルは PC 音声とマイクを同時取得し話者を表示します。"],
  "播放中":["Playing","再生中"],
- "单应用音频需 Windows 10 2004 及以上版本，当前使用全部电脑声音":["Per-app audio requires Windows 10 2004 or later. Using all system audio.","アプリ別音声は Windows 10 2004 以降が必要です。PC 全体の音声を使用します。"],
+ "单应用音频需 Windows 10 Build 20348 及以上版本，当前使用全部电脑声音":["Per-app audio requires Windows 10 Build 20348 or later. Using all system audio.","アプリ別音声は Windows 10 Build 20348 以降が必要です。PC 全体の音声を使用します。"],
  "选择单个应用仅采集该软件声音，避免系统通知音混入":["Select a single app to isolate its audio without notification noise.","単一のアプリを選択して通知音を混ぜずに音声を取得します。"],
  "对方":["Remote","相手"],
  "我":["Me","自分"],
@@ -1319,7 +1320,6 @@ const labels={
  "线程":["threads","スレッド"],
  "你也可以直接按下方方案继续，之后随时在设置中调整。":["You can continue with any preset below and adjust anytime in Settings.","下の構成からそのまま進むこともできます。設定からいつでも変更可能です。"],
  "离线直译模型（零联网免费用）":["Offline direct translation (100% local & free)","オフライン直訳モデル（完全ローカル無料）"],
- "本地大模型 (Ollama) · qwen2.5:3b":["Local LLM (Ollama) · qwen2.5:3b","ローカル LLM (Ollama) · qwen2.5:3b"],
  "翻译场景":["Scenario","翻訳シーン"],
  "电脑声音 + 麦克风（双路对话）":["System audio + Mic (Dual-channel)","PC 音声＋マイク（2 チャンネル）"],
  "电脑声音（支持单应用捕获）":["System audio (supports per-app capture)","PC の音声（アプリ別取得対応）"],

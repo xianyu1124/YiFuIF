@@ -870,7 +870,7 @@ function taskState(msg){
    fillMenu(list,[new Option(tr('选择音频格式'),''),...Object.entries(msg.formats).map(([v,label])=>new Option(label,v))]);
    list.hidden=false;list.focus()
  }
- if(current==='summarize'&&!busy){
+ if(current==='summarize'&&!busy&&contextToken?.name===sessions.value){
   $('#summarizeNow').disabled=false;
   if(msg.error){
    $('#summaryHint').hidden=false;$('#summaryHint').classList.add('failed');
@@ -2126,6 +2126,7 @@ function refresh(){
   document.fonts.delete(face);previewFaces.delete(name)
  }
  updateLanguage();
+ updateSummaryTarget();
  for(const input of all('[data-exact]')){
   const k=input.dataset.exact,v=cfg[k];
   input.parentElement.hidden=k==='topK'&&cfg.service!=='gemini';
@@ -2957,10 +2958,12 @@ $('#exportNow').onclick=()=>{
  command('export',{name:sessions.value,format:$('#exportType').value,lines:$('#exportLines').value})
 };
 sessions.onchange=()=>{
+ resetSummary();
  $('#search').value='';
  if(sessions.value){archived=[];renderRecords();command('history',{name:sessions.value})}else renderRecords()
 };
 $('#latest').onclick=()=>{
+ if(sessions.value)resetSummary();
  sessions.value='';$('#search').value='';renderRecords();
  if(recent.length)command('scroll',{step:0})
 };
@@ -2988,7 +2991,7 @@ const currentRelease=[
  [
   "新增 30 秒首次启动硬件向导，自动检测本机 CPU、内存与显卡（含 AMD/Intel 明确提示）并一键推荐本地识别与翻译组合。",
   "新增内置 OBS 透明浏览器源（本机回环 HTTP + SSE），复制地址即可在 OBS 中叠加透明双语实时字幕并支持自定义 CSS。",
-  "新增按单应用定向捕获音频（Windows 10 2004+ / Win11），可只听指定浏览器、播放器或会议软件，彻底避免通知音干扰。",
+  "新增按单应用定向捕获音频（Windows 10 Build 20348+ / Win11），可只听指定浏览器、播放器或会议软件，彻底避免通知音干扰。",
   "新增一级 Ollama 本地大模型翻译模式（免 API 密钥、自动检测本机模型、过滤思考标签、滑窗上下文记忆）与 SenseVoice / Whisper.cpp 快捷预设。",
   "新增双路对话同传（系统/单应用 + 麦克风同时识别与可选反向翻译）以及历史记录一键生成带时间戳的 AI 重点摘要 / 会议纪要。",
   "修复软件更新试运行启动卡顿问题，重构关闭确认弹窗并进一步打磨四套主题的原生桌面质感。"
@@ -2996,7 +2999,7 @@ const currentRelease=[
  [
   "Added a 30-second first-run hardware onboarding wizard that detects CPU, RAM, and GPU (including clear AMD/Intel notices) and applies an optimal local preset in 3 steps.",
   "Added a built-in loopback OBS Transparent Browser Source (HTTP + SSE) with real-time styling sync, query overrides, and custom CSS hooks.",
-  "Added per-application audio capture (Windows 10 2004+ / Win11 PROCESS_LOOPBACK) to isolate a single app without system notification noise, with automatic fallback.",
+  "Added per-application audio capture (Windows 10 Build 20348+ / Win11 PROCESS_LOOPBACK) to isolate a single app without system notification noise, with automatic fallback.",
   "Added a first-class Ollama Local LLM translation mode (no API key, automatic local model discovery, thinking-tag cleanup, sliding context window) plus SenseVoice / Whisper.cpp local ASR presets.",
   "Added Dual-Channel Conversation Mode (simultaneous system/app + mic with speaker badges and optional reverse translation) and 1-click timestamped AI Meeting Notes in History.",
   "Fixed post-update startup verification stalls, redesigned the native close confirmation dialog, and polished neutral desktop surfaces across all four themes."
@@ -3004,7 +3007,7 @@ const currentRelease=[
  [
   "CPU・メモリ・GPU（AMD/Intel の明示表示を含む）を自動検出し、3 ステップで最適なローカル構成を適用する 30 秒初回ガイドを追加しました。",
   "ローカルループバック HTTP + SSE の OBS 透過ブラウザーソースを内蔵し、リアルタイムなスタイル連動とカスタム CSS に対応しました。",
-  "Windows 10 2004+ / Win11 向けのアプリ別音声キャプチャ（PROCESS_LOOPBACK）を追加し、通知音の混入を防止します（非対応環境では自動フォールバック）。",
+  "Windows 10 Build 20348+ / Win11 向けのアプリ別音声キャプチャ（PROCESS_LOOPBACK）を追加し、通知音の混入を防止します（非対応環境では自動フォールバック）。",
   "API キー不要の専用 Ollama ローカル LLM 翻訳モード（モデル自動検出・思考タグ除去・文脈スライダー）および SenseVoice / Whisper.cpp プリセットを追加しました。",
   "2 チャンネル会話同時通訳（PC/アプリ音声＋マイク同時取得・話者バッジ・逆方向翻訳）と、履歴からのワンクリック AI 要約・議事録生成を追加しました。",
   "更新後の起動検証ハングを修正し、終了確認ダイアログと 4 テーマ全体のネイティブ質感を改善しました。"
@@ -3339,7 +3342,7 @@ function renderAudioApps(){
   else if(!reboundPid&&cfg.captureAppName&&exe&&exe.toLowerCase()===cfg.captureAppName.toLowerCase())reboundPid=app.pid;
  }
  if(!supported){
-  sel.title=tr('单应用音频需 Windows 10 2004 及以上版本，当前使用全部电脑声音');
+  sel.title=tr('单应用音频需 Windows 10 Build 20348 及以上版本，当前使用全部电脑声音');
  }else{
   sel.title=tr('选择单个应用仅采集该软件声音，避免系统通知音混入');
  }
@@ -3389,7 +3392,26 @@ $('#openOllamaContext').onclick=()=>{
 };
 
 // History AI Summary
+function resetSummary(){
+ lastSummarySavedMsg=null;
+ $('#summaryResult').hidden=true;
+ $('#summaryText').textContent='';
+ $('#summaryHint').hidden=true;
+}
+function updateSummaryTarget(){
+ const local=['local','off','pack'].includes(cfg.service);
+ let address=cfg.service==='custom'?cfg.endpoint:cfg.ollamaEndpoint||'http://127.0.0.1:11434/v1';
+ let host='';
+ try{host=new URL(address).hostname}catch{}
+ const provider=cfg.service==='gpt'?'OpenAI':cfg.service==='gemini'?'Google Gemini':local?'Ollama':host;
+ $('#summaryDestination').textContent=tr('摘要服务')+' · '+(local?tr('仅本机 Ollama'):provider)+' · '+tr('最多处理前 36,000 个字符');
+ return !local||['localhost','127.0.0.1','[::1]'].includes(host)
+}
 $('#summarizeNow').onclick=()=>{
+ if(busy||moving)return;
+ if(!updateSummaryTarget())return notice(tr('离线模式仅使用本机 Ollama 生成摘要'));
+ if(cfg.service==='gemini'&&legacyGemini())return notice(tr('请先处理旧版 Gemini 地址'));
+ resetSummary();
  const hasRows=Boolean(sessions.value?archived.length:recent.length);
  if(!hasRows)return notice(tr('当前没有可用于总结的字幕记录'));
  $('#summaryHint').hidden=false;$('#summaryHint').classList.remove('failed');
@@ -3426,6 +3448,9 @@ function obHardwarePlan(){
  }
  return {mode:'tiny',accelerator:'cpu',label:tr('推荐：Tiny + CPU INT8'),detail:tr('轻量即用，零下载等待且资源占用极低')};
 }
+function obModel(plan){
+ return obPreset==='lite'||(obPreset==='ollama'&&!inventory[plan.mode]?.ready)?'tiny':plan.mode
+}
 function renderOnboarding(){
  for(const tag of all('[data-ob-tab]')){
   const n=Number(tag.dataset.obTab);
@@ -3449,10 +3474,14 @@ function renderOnboarding(){
  }
  for(const b of all('[data-ob-preset]'))b.setAttribute('aria-pressed',String(b.dataset.obPreset===obPreset));
  for(const b of all('[data-ob-scene]'))b.setAttribute('aria-pressed',String(b.dataset.obScene===obScene));
- for(const b of all('[data-ob-audio]'))b.setAttribute('aria-pressed',String(b.dataset.obAudio===obAudio));
+ for(const b of all('[data-ob-audio]')){
+  b.disabled=obScene==='dual';
+  b.setAttribute('aria-pressed',String(obScene==='dual'?b.dataset.obAudio!=='url':b.dataset.obAudio===obAudio))
+ }
  if(obStep===3){
-  const asrText=obPreset==='lite'?'Tiny · CPU INT8':plan.mode==='turbo'?'Large v3 Turbo · CUDA':modelNames[plan.mode]+' · '+plan.accelerator.toUpperCase();
-  const trText=obPreset==='ollama'?tr('本地大模型 (Ollama) · qwen2.5:3b'):tr('离线直译模型（零联网免费用）');
+  const asrText=modelNames[obModel(plan)]+' · '+(obPreset==='lite'||plan.accelerator==='cpu'?'CPU INT8':'CUDA');
+  $('#obEnableObs + span').textContent=tr('同时开启 OBS 透明浏览器源（127.0.0.1:18765）').replace('18765',String(Number(cfg.obsPort)||18765));
+  const trText=obPreset==='ollama'?tr('本地大模型 (Ollama)')+' · '+(cfg.ollamaModel||'qwen2.5:3b'):tr('离线直译模型（零联网免费用）');
   const sceneText={
    'ja-zh':tr('日语直播 / 番剧')+' (JA → ZH)',
    'en-zh':tr('英语视频 / 会议')+' (EN → ZH)',
@@ -3486,9 +3515,10 @@ function finishOnboarding(apply){
  if(apply){
   const plan=obHardwarePlan();
   cfg.asr='local';
-  if(obPreset==='lite'){cfg.mode='tiny';cfg.accelerator='cpu';cfg.service='local'}
-  else if(obPreset==='ollama'){cfg.mode=inventory[plan.mode]?.ready?plan.mode:'tiny';cfg.accelerator=plan.accelerator;cfg.service='ollama';cfg.historySize=Math.max(cfg.historySize||0,3)}
-  else{cfg.mode=plan.mode;cfg.accelerator=plan.accelerator;cfg.service='local'}
+  cfg.mode=obModel(plan);
+  cfg.accelerator=obPreset==='lite'?'cpu':plan.accelerator;
+  cfg.service=obPreset==='ollama'?'ollama':'local';
+  if(cfg.service==='ollama')cfg.historySize=Math.max(cfg.historySize||0,3);
   if(obScene==='ja-zh'){cfg.from='ja';cfg.to='zh';cfg.dualChannel=false}
   else if(obScene==='en-zh'){cfg.from='en';cfg.to='zh';cfg.dualChannel=false}
   else if(obScene==='zh-en'){cfg.from='zh';cfg.to='en';cfg.dualChannel=false}
@@ -3511,6 +3541,7 @@ function finishOnboarding(apply){
  onboardingDialog.close();
 }
 $('#openOnboarding').onclick=openOnboarding;
+onboardingDialog.oncancel=e=>{e.preventDefault();finishOnboarding(false)};
 $('#obClose').onclick=$('#obSkip').onclick=()=>finishOnboarding(false);
 onboardingDialog.addEventListener('click',e=>{if(e.target===onboardingDialog)finishOnboarding(false)});
 $('#obPrev').onclick=()=>{if(obStep>1){obStep--;renderOnboarding()}};

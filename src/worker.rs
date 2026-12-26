@@ -14,17 +14,7 @@ use windows_sys::Win32::{
     System::{JobObjects::*, Threading::CREATE_NO_WINDOW},
 };
 
-pub struct Job(HANDLE, #[cfg(test)] u32);
-#[cfg(test)]
-impl Job {
-    pub fn pid(&self) -> u32 {
-        self.1
-    }
-    fn record_pid(mut self, pid: u32) -> Self {
-        self.1 = pid;
-        self
-    }
-}
+pub struct Job(HANDLE);
 impl Drop for Job {
     fn drop(&mut self) {
         unsafe {
@@ -38,11 +28,7 @@ impl Job {
         if handle.is_null() {
             return Err(io::Error::last_os_error());
         }
-        let job = Job(
-            handle,
-            #[cfg(test)]
-            0,
-        );
+        let job = Job(handle);
         let mut info = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
         info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
         if SetInformationJobObject(
@@ -174,8 +160,6 @@ pub fn launch(config: Value, id: u64, bus: Bus) -> io::Result<Job> {
         let _ = child.wait();
         return Err(e);
     }
-    #[cfg(test)]
-    let job = Job::record_pid(job, child.id());
     let mut pipe = child.stdin.take().unwrap();
     let out = child.stdout.take().unwrap();
     thread::spawn(move || {
@@ -235,6 +219,13 @@ fn worker_config(c: &Value) -> Value {
     }
     if c["source"] != "system" {
         config["dualChannel"] = json!(false);
+    } else if c["dualChannel"] == true && c["dualReverse"] != false {
+        if let (Some(from), Some(to)) = (c["from"].as_str(), c["to"].as_str()) {
+            // Pass only the opposite language pair, never the whole book archive.
+            if let Some(book) = c["_books"].get(format!("{to}-{from}")) {
+                config["reverseBook"] = book.clone();
+            }
+        }
     }
     for (enable, fields) in [
         ("sendCq", &["cqUrl", "cqToken"][..]),

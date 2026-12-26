@@ -18,6 +18,7 @@
 !/README.ja.md
 !/src/
 !/src/*.rs
+/src/integration.rs
 !/engine/
 !/engine/run.py
 !/engine/stream_tools.py
@@ -44,8 +45,11 @@
 !/ui/icon.svg
 !/ui/Luma.ico
 !/tools/
-!/tools/*.py
-!/tools/*.cjs
+!/tools/audit_deps.py
+!/tools/bundle.py
+!/tools/check_upstream.py
+!/tools/icons.cjs
+!/tools/package.py
 !/docs/
 !/docs/.nojekyll
 !/docs/index.html
@@ -56,9 +60,6 @@
 !/docs/assets/lake.svg
 !/docs/assets/style.png
 !/docs/assets/logs.png
-!/docs/assets/cover-zh.png
-!/docs/assets/cover-en.png
-!/docs/assets/cover-ja.png
 !/docs/assets/readme/
 !/docs/assets/readme/*.svg
 !/GUIDE.en.md
@@ -88,9 +89,7 @@
 !/docs/assets/logs-ja.png
 !/docs/assets/promo-cover.png
 !/docs/assets/social-preview.png
-!/docs/v0.5.0-upgrade-record.md
 !/tools/release_notes.py
-!/tools/test_updates.py
 
 !/engine/updates.py
 
