@@ -265,7 +265,13 @@ impl Pair {
                 .unwrap_or("")
                 .replace(['\n', '\r', '\0'], " ")
         };
-        let (a, b) = (clean("a"), clean("b"));
+        let spk = speaker_prefix(item["speaker"].as_str(), None);
+        let (raw_a, b) = (clean("a"), clean("b"));
+        let a = if spk.is_empty() || raw_a.is_empty() {
+            raw_a
+        } else {
+            format!("{spk}{raw_a}")
+        };
         let start = item["start"].as_u64().unwrap_or(0);
         let end = item["end"].as_u64().unwrap_or(0).max(start + 1);
         let timing = format!("{} --> {}", stamp(start), stamp(end));
@@ -526,6 +532,7 @@ impl Journal {
     pub fn visible(&self, count: usize, latency: bool, only: bool) -> Vec<[String; 3]> {
         self.visible_mode(count, latency, only, false)
     }
+    #[cfg(test)]
     pub fn visible_mode(
         &self,
         count: usize,
@@ -533,11 +540,56 @@ impl Journal {
         only_b: bool,
         only_a: bool,
     ) -> Vec<[String; 3]> {
+        self.visible_localized(count, latency, only_b, only_a, None)
+    }
+    pub fn visible_localized(
+        &self,
+        count: usize,
+        latency: bool,
+        only_b: bool,
+        only_a: bool,
+        ui_lang: Option<&str>,
+    ) -> Vec<[String; 3]> {
         let end = self.recent.len().saturating_sub(self.offset);
         self.recent
             .range(end.saturating_sub(count)..end)
-            .map(|e| display_mode(e, latency, only_b, only_a))
+            .map(|e| display_localized(e, latency, only_b, only_a, ui_lang))
             .collect()
+    }
+    pub fn recent_transcript(&self) -> String {
+        let mut out = String::new();
+        for item in &self.recent {
+            let start = item["start"].as_u64().unwrap_or(0);
+            let ts = format!(
+                "{:02}:{:02}:{:02}",
+                start / 3600000,
+                start / 60000 % 60,
+                start / 1000 % 60
+            );
+            let spk = speaker_prefix(item["speaker"].as_str(), None);
+            let a = item["a"].as_str().unwrap_or("").trim();
+            let b = item["b"].as_str().unwrap_or("").trim();
+            if a.is_empty() && b.is_empty() {
+                continue;
+            }
+            if b.is_empty() {
+                out.push_str(&format!("[{ts}] {spk}{a}\n"));
+            } else {
+                out.push_str(&format!("[{ts}] {spk}{a} | {b}\n"));
+            }
+        }
+        out
+    }
+}
+pub fn speaker_prefix(speaker: Option<&str>, ui_lang: Option<&str>) -> &'static str {
+    match (speaker, ui_lang) {
+        (Some("remote"), Some("en")) => "[Remote] ",
+        (Some("local"), Some("en")) => "[Me] ",
+        (Some("remote"), Some("ja")) => "[相手] ",
+        (Some("local"), Some("ja")) => "[自分] ",
+        (Some("remote"), _) => "[对方] ",
+        (Some("local"), _) => "[我] ",
+        _ => "",
     }
 }
 // Original, translation and latency are separate display columns. Never decorate the transcript.
@@ -545,24 +597,41 @@ impl Journal {
 pub fn display(row: &Value, show: bool, only: bool) -> [String; 3] {
     display_mode(row, show, only, false)
 }
+#[cfg(test)]
 pub fn display_mode(row: &Value, show: bool, only_b: bool, only_a: bool) -> [String; 3] {
+    display_localized(row, show, only_b, only_a, None)
+}
+pub fn display_localized(
+    row: &Value,
+    show: bool,
+    only_b: bool,
+    only_a: bool,
+    ui_lang: Option<&str>,
+) -> [String; 3] {
+    let spk = speaker_prefix(row["speaker"].as_str(), ui_lang);
     let a = row["a"].as_str().unwrap_or_default();
     let b = row["b"].as_str().unwrap_or_default();
     let latency = match row["latencyMs"].as_u64() {
         Some(ms) if show && ms <= u32::MAX as u64 => format!("{ms} ms"),
         _ => String::new(),
     };
-    [
-        if only_b { String::new() } else { a.to_owned() },
-        if only_a {
-            String::new()
-        } else if only_b && b.is_empty() {
-            "译文暂不可用".to_owned()
-        } else {
-            b.to_owned()
-        },
-        latency,
-    ]
+    let line_a = if only_b {
+        String::new()
+    } else if !spk.is_empty() && !a.is_empty() {
+        format!("{spk}{a}")
+    } else {
+        a.to_owned()
+    };
+    let line_b = if only_a {
+        String::new()
+    } else if only_b && b.is_empty() {
+        "译文暂不可用".to_owned()
+    } else if only_b && !spk.is_empty() {
+        format!("{spk}{b}")
+    } else {
+        b.to_owned()
+    };
+    [line_a, line_b, latency]
 }
 pub(crate) fn valid(name: &str) -> bool {
     name.starts_with("Luma-")
@@ -675,6 +744,28 @@ pub fn export(cfg: &Value, name: &str, format: &str, lines: &str) -> io::Result<
     );
     File::create_new(dir(cfg, false).join(&file))?
         .write_all(out.replace('\n', "\r\n").as_bytes())?;
+    Ok(file)
+}
+pub fn save_summary(cfg: &Value, name: &str, markdown: &str) -> io::Result<String> {
+    let body = markdown.trim();
+    if body.is_empty() || body.len() > 2 * 1024 * 1024 {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    let root = dir(cfg, false);
+    fs::create_dir_all(&root)?;
+    let prefix = if valid(name) {
+        name.to_owned()
+    } else {
+        stem()
+    };
+    let file = format!(
+        "{prefix}-summary-{}.md",
+        stem().trim_start_matches("Luma-")
+    );
+    let mut f = File::create_new(root.join(&file))?;
+    f.write_all(body.as_bytes())?;
+    f.write_all(b"\n")?;
+    f.sync_all()?;
     Ok(file)
 }
 pub fn backup(cfg: &Value) -> io::Result<usize> {

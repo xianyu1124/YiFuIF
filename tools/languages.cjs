@@ -862,6 +862,120 @@ const html=read('index.html').replace('<!--ICON-->',read('icon.svg')).replace('/
  assert.equal(await p.evaluate(()=>cfg.source),'system');
  assert.equal(await p.evaluate(()=>actions.filter(x=>x.kind==='start').length),1,await p.locator('#message').textContent());
  assert.equal(await p.evaluate(()=>actions.some(x=>x.kind==='importSession'||x.kind==='browserPlay')),false);
+ // Post-update trial must dismiss the boot splash and send healthy even if rAF is paused (occluded window).
+ await p.evaluate(()=>{
+  actions=[];trialHealthySent=false;bootFinished=false;bootSplash.hidden=false;bootSplash.classList.remove('is-done');
+  window._origRAF=window.requestAnimationFrame;
+  window.requestAnimationFrame=()=>0;
+  window.receive({kind:'updates',current:'v0.4.0',auto:true,autoInstall:false,result:null,previous:null,retentionDays:7,dismissed:null,busy:true,progress:{phase:'startup'}});
+  window.receive({kind:'updateTrial'});
+ });
+ await p.waitForTimeout(350);
+ assert.deepEqual(await p.evaluate(()=>({
+  bootHidden:bootSplash.hidden,
+  dialogOpen:updateDialog.open,
+  closeDisabled:$('#closeUpdates').disabled,
+  healthyCount:actions.filter(x=>x.kind==='updates'&&x.action==='healthy').length
+ })),{bootHidden:true,dialogOpen:true,closeDisabled:true,healthyCount:1});
+ await p.evaluate(()=>{
+  window.requestAnimationFrame=window._origRAF;
+  window.receive({kind:'updates',current:'v0.4.0',auto:true,autoInstall:false,result:{state:'installed'},previous:null,retentionDays:7,dismissed:null,busy:false,progress:null});
+  window.receive({kind:'updateOutcome'});
+ });
+ assert.equal(await p.evaluate(()=>$('#closeUpdates').disabled),false);
+ await click('#closeUpdates');
+ assert.equal(await p.evaluate(()=>updateDialog.open),false);
+
+ // v0.5.0 E2E: Onboarding wizard, Per-app audio, Dual-channel speaker pills, OBS source, Ollama & AI summary.
+ await p.setViewportSize({width:900,height:740});
+ await p.evaluate(()=>{
+  chooseTab('engine');section('general');cfg.uiLanguage='zh';cfg.obsEnabled=false;cfg.dualChannel=false;
+  machine.gpu={name:'AMD Radeon RX 7800 XT',vram:0,vendor:'amd',available:false,driverOK:false,state:'cpu',missing:[],reason:'检测到 AMD 显卡，暂不支持 CUDA 加速，已使用 CPU INT8'};
+  refresh();actions=[];
+ });
+ await click('#openOnboarding');
+ assert.ok(await p.isVisible('#onboarding'));
+ assert.match(await p.locator('#obHwTitle').innerText(),/AMD/);
+ await p.screenshot({path:out+'/v050-onboarding-step1.png'});
+ await click('[data-ob-preset=ollama]');
+ await click('#obNext');
+ assert.ok(await p.isVisible('#obStep2'));
+ await click('[data-ob-scene=dual]');
+ await click('#obNext');
+ assert.ok(await p.isVisible('#obStep3'));
+ await p.locator('#obEnableObs').check();
+ await p.screenshot({path:out+'/v050-onboarding-step3.png'});
+ await click('#obNext');
+ assert.equal(await p.evaluate(()=>onboardingDialog.open),false);
+ assert.deepEqual(await p.evaluate(()=>[cfg.onboarded,cfg.service,cfg.dualChannel,cfg.obsEnabled]),[true,'ollama',true,true]);
+
+ // Per-app audio dropdown + dual-channel speaker pills on Home & Records.
+ await p.evaluate(()=>{
+  chooseTab('main');
+  window.receive({kind:'audioApps',supported:true,apps:[{pid:4242,exe:'chrome.exe',title:'YouTube Live',audioActive:true},{pid:5151,exe:'PotPlayerMini64.exe',title:'Movie.mkv',audioActive:false}]});
+  refresh();
+ });
+ assert.ok(await p.isVisible('#systemAudioBar'));
+ assert.ok(await p.isVisible('#dualReverseToggle'));
+ await p.locator('#captureAppSelect').selectOption('4242');
+ assert.deepEqual(await p.evaluate(()=>[cfg.captureAppPid,cfg.captureAppName]),[4242,'chrome.exe']);
+ await p.evaluate(()=>{
+  recent=[];latest=null;drafts.clear();running=true;
+  window.receive({kind:'caption',seq:1,a:'Welcome everyone',b:'欢迎大家',speaker:'remote',latencyMs:140,start:0,end:1200});
+  window.receive({kind:'caption',seq:2,a:'谢谢邀请',b:'Thank you for having me',speaker:'local',latencyMs:165,start:1500,end:2800});
+  running=false;
+ });
+ assert.equal(await p.locator('#sample .speakerPill.local').count(),1);
+ await p.screenshot({path:out+'/v050-home-perapp-dual.png'});
+
+ // OBS Transparent Browser Source in Push & OBS section.
+ await p.evaluate(()=>{chooseTab('engine');section('push');window.receive({kind:'obsState',running:true,port:18765,url:'http://127.0.0.1:18765/overlay'});refresh();actions=[]});
+ assert.ok(await p.isVisible('#obsPanel'));
+ assert.match(await p.locator('#obsStatus').innerText(),/18765/);
+ await click('#previewObs');
+ assert.equal(await p.evaluate(()=>actions.at(-1).kind),'obsPreview');
+ await p.screenshot({path:out+'/v050-obs-panel.png'});
+
+ // First-class Ollama Local LLM panel in Translation Service.
+ await p.evaluate(()=>{section('services');cfg.service='ollama';refresh();actions=[]});
+ assert.ok(await p.isVisible('#ollama'));
+ assert.ok(await p.isHidden('#keyHelp'));
+ assert.ok(await p.isVisible('#advancedTranslation'));
+ await click('[data-fetch=ollama]');
+ assert.equal(await p.evaluate(()=>actions.at(-1).task),'ollama');
+ await p.evaluate(()=>window.receive({kind:'modelStatus',task:'ollama',token:contextToken.token,busy:false,models:['qwen2.5:3b','qwen3:4b'],text:'ok'}));
+ await p.screenshot({path:out+'/v050-ollama-panel.png'});
+
+ // AI Meeting Notes / Highlights summary in History tab.
+ await p.evaluate(()=>{chooseTab('records');$('#summaryPanel').open=true;actions=[]});
+ await click('#summarizeNow');
+ assert.equal(await p.evaluate(()=>actions.at(-1).task),'summarize');
+ await p.evaluate(()=>window.receive({kind:'modelStatus',task:'summarize',token:contextToken.token,busy:false,summary:'## 重点摘要\n- [00:00:00] 欢迎大家参加会议',text:'AI 摘要生成完成'}));
+ assert.ok(await p.isVisible('#summaryResult'));
+ await click('#saveSummary');
+ assert.equal(await p.evaluate(()=>actions.at(-1).kind),'saveSummary');
+ await p.evaluate(()=>window.receive({kind:'summarySaved',file:'Luma-summary.md',dir:'Records'}));
+ await p.screenshot({path:out+'/v050-ai-summary.png'});
+
+ // Check English & Japanese leak-free translation across all new v0.5.0 panels.
+ for(const lang of ['en','ja']){
+  await p.evaluate(l=>{cfg.uiLanguage=l;cfg.service='ollama';cfg.source='system';cfg.dualChannel=true;refresh()},lang);
+  for(const view of ['main','push','services','records','onboarding']){
+   const res=await p.evaluate(v=>{
+    if(onboardingDialog.open)onboardingDialog.close();
+    if(v==='onboarding')openOnboarding();
+    else if(v==='main'||v==='records'){chooseTab(v);if(v==='records')$('#summaryPanel').open=true}
+    else{chooseTab('engine');section(v)}
+    refresh();
+    const leaked=locale==='en'?document.body.innerText.split('\n').filter(x=>/[\u3400-\u9fff]/.test(x)&&!/(译浮|^简体中文|^日本語|欢迎大家|谢谢邀请|重点摘要|欢迎大家参加会议|太陽|山の)/.test(x)):[];
+    return {leaked,overflow:document.documentElement.scrollWidth>innerWidth+2}
+   },view);
+   if(res.overflow)errors.push({lang,view,overflow:true});
+   res.leaked.forEach(x=>leaks.add(x));
+  }
+  await p.evaluate(()=>{if(onboardingDialog.open)onboardingDialog.close()});
+ }
+
  console.log('Layouts',count,'errors',errors.length,JSON.stringify(errors.slice(0,15)),'untranslated',Array.from(leaks).slice(0,20));
  fs.writeFileSync(out+'/issues.json',JSON.stringify(errors,null,2));
  assert.equal(errors.length,0);

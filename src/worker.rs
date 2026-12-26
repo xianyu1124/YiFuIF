@@ -217,9 +217,24 @@ fn worker_config(c: &Value) -> Value {
             "ytExpiry",
             "position",
             "endpointPresets",
+            "onboarded",
+            "obsEnabled",
+            "obsPort",
+            "obsBg",
         ] {
             map.remove(k);
         }
+    }
+    if c["source"] == "system" && c["captureAppPid"].as_u64().unwrap_or(0) > 0 {
+        if let Ok(exe) = std::env::current_exe() {
+            config["appExe"] = json!(exe.to_string_lossy());
+        }
+    } else if let Some(map) = config.as_object_mut() {
+        map.remove("captureAppPid");
+        map.remove("captureAppName");
+    }
+    if c["source"] != "system" {
+        config["dualChannel"] = json!(false);
     }
     for (enable, fields) in [
         ("sendCq", &["cqUrl", "cqToken"][..]),
@@ -236,10 +251,14 @@ fn worker_config(c: &Value) -> Value {
     {
         config["asrKey"] = c["gptKey"].clone();
     }
-    if !matches!(c["service"].as_str(), Some("gpt" | "custom")) {
+    if !matches!(c["service"].as_str(), Some("gpt" | "custom" | "ollama")) {
         for key in ["extraBody", "cacheKey"] {
             config.as_object_mut().unwrap().remove(key);
         }
+    }
+    if c["service"] != "ollama" {
+        config["ollamaEndpoint"] = Value::Null;
+        config["ollamaModel"] = Value::Null;
     }
     // Never forward an inactive service's key.
     for (service, field) in [

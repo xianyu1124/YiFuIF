@@ -13,6 +13,7 @@
 !/GUIDE.zh.md
 !/UPSTREAM.md
 !/README.md
+!/README.zh.md
 !/README.en.md
 !/README.ja.md
 !/src/
@@ -85,6 +86,9 @@
 !/docs/assets/style-ja.png
 !/docs/assets/logs-en.png
 !/docs/assets/logs-ja.png
+!/docs/assets/promo-cover.png
+!/docs/assets/social-preview.png
+!/docs/v0.5.0-upgrade-record.md
 !/tools/release_notes.py
 !/tools/test_updates.py
 

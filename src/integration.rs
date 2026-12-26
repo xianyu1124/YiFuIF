@@ -241,6 +241,7 @@ fn tray_and_opacity() {
             exporting: false,
             updates: updates::State::default(),
             models: Default::default(),
+            obs: None,
         };
         assert!(app.tray.added);
         // No real streams are opened. Use the fixed offline benchmark sample.

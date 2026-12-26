@@ -5,45 +5,72 @@ const messages={
     "terms": "使用条款与隐私",
     "h1": "听见原声，",
     "h2": "看见双语。",
-    "intro": "看直播、会议或视频时，原文与译文同时悬浮显示。直播断线自动重连。两版均内置 YouTube 组件，支持 CPU 和 NVIDIA 显卡，暂不支持 AMD 显卡加速。",
+    "intro": "开源、完全本地运行的 Windows 实时双语字幕工具。零云端订阅费，基于轻量 Rust + WebView2 架构，内置单应用音频捕获、OBS 透明浏览器源、Ollama 本地大模型意译与双路对话同传。",
     "code": "查看源码",
     "example": "交互示例",
     "tone": "深色",
     "align": "左对齐",
     "delay": "延迟",
-    "f1": "五个离线方向",
-    "f2": "四种音源",
-    "f3": "保留时间轴",
+    "f1": "离线直译 + Ollama",
+    "f2": "单应用与双路音源",
+    "f3": "OBS 源与 AI 纪要",
+    "archTitle": "原生 Rust + WebView2，拒绝 Electron 臃肿。",
+    "archDesc": "宿主仅 ~35–60 MB 内存，原生 DWM 标题栏、ClearType 右键菜单与零闪烁分层悬浮窗，把显卡和内存留给实时语音识别与大模型翻译。",
+    "archPills": [
+      ["零闪烁 GDI 分层悬浮窗", "支持边缘吸附、鼠标点击穿透、静默 10 秒淡出与 30 秒隐藏唤醒。"],
+      ["按单应用捕获 + OBS 源", "Win10 2004+ / Win11 只听指定应用过滤通知音；内置本机透明 OBS 浏览器源。"],
+      ["30 秒硬件引导上手", "首次启动自动检测 CPU / NVIDIA 显卡并一键应用推荐模型与场景方案。"]
+    ],
+    "compareTitle": "为什么选择译浮if？",
+    "compareDesc": "对比付费云端同传与系统自带字幕：不限时长、隐私留在本地、原生双语体验。",
+    "compareHead": ["对比维度", "译浮if (YiFuIF)", "付费云端同传工具", "Windows 实时字幕"],
+    "compareRows": [
+      ["价格与额度", "100% 免费开源 · 无限时长", "月付订阅或按分钟计费", "免费（仅 Win11）"],
+      ["离线与隐私", "全链路本地识别 + 离线/Ollama 意译", "音频上传云端 · 需登录账号", "离线翻译方向有限"],
+      ["单应用捕获音频", "支持（只听浏览器/播放器/会议）", "少见，易混入系统通知音", "仅支持全部系统声音"],
+      ["OBS 透明浏览器源", "内置本机 HTTP + SSE 字幕页", "需付费版或外部插件", "不支持"],
+      ["双路对话 & AI 纪要", "系统+麦克风双路同传 + 一键会议摘要", "仅限高价企业版", "不支持"],
+      ["桌面架构与内存", "原生 Rust + WebView2（~35–60 MB）", "Electron 壳（250–500 MB+）", "系统组件"]
+    ],
+    "benchTitle": "典型硬件延迟与显存参考",
+    "benchDesc": "Faster-Whisper（beam=1、自然断句）参考范围，可在程序内「设置 → 性能与加速 → 开始测速」实测你的设备。",
+    "benchHead": ["硬件配置", "推荐模型", "加速后端", "典型段延迟", "约占显存 / 内存"],
+    "benchRows": [
+      ["NVIDIA RTX 4060 (8 GB)", "Large v3 Turbo", "CUDA FP16", "~180–320 ms", "~2.6 GB 显存"],
+      ["NVIDIA RTX 3060 (8–12 GB)", "Small / Turbo", "CUDA FP16 / INT8", "~160–420 ms", "~1.2–2.2 GB 显存"],
+      ["GTX 1660 / RTX 2060 (6 GB)", "Small", "CUDA INT8/FP16", "~220–480 ms", "~1.0–1.8 GB 显存"],
+      ["8 核桌面 / 笔记本 CPU", "Tiny / Base / Small", "CPU INT8", "~260–850 ms", "~0.5–1.6 GB 内存"]
+    ],
     "s1": "字幕，放在你想看的地方。",
-    "p1": "拖到边缘松手即可吸附，静默 10 秒变淡、30 秒自动隐藏并有输出唤醒。可选 1–10 组字幕，原文、译文分别设置字体、粗体、字号、颜色与对齐。支持本地 TTF / OTF 字体、长句换行预览与统一风格右键菜单。",
+    "p1": "拖到边缘松手即可吸附，静默 10 秒变淡、30 秒自动隐藏并有输出唤醒。可选 1–10 组字幕，原文、译文分别设置字体、粗体、字号、颜色与对齐。支持本地 TTF / OTF 字体、长句换行预览、OBS 透明源与统一风格右键菜单。",
     "p2": "左侧独立显示的毫秒数表示从最后一帧音频进入程序到生成字幕的处理时间。它可以隐藏，也不会写进字幕文件。页面中的数值仅作排版演示。",
-    "s2": "回看一句，留下一份字幕。",
-    "p3": "向上滚动回看，右键选择「返回最新字幕」。每次会话自动生成带时间码的 SRT 和 Markdown。按需导出原文、译文或双语，也可保存为 VTT 或 TXT。",
+    "s2": "回看一句，留下一份字幕与纪要。",
+    "p3": "向上滚动回看，右键选择「返回最新字幕」。每次会话自动生成带时间码的 SRT 和 Markdown，支持导出 VTT / TXT，并可用本地 Ollama 或在线模型一键生成带时间戳的 AI 重点摘要。",
     "p4": "日志可按信息、调试、警告或错误筛选。控制面板收进托盘后，字幕依然显示。界面支持简体中文、英语和日语。",
     "how1": "完整解压便携包，启动 YiFuIF.exe。使用源码时，请先按指南构建。",
-    "how2": "选择音源、原文和译文。保留内置 Tiny，按提示下载对应的直译模型。",
-    "how3": "点「开始翻译」，打开悬浮窗。想调整字号或颜色，进入「字幕样式」。",
+    "how2": "跟随 30 秒首次启动向导自动检测显卡，一键套用推荐模型、语言方向与音源。",
+    "how3": "点「开始翻译」打开悬浮窗，或在设置中开启 OBS 透明浏览器源直接用于直播录屏。",
     "project": "关于本项目",
     "credits": "来源与鸣谢",
     "creditText": "译浮if是独立的 Windows 桌面项目。新增代码采用 Apache-2.0，保留所用上游代码的 MIT 许可。感谢源项目和社区维护者。模型、解码器与其他依赖各自适用其许可。完整清单见仓库 NOTICE 和 NOTICE.md。",
     "top": "回到顶部 ↑",
     "agreement": [
       "权限。请仅处理你有权使用的内容。录音、转写、翻译或分享前，按适用法律和平台约定取得必要授权和同意。系统声音可能包含通知及其他应用的音频。",
-      "数据。默认本地英译中由本机处理。接口转写会发送音频片段及所选的术语和上文，接口翻译会发送文字、指令、命中词条和所选上下文。获取模型列表会使用对应服务的地址和密钥。网络音源、模型下载和第三方服务需要联网，可能产生费用。请先核对服务方的数据政策。启用消息推送会将字幕发送至所选接收方，使用前请确认授权。",
-      "保存与分享。配置与导入会话使用 Windows 当前账户加密。字幕、备份和诊断日志为可读文件。请保护保存位置，反馈前移除账号、密钥、私有链接、字幕和可识别信息。",
+      "数据。默认本地英译中与本机 Ollama 由本机处理。接口转写会发送音频片段及所选的术语和上文，接口翻译或 AI 摘要会发送文字、指令、命中词条和所选上下文。获取模型列表会使用对应服务的地址和密钥。网络音源、模型下载和第三方服务需要联网，可能产生费用。请先核对服务方的数据政策。启用消息推送会将字幕发送至所选接收方，使用前请确认授权。",
+      "保存与分享。配置与导入会话使用 Windows 当前账户加密。字幕、摘要、备份和诊断日志为可读文件。请保护保存位置，反馈前移除账号、密钥、私有链接、字幕和可识别信息。",
       "准确性。自动结果可能含误译、漏字和时间偏差，重要内容请人工核对。软件按适用许可提供。本页说明使用场景与风险，不减少软件许可授予的权利或法律不可排除的权利。"
     ],
     "home": "产品介绍",
     "guide": "使用指南",
     "skip": "跳到正文",
-    "step1": "打开程序",
-    "step2": "选择语言",
-    "step3": "显示字幕",
+    "step1": "解压启动",
+    "step2": "30 秒硬件向导",
+    "step3": "悬浮窗或 OBS",
     "next": "下一句",
     "route": "日语 → 简体中文",
-    "sub1": "日中、日英双向，英译中",
-    "sub2": "电脑、麦克风、文件、直播",
-    "sub3": "SRT · VTT · TXT · Markdown",
+    "sub1": "5 个离线直译 + 本地大模型意译",
+    "sub2": "单应用捕获 · 双路对话 · 直播",
+    "sub3": "透明 OBS 字幕 · SRT · AI 摘要",
     "captions": "调整字幕样式",
     "export": "查看导出步骤",
     "fullTerms": "完整使用条款",
@@ -58,18 +85,9 @@ const messages={
     "params": "查看上游参数对照表（中文）",
     "guideFile": "打开文字版指南",
     "samples": [
-      [
-        "山の向こうに日が沈む。",
-        "太阳缓缓落到山后。"
-      ],
-      [
-        "湖の上を風が渡ります。",
-        "微风掠过湖面。"
-      ],
-      [
-        "明日もここで会いましょう。",
-        "明天还在这里见吧。"
-      ]
+      ["山の向こうに日が沈む。", "太阳缓缓落到山后。"],
+      ["湖の上を風が渡ります。", "微风掠过湖面。"],
+      ["明日もここで会いましょう。", "明天还在这里见吧。"]
     ]
   },
   "en": {
@@ -77,45 +95,72 @@ const messages={
     "terms": "Use & privacy",
     "h1": "Hear the words.",
     "h2": "Read both.",
-    "intro": "Follow videos, streams and calls with bilingual captions and automatic stream reconnection. Both editions include YouTube tools and support CPU and NVIDIA GPUs. AMD GPU acceleration is not yet supported.",
+    "intro": "The open-source, fully-local real-time bilingual caption app for Windows. Zero cloud fees, lightweight native Rust + WebView2 host — with Per-App Audio Capture, OBS Browser Source, Ollama Local LLM translation, and Dual-Channel Conversation Mode.",
     "code": "Source code",
     "example": "Interactive preview",
     "tone": "Dark",
     "align": "Align left",
     "delay": "Latency",
-    "f1": "5 offline directions",
-    "f2": "4 input sources",
-    "f3": "Timed transcripts",
+    "f1": "Offline MT + Ollama",
+    "f2": "Per-app & dual audio",
+    "f3": "OBS source & AI notes",
+    "archTitle": "Native Rust + WebView2 — zero Electron bloat.",
+    "archDesc": "The desktop host idles at ~35–60 MB RAM with native DWM titlebars, ClearType context menus, and a flicker-free layered caption overlay, saving VRAM and memory for speech recognition and local models.",
+    "archPills": [
+      ["Flicker-free GDI overlay", "Edge snapping, click-through mode, and automatic silence dim (10s) & hide (30s)."],
+      ["Per-app audio + OBS source", "Isolate Chrome, PotPlayer, or Zoom on Win10 2004+/Win11; stream transparent HTML captions into OBS."],
+      ["30-second hardware setup", "Detects your CPU and NVIDIA GPU on first run and configures the optimal preset in 3 clicks."]
+    ],
+    "compareTitle": "Why YiFuIF?",
+    "compareDesc": "Compare against paid cloud caption tools and Windows Live Captions: unlimited local hours, private by default.",
+    "compareHead": ["Capability", "YiFuIF (译浮if)", "Paid Cloud Captions", "Windows Live Captions"],
+    "compareRows": [
+      ["Price & quota", "100% Free & Open Source · Unlimited", "$10–$30/mo or per-minute", "Free (Win11 only)"],
+      ["Offline & privacy", "Fully local ASR + Offline / Ollama LLM", "Cloud upload · Account required", "Limited offline translation"],
+      ["Per-app audio capture", "Yes (isolate browser, player, calls)", "Rare; mixes notification pings", "System-wide only"],
+      ["OBS browser source", "Built-in loopback HTTP + SSE overlay", "Paid tier or extra plugin", "Not supported"],
+      ["Dual-channel & AI notes", "Remote + Mic simultaneous + AI summary", "Enterprise bots only", "Not supported"],
+      ["Desktop footprint", "Native Rust + WebView2 (~35–60 MB)", "Electron (~250–500 MB+)", "System component"]
+    ],
+    "benchTitle": "Typical hardware latency & VRAM reference",
+    "benchDesc": "Reference Faster-Whisper figures (beam=1, natural pacing). Run Settings → Performance & GPU → Run benchmark to test your PC.",
+    "benchHead": ["Hardware profile", "Recommended ASR", "Backend", "Typical latency", "Approx. VRAM / RAM"],
+    "benchRows": [
+      ["NVIDIA RTX 4060 (8 GB)", "Large v3 Turbo", "CUDA FP16", "~180–320 ms", "~2.6 GB VRAM"],
+      ["NVIDIA RTX 3060 (8–12 GB)", "Small / Turbo", "CUDA FP16 / INT8", "~160–420 ms", "~1.2–2.2 GB VRAM"],
+      ["GTX 1660 / RTX 2060 (6 GB)", "Small", "CUDA INT8/FP16", "~220–480 ms", "~1.0–1.8 GB VRAM"],
+      ["8-Core Desktop / Laptop CPU", "Tiny / Base / Small", "CPU INT8", "~260–850 ms", "~0.5–1.6 GB RAM"]
+    ],
     "s1": "Put captions where you need them.",
-    "p1": "Release near an edge to snap; dims to 60% after 10 seconds of silence and hides after 30 seconds until new captions arrive. Show 1–10 caption pairs with custom fonts, weights, colors, alignment, and a unified context menu.",
+    "p1": "Release near an edge to snap; dims to 60% after 10 seconds of silence and hides after 30 seconds until new captions arrive. Show 1–10 caption pairs with custom fonts, weights, colors, OBS transparent source, and a unified context menu.",
     "p2": "The time shown on the left measures processing from the last incoming audio frame to the generated caption. It stays out of exported files. The preview value is illustrative.",
-    "s2": "Find a line. Keep a transcript.",
-    "p3": "Scroll back, then right-click and select Return to live. Search either language. Each session produces a timed SRT and Markdown transcript. Export either language or both as SRT, VTT or TXT.",
+    "s2": "Find a line. Keep a transcript and summary.",
+    "p3": "Scroll back, then right-click and select Return to live. Each session produces a timed SRT and Markdown transcript, exports to SRT/VTT/TXT, and can generate 1-click timestamped AI meeting notes via Ollama or online LLMs.",
     "p4": "Filter the log by severity and minimize to the system tray while captions stay visible. Switch between Simplified Chinese, English and Japanese in Settings.",
     "how1": "Extract the portable folder and launch YiFuIF.exe. If using source, follow the build guide first.",
-    "how2": "Select the audio source and language pair. Keep Tiny and download the suggested translation model.",
-    "how3": "Start translation and show the overlay. Adjust color and text size in Caption style.",
+    "how2": "Complete the 30-second first-run wizard to auto-configure your GPU/CPU preset, languages, and audio source.",
+    "how3": "Start translation to show the floating overlay, or enable OBS Browser Source for live streaming.",
     "project": "About this project",
     "credits": "Credits",
     "creditText": "译浮if is an independent Windows project. Original additions use Apache-2.0. Adapted upstream code retains its MIT notice. Our thanks to the projects below and their maintainers. Models, codecs and libraries have separate licenses. See NOTICE and NOTICE.md in the repository.",
     "top": "Back to top ↑",
     "agreement": [
       "Permission. Only process content you are entitled to use. Obtain the permissions and consent required by law and platform terms before recording, transcribing, translating or sharing. System output can include notifications and other apps.",
-      "Data flow. The default offline English-to-Chinese mode processes audio on your PC. Transcription APIs receive audio, selected terms and optional context. Translation APIs receive text, instructions, matching glossary entries and selected context. Model lookup uses the selected endpoint and its key. Streams, downloads and remote providers use a network and may incur fees. Review each provider’s data policy. If enabled, chat delivery sends captions to selected recipients. Obtain permission first.",
-      "Storage and sharing. Windows user encryption protects settings and imported sessions. Transcripts, backups and logs are readable files. Protect their folders. Remove account details, keys, private URLs, transcripts and personal information before reporting an issue.",
+      "Data flow. The default offline mode and local Ollama run on your PC. Transcription APIs receive audio, selected terms and optional context. Translation or AI summary APIs receive text, instructions, matching glossary entries and selected context. Streams, downloads and remote providers use a network and may incur fees. Review each provider’s data policy. If enabled, chat delivery sends captions to selected recipients. Obtain permission first.",
+      "Storage and sharing. Windows user encryption protects settings and imported sessions. Transcripts, summaries, backups and logs are readable files. Protect their folders. Remove account details, keys, private URLs, transcripts and personal information before reporting an issue.",
       "Accuracy. Review important output for omissions, mistranslations and timing errors. The software is offered under its applicable licenses. This guidance does not restrict rights under those licenses or mandatory law."
     ],
     "home": "Overview",
     "guide": "User guide",
     "skip": "Skip to content",
-    "step1": "Open the app",
-    "step2": "Pick a direction",
-    "step3": "Show captions",
+    "step1": "Extract & launch",
+    "step2": "30s hardware wizard",
+    "step3": "Overlay or OBS",
     "next": "Next",
     "route": "Japanese → English",
-    "sub1": "JA ↔ ZH · JA ↔ EN · EN → ZH",
-    "sub2": "Desktop, mic, files and streams",
-    "sub3": "SRT · VTT · TXT · Markdown",
+    "sub1": "5 offline pairs + Local Ollama LLM",
+    "sub2": "Per-app · Dual-channel · Live streams",
+    "sub3": "OBS overlay · SRT · AI meeting notes",
     "captions": "Style your captions",
     "export": "Export instructions",
     "fullTerms": "Read the terms",
@@ -130,18 +175,9 @@ const messages={
     "params": "Upstream option map (Chinese)",
     "guideFile": "Open the text guide",
     "samples": [
-      [
-        "山の向こうに日が沈む。",
-        "The sun sets behind the mountains."
-      ],
-      [
-        "湖の上を風が渡ります。",
-        "A breeze sweeps across the lake."
-      ],
-      [
-        "明日もここで会いましょう。",
-        "Let’s meet here again tomorrow."
-      ]
+      ["山の向こうに日が沈む。", "The sun sets behind the mountains."],
+      ["湖の上を風が渡ります。", "A breeze sweeps across the lake."],
+      ["明日もここで会いましょう。", "Let’s meet here again tomorrow."]
     ]
   },
   "ja": {
@@ -149,45 +185,72 @@ const messages={
     "terms": "利用条件とプライバシー",
     "h1": "音声を聴いて、",
     "h2": "二言語で読む。",
-    "intro": "動画や配信、通話に二段字幕を表示。配信の切断時には自動で再接続します。両エディションとも YouTube 用ツールを同梱し、CPU と NVIDIA GPU に対応します。AMD GPU による高速化には現在対応していません。",
+    "intro": "オープンソース・完全ローカルの Windows 向けリアルタイム対訳字幕アプリ。軽量ネイティブ Rust + WebView2 構成で、アプリ別音声キャプチャ、OBS 透過ソース、Ollama ローカル LLM 翻訳、2 チャンネル同時通訳に対応します。",
     "code": "ソースコード",
     "example": "表示サンプル",
     "tone": "ダーク",
     "align": "左揃え",
     "delay": "処理時間",
-    "f1": "5 方向のオフライン翻訳",
-    "f2": "4 種類の音源",
-    "f3": "時刻付きの履歴",
+    "f1": "オフライン + Ollama",
+    "f2": "アプリ別・2 チャンネル",
+    "f3": "OBS ソース・AI 要約",
+    "archTitle": "非 Electron のネイティブ Rust + WebView2 設計。",
+    "archDesc": "ホストのメモリ消費は約 35〜60 MB。DWM タイトルバー、ClearType メニュー、ちらつきのないレイヤード字幕窓で、GPU とメモリを音声認識・翻訳に集中させます。",
+    "archPills": [
+      ["ちらつきのない字幕窓", "画面端スナップ、クリック透過、10 秒無音フェード・30 秒自動非表示に対応。"],
+      ["アプリ別取得 + OBS ソース", "Win10 2004+/Win11 で指定アプリ音のみ分離。OBS 用ローカル透過字幕を内蔵。"],
+      ["30 秒の初回ガイド", "初回起動時に CPU・NVIDIA GPU を判定し、推奨構成を 3 ステップで適用。"]
+    ],
+    "compareTitle": "なぜ YiFuIF を選ぶのか？",
+    "compareDesc": "有料クラウド翻訳や OS 標準字幕との比較。時間制限なし、音声はローカル完結。",
+    "compareHead": ["比較項目", "YiFuIF (译浮if)", "有料クラウド翻訳ツール", "Windows ライブ キャプション"],
+    "compareRows": [
+      ["価格と制限", "完全無料・オープンソース・無制限", "月額課金または従量課金", "無料（Win11 のみ）"],
+      ["オフライン・保護", "ローカル認識 + オフライン / Ollama", "音声を外部送信・アカウント必須", "オフライン翻訳は限定的"],
+      ["アプリ別キャプチャ", "対応（ブラウザーや会議を分離）", "通知音が混入しやすい", "PC 全体のみ"],
+      ["OBS 透過ソース", "ローカル HTTP + SSE を内蔵", "有料プランや外部プラグイン", "非対応"],
+      ["2 チャンネル・AI 要約", "PC+マイク同時通訳 + AI 議事録", "法人向けボットのみ", "非対応"],
+      ["設計とメモリ", "ネイティブ Rust + WebView2 (~35–60 MB)", "Electron (250–500 MB+)", "OS 標準機能"]
+    ],
+    "benchTitle": "ハードウェア別の遅延・VRAM 目安",
+    "benchDesc": "Faster-Whisper（beam=1・自然区切り）の参考値です。「設定 → 性能と高速化 → 速度を計測」で実測できます。",
+    "benchHead": ["ハードウェア", "推奨モデル", "バックエンド", "遅延目安", "VRAM / RAM 目安"],
+    "benchRows": [
+      ["NVIDIA RTX 4060 (8 GB)", "Large v3 Turbo", "CUDA FP16", "~180–320 ms", "~2.6 GB VRAM"],
+      ["NVIDIA RTX 3060 (8–12 GB)", "Small / Turbo", "CUDA FP16 / INT8", "~160–420 ms", "~1.2–2.2 GB VRAM"],
+      ["GTX 1660 / RTX 2060 (6 GB)", "Small", "CUDA INT8/FP16", "~220–480 ms", "~1.0–1.8 GB VRAM"],
+      ["8 コア CPU（GPU なし）", "Tiny / Base / Small", "CPU INT8", "~260–850 ms", "~0.5–1.6 GB RAM"]
+    ],
     "s1": "見やすい位置に字幕を。",
-    "p1": "端でドラッグを終えると吸着し、10 秒無出力で 60% に淡色化・30 秒で自動非表示（新規出力で復帰）します。1〜10 組の字幕と個別書体・配色・配置、統一デザインの右クリックメニューに対応します。",
+    "p1": "端でドラッグを終えると吸着し、10 秒無出力で 60% に淡色化・30 秒で自動非表示（新規出力で復帰）します。1〜10 組の字幕、OBS 透過ソース、統一デザインの右クリックメニューに対応します。",
     "p2": "左端のミリ秒表示は、その区間の最後の音声フレームがアプリに届いてから字幕が生成されるまでの時間です。非表示にでき、出力ファイルには入りません。上の数値は表示例です。",
-    "s2": "聞き逃した言葉を、後から検索。",
-    "p3": "スクロールで戻り、右クリックから「最新の字幕に戻る」を選択。原文と訳文を検索でき、時間情報付きの SRT と Markdown が自動で保存されます。原文、訳文、両方を選び、SRT、VTT、TXT で書き出せます。",
+    "s2": "聞き逃した言葉を、検索して要約。",
+    "p3": "スクロールで戻り、右クリックから「最新の字幕に戻る」を選択。時間情報付きの SRT・Markdown 自動保存、VTT/TXT 書き出し、Ollama やオンライン LLM によるワンクリック AI 要約に対応します。",
     "p4": "ログは種類別に絞り込めます。トレイに最小化しても字幕は残ります。表示言語は簡体字中国語、英語、日本語から選べます。",
     "how1": "すべて展開して YiFuIF.exe を起動します。ソース版は先にビルドしてください。",
-    "how2": "音源と言語を選択します。内蔵の Tiny のまま、案内に沿って直訳モデルを取得します。",
-    "how3": "翻訳を開始し、字幕ウィンドウを表示します。色と文字サイズは字幕スタイルで変更できます。",
+    "how2": "30 秒の初回ガイドでハードウェア推奨構成・翻訳方向・音源をワンクリック設定します。",
+    "how3": "翻訳を開始して字幕を表示、または設定から OBS 透過ブラウザーソースを有効にします。",
     "project": "プロジェクトについて",
     "credits": "出典と謝辞",
     "creditText": "译浮ifは独立した Windows アプリです。新規コードには Apache-2.0 が適用され、上流コードの MIT 表示は維持されます。各プロジェクトの開発者の皆様に感謝いたします。モデルやコーデック、ライブラリには個別のライセンスがあります。詳細はリポジトリの NOTICE と NOTICE.md をご覧ください。",
     "top": "先頭へ ↑",
     "agreement": [
       "許可。利用権限のあるコンテンツのみを扱い、録音、文字起こし、翻訳、共有の前に、法令やサービス規約で必要とされる許諾と同意を得てください。PC の音声には他のアプリの音や通知も含まれます。",
-      "データ。標準のオフライン英中翻訳は PC 内で処理されます。文字起こし API に音声と指定した用語・文脈が、翻訳 API にテキスト、指示、一致した用語・文脈が送信されます。モデル一覧の取得には選択した接続先とそのキーを使います。配信、モデルの取得、外部サービスには通信が必要で、料金が発生する場合があります。各社の規約を確認してください。 外部送信を有効にすると字幕を指定の宛先へ送信します。事前に許可を確認してください。",
-      "保存。設定と読み込んだセッションは Windows アカウントに紐づけて暗号化されます。字幕、バックアップ、ログは平文です。保存先を保護し、不具合の報告前に個人情報、鍵、非公開 URL、字幕などを削除してください。",
+      "データ。標準のオフライン翻訳とローカル Ollama は PC 内で処理されます。文字起こし API に音声と指定した用語・文脈が、翻訳や AI 要約 API にテキスト、指示、一致した用語・文脈が送信されます。配信、モデルの取得、外部サービスには通信が必要で、料金が発生する場合があります。各社の規約を確認してください。外部送信を有効にすると字幕を指定の宛先へ送信します。事前に許可を確認してください。",
+      "保存。設定と読み込んだセッションは Windows アカウントに紐づけて暗号化されます。字幕、要約、バックアップ、ログは平文です。保存先を保護し、不具合の報告前に個人情報、鍵、非公開 URL、字幕などを削除してください。",
       "精度。誤訳や認識漏れ、時間のずれが生じることがあります。重要な内容は人が確認してください。適用されるライセンスおよび強行法規上の権利は、この説明により制限されません。"
     ],
     "home": "製品紹介",
     "guide": "使い方",
     "skip": "本文へ移動",
-    "step1": "アプリを開く",
-    "step2": "言語を選ぶ",
-    "step3": "字幕を表示",
+    "step1": "展開して起動",
+    "step2": "30 秒初回ガイド",
+    "step3": "字幕窓・OBS",
     "next": "次の文",
     "route": "英語 → 日本語",
-    "sub1": "日中・日英の双方向、英中",
-    "sub2": "PC・マイク・ファイル・配信",
-    "sub3": "SRT · VTT · TXT · Markdown",
+    "sub1": "5 方向の直訳 + ローカル LLM",
+    "sub2": "アプリ別・2 チャンネル・配信",
+    "sub3": "OBS 透過字幕・SRT・AI 要約",
     "captions": "字幕を調整する",
     "export": "書き出し手順",
     "fullTerms": "利用規約の全文",
@@ -202,18 +265,9 @@ const messages={
     "params": "上流オプション対応表（中国語）",
     "guideFile": "テキスト版を開く",
     "samples": [
-      [
-        "The sun sets behind the mountains.",
-        "山の向こうに日が沈む。"
-      ],
-      [
-        "A breeze sweeps across the lake.",
-        "湖の上を風が渡ります。"
-      ],
-      [
-        "Let’s meet here again tomorrow.",
-        "明日もここで会いましょう。"
-      ]
+      ["The sun sets behind the mountains.", "山の向こうに日が沈む。"],
+      ["A breeze sweeps across the lake.", "湖の上を風が渡ります。"],
+      ["Let’s meet here again tomorrow.", "明日もここで会いましょう。"]
     ]
   }
 };
@@ -236,6 +290,18 @@ function sample(){
  $('#line').parentElement.lang=lang==='ja'?'en':'ja';
  $('#line').textContent=a; $('#translation').textContent=b;
  $('#ms').textContent=[281,193,244][example]+' ms'
+}
+function buildTable(table,headers,rows,highlightCol){
+ const thead=document.createElement('thead'),hr=document.createElement('tr');
+ for(const h of headers)hr.append(node('th',h));
+ thead.append(hr);
+ const tbody=document.createElement('tbody');
+ for(const row of rows){
+  const tr=document.createElement('tr');
+  row.forEach((cell,i)=>tr.append(node('td',cell,i===highlightCol?'hl':'')));
+  tbody.append(tr)
+ }
+ table.replaceChildren(thead,tbody)
 }
 function filter(){
  const term=$('#search').value.trim().toLocaleLowerCase();
@@ -304,14 +370,22 @@ function render(code){
    el.href=(el.hasAttribute('data-guide')?'guide':'index')+'.html?lang='+lang+el.hash
  }
  for(const el of document.querySelectorAll('[data-file]')){
-  el.href=base+(el.dataset.file==='README'?(lang==='zh'?'README.md':'README.'+lang+'.md'):el.dataset.file)
+  el.href=base+(el.dataset.file==='README'?(lang==='en'?'README.md':'README.'+lang+'.md'):el.dataset.file)
  }
  if(page==='guide'){
    documentation();
    const target=document.getElementById(location.hash.slice(1));
    if(target)target.scrollIntoView()
  }else{
-   $('#agreement').replaceChildren(...m.agreement.map(t=>node('p',t)));sample()
+   $('#agreement').replaceChildren(...m.agreement.map(t=>node('p',t)));
+   $('#archPills').replaceChildren(...m.archPills.map(([title,desc])=>{
+    const card=node('div',null,'archPill');
+    card.append(node('strong',title),node('p',desc));
+    return card
+   }));
+   buildTable($('#compareTable'),m.compareHead,m.compareRows,1);
+   buildTable($('#benchTable'),m.benchHead,m.benchRows,-1);
+   sample()
  }
 }
 const preferred=new URL(location.href).searchParams.get('lang')||navigator.language.split('-')[0];

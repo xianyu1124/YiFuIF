@@ -193,7 +193,7 @@ def network(cfg):
 
 # Only release-owned content is staged. Models live in a separate, persistent tree.
 FILES = {"YiFuIF.exe", "LICENSE", "NOTICE", "NOTICE.md", "SECURITY.md", "TERMS.md",
-         "UPSTREAM.md", "LICENSES.md", "README.md", "README.en.md", "README.ja.md",
+         "UPSTREAM.md", "LICENSES.md", "README.md", "README.zh.md", "README.en.md", "README.ja.md",
          "GUIDE.zh.md", "GUIDE.en.md", "GUIDE.ja.md", "CHANGELOG.md",
          "CHANGELOG.en.md", "CHANGELOG.ja.md"}
 DIRECTORIES = {"docs", "engine", "runtime", "icons"}

@@ -142,6 +142,9 @@ impl State {
             ..Default::default()
         }
     }
+    pub(super) fn trial_pending(&self) -> bool {
+        installer::in_trial() && self.result.is_null()
+    }
     fn save(&mut self, prefs: Value) -> io::Result<()> {
         installer::atomic_new(
             &data_dir().join("updates.dat"),

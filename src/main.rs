@@ -1,4 +1,5 @@
 #![windows_subsystem = "windows"]
+mod audio_capture;
 mod fonts;
 mod installer;
 #[cfg(test)]
@@ -7,6 +8,7 @@ mod journal;
 mod menu;
 mod migration;
 mod models;
+mod obs;
 mod overlay;
 mod session;
 mod settings;
@@ -73,6 +75,7 @@ fn official_page(page: &str) -> Option<&'static str> {
         "cookiesChrome"=>Some("https://chromewebstore.google.com/detail/get-cookiestxt-locally/cclelndahbckbenkjhflpdbgdldlbecc"),
         "cookiesFirefox"=>Some("https://addons.mozilla.org/firefox/addon/get-cookies-txt-locally/"),
         "cookiesGithub"=>Some("https://github.com/kairi003/Get-cookies.txt-LOCALLY"),
+        "ollama"=>Some("https://ollama.com/"),
         _=>None,
     }
 }
@@ -100,10 +103,10 @@ fn theme_name(idx: u8) -> &'static str {
 // (bg_rgb, accent_rgb, ink_rgb, track_rgb) matching ui/style.css exact tokens
 fn theme_surface(idx: u8) -> ((u8, u8, u8), (u8, u8, u8), (u8, u8, u8), (u8, u8, u8)) {
     match idx {
-        1 => ((241, 240, 235), (13, 122, 95), (21, 36, 31), (214, 224, 219)),
-        2 => ((243, 236, 228), (217, 87, 12), (38, 25, 17), (226, 209, 191)),
-        3 => ((13, 19, 32), (59, 142, 245), (238, 244, 253), (44, 63, 94)),
-        _ => ((242, 247, 255), (26, 86, 219), (19, 38, 66), (212, 227, 246)),
+        1 => ((242, 243, 239), (17, 115, 90), (24, 32, 28), (220, 224, 217)),
+        2 => ((245, 242, 237), (201, 82, 16), (34, 27, 21), (227, 219, 208)),
+        3 => ((19, 21, 25), (76, 143, 245), (236, 239, 244), (45, 51, 64)),
+        _ => ((243, 244, 246), (29, 95, 209), (23, 27, 34), (221, 225, 232)),
     }
 }
 fn rgb_colorref((r, g, b): (u8, u8, u8)) -> u32 {
@@ -180,11 +183,11 @@ unsafe fn paint_boot_surface(h: HWND, dc: HDC) {
     SelectObject(dc, prev);
     DeleteObject(font as _);
 
-    // Subtle initial loading bar track & accent lead before WebView2 takes over smoothly
-    let bar_w = px(208);
-    let bar_h = px(6).max(4);
+    // Crisp minimal loading bar matching #bootSplash before WebView2 paints
+    let bar_w = px(196);
+    let bar_h = px(4).max(3);
     let bar_l = cx - bar_w / 2;
-    let bar_t = cy + px(44);
+    let bar_t = cy + px(42);
     let track_brush = CreateSolidBrush(rgb_colorref(track));
     let accent_brush = CreateSolidBrush(rgb_colorref(accent));
     let prev_pen = SelectObject(dc, GetStockObject(NULL_PEN));
@@ -219,9 +222,9 @@ unsafe fn apply_window_theme(h: HWND, theme: Option<&str>) {
         4,
     );
     let caption_bgr: u32 = match theme {
-        Some("dark") => 0x002c_1c14,   // #141c2c
-        Some("forest") => 0x00f7_fafb, // #fbfaf7
-        Some("amber") => 0x00f8_fcff,  // #fffcf8
+        Some("dark") => 0x0020_1a17,   // #171a20
+        Some("forest") => 0x00f7_fafa, // #fafaf7
+        Some("amber") => 0x00f7_fafc,  // #fcfaf7
         _ => 0x00ff_ffff,              // #ffffff
     };
     let _ = DwmSetWindowAttribute(
@@ -378,6 +381,9 @@ fn panel(h: HWND, bus: Bus, theme: Option<&str>) -> wry::Result<WebView> {
                             | "modelCancel"
                             | "modelScan"
                             | "profile"
+                            | "audioApps"
+                            | "obsPreview"
+                            | "saveSummary"
                     )
                 ) {
                     bus.send(0, data);
@@ -563,8 +569,40 @@ struct App {
     exporting: bool,
     updates: updates::State,
     models: models::State,
+    obs: Option<obs::ObsServer>,
 }
 impl App {
+    fn sync_obs(&mut self) {
+        let enabled = self.cfg["obsEnabled"] == true;
+        let port = self.cfg["obsPort"].as_u64().unwrap_or(18765).clamp(1024, 65535) as u16;
+        if !enabled {
+            if self.obs.take().is_some() {
+                self.log("INFO", "已关闭 OBS 透明字幕源服务");
+            }
+            self.post(json!({"kind":"obsState","running":false,"port":port,"url":format!("http://127.0.0.1:{port}/overlay")}));
+            return;
+        }
+        if let Some(server) = &self.obs {
+            if server.port() == port {
+                server.update_style(&self.cfg);
+                self.post(json!({"kind":"obsState","running":true,"port":port,"url":server.url()}));
+                return;
+            }
+        }
+        self.obs = None;
+        match obs::ObsServer::start(port, &self.cfg) {
+            Ok(server) => {
+                let url = server.url();
+                self.log("INFO", &format!("OBS 透明字幕源已启动 · {url}"));
+                self.obs = Some(server);
+                self.post(json!({"kind":"obsState","running":true,"port":port,"url":url}));
+            }
+            Err(err) => {
+                self.log("ERROR", &format!("OBS 字幕源启动失败 · {err}"));
+                self.post(json!({"kind":"obsState","running":false,"port":port,"url":format!("http://127.0.0.1:{port}/overlay"),"error":err}));
+            }
+        }
+    }
     fn post(&self, msg: Value) {
         if let Some(ui) = &self.ui {
             if !matches!(ui.url().as_deref(), Ok("about:blank")) {
@@ -666,14 +704,16 @@ impl App {
             self.overlay.review_width = None;
         }
         let demo = self.tab == "style" && self.job.is_none() && self.preview_example.is_some();
+        let ui_lang = self.cfg["uiLanguage"].as_str();
         let mut rows = if demo {
             vec![]
         } else {
-            self.book.visible_mode(count, latency, only_b, only_a)
+            self.book
+                .visible_localized(count, latency, only_b, only_a, ui_lang)
         };
         if !demo && self.book.offset == 0 && !only_b {
             for msg in &self.pending_lines {
-                let mut line = journal::display_mode(msg, latency, false, only_a);
+                let mut line = journal::display_localized(msg, latency, false, only_a, ui_lang);
                 if !only_a && self.active["service"] != "off" {
                     line[1] = "\u{200b}".into();
                 }
@@ -685,7 +725,7 @@ impl App {
             self.overlay.lines = line;
             self.overlay.history = rows;
         } else if let Some(msg) = self.latest.as_ref().filter(|_| !demo) {
-            self.overlay.lines = journal::display_mode(msg, latency, only_b, only_a);
+            self.overlay.lines = journal::display_localized(msg, latency, only_b, only_a, ui_lang);
         } else if self.job.is_some() && self.tab != "style" {
             self.overlay.lines = Default::default();
         } else {
@@ -857,6 +897,9 @@ impl App {
                         self.overlay.roll = fresh;
                         self.draw();
                     }
+                    if let Some(obs) = &self.obs {
+                        obs.push_partial(&msg);
+                    }
                     self.post(msg);
                 }
                 "caption" => {
@@ -869,6 +912,9 @@ impl App {
                         self.note(&reason, true);
                     }
                     self.latest = Some(msg.clone());
+                    if let Some(obs) = &self.obs {
+                        obs.push_caption(&msg);
+                    }
                     if self.book.offset == 0 {
                         self.wake_overlay();
                         self.overlay.animate = fresh;
@@ -971,9 +1017,16 @@ impl App {
                 "alignA",
                 "alignB",
                 "autoWidth",
+                "obsEnabled",
+                "obsPort",
+                "obsBg",
             ]
             .iter()
             .any(|&k| next[k] != self.cfg[k]);
+            let obs_changed = next["obsEnabled"] != self.cfg["obsEnabled"]
+                || next["obsPort"] != self.cfg["obsPort"]
+                || next["obsBg"] != self.cfg["obsBg"]
+                || changed;
             if self.cfg["keepDays"] != next["keepDays"] {
                 self.post(session::info(&next));
             }
@@ -990,6 +1043,9 @@ impl App {
             self.cfg = next;
             if font_changed {
                 self.sync_fonts(false)
+            }
+            if obs_changed {
+                self.sync_obs();
             }
             self.save_later();
             if kind == "config" && !changed {
@@ -1012,6 +1068,7 @@ impl App {
                 self.scan_models();
                 self.post(journal::paths(&self.cfg));
                 self.post(session::info(&self.cfg));
+                self.sync_obs();
                 self.post(json!({"kind":"logs","lines":journal::tail()}));
                 self.post(json!({"kind":"bootDone"}));
                 self.log("DEBUG", "控制面板已就绪");
@@ -1059,6 +1116,27 @@ impl App {
                 }
             }
             "modelScan" => self.scan_models(),
+            "audioApps" => self.post(audio_capture::enumerate_audio_apps()),
+            "obsPreview" => {
+                if let Some(server) = &self.obs {
+                    let url = server.url();
+                    if !journal::open(self.h, &url) {
+                        self.note("无法打开本地 OBS 字幕预览页", true);
+                    }
+                } else {
+                    self.note("请先开启 OBS 透明浏览器源", true);
+                }
+            }
+            "saveSummary" => {
+                let name = msg["name"].as_str().unwrap_or("");
+                let body = msg["markdown"].as_str().unwrap_or("");
+                match journal::save_summary(&self.cfg, name, body) {
+                    Ok(file) => {
+                        self.post(json!({"kind":"summarySaved","file":file,"dir":journal::dir(&self.cfg,false)}));
+                    }
+                    Err(_) => self.note("无法保存摘要文件，请检查记录目录权限", true),
+                }
+            }
             "inspect" => self.inspect(msg["quick"] == true),
             "setupHelp" => {
                 let page = msg["page"].as_str().unwrap_or("");
@@ -1307,6 +1385,9 @@ impl App {
                 self.pending_lines.clear();
                 self.overlay.temporary = false;
                 self.book.start();
+                if let Some(obs) = &self.obs {
+                    obs.clear();
+                }
                 self.post(json!({"kind":"newSession"}));
                 self.log("DEBUG", "创建隔离引擎并初始化音频输入");
                 match worker::start(&self.cfg, self.id, self.bus.clone()) {
@@ -1361,7 +1442,11 @@ unsafe fn run() -> Result<(), String> {
         return Ok(());
     }
     let mut cfg = worker::load();
+    let fresh_install = cfg.as_object().is_some_and(|m| m.is_empty());
     settings::migrate(&mut cfg);
+    if fresh_install {
+        cfg["onboarded"] = json!(false);
+    }
     BOOT_THEME.store(
         theme_index(cfg["uiTheme"].as_str()),
         std::sync::atomic::Ordering::Relaxed,
@@ -1399,6 +1484,7 @@ unsafe fn run() -> Result<(), String> {
         exporting: false,
         updates: updates::State::load(),
         models: Default::default(),
+        obs: None,
         status: json!({"kind":"state","text":"就绪","error":false,"running":false}),
     };
     app.tray.language(app.cfg["uiLanguage"].as_str(), false);
@@ -1408,6 +1494,9 @@ unsafe fn run() -> Result<(), String> {
     SetTimer(h, GUARD, 25000, None);
     panel_opacity(h, app.cfg["panelFade"].as_i64().unwrap_or(0));
     ShowWindow(h, SW_SHOW);
+    if installer::in_trial() {
+        SetForegroundWindow(h);
+    }
     UpdateWindow(h);
     PostMessageW(h, WAKE, VIEW, 0);
     let mut msg = MSG::default();
@@ -1451,11 +1540,16 @@ unsafe fn run() -> Result<(), String> {
                 }
                 MEMORY | RESTORE => {
                     if let Some(ui) = &app.ui {
-                        let _ = ui.set_memory_usage_level(if msg.wParam == MEMORY {
-                            MemoryUsageLevel::Low
-                        } else {
-                            MemoryUsageLevel::Normal
-                        });
+                        let _ = ui.set_memory_usage_level(
+                            if msg.wParam == MEMORY
+                                && !app.updates.busy
+                                && !app.updates.trial_pending()
+                            {
+                                MemoryUsageLevel::Low
+                            } else {
+                                MemoryUsageLevel::Normal
+                            },
+                        );
                     }
                 }
                 tray::RECOVER => {
@@ -1578,6 +1672,9 @@ unsafe fn run() -> Result<(), String> {
 }
 
 fn main() {
+    if let Some(code) = audio_capture::dispatch_cli() {
+        std::process::exit(code);
+    }
     match installer::dispatch() {
         Ok(false) => {}
         Ok(true) => return,

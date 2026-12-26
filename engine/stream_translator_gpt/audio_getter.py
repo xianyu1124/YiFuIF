@@ -286,3 +286,123 @@ class DeviceAudioGetter(LoopWorkerBase):
                 self.stream.close()
             self.pyaudio.terminate()
         output_queue.put(None)
+
+
+def _read_exact(stream, size: int) -> bytes:
+    buf = bytearray()
+    while len(buf) < size:
+        chunk = stream.read(size - len(buf))
+        if not chunk:
+            break
+        buf.extend(chunk)
+    return bytes(buf)
+
+
+class ProcessLoopbackAudioGetter(LoopWorkerBase):
+    """Per-application WASAPI process loopback powered by YiFuIF.exe --capture-pid."""
+
+    def __init__(self, exe_path: str, pid: int, app_name: str = '') -> None:
+        self.exe_path = exe_path
+        self.pid = int(pid)
+        self.app_name = app_name
+        self.process = None
+
+    def _exit_handler(self, signum, frame):
+        if self.process:
+            self.process.kill()
+        sys.exit(0)
+
+    def loop(self, output_queue: queue.SimpleQueue[np.ndarray]):
+        import struct
+        flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
+        self.process = subprocess.Popen(
+            [self.exe_path, '--capture-pid', str(self.pid)],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            creationflags=flags,
+        )
+        frames_emitted = 0
+        try:
+            header = _read_exact(self.process.stdout, 16)
+            if len(header) != 16 or header[:4] != b'YFAU':
+                raise RuntimeError('process loopback header invalid')
+            sample_rate, channels, bits, is_float = struct.unpack('<IHHI', header[4:16])
+            if not (8000 <= sample_rate <= 192000) or not (1 <= channels <= 8) or bits not in (16, 32):
+                raise RuntimeError('process loopback format invalid')
+            bytes_per_sample = bits // 8
+            frame_bytes = channels * bytes_per_sample
+            chunk_frames = max(256, int(sample_rate * 0.08))
+            read_bytes = chunk_frames * frame_bytes
+            if hasattr(self, 'on_ready'):
+                self.on_ready()
+            buffer = np.array([], dtype=np.float32)
+            while True:
+                raw = self.process.stdout.read(read_bytes)
+                if not raw:
+                    break
+                usable = len(raw) - (len(raw) % frame_bytes)
+                if usable <= 0:
+                    continue
+                raw = raw[:usable]
+                if is_float and bits == 32:
+                    audio = np.frombuffer(raw, dtype='<f4').astype(np.float32, copy=False)
+                else:
+                    audio = np.frombuffer(raw, dtype='<i2').astype(np.float32) / 32768.0
+                if channels > 1:
+                    audio = audio.reshape(-1, channels).mean(axis=1)
+                if sample_rate != SAMPLE_RATE:
+                    audio = soxr.resample(audio, sample_rate, SAMPLE_RATE, quality='MQ')
+                buffer = np.concatenate([buffer, audio])
+                while len(buffer) >= SAMPLES_PER_FRAME:
+                    output_queue.put(buffer[:SAMPLES_PER_FRAME])
+                    buffer = buffer[SAMPLES_PER_FRAME:]
+                    frames_emitted += 1
+        finally:
+            if self.process:
+                try:
+                    self.process.kill()
+                    self.process.wait(timeout=2)
+                except Exception:
+                    pass
+                self.process = None
+        if frames_emitted == 0:
+            raise RuntimeError('process loopback produced no audio')
+        output_queue.put(None)
+
+
+class ResilientProcessAudioGetter(LoopWorkerBase):
+    """Uses per-app loopback when available, falling back smoothly to system loopback."""
+
+    def __init__(self, exe_path: str, pid: int, app_name: str, fallback_factory, notify=None) -> None:
+        self.exe_path = exe_path
+        self.pid = int(pid)
+        self.app_name = app_name
+        self.fallback_factory = fallback_factory
+        self.notify = notify or (lambda text: None)
+        self.active = None
+
+    def loop(self, output_queue: queue.SimpleQueue[np.ndarray]):
+        primary = ProcessLoopbackAudioGetter(self.exe_path, self.pid, self.app_name)
+        ready_fired = False
+        if hasattr(self, 'on_ready'):
+            def mark_ready():
+                nonlocal ready_fired
+                ready_fired = True
+                self.on_ready()
+            primary.on_ready = mark_ready
+        self.active = primary
+        try:
+            primary.loop(output_queue)
+            return
+        except Exception:
+            if ready_fired:
+                # Target app exited after streaming audio — surface normal end.
+                output_queue.put(None)
+                return
+        label = self.app_name or f'PID {self.pid}'
+        self.notify(f'单应用音频捕获不可用（{label}），已自动回退至全部电脑声音')
+        fallback = self.fallback_factory()
+        if hasattr(self, 'on_ready'):
+            fallback.on_ready = self.on_ready
+        self.active = fallback
+        fallback.loop(output_queue)

@@ -129,10 +129,10 @@ try {
                    check=True,timeout=30,env=dict(os.environ,LUMA_SAMPLE=str(sample)))
 
 
-DOCUMENTS = ('CHANGELOG.md','CHANGELOG.en.md','CHANGELOG.ja.md','LICENSES.md','README.md','README.en.md','README.ja.md','GUIDE.zh.md','GUIDE.en.md','GUIDE.ja.md',
+DOCUMENTS = ('CHANGELOG.md','CHANGELOG.en.md','CHANGELOG.ja.md','LICENSES.md','README.md','README.zh.md','README.en.md','README.ja.md','GUIDE.zh.md','GUIDE.en.md','GUIDE.ja.md',
              'NOTICE.md','UPSTREAM.md','LICENSE','NOTICE','TERMS.md','SECURITY.md')
 SITE_FILES = ['docs/'+name for name in ('index.html','guide.html','site.js','guide.js','style.css')]
-SITE_FILES += ['docs/assets/'+name for name in ('cat.svg','lake.svg','cover-zh.png','cover-en.png','cover-ja.png','logs.png','style.png','style-en.png','style-ja.png','logs-en.png','logs-ja.png')]
+SITE_FILES += ['docs/assets/'+name for name in ('cat.svg','lake.svg','promo-cover.png','social-preview.png','cover-zh.png','cover-en.png','cover-ja.png','logs.png','style.png','style-en.png','style-ja.png','logs-en.png','logs-ja.png')]
 
 
 # Keep the README navigation available offline. Never glob an unreviewed asset directory.

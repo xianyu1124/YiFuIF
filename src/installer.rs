@@ -10,6 +10,7 @@ use std::{
     os::windows::{fs::MetadataExt, process::CommandExt},
     path::{Path, PathBuf},
     process::{self, Command, Stdio},
+    sync::atomic::{AtomicBool, Ordering},
     thread,
     time::{Duration, Instant},
 };
@@ -25,6 +26,8 @@ const LEGACY: &str = "LumaCaption.exe";
 const OWNER: &[u8] = b"YiFuIF portable update 1\n";
 const HIDDEN: u32 = 0x08000000;
 const TICK: Duration = Duration::from_millis(100);
+const POLL: Duration = Duration::from_millis(50);
+static ACKNOWLEDGED: AtomicBool = AtomicBool::new(false);
 type Result<T> = io::Result<T>;
 
 #[derive(Serialize, Deserialize)]
@@ -51,6 +54,7 @@ fn allowed(name: &str) -> bool {
                 | "UPSTREAM.md"
                 | "LICENSES.md"
                 | "README.md"
+                | "README.zh.md"
                 | "README.en.md"
                 | "README.ja.md"
                 | "GUIDE.zh.md"
@@ -128,6 +132,17 @@ fn journaled(w: &Path) -> bool {
 }
 fn maintenance(root: &Path) -> Result<File> {
     lock_file(&root.join(".yifu-maintenance.lock"))
+}
+fn maintenance_wait(root: &Path, timeout: Duration) -> Result<File> {
+    let start = Instant::now();
+    loop {
+        match maintenance(root) {
+            Err(e) if e.kind() == io::ErrorKind::WouldBlock && start.elapsed() < timeout => {
+                thread::sleep(TICK);
+            }
+            other => return other,
+        }
+    }
 }
 fn create_work(w: &Path) -> Result<()> {
     fs::create_dir(w)?;
@@ -339,7 +354,11 @@ fn packaged() -> Result<PathBuf> {
         .parent()
         .ok_or(io::ErrorKind::InvalidInput)?
         .to_path_buf();
-    ensure(exe == root.join(PROGRAM) || exe == root.join(LEGACY))?;
+    let name = exe
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or(io::ErrorKind::InvalidInput)?;
+    ensure(name.eq_ignore_ascii_case(PROGRAM) || name.eq_ignore_ascii_case(LEGACY))?;
     ensure(worker::paths().1 == root)?;
     plain(&root, true)?;
     plain(&root.join(PROGRAM), false)?;
@@ -472,7 +491,7 @@ fn clean(w: &Path) -> Result<()> {
 pub fn begin(manual: bool) -> Result<File> {
     let root = packaged()?;
     let work = root.join(WORK);
-    let _guard = maintenance(&root)?;
+    let _guard = maintenance_wait(&root, Duration::from_secs(10))?;
     clean(&work)?;
     let previous = root.join(PREVIOUS);
     if !manual && previous.try_exists()? {
@@ -675,6 +694,10 @@ fn trial(root: &Path, w: &Path, tag: &str) -> Result<()> {
         while start.elapsed() < Duration::from_secs(40) {
             ensure(child.try_wait()?.is_none())?;
             if let Ok(text) = fs::read_to_string(w.join("healthy")) {
+                if text.is_empty() {
+                    thread::sleep(TICK);
+                    continue;
+                }
                 ensure(text == expected)?;
                 // Catch a process that exits immediately after creating its first window.
                 for _ in 0..25 {
@@ -699,7 +722,14 @@ fn helper(pid: u32, seal: &str, tag: &str) -> Result<()> {
     let exe = std::env::current_exe()?;
     let w = exe.parent().ok_or(io::ErrorKind::InvalidInput)?;
     let root = w.parent().ok_or(io::ErrorKind::InvalidInput)?;
-    ensure(exe == root.join(WORK).join("installer.exe"))?;
+    ensure(
+        exe.parent() == Some(w)
+            && exe
+                .file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.eq_ignore_ascii_case("installer.exe"))
+            && w == root.join(WORK),
+    )?;
     owned(w)?;
     let _lock = lock(w)?;
     ensure(!w.join("plan").try_exists()? && !w.join("go").try_exists()?)?;
@@ -788,40 +818,120 @@ fn mode() -> Option<String> {
 pub fn in_trial() -> bool {
     mode().as_deref() == Some("--yifu-trial")
 }
-pub fn acknowledge(bus: Bus) {
-    if !in_trial() {
-        return;
+fn write_healthy(w: &Path, identity: &str) -> Result<()> {
+    let path = w.join("healthy");
+    if path.try_exists()? {
+        plain(&path, false)?;
+        ensure(fs::read_to_string(&path)? == identity)?;
+        return Ok(());
     }
-    let Ok(root) = packaged() else { return };
-    let w = root.join(WORK);
-    if !w.join("plan").is_file() || owned(&w).is_err() {
-        return;
-    }
-    let identity = format!("{}:v{}", process::id(), env!("CARGO_PKG_VERSION"));
-    if write_new(&w.join("healthy"), identity.as_bytes()).is_err() {
-        return;
-    }
-    thread::spawn(move || {
-        for _ in 0..450 {
-            if marked(&w, "committed") {
-                let manual = marked(&w, "manual");
-                clean_later(w.clone());
-                let state = if !marked(&w, "finished") && w.exists() {
-                    "recoveryPending"
-                } else if manual {
-                    "reverted"
-                } else {
-                    "installed"
-                };
-                bus.send(crate::updates::EVENT, serde_json::json!({"state":state}));
-                return;
-            }
-            thread::sleep(TICK);
+    atomic_new(&path, identity.as_bytes())
+}
+// Wait for the installer helper to commit and finalize `.yifu-previous`, then
+// report completion immediately without blocking the UI on deleting retired trees.
+fn resolve_trial(w: &Path, commit_wait: Duration, finalize_wait: Duration) -> (&'static str, bool) {
+    let start = Instant::now();
+    loop {
+        if !w.exists() {
+            return ("installed", false);
         }
+        if marked(w, "committed") || marked(w, "finished") {
+            break;
+        }
+        if start.elapsed() >= commit_wait {
+            return ("recoveryPending", false);
+        }
+        thread::sleep(POLL);
+    }
+    let manual = marked(w, "manual");
+    let fin_start = Instant::now();
+    let mut finalized = !w.exists() || marked(w, "finished");
+    while !finalized && fin_start.elapsed() < finalize_wait {
+        if !w.exists() || marked(w, "finished") {
+            finalized = true;
+            break;
+        }
+        if let Some(root) = w.parent() {
+            if let Ok(_guard) = maintenance(root) {
+                if !w.exists() || marked(w, "finished") {
+                    finalized = true;
+                    break;
+                }
+                if let Ok(_lock) = lock(w) {
+                    if finalize(root, w).is_ok() || marked(w, "finished") {
+                        finalized = true;
+                        break;
+                    }
+                }
+            }
+        }
+        thread::sleep(POLL);
+    }
+    if !finalized && w.exists() {
+        ("recoveryPending", false)
+    } else if manual {
+        ("reverted", w.exists())
+    } else {
+        ("installed", w.exists())
+    }
+}
+pub fn acknowledge(bus: Bus) {
+    if !in_trial() || ACKNOWLEDGED.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    let fail = |reason: &str| {
+        crate::journal::log("WARN", reason);
         bus.send(
             crate::updates::EVENT,
             serde_json::json!({"state":"recoveryPending"}),
         );
+    };
+    let root = match packaged() {
+        Ok(root) => root,
+        Err(err) => {
+            fail(&format!("更新启动校验未通过（安装路径 · {:?}）", err.kind()));
+            return;
+        }
+    };
+    let w = root.join(WORK);
+    if !w.exists() {
+        bus.send(
+            crate::updates::EVENT,
+            serde_json::json!({"state":"installed"}),
+        );
+        return;
+    }
+    if owned(&w).is_err() {
+        fail("更新启动校验未通过（工作目录归属异常）");
+        return;
+    }
+    if marked(&w, "finished") {
+        let state = if marked(&w, "manual") {
+            "reverted"
+        } else {
+            "installed"
+        };
+        let cleanup_dir = w.clone();
+        thread::spawn(move || clean_later(cleanup_dir));
+        bus.send(crate::updates::EVENT, serde_json::json!({"state":state}));
+        return;
+    }
+    if !w.join("plan").is_file() {
+        fail("更新启动校验未通过（缺少事务计划）");
+        return;
+    }
+    let identity = format!("{}:v{}", process::id(), env!("CARGO_PKG_VERSION"));
+    if let Err(err) = write_healthy(&w, &identity) {
+        fail(&format!("更新启动校验写入状态失败 · {:?}", err.kind()));
+        return;
+    }
+    thread::spawn(move || {
+        let (state, cleanup) = resolve_trial(&w, Duration::from_secs(45), Duration::from_secs(15));
+        if cleanup {
+            let cleanup_dir = w.clone();
+            thread::spawn(move || clean_later(cleanup_dir));
+        }
+        bus.send(crate::updates::EVENT, serde_json::json!({"state":state}));
     });
 }
 fn clean_later(w: PathBuf) {
@@ -857,7 +967,14 @@ fn recover(parent: u32) -> Result<()> {
     let exe = std::env::current_exe()?;
     let w = exe.parent().ok_or(io::ErrorKind::InvalidInput)?;
     let root = w.parent().ok_or(io::ErrorKind::InvalidInput)?;
-    ensure(exe == root.join(WORK).join("recover.exe"))?;
+    ensure(
+        exe.parent() == Some(w)
+            && exe
+                .file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.eq_ignore_ascii_case("recover.exe"))
+            && w == root.join(WORK),
+    )?;
     owned(w)?;
     let _guard = maintenance(root)?;
     let _lock = lock(w)?;
@@ -1233,5 +1350,54 @@ mod tests {
             fs::write(dir.join("unknown.dll"), b"unknown").unwrap();
             assert!(inspect(&dir, &dir, &mut expected.clone()).is_err());
         })
+    }
+    #[test]
+    fn write_healthy_is_atomic_and_idempotent() {
+        sandbox("healthy", |_, w| {
+            write_healthy(w, "42:v0.4.0").unwrap();
+            assert_eq!(fs::read_to_string(w.join("healthy")).unwrap(), "42:v0.4.0");
+            assert!(!w.join("healthy.pending").exists());
+            write_healthy(w, "42:v0.4.0").unwrap();
+            assert!(write_healthy(w, "99:v0.4.0").is_err());
+        })
+    }
+    #[test]
+    fn resolve_trial_does_not_block_on_cleanup_or_helper_lock() {
+        sandbox("resolve-fast", |root, w| {
+            prepare_swap(root, w, b"old", b"new");
+            mark(w, "committed").unwrap();
+            finalize(root, w).unwrap();
+            // Simulate helper still exiting or AV scanning retired files.
+            fs::create_dir(w.join("retired")).unwrap();
+            fs::write(w.join("retired/payload.bin"), b"heavy").unwrap();
+            let _held = lock(w).unwrap();
+            let started = Instant::now();
+            assert_eq!(
+                resolve_trial(w, Duration::from_secs(2), Duration::from_secs(2)),
+                ("installed", true)
+            );
+            assert!(started.elapsed() < Duration::from_secs(1));
+            mark(w, "manual").unwrap();
+            assert_eq!(
+                resolve_trial(w, Duration::from_secs(2), Duration::from_secs(2)),
+                ("reverted", true)
+            );
+        });
+        sandbox("resolve-finalize", |root, w| {
+            prepare_swap(root, w, b"old", b"new");
+            mark(w, "committed").unwrap();
+            assert_eq!(
+                resolve_trial(w, Duration::from_secs(1), Duration::from_secs(2)),
+                ("installed", true)
+            );
+            assert!(marked(w, "finished"));
+            assert!(root.join(PREVIOUS).join("files").join(PROGRAM).is_file());
+        });
+        sandbox("resolve-timeout", |_, w| {
+            assert_eq!(
+                resolve_trial(w, Duration::from_millis(80), Duration::from_millis(80)),
+                ("recoveryPending", false)
+            );
+        });
     }
 }

@@ -89,6 +89,16 @@ pub fn migrate(cfg: &mut Value) {
     if cfg["autoBackup"].is_null() {
         cfg["autoBackup"] = json!(true);
     }
+    if cfg["onboarded"].is_null()
+        && cfg.as_object().is_some_and(|m| {
+            m.contains_key("mode")
+                || m.contains_key("from")
+                || m.contains_key("source")
+                || m.contains_key("service")
+        })
+    {
+        cfg["onboarded"] = json!(true);
+    }
     if cfg["backupDir"]
         .as_str()
         .is_some_and(|p| crate::journal::inside_app_dir(std::path::Path::new(p)))
@@ -260,8 +270,12 @@ pub fn accept(prev: &Value, raw: &Value) -> Option<Value> {
             ),
             "service" => matches!(
                 v.as_str(),
-                Some("local" | "pack" | "gpt" | "custom" | "gemini" | "off")
+                Some("local" | "pack" | "ollama" | "gpt" | "custom" | "gemini" | "off")
             ),
+            "obsBg" => matches!(v.as_str(), Some("transparent" | "card" | "dark" | "light")),
+            "obsPort" => v.as_u64().is_some_and(|n| (1024..=65535).contains(&n)),
+            "captureAppPid" => v.as_u64().is_some_and(|n| n <= u32::MAX as u64),
+            "onboarded" | "obsEnabled" | "dualChannel" | "dualReverse" => v.is_boolean(),
             "jaZhModel" | "zhJaModel" => matches!(v.as_str(), Some("opus" | "m2m" | "nllb")),
             "minAudio" | "maxAudio" | "targetAudio" | "silence" | "prefix" | "vad"
             | "deviceInterval" | "manifestInterval" => {
@@ -301,6 +315,7 @@ pub fn accept(prev: &Value, raw: &Value) -> Option<Value> {
                 v.as_i64().is_some_and(|n| (0..=1800).contains(&n))
             }
             "cqToken" | "discordHook" | "telegramToken" | "chatId" | "cqUrl" | "geminiEndpoint"
+            | "ollamaEndpoint" | "ollamaModel" | "captureAppName"
             | "reasoning" | "verbosity" | "serviceTier" | "cacheKey" | "streamFormat"
             | "hfModel" | "whisperModel" | "proxy" | "proxyMode" | "source" | "keywords"
             | "instruction" | "pace" | "from" | "to" | "speechKey" | "speechEndpoint"
@@ -311,9 +326,11 @@ pub fn accept(prev: &Value, raw: &Value) -> Option<Value> {
                     <= match key {
                         "file" => 32768,
                         "url" => 16384,
-                        "endpoint" | "speechEndpoint" | "geminiEndpoint" | "cqUrl" => 2048,
+                        "endpoint" | "speechEndpoint" | "geminiEndpoint" | "ollamaEndpoint"
+                        | "cqUrl" => 2048,
                         "keywords" => 1200,
                         "instruction" => 4000,
+                        "captureAppName" => 128,
                         k if KEYS.contains(&k) => 4096,
                         _ => 256,
                     }
@@ -571,5 +588,37 @@ mod tests {
             &json!({"endpointPresets": [{"name": "", "url": "https://a.test", "kind": "custom"}]})
         )
         .is_none());
+    }
+    #[test]
+    fn v050_settings_validation_and_migration() {
+        let mut legacy = json!({"mode": "small", "from": "ja"});
+        migrate(&mut legacy);
+        assert_eq!(legacy["onboarded"], true);
+        let mut fresh = json!({});
+        migrate(&mut fresh);
+        assert!(fresh["onboarded"].is_null());
+        let cfg = accept(
+            &json!({}),
+            &json!({
+                "onboarded": true,
+                "obsEnabled": true,
+                "obsPort": 18765,
+                "obsBg": "transparent",
+                "captureAppPid": 4321,
+                "captureAppName": "chrome.exe",
+                "dualChannel": true,
+                "dualReverse": true,
+                "service": "ollama",
+                "ollamaEndpoint": "http://127.0.0.1:11434/v1",
+                "ollamaModel": "qwen2.5:3b"
+            }),
+        )
+        .unwrap();
+        assert_eq!(cfg["obsPort"], 18765);
+        assert_eq!(cfg["service"], "ollama");
+        assert_eq!(cfg["dualChannel"], true);
+        assert!(accept(&json!({}), &json!({"obsPort": 80})).is_none());
+        assert!(accept(&json!({}), &json!({"obsPort": 70000})).is_none());
+        assert!(accept(&json!({}), &json!({"obsBg": "neon"})).is_none());
     }
 }

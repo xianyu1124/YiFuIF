@@ -1631,5 +1631,112 @@ class OnlineCompatibilityTests(unittest.TestCase):
             self.assertTrue(agent.merge_system)
 
 
+class V050FeatureTests(unittest.TestCase):
+    def test_ollama_tags_fallback_context_and_think_stripping(self):
+        seen = []
+        def fake_request(url, headers, body, **kw):
+            seen.append((url, headers, body))
+            if url.endswith('/v1/models'):
+                err = run.UserError('404')
+                err.status = 404
+                raise err
+            if url.endswith('/api/tags'):
+                return {'models': [{'name': 'qwen3:4b'}, {'name': 'qwen2.5:3b'}]}
+            return {'choices': [{'message': {'content': '<think>translate carefully</think>\n你好世界'}}]}
+        cfg = dict(service='ollama', ollamaEndpoint='http://127.0.0.1:11434/v1', ollamaModel='qwen3:4b', to='zh', historySize=3)
+        with patch.object(run, 'request', side_effect=fake_request):
+            models = run.list_models(cfg, 'ollama')
+            self.assertEqual(models, ['qwen2.5:3b', 'qwen3:4b'])
+            self.assertEqual(seen[0][1], {})
+            self.assertEqual(seen[1][0], 'http://127.0.0.1:11434/api/tags')
+            agent = run.Online(cfg)
+            t1 = TranslationTask(None, (0, 1))
+            t1.transcript = 'First line'
+            self.assertEqual(agent.translate(t1), '你好世界')
+            t2 = TranslationTask(None, (1, 2))
+            t2.transcript = 'Second line'
+            self.assertEqual(agent.translate(t2), '你好世界')
+            last_body = seen[-1][2]
+            self.assertIn('First line', str(last_body))
+            self.assertIn('Second line', str(last_body))
+
+    def test_sensevoice_tag_stripping(self):
+        self.assertEqual(run.strip_asr_tags('<|ja|><|NEUTRAL|><|Speech|><|woitn|>こんにちは世界'), 'こんにちは世界')
+        with patch.object(run, 'request', return_value={'text': '<|en|><|HAPPY|><|Speech|>Hello there!'}):
+            out = run.api_transcribe({'asr': 'speech', 'speechEndpoint': 'http://127.0.0.1:50000/v1', 'speechModel': 'SenseVoiceSmall'}, np.zeros(16000), 'en')
+            self.assertEqual(out, 'Hello there!')
+
+    def test_summarize_transcript(self):
+        events = []
+        cfg = dict(_task='summarize', summaryProvider='ollama', ollamaEndpoint='http://127.0.0.1:11434/v1',
+                   ollamaModel='qwen2.5:3b', uiLanguage='zh', summaryStyle='meeting',
+                   transcript='[00:00:05] Hello everyone | 大家好\n[00:01:12] Ship v0.5.0 | 发布 v0.5.0')
+        reply = {'choices': [{'message': {'content': '<think>plan</think>\n## 摘要\n- [00:01:12] 发布 v0.5.0'}}]}
+        with patch.object(run, 'request', return_value=reply) as mock_req, \
+             patch.object(run, 'emit', side_effect=lambda k, **m: events.append(dict(kind=k, **m))):
+            run.model_task(cfg)
+            self.assertEqual(events[-1]['kind'], 'done')
+            self.assertIn('[00:01:12] 发布 v0.5.0', events[-1]['summary'])
+            self.assertNotIn('<think>', events[-1]['summary'])
+            self.assertIn('Simplified Chinese', str(mock_req.call_args.args[2]))
+        with self.assertRaises(run.UserError):
+            run.summarize_transcript(dict(cfg, transcript='   '))
+
+    def test_process_loopback_pcm_and_fallback(self):
+        import struct
+        from stream_translator_gpt.audio_getter import ProcessLoopbackAudioGetter, ResilientProcessAudioGetter
+        pcm_samples = np.linspace(-0.5, 0.5, 1024, dtype=np.float32)
+        header = b'YFAU' + struct.pack('<IHHI', 16000, 1, 32, 1)
+        payload = io.BytesIO(header + pcm_samples.tobytes())
+        class FakeProc:
+            def __init__(self, stream): self.stdout = stream
+            def kill(self): pass
+            def wait(self, timeout=None): return 0
+        q = queue.Queue()
+        ready = []
+        getter = ProcessLoopbackAudioGetter('YiFuIF.exe', 1234, 'chrome.exe')
+        getter.on_ready = lambda: ready.append(True)
+        with patch('subprocess.Popen', return_value=FakeProc(payload)):
+            getter.loop(q)
+        self.assertTrue(ready)
+        f1, f2, end = q.get_nowait(), q.get_nowait(), q.get_nowait()
+        self.assertEqual(len(f1), 512)
+        self.assertEqual(len(f2), 512)
+        self.assertIsNone(end)
+
+        # Fallback triggers when helper produces invalid/empty header
+        notices, fallback_used = [], []
+        class FallbackGetter:
+            def loop(self, out_q):
+                fallback_used.append(True)
+                out_q.put(np.zeros(512, dtype=np.float32))
+                out_q.put(None)
+        q2 = queue.Queue()
+        resilient = ResilientProcessAudioGetter('YiFuIF.exe', 9999, 'missing.exe', FallbackGetter, notify=notices.append)
+        with patch('subprocess.Popen', return_value=FakeProc(io.BytesIO(b''))):
+            resilient.loop(q2)
+        self.assertTrue(fallback_used)
+        self.assertTrue(any('回退' in n for n in notices))
+        self.assertEqual(len(q2.get_nowait()), 512)
+        self.assertIsNone(q2.get_nowait())
+
+    def test_dual_channel_eof_and_speaker_metadata(self):
+        frames_a, frames_b, tasks = run.InputFrames(), run.InputFrames(), queue.Queue()
+        for _ in range(10):
+            frames_a.put(np.zeros(512, np.float32))
+            frames_b.put(np.zeros(512, np.float32))
+        frames_a.put(None)
+        frames_b.put(None)
+        done = [2]
+        def on_eof():
+            done[0] -= 1
+            if done[0] == 0:
+                tasks.put(None)
+        run.split_audio(frames_a, tasks, 'normal', speaker='remote', on_eof=on_eof)
+        self.assertTrue(tasks.empty())
+        run.split_audio(frames_b, tasks, 'normal', speaker='local', on_eof=on_eof)
+        self.assertIsNone(tasks.get_nowait())
+
+
 if __name__=='__main__':
     unittest.main()
