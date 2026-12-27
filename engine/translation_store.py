@@ -134,28 +134,24 @@ def install(cfg,key,progress,*,transfer=None):
     else:
         source='https://huggingface.co/'+spec['repo']+'/resolve/'+spec['revision']+'/'
         items=spec['files']
-    total=sum(s for s,_ in items.values())
+    pending=[]
     needed=sum(s for s,_ in spec['files'].values()) if 'archive' in spec else 0
     for name,(size,digest) in items.items():
         dest=folder/name
         part=folder/(name+'.luma-part')
         guard(dest)
         guard(part)
-        if not verified(dest,size,digest):
-            needed+=max(0,size-(part.stat().st_size if part.exists() else 0))
+        if (verified(dest,size,digest) or model_store.recover_part(dest,size,digest)
+                or model_store.reuse_weight(cfg,spec,dest,progress)):
+            continue
+        pending.append((dest,size,digest))
+        needed+=max(0,size-(part.stat().st_size if part.exists() else 0))
     if shutil.disk_usage(folder).free<needed+16*1024**2:
         raise UserError('翻译模型目录可用空间不足')
-    done=0
-    report=model_store.transfer_report(key,total,progress,transfer)
-    for name,(size,digest) in items.items():
-        dest=folder/name
-        if not verified(dest,size,digest):
-            url=source if name==ARCHIVE else source+name
-            if not (folder/(name+'.luma-part')).exists():
-                report(done)
-            model_store.download(url,dest,size,digest,lambda n: report(done+n),block_size=1024**2)
-        done+=size
-        report(done)
+    if pending:
+        total=sum(record[0] for record in items.values())
+        model_store.fetch_files(source,pending,total,key,progress,transfer,
+                                archive='archive' in spec,block_size=1024**2)
     if 'archive' in spec:
         progress('解压翻译模型 · '+key)
         try:

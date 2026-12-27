@@ -75,6 +75,8 @@ fn official_page(page: &str) -> Option<&'static str> {
         "cookiesChrome"=>Some("https://chromewebstore.google.com/detail/get-cookiestxt-locally/cclelndahbckbenkjhflpdbgdldlbecc"),
         "cookiesFirefox"=>Some("https://addons.mozilla.org/firefox/addon/get-cookies-txt-locally/"),
         "cookiesGithub"=>Some("https://github.com/kairi003/Get-cookies.txt-LOCALLY"),
+        "repository"=>Some("https://github.com/xianyu1124/YiFuIF"),
+        "credits"=>Some("https://github.com/xianyu1124/YiFuIF/blob/main/NOTICE.md"),
         "ollama"=>Some("https://ollama.com/"),
         _=>None,
     }
@@ -383,6 +385,7 @@ fn panel(h: HWND, bus: Bus, theme: Option<&str>) -> wry::Result<WebView> {
                             | "profile"
                             | "audioApps"
                             | "obsPreview"
+                            | "obsLan"
                             | "saveSummary"
                     )
                 ) {
@@ -587,7 +590,7 @@ impl App {
         if let Some(server) = &self.obs {
             if server.port() == port {
                 server.update_style(&self.cfg);
-                self.post(json!({"kind":"obsState","running":true,"port":port,"url":server.url()}));
+                self.post(json!({"kind":"obsState","running":true,"port":port,"url":server.url(),"lan":server.lan_status()}));
                 return;
             }
         }
@@ -1158,6 +1161,13 @@ impl App {
             }
             "modelScan" => self.scan_models(),
             "audioApps" => self.post(audio_capture::enumerate_audio_apps()),
+            "obsLan" => {
+                let reply = match &mut self.obs {
+                    Some(server) => server.lan_action(&msg),
+                    None => json!({"kind":"obsLan","addresses":[],"error":"offline"}),
+                };
+                self.post(reply);
+            }
             "obsPreview" => {
                 if let Some(server) = &self.obs {
                     let url = server.url();
@@ -1785,6 +1795,8 @@ mod tests {
             "cookiesChrome",
             "cookiesFirefox",
             "cookiesGithub",
+            "repository",
+            "credits",
         ] {
             let url = official_page(key).expect("expected allowlisted URL");
             assert!(url.starts_with("https://"), "non-HTTPS URL for {key}");

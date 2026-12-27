@@ -266,12 +266,13 @@
     <button type="button" class="iconClose" id="closeFeedback" aria-label="关闭提示" hidden><i data-i="close"></i></button>
   </div>
   <div id="general" class="settingsPage">
+  <div class="settingsStack">
   <section class="group" id="uiLocale">
-    <div class="title"><h2><i data-i="globe"></i>界面语言</h2><small>Language</small></div>
+    <div class="title"><h2><i data-i="globe"></i>界面语言</h2></div>
     <div class="choices" data-choice="uiLanguage" aria-label="界面语言"><button data-val="zh" lang="zh-CN">简体中文</button><button data-val="en" lang="en">English</button><button data-val="ja" lang="ja">日本語</button></div>
   </section>
   <section class="group" id="uiThemePanel">
-    <div class="title"><h2><i data-i="palette"></i>界面主题</h2><small>Theme</small></div>
+    <div class="title"><h2><i data-i="palette"></i>界面主题</h2></div>
     <div class="choices themeChoices" data-choice="uiTheme" aria-label="界面主题"><button data-val="sky"><span class="themeSwatch swatch-sky" aria-hidden="true"></span>晴空蓝</button><button data-val="forest"><span class="themeSwatch swatch-forest" aria-hidden="true"></span>晨雾翠</button><button data-val="amber"><span class="themeSwatch swatch-amber" aria-hidden="true"></span>暖阳橙</button><button data-val="dark"><span class="themeSwatch swatch-dark" aria-hidden="true"></span>暗夜墨</button></div>
   </section>
   <section class="group">
@@ -281,6 +282,7 @@
     <button class="toggleBtn" data-bool="tray">最小化到托盘<span aria-hidden="true"></span></button>
   </div>
   </section>
+  </div>
   <div class="shortcuts">
   <button id="openOnboarding" class="group"><i data-i="star"></i><span>快速上手向导<small>30 秒检测硬件并推荐配置</small></span><i data-i="right"></i></button>
   <button id="modelShortcut" class="group"><i data-i="tune"></i><span>语音识别<small></small></span><i data-i="right"></i></button>
@@ -382,6 +384,7 @@
    </section>
   </div>
   <div id="audio" class="settingsPage" hidden>
+  <div class="settingsStack">
   <section class="group" id="devicePanel">
     <div class="title">
       <div class="titleLead"><h2><i data-i="audio"></i>音频设备</h2><button type="button" class="helpBtn" data-help-for="deviceNote" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
@@ -414,6 +417,7 @@
     </div>
     <p id="paceHelp" class="helpCopy">自然断句会等待短语接续，长句停顿时更快出字幕。快速模式可能拆开一句话。</p>
   </section>
+  </div>
   <section class="group" id="streamOptionsGroup">
    <details id="streamOptions">
     <summary>直播格式与采集间隔</summary>
@@ -495,7 +499,10 @@
         <select id="localModeSelect" data-key="mode" aria-label="本地识别模型"></select>
         <button id="prepareModel" data-fetch="prepare">校验模型</button>
       </div>
-      <small id="localState"></small>
+      <div class="localModelState">
+       <small id="localState" role="status"></small>
+       <button type="button" class="textlink" id="useInstalled" hidden></button>
+      </div>
     </div>
     <div id="localPath" hidden><code id="modelPath"></code><button data-folder="modelDir">选模型目录</button></div>
   </div>
@@ -876,7 +883,8 @@
   <p id="securityNote" class="security helpCopy">密钥由当前 Windows 账户加密保存。运行中更改模型后，点击「应用切换」。</p>
   </div>
   <div id="network" class="settingsPage" hidden>
-    <section class="group" id="proxyPanel">
+    <div class="settingsStack">
+  <section class="group" id="proxyPanel">
       <div class="title">
         <div class="titleLead"><h2><i data-i="network"></i>连接方式</h2><button type="button" class="helpBtn" data-help-for="proxyScope proxyHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
       </div>
@@ -895,15 +903,16 @@
       </div>
       <p id="tlsHelp" class="helpCopy">仅限可信测试环境，会有内容和密钥泄露风险。重启后恢复校验。</p></details>
     </section>
-  </div>
+</div>
+    </div>
   <div id="push" class="settingsPage" hidden>
    <section class="group" id="obsPanel">
     <div class="title">
       <div class="titleLead"><h2><i data-i="window"></i>OBS 透明浏览器源</h2><button type="button" class="helpBtn" data-help-for="obsHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
-      <small id="obsStatus" role="status">未启用</small>
-    </div>
-    <div class="obsTopRow">
-      <button type="button" class="toggleBtn" data-bool="obsEnabled">启用本地 OBS 字幕服务<span></span></button>
+      <div class="obsControls">
+       <small id="obsStatus" role="status">未启用</small>
+       <button type="button" class="toggleBtn" data-bool="obsEnabled" aria-label="启用本地 OBS 字幕服务"><span></span></button>
+      </div>
     </div>
     <div class="optFields obsFields">
       <label>本机端口<input type="number" min="1024" max="65535" step="1" data-key="obsPort"></label>
@@ -914,7 +923,27 @@
       <button type="button" id="copyObsUrl">复制地址</button>
       <button type="button" id="previewObs">浏览器预览</button>
     </div>
-    <p id="obsHelp" class="helpCopy">仅监听本机回环地址 127.0.0.1，不对外开放。在 OBS 中新建「浏览器」源并粘贴上方地址即可叠加透明实时字幕；支持查询参数 ?mode=translated、?lines=2、?fade=10 及自定义 CSS 类名 .yifu-source / .yifu-translation。</p>
+    <details id="obsLan">
+     <summary><i data-i="network"></i><span>局域网共享</span><small id="obsLanBadge"></small></summary>
+     <div class="lanBody">
+      <p id="lanHint" role="status"></p>
+      <div class="lanActions" id="lanSetup" hidden>
+       <select id="lanAddress" aria-label="本机局域网地址"></select>
+       <button type="button" id="refreshLan" title="刷新网卡" aria-label="刷新网卡"><i data-i="refresh"></i></button>
+       <button type="button" id="startLan">开启共享</button>
+      </div>
+      <div class="lanActions" id="lanLive" hidden>
+       <button type="button" id="copyLan">复制局域网链接</button>
+       <button type="button" id="renewLan">重置链接</button>
+       <button type="button" id="stopLan">关闭共享</button>
+      </div>
+      <div id="renewConfirm" hidden>
+       <p>旧链接会立即失效，请在 OBS 中替换为新链接。</p>
+       <div class="lanActions"><button type="button" id="keepLan">取消</button><button type="button" id="resetLan">确认重置</button></div>
+      </div>
+     </div>
+    </details>
+    <p id="obsHelp" class="helpCopy">在 OBS 中添加「浏览器」源。同一台电脑用上方本机地址，另一台电脑请展开「局域网共享」并复制专用链接。链接末尾可加 ?mode=translated、?lines=2 或 ?fade=10，支持 CSS 类名 .yifu-source 和 .yifu-translation。</p>
    </section>
    <section class="group" id="sendSettings">
     <div class="title">
@@ -922,25 +951,28 @@
       <small id="pushCount" role="status"></small>
     </div>
     <p id="pushIntroHelp" class="helpCopy">默认关闭。开启后会将字幕发给所选接收方，启动前需确认。</p>
+    <div class="channels">
+    <div class="channel" data-provider="discord"><button class="toggleBtn channelSwitch" aria-controls="discordFields" data-bool="sendDiscord"><i data-i="discord"></i>Discord<span></span></button><div id="discordFields" class="optFields" hidden><label>Discord Webhook<input data-key="discordHook" type="password" autocomplete="off" maxlength="4096" placeholder="输入后加密保存"></label></div></div>
+    <div class="channel" data-provider="send"><button class="toggleBtn channelSwitch" aria-controls="telegramFields" data-bool="sendTelegram"><i data-i="send"></i>Telegram<span></span></button><div id="telegramFields" class="optFields" hidden><label>机器人令牌<input data-key="telegramToken" type="password" autocomplete="off" maxlength="4096" placeholder="输入后加密保存"></label><label>会话 ID<input data-key="chatId" type="password" autocomplete="off" maxlength="4096" placeholder="输入后加密保存"></label></div></div>
+    <div class="channel" data-provider="chat"><button class="toggleBtn channelSwitch" aria-controls="cqFields" data-bool="sendCq"><i data-i="chat"></i>CQHTTP<span></span></button><div id="cqFields" class="optFields" hidden><label>发送地址<input data-key="cqUrl" maxlength="2048" placeholder="http://127.0.0.1:5700/send_msg"></label><label>令牌（可选）<input data-key="cqToken" type="password" autocomplete="off" maxlength="4096" placeholder="输入后加密保存"></label></div></div>
+    </div>
    </section>
-    <div class="group channel" data-provider="discord"><button class="toggleBtn channelSwitch" aria-controls="discordFields" data-bool="sendDiscord"><i data-i="discord"></i>Discord<span></span></button><div id="discordFields" class="optFields" hidden><label>Discord Webhook<input data-key="discordHook" type="password" autocomplete="off" maxlength="4096" placeholder="输入后加密保存"></label></div></div>
-    <div class="group channel" data-provider="send"><button class="toggleBtn channelSwitch" aria-controls="telegramFields" data-bool="sendTelegram"><i data-i="send"></i>Telegram<span></span></button><div id="telegramFields" class="optFields" hidden><label>机器人令牌<input data-key="telegramToken" type="password" autocomplete="off" maxlength="4096" placeholder="输入后加密保存"></label><label>会话 ID<input data-key="chatId" type="password" autocomplete="off" maxlength="4096" placeholder="输入后加密保存"></label></div></div>
-    <div class="group channel" data-provider="chat"><button class="toggleBtn channelSwitch" aria-controls="cqFields" data-bool="sendCq"><i data-i="chat"></i>CQHTTP<span></span></button><div id="cqFields" class="optFields" hidden><label>发送地址<input data-key="cqUrl" maxlength="2048" placeholder="http://127.0.0.1:5700/send_msg"></label><label>令牌（可选）<input data-key="cqToken" type="password" autocomplete="off" maxlength="4096" placeholder="输入后加密保存"></label></div></div>
    <section class="group" id="pushFormat">
     <div class="title">
       <div class="titleLead"><h2><i data-i="type"></i>推送格式</h2><button type="button" class="helpBtn" data-help-for="pushFormatHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
+      <button class="textlink" data-go="network" data-target="proxyPanel">网络代理<i data-i="right"></i></button>
     </div>
     <div class="optFields">
       <button class="toggleBtn" data-bool="outputTime">附加时间戳<span></span></button>
       <button class="cycleBtn" data-cycle="captionDisplay" title="点击切换：双语显示 → 仅显示原文 → 仅显示译文（保留双语记录）"><span>显示内容</span><strong data-cycle-label>双语显示</strong></button>
     </div>
     <p id="pushFormatHelp" class="helpCopy">时间戳也用于 TXT。仅显示译文会同步影响悬浮窗和 TXT，双语记录不变。</p>
-    <button class="textlink" data-go="network" data-target="proxyPanel">网络代理<i data-i="right"></i></button>
    </section>
   </div>
   <div id="storage" class="settingsPage" hidden>
     <button class="pageLink" id="exportShortcut"><i data-i="download"></i>导出字幕与文本<small>SRT · VTT · TXT</small><i data-i="right"></i></button>
-    <section class="group" id="liveOutput">
+    <div class="settingsStack">
+  <section class="group" id="liveOutput">
       <div class="title">
         <div class="titleLead"><h2>实时输出</h2><button type="button" class="helpBtn" data-help-for="liveTxtHelp srtInfo" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
       </div>
@@ -1003,7 +1035,8 @@
       <code id="dataPath">程序目录 / Data</code>
       <p id="dataDirHelp" class="helpCopy">设置、会话和日志保存在这里。可选模型的下载目录可在上方「模型下载位置」中更改。安装目录不可写时使用当前用户的本地目录。</p>
     </section>
-  </div>
+</div>
+    </div>
   <div id="updates" class="settingsPage" hidden>
  <div class="updateBody">
   <div class="versionPanel">
@@ -1031,13 +1064,13 @@
    <p id="installNote" class="helpCopy" hidden>更新前会自动备份设置与字幕到外部备份目录，校验通过后重启。启动失败时自动恢复旧版。</p>
    <p id="updateAutoHelp" class="helpCopy">启动时及每 6 小时检查 GitHub。开启自动更新后，检测到新版且未在翻译时会先自动备份再升级。</p>
   </div>
-  <section class="restorePanel" aria-labelledby="restoreTitle">
-   <div class="versionRow">
-     <div class="titleLead">
-       <b id="restoreTitle">版本回滚</b>
-       <button type="button" class="helpBtn" data-help-for="historyInfo" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
-     </div>
+  <div class="updateExtras">
+   <details class="restorePanel" id="restoreDetails">
+    <summary><i data-i="history"></i><span id="restoreTitle">版本回滚</span><small id="restoreBadge"></small></summary>
+    <div class="restoreBody">
+     <div class="versionRow">
      <div class="daysRow"><label for="retentionDays">保留天数</label><input id="retentionDays" type="number" min="1" max="365" step="1" value="7" required aria-describedby="historyInfo"><button id="saveRetention" hidden>保存天数</button></div>
+     <button type="button" class="helpBtn" data-help-for="historyInfo" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
    </div>
    <p id="historyInfo" class="helpCopy">仅保留上一次切换前的程序文件，可设置 1 至 365 天。到期后自动清理。</p>
    <div id="noSnapshot" class="mutedRow">暂无可回滚的历史版本</div>
@@ -1049,11 +1082,28 @@
     <p id="restoreQuestion" role="alert"></p>
     <div><button id="cancelRestore">取消</button><button id="confirmRestore"></button></div>
    </div>
-  </section>
-  <details id="releaseDetails">
-   <summary id="changeTitle"><span>更新日志</span> <span id="changeVersion"></span></summary>
-   <ul id="changes"></ul>
-  </details>
+    </div>
+   </details>
+   <details id="releaseDetails">
+    <summary id="changeTitle"><i data-i="book"></i><span>更新日志</span><small id="changeVersion"></small></summary>
+    <ul id="changes"></ul>
+   </details>
+  </div>
+  <div class="projectInfo">
+   <div class="projectLinks">
+    <div class="projectAuthor">
+     <button type="button" data-help="repository" title="在浏览器中打开项目仓库" aria-label="打开 GitHub 项目仓库"><i data-i="github"></i></button>
+     <span class="authorName"><span>作者</span> <strong>xianyu1124</strong></span>
+     <span class="freeLabel">本程序免费</span>
+    </div>
+    <button type="button" data-help="credits" title="在浏览器中查看许可与鸣谢"><i data-i="book"></i><span>许可与鸣谢</span></button>
+   </div>
+   <div class="projectCopyright">
+    <span>© 2026 YiFuIF contributors</span>
+    <span>新增代码 Apache-2.0 · 上游复用代码 MIT</span>
+   </div>
+   <p class="serviceCost">第三方 API 可能另行收费。</p>
+  </div>
  </div>
   </div>
   </div>

@@ -675,7 +675,7 @@ impl App {
             if msg["error"] != true {
                 if kind == Kind::Models {
                     self.post(json!({"kind":"modelDir","target":"modelCache","path":self.cfg["modelCache"],"modelDir":self.cfg["modelDir"],"packDir":self.cfg["packDir"]}));
-                    self.scan_models();
+                    self.refresh_model_search();
                 } else {
                     self.post(journal::paths(&self.cfg));
                     if kind == Kind::Records {

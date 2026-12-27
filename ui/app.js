@@ -46,7 +46,8 @@ const icons={
  chevronDown:'m6 9 6 6 6-6', chevronUp:'m18 15-6-6-6 6'
 };
 function svg(key){
- if(key==='help')return '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" shape-rendering="geometricPrecision"><path d="M8.85 8.75a3.3 3.3 0 0 1 6.35 1.2c0 2.05-2.6 2.6-3.05 4a1.6 1.6 0 0 0-.15.65" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="18.9" r="1.6" fill="currentColor"/></svg>';
+ if(key==='help')return '<svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round"><circle cx="10" cy="10" r="8.35"/><path d="M7.6 7.55a2.46 2.46 0 0 1 4.85.55c0 1.85-2.45 1.98-2.45 3.5"/><circle cx="10" cy="14.12" r="1" fill="currentColor" stroke="none"/></svg>';
+ if(key==='github')return '<svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .9A11.1 11.1 0 0 0 8.5 22.55c.55.1.77-.22.77-.54l-.01-2.12c-3.1.67-3.77-1.29-3.77-1.29-.47-1.22-1.2-1.56-1.2-1.56-1.01-.7.08-.69.08-.69 1.13.08 1.72 1.15 1.72 1.15.99 1.72 2.63 1.23 3.24.94.1-.74.39-1.24.7-1.51-2.48-.28-5.09-1.25-5.09-5.51 0-1.22.44-2.23 1.15-3-.11-.29-.5-1.43.11-2.96 0 0 .94-.3 3.08 1.14a10.7 10.7 0 0 1 5.59 0c2.13-1.44 3.07-1.14 3.07-1.14.61 1.53.22 2.67.11 2.96.72.77 1.15 1.78 1.15 3 0 4.27-2.62 5.23-5.11 5.51.39.35.76 1.02.76 2.07v3c0 .32.22.65.78.54A11.1 11.1 0 0 0 12 .9Z"/></svg>';
  if(key==='palette')return '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" shape-rendering="geometricPrecision"><path d="M12 3C7.03 3 3 7.03 3 12s4.03 9 9 9c1.05 0 1.9-.85 1.9-1.9 0-.48-.19-.92-.5-1.26-.3-.33-.48-.76-.48-1.24 0-1 .81-1.8 1.81-1.8H17c2.21 0 4-1.79 4-4 0-4.32-4.03-7.8-9-7.8Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="7.5" cy="12" r="1.45" fill="currentColor"/><circle cx="11.5" cy="7.5" r="1.45" fill="currentColor"/><circle cx="16.2" cy="9.5" r="1.45" fill="currentColor"/></svg>';
  if(key==='target')return '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" shape-rendering="geometricPrecision"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="4.8" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg>';
  return '<svg aria-hidden="true" viewBox="0 0 24 24" fill="'+(['play','stop'].includes(key)?'currentColor':'none')+'" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision"><path d="'+icons[key]+'"/></svg>'
@@ -84,6 +85,29 @@ const modelInput=k=>$('[data-key="'+k+'"]');
 
 let machine=null,probing=false,freeSpace=0,benchmarking=false;
 let lastScan=null;
+// The native scan covers managed files. The worker checks additional local
+// folders asynchronously, so a missing entry is provisional until both finish.
+function waitingForInventory(){
+ return !lastScan||(cfg.reuseLocal!==false&&probing&&(!machine||machine.localAssets===null))
+}
+function lookingForModel(item){
+ return !item?.ready&&waitingForInventory()
+}
+function speechStatus(id,item){
+ if(item?.ready)return tr(item.external?'本地复用':id==='tiny'?'已内置':'已下载');
+ if(lookingForModel(item))return tr('正在查找');
+ if(id==='tiny')return tr('缺失');
+ return tr(item?.bytes||item?.partial?'未完成':'待下载')
+}
+function installedAlternative(){
+ if(cfg.asr!=='local'||cfg.mode==='folder'||cfg.mode==='tiny'||!inventory[cfg.mode]||inventory[cfg.mode].ready||lookingForModel(inventory[cfg.mode]))return;
+ const id=recommendation()?.mode;
+ return id&&inventory[id]?.ready?id:inventory.tiny?.ready?'tiny':null
+}
+$('#useInstalled').onclick=()=>{
+ const id=installedAlternative();
+ if(id)selectSpeechModel(id)
+};
 function mergeLocal(){
  if(!lastScan)return;
  const found=cfg.reuseLocal!==false?machine?.localAssets:null;
@@ -146,7 +170,7 @@ function hardwareResult(msg){
  mergeLocal();sourceStatus();populateModels();
  if(!machine){
   $('#upgradeModel').hidden=true;
-  gpuStatus();
+  describeModel();
   $('#hardwareDetail').textContent=$('#deviceNote').textContent=tr('检测未完成，请刷新重试。');
   $('#suggestion').textContent=tr('可手动选择识别方式');
   $('#recommend').disabled=true;
@@ -224,7 +248,7 @@ function setupIssue(settings=false){
  if(!settings&&extensionAsr(cfg.asr)&&machine.extensionReady===false){
   return issue(tr('识别扩展未安装'),tr('首次安装约 233 MB，另需下载所选模型。'),'安装扩展并试载','asrInstall',true)
  }
- if(!settings&&local&&inventory[cfg.mode]?.ready===false){
+ if(!settings&&local&&inventory[cfg.mode]?.ready===false&&!lookingForModel(inventory[cfg.mode])){
   if(cfg.mode==='tiny')return restore('Whisper Tiny');
   return issue(tr('识别模型未安装')+' · '+modelNames[cfg.mode],tr('下载量')+' · '+modelSize(inventory[cfg.mode].size),'下载并试载','prepare',true)
  }
@@ -445,7 +469,7 @@ function selectSpeechModel(mode){
 }
 function downloadSpeech(mode){
  if(moving)return notice('请等待目录迁移完成');
- if(busy||running||!inventory[mode]||mode==='tiny')return;
+ if(busy||running||!inventory[mode]||mode==='tiny'||lookingForModel(inventory[mode]))return;
  contextToken={task:'downloadModel',mode,token:++token};
  taskState({busy:true,text:'正在准备…',target:mode});
  command('modelTask',contextToken)
@@ -483,7 +507,7 @@ function advice(id,extension=false){
 }
 function storage(){
  sourceStatus();
- const locked=moving||busy||running;
+ const locked=moving||busy||running||waitingForInventory();
  const switchLocked=moving||busy;
  const current=cfg.asr==='local'?cfg.mode:'';
  const pendingId=busy&&lastModelTask?.task==='downloadModel'?lastModelTask.target:null;
@@ -501,8 +525,7 @@ function storage(){
  const select=$('#speechManageSelect');
  const options=entries.map(([id,label])=>{
   const m=inventory[id];
-  const used=(m.bytes||0)+(m.partial||0);
-  const state=m.ready?tr(m.external?'本地复用':id==='tiny'?'已内置':'已下载'):id==='tiny'?tr('缺失'):used?tr('未完成'):tr('待下载');
+  const state=speechStatus(id,m);
   const mark=id===current?' · '+tr('当前使用'):'';
   return new Option(label+' · '+state+' · '+modelSize(m.size)+mark,id)
  });
@@ -513,8 +536,7 @@ function storage(){
  const id=select.value,m=inventory[id],label=modelNames[id]||id;
  if(m){
   const used=(m.bytes||0)+(m.partial||0);
-  const state=m.ready?tr(m.external?'本地复用':id==='tiny'?'已内置':'已下载'):id==='tiny'?tr('缺失'):
-    used?tr('未完成')+' '+sizeText(used)+' /':tr('下载量');
+  const state=m.ready||lookingForModel(m)||id==='tiny'?speechStatus(id,m):used?tr('未完成')+' '+sizeText(used)+' /':tr('下载量');
   if(m.external)detail.title=m.external;
   detail.textContent=tr(id.endsWith('.en')?'英语专用':'多语种')+' · '+state+' '+modelSize(m.size)+(id===current?' · '+tr('当前使用'):'');
   const action=(text,op,fn,disabled=locked)=>{
@@ -526,7 +548,8 @@ function storage(){
    action('使用','use',()=>selectSpeechModel(id),switchLocked)
   }
   if(id!=='tiny'){
-   if(!used||m.managed){
+   if(lookingForModel(m))action('正在查找','scan',()=>{},true);
+   else if(!used||m.managed){
     action(pendingId===id?(m.ready?'正在校验':'正在下载'):m.ready?'校验':used?'继续下载':'下载',m.ready?'verify':'download',()=>downloadSpeech(id));
     if(m.managed&&m.bytes)action('删除','remove',()=>command('removeModel',{mode:id,partial:false}));
     if(m.managed&&m.partial)action('清理未完成下载','remove',()=>command('removeModel',{mode:id,partial:true}))
@@ -644,7 +667,7 @@ function populateModels(){
   }
   for(const id of ids){
    const item=inventory[id];
-   const label=item?(item.ready?(id==='tiny'?tr('已内置'):tr('已下载')):id==='tiny'?tr('缺失'):tr('待下载'))+' · '+modelSize(item.size):'';
+   const label=item?speechStatus(id,item)+' · '+modelSize(item.size):'';
    const option=new Option(modelNames[id]+(label?'  ·  '+label:''),id);
    if(richMenus&&label){
     const detail=document.createElement('small');detail.textContent=' · '+label;
@@ -675,7 +698,8 @@ function triggerOfflineBanner(force=false){
 function describeModel(){
  const local=cfg.asr==='local',pack=cfg.service==='pack',offline=cfg.service==='local',folder=cfg.mode==='folder';
  const spec=inventory[cfg.mode], size=spec?modelSize(spec.size):'';
- const status=folder?(cfg.modelDir?tr('已选择'):tr('请选择目录')):spec&&!spec.ready?(cfg.mode==='tiny'?tr('文件缺失'):tr('待下载')):cfg.mode==='tiny'?tr('内置 · 低占用'):spec?tr(spec.external?'本地复用':'已下载'):tr('可选下载');
+ const pendingScan=!folder&&lookingForModel(spec);
+ const status=folder?tr(cfg.modelDir?'已选择':'请选择目录'):pendingScan?tr('正在查找本地模型…'):cfg.mode==='tiny'&&spec?.ready?tr('内置 · 低占用'):speechStatus(cfg.mode,spec);
  const asr=asrLabel(cfg);
  const ext=extensionAsr(cfg.asr);
  $('#extension').hidden=!ext;
@@ -702,7 +726,12 @@ function describeModel(){
  $('#localPath').hidden=!folder;
  $('#modelPath').textContent=cfg.modelDir||tr('选择包含 model.bin 的目录');
  $('#localState').textContent=status+(size?' · '+size:'');
- $('#prepareModel').textContent=folder?tr('试载模型'):cfg.mode==='tiny'?tr('校验并试载'):spec?.ready?tr('校验与修复'):tr('下载并试载');
+ $('#prepareModel').disabled=busy||moving||pendingScan;
+ $('#prepareModel').textContent=folder?tr('试载模型'):pendingScan?tr('正在查找'):cfg.mode==='tiny'||spec?.ready?tr('校验并试载'):spec?.partial?tr('继续下载并试载'):tr('下载并试载');
+ const alternative=installedAlternative(),switchModel=$('#useInstalled');
+ switchModel.hidden=!alternative||running;
+ switchModel.disabled=busy||moving;
+ if(alternative)switchModel.textContent=tr('改用已安装的 {model}').replace('{model}',modelNames[alternative]);
  $('#api').hidden=cfg.asr!=='api';
  $('#geminiAsr').hidden=cfg.asr!=='geminiAsr';
  $('#remoteRequests').hidden=!['api','geminiAsr','speech'].includes(cfg.asr);
@@ -1021,6 +1050,7 @@ function taskStart(task,candidate=null,extra={}){
   $('#useGoogle').focus();return modelFeedback(tr('请先处理旧版 Gemini 地址'))
  }
  if(['gpt','gemini','asr'].includes(task)&&!saved(task+'Key')&&!(task==='asr'&&cfg.inheritKey&&saved('gptKey'))){modelInput(task+'Key').focus();return modelFeedback(tr('请先填写密钥'))}
+ if((task==='benchmark'||task==='prepare')&&cfg.mode!=='folder'&&lookingForModel(inventory[candidate||cfg.mode]))return modelFeedback(tr('正在查找本地模型…'));
  if(task==='benchmark'&&inventory[cfg.mode]?.ready===false)return modelFeedback(tr('请下载并试载模型后再测试'));
  if(!candidate&&(task==='prepare'||task==='benchmark')&&cfg.mode==='folder'&&!cfg.modelDir)return modelFeedback(tr('请先选择识别模型目录'));
  if(task==='pack'&&!cfg.packDir)return modelFeedback(tr('请先选择翻译包目录'));
@@ -1722,7 +1752,11 @@ function chooseTab(id){
  if(id!=='engine')closeFinder();
  if(!['main','engine','style','records'].includes(id))return;
  if(!drawer.hidden&&$('main').offsetHeight===0)toggleLog(false);
- if(tab!==id)window.ipc?.postMessage(JSON.stringify({kind:'tab',page:id}));
+ if(tab!==id){
+  // The status bar keeps the message without covering controls in the next view.
+  $('#errorToast').hidden=true;
+  window.ipc?.postMessage(JSON.stringify({kind:'tab',page:id}))
+ }
  if(id==='engine'&&!machine)inspectMachine();
  if(id==='style'&&!systemFonts)command('fonts');
  if(id!=='style')demoIndex=null;
@@ -1972,7 +2006,7 @@ function selectTranslationModel(id){
 }
 function manageTranslation(pair,remove=false){
  if(moving)return notice('请等待目录迁移完成');
- if(!downloads.includes(pair)||running||busy)return;
+ if(!downloads.includes(pair)||running||busy||lookingForModel(translationModels?.[pair]))return;
  const task=remove?'removeTranslation':'prepareTranslation';
  if(tab!=='engine'||sectionName!=='services'){chooseTab('engine');section('services')}
  selectedPairId=pair;
@@ -1982,8 +2016,8 @@ function manageTranslation(pair,remove=false){
 }
 function translationLibrary(){
  const key=neededModel(),selected=translationModels?.[key];
- const missing=!!selected&&!selected.ready;
- const locked=moving||busy||running;
+ const missing=!!selected&&!selected.ready&&!lookingForModel(selected);
+ const locked=moving||busy||running||waitingForInventory();
  const switchLocked=moving||busy;
  directControls(locked);
  const home=$('#getTranslation');
@@ -2012,7 +2046,7 @@ function translationLibrary(){
  const opts=avail.map(id=>{
   const m=translationModels[id];
   const activeItem=cfg.service==='local'&&id===key;
-  const state=m.ready?tr(m.external?'本地复用':'已下载'):m.bytes?tr('未完成'):tr('待下载');
+  const state=lookingForModel(m)?tr('正在查找'):m.ready?tr(m.external?'本地复用':'已下载'):m.bytes?tr('未完成'):tr('待下载');
   const sz=m.ready?sizeText(m.external?m.size:m.bytes):modelSize(m.download);
   const tag=(directFields[id]?' · OPUS-MT':'')+(activeItem?' · '+tr('当前使用'):'');
   return new Option(translationName(id)+' · '+state+' · '+sz+tag,id)
@@ -2023,7 +2057,7 @@ function translationLibrary(){
  if(m){
   const activeItem=cfg.service==='local'&&id===key;
   if(m.external)detail.title=m.external;
-  detail.textContent=m.ready?tr(m.external?'本地复用':'已下载')+' · '+sizeText(m.external?m.size:m.bytes):
+  detail.textContent=lookingForModel(m)?tr('正在查找本地模型…'):m.ready?tr(m.external?'本地复用':'已下载')+' · '+sizeText(m.external?m.size:m.bytes):
     (m.bytes?tr('未完成')+' '+sizeText(m.bytes)+' · ':'')+tr('下载量')+' '+modelSize(m.download);
   if(m.ready&&m.legacy)detail.textContent+=' · '+tr('沿用旧版');
   if(id==='nllb')detail.textContent+=' · '+tr('仅限非商业研究');
@@ -2038,7 +2072,8 @@ function translationLibrary(){
   if(m.ready&&!activeItem){
    action('使用','use',()=>selectTranslationModel(id),switchLocked)
   }
-  if(m.ready||!m.bytes||m.managed){
+  if(lookingForModel(m))action('正在查找','scan',()=>{},true);
+  else if(m.ready||!m.bytes||m.managed){
    action(pendingId===id?(m.ready?'正在校验':'正在下载'):m.ready?'校验':m.bytes?'继续下载':'下载',m.ready?'verify':'download',()=>manageTranslation(id))
   }
   if(m.managed&&m.bytes)action(m.ready?'删除':'清理','remove',()=>manageTranslation(id,true));
@@ -2110,7 +2145,7 @@ const settingIndex=[
  ['models','#recognition','扩展识别','simulstreaming whisper hugging face hf asr'],
  ['storage','#exportShortcut','导出字幕与文本','export captions webvtt vtt srt txt 导出 字幕 导出与备份 存储与导出 書き出し'],
  ['storage','[data-bool=saveTranslatedSrt]','自动保存译文 SRT','srt result subtitles 字幕 导出 仅译文 时间轴 字幕文件'],
- ['push','#obsPanel','OBS 透明浏览器源','obs overlay browser source http sse 透明 字幕源 直播 推流 オーバーレイ'],
+ ['push','#obsPanel','OBS 透明浏览器源','obs overlay browser source http sse lan ip address 透明 字幕源 直播 推流 局域网 共享 双机 地址 オーバーレイ 共有'],
  ['push','#sendSettings','推送到聊天工具','消息 推送 chat send チャット 配信 通知'],
  ['services','#ollama','本地大模型 (Ollama)','ollama qwen gemma llm local offline 本地大模型 离线 意译 上下文'],
  ['general','#openOnboarding','快速上手向导','onboarding wizard guide setup 新手 引导 向导 首次 30 秒 ガイド'],
@@ -2225,7 +2260,7 @@ function updateLanguage(){
  listFonts();
  section(sectionName,false);
  $('#message').textContent=tr(lastState.text);
- if(machine)hardwareResult({info:machine});
+ if(machine&&!probing)hardwareResult({info:machine});
  if(sessions.options[0])sessions.options[0].text=tr('本次字幕');
  if($('#profileSelect').options[0])$('#profileSelect').options[0].text=tr($('#profileSelect').options.length>1?tr('套用模型方案'):tr('我的方案'));
  if(inventory.tiny)storage();
@@ -2236,7 +2271,14 @@ function updateLanguage(){
  if(modelGuideDialog.open)renderModelGuide(activeGuideTab);
  if(endpointDialog.open)renderEndpointDialog();
  closeHelpPopover();
- drawLog();renderRecords();closeFinder()
+ drawLog();renderRecords();closeFinder();
+ // WebView2 clones the selected option. Translating its text in place does
+ // not refresh that clone when the value stays the same.
+ if(richMenus)for(const label of all('select > button > selectedcontent')){
+  const option=label.closest('select').selectedOptions[0];
+  if(option&&label.textContent!==option.textContent)
+   label.replaceChildren(...Array.from(option.childNodes,node=>node.cloneNode(true)))
+ }
 }
 function applyTheme(){
  const theme=['sky','forest','amber','dark'].includes(cfg.uiTheme)?cfg.uiTheme:'sky';
@@ -2379,9 +2421,11 @@ function validate(){
   if(cfg.mode==='folder'&&!cfg.modelDir)return fail(tr('请先选择 Faster-Whisper 模型目录'),'engine','mode');
   if(cfg.mode.endsWith('.en')&&!['en','auto'].includes(cfg.from))return fail(tr('英语专用模型不支持当前原文语言'),'main','from');
   if(cfg.mode==='turbo'&&cfg.service==='local'&&cfg.from!=='en'&&!directPair())return fail(tr('Turbo 不适合英语中转，请选其他模型或翻译服务'),'engine','mode');
+  if(cfg.mode!=='folder'&&lookingForModel(inventory[cfg.mode]))return fail(tr('正在查找本地模型…'),'engine','mode');
   if(inventory[cfg.mode]?.ready===false)return fail(cfg.mode==='tiny'?tr('请从完整安装包恢复内置模型'):tr('请先下载当前模型，或切回内置 Tiny'),'engine','mode');
  }
  const required=neededModel();
+ if(required&&lookingForModel(translationModels?.[required]))return fail(tr('正在查找本地模型…'),'engine','service');
  if(required&&translationModels?.[required]?.ready===false){
   selectedPairId=required;pairStamp='';translationLibrary();
   chooseTab('engine');section('services');
@@ -2867,6 +2911,7 @@ function section(name,scroll=true){
  if(typeof closeHelpPopover==='function')closeHelpPopover();
  if(!$('#'+name)?.classList.contains('settingsPage'))return;
  const leavingUpdates=sectionName==='updates'&&name!=='updates';
+ if(sectionName!==name)$('#errorToast').hidden=true;
  sectionName=name;
  const current=$('[data-section="'+name+'"]');
  $('#sectionPicker').value=name;
@@ -3219,6 +3264,7 @@ function renderRestore(){
  }
  $('#saveRetention').hidden=retentionInput.valueAsNumber===retentionDays;
  for(const el of [retentionInput,$('#saveRetention'),$('#rollbackRelease'),$('#confirmRestore')])el.disabled=!!busy;
+ $('#restoreBadge').textContent=previous?.invalid?tr('无法验证本地备份'):previous?.expired?tr('备份已过期'):previous?.tag||tr('暂无备份');
  $('#snapshotRow').hidden=!previous;
  $('#noSnapshot').hidden=!!previous;
  $('#rollbackRelease').hidden=!!restoreRequest||!previous?.id||!!previous.expired;
@@ -3226,7 +3272,11 @@ function renderRestore(){
  $('#previousExpiry').textContent=previous?.expired?tr('备份已过期'):previous?.expires?
    tr('到期时间')+' · '+new Date(previous.expires*1000).toLocaleString({zh:'zh-CN',en:'en-US',ja:'ja-JP'}[locale],{dateStyle:'medium',timeStyle:'short'}):'';
 }
+$('#restoreDetails').addEventListener('toggle',()=>{
+ if(!$('#restoreDetails').open)clearUpdatePrompt()
+});
 function promptRestore(request){
+ $('#restoreDetails').open=true;
  restoreRequest=request;
  const rollback=request.action==='rollback';
  $('#restoreQuestion').textContent=rollback?updates.previous.tag+' · '+tr('回滚后将重启程序，保留当前设置、模型、词典和记录。'):tr('缩短保存期限会立即删除现有版本备份。仍要保存吗？');
@@ -3273,6 +3323,7 @@ function openUpdateDialog(){
  updateDialog.append(body);updateDialog.showModal();renderUpdates();body.scrollTop=0;
 }
 function clearUpdatePrompt(){
+ $('#restoreDetails').open=false;
  resetRestore();retentionInput.value=String(updates.retentionDays??7);$('#saveRetention').hidden=true
 }
 function checkForUpdates(){
@@ -3387,7 +3438,18 @@ window.receive=msg=>{
   case 'updates':updates=msg;if(!msg.busy)downloadRequested=false;renderUpdates();break;
   case 'hardware':hardwareResult(msg);if(onboardingDialog.open)renderOnboarding();break;
   case 'audioApps':audioAppsData=msg;renderAudioApps();break;
-  case 'obsState':obsState=msg;renderObsStatus();break;
+  case 'obsState':{
+   const started=msg.running&&(!obsState.running||obsState.port!==msg.port);
+   obsState=msg;
+   if(!msg.running||started){lanInfo={};$('#renewConfirm').hidden=true}
+   renderObsStatus();
+   if(started&&$('#obsLan').open)command('obsLan',{action:'list'});
+   break
+  }
+  case 'obsLan':
+   lanInfo=msg;obsState.lan=msg.lan;
+   $('#renewConfirm').hidden=true;
+   renderObsStatus();break;
   case 'summarySaved':
    lastSummarySavedMsg=msg;
    $('#summaryHint').hidden=false;$('#summaryHint').classList.remove('failed');
@@ -3396,7 +3458,7 @@ window.receive=msg=>{
    break;
   case 'migration':handleMove(msg);break;
   case 'searchRefresh':
-   probing=true;if(machine){machine.localAssets=null;machine.ollamaLocal=[]}showDiskModels();mergeLocal();sourceStatus();break;
+   probing=true;if(machine){machine.localAssets=null;machine.ollamaLocal=[]}showDiskModels();mergeLocal();describeModel();sourceStatus();break;
   case 'modelScan':
    setBootProgress(94,'正在完成初始化…');
    lastScan=msg;cfg.searchDirs=msg.searchDirs||[];cfg.reuseLocal=msg.reuseLocal!==false;
@@ -3522,7 +3584,59 @@ $('#captureAppSelect').onchange=e=>{
 };
 $('#refreshApps').onclick=()=>command('audioApps');
 
+let lanInfo={};
+function renderLan(){
+ const enabled=cfg.obsEnabled&&obsState.running;
+ const lan=enabled&&obsState.lan;
+ const ips=lanInfo.addresses||[];
+ const select=$('#lanAddress');
+ const previous=select.value;
+ const status=$('#obsLanBadge');
+ status.textContent=lan?lan.ip+':'+obsState.port:tr('未启用');
+ status.classList.toggle('active',!!lan);
+ const errors={
+  address:'所选网卡已不可用，请刷新后重选。',
+  bind:'局域网端口不可用，请更换端口或网卡。',
+  key:'无法读取共享密钥，请检查数据目录权限或重置链接。'
+ };
+ const hint=!enabled?'请先开启上方的 OBS 字幕服务。':errors[lanInfo.error]||
+   (!lan&&!ips.length?'未找到可用的私有 IPv4 地址，请连接局域网后刷新。':
+   '仅限可信的同一网段。链接含密钥，HTTP 未加密，退出程序后停止共享。');
+ $('#lanHint').textContent=tr(hint);
+ $('#lanSetup').hidden=!enabled||!!lan;
+ $('#lanLive').hidden=!lan;
+ if(!lan&&enabled){
+  if(Array.from(select.options,o=>o.value).join()!==ips.join()){
+   fillMenu(select,ips.map(ip=>new Option(ip,ip)));
+   if(ips.includes(previous))select.value=previous
+  }
+  select.hidden=!ips.length;
+  $('#startLan').disabled=!ips.length;
+  $('#startLan').textContent=tr(lanInfo.error==='key'?'重置链接':'开启共享')
+ }
+}
+$('#obsLan').ontoggle=()=>{
+ $('#renewConfirm').hidden=true;
+ if($('#obsLan').open&&obsState.running)command('obsLan',{action:'list'})
+};
+$('#refreshLan').onclick=()=>command('obsLan',{action:'list'});
+$('#startLan').onclick=()=>{
+ if(lanInfo.error==='key')$('#renewConfirm').hidden=false;
+ else command('obsLan',{action:'start',ip:$('#lanAddress').value})
+};
+$('#stopLan').onclick=()=>command('obsLan',{action:'stop'});
+$('#renewLan').onclick=()=>{$('#renewConfirm').hidden=false;$('#keepLan').focus()};
+$('#keepLan').onclick=()=>{$('#renewConfirm').hidden=true;$('#renewLan').focus()};
+$('#resetLan').onclick=()=>command('obsLan',{action:'renew',ip:obsState.lan?.ip||$('#lanAddress').value});
+$('#copyLan').onclick=async()=>{
+ if(!obsState.lan?.url)return;
+ try{
+  await navigator.clipboard.writeText(obsState.lan.url);
+  notice(tr('已复制局域网链接，请勿公开分享。'),false)
+ }catch{notice(tr('无法写入剪贴板，请检查权限后重试。'),true)}
+};
 function renderObsStatus(){
+ renderLan();
  const port=Number(cfg.obsPort)||18765;
  const url=obsState?.running&&obsState.url?obsState.url:`http://127.0.0.1:${port}/overlay`;
  $('#obsUrl').textContent=url;

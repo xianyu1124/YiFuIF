@@ -87,15 +87,23 @@ class HttpsRedirect(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-def download(url, file, size, digest, report, *, block_size=None):
+def recover_part(file, size, digest):
+    """Commit a fully received file after interruption, without a network job."""
     part = file.with_suffix(file.suffix + '.luma-part')
     if part.is_symlink() or part.is_junction() or (part.exists() and
             (not part.is_file() or part.stat().st_nlink!=1)):
         raise UserError('下载临时文件不是独立文件，请更换缓存目录')
-    offset = part.stat().st_size if part.is_file() else 0
-    if offset == size and verified(part, size, digest):
+    if verified(part, size, digest):
         part.replace(file)
+        return True
+    return False
+
+
+def download(url, file, size, digest, report, *, block_size=None):
+    if recover_part(file, size, digest):
         return
+    part = file.with_suffix(file.suffix + '.luma-part')
+    offset = part.stat().st_size if part.is_file() else 0
     if offset >= size:
         offset = 0
     if shutil.disk_usage(file.parent).free < size - offset:
@@ -189,6 +197,57 @@ def transfer_report(key, total, progress, transfer):
     return report
 
 
+def fetch_files(base, pending, total, key, progress, transfer, *, archive=False, block_size=None):
+    """Report whole-model progress, including verified files, only for real transfers."""
+    report = transfer_report(key,total,progress,transfer)
+    completed = total - sum(size for _,size,_ in pending)
+    for file,size,digest in pending:
+        if not file.with_suffix(file.suffix + '.luma-part').exists():
+            report(completed)
+        url = base if archive else base + file.name
+        download(url,file,size,digest,lambda n: report(completed+n),block_size=block_size)
+        completed += size
+        report(completed)
+
+
+def reuse_weight(cfg, spec, dest, progress):
+    """Repair incomplete snapshots without fetching the same weights again."""
+    if dest.name != 'model.bin' or cfg.get('reuseLocal') is False:
+        return False
+    size,digest = spec['files'][dest.name]
+    if len(digest)!=64 or dest.is_symlink() or dest.is_junction():
+        return False
+    # Complete snapshots are opened in place by folder()/external(). Only
+    # rebuild a managed copy if other files differ between model revisions.
+    import tempfile
+    seen = set()
+    for root in local_assets.roots(cfg):
+        for directory in local_assets.candidates(root,spec):
+            file = directory/dest.name
+            if file == dest or file in seen:
+                continue
+            seen.add(file)
+            try:
+                if (not file.is_file() or not local_assets.local(directory)
+                    or file.stat().st_size != size
+                    or not local_assets.readable(directory,[dest.name])
+                    or not local_assets.check_one(file,size,digest)):
+                    continue
+            except (OSError,RuntimeError,ValueError):
+                continue
+            if shutil.disk_usage(dest.parent).free < size:
+                raise UserError('模型目录空间不足，请在模型设置更换缓存目录')
+            with tempfile.TemporaryDirectory(dir=dest.parent) as temp:
+                copied = Path(temp)/dest.name
+                shutil.copyfile(file,copied)
+                if not verified(copied,size,digest):
+                    raise UserError('文件校验失败，请重试下载')
+                copied.replace(dest)
+            progress('已校验并复用本地模型')
+            return True
+    return False
+
+
 def prepare(cfg, progress, *, transfer=None):
     mode = cfg['mode']
     path = folder(cfg)
@@ -200,10 +259,7 @@ def prepare(cfg, progress, *, transfer=None):
         return
     spec = CATALOG[mode]
     files = spec['files']
-    total = sum(v[0] for v in files.values())
-    completed = 0
-    report = transfer_report(mode,total,progress,transfer)
-    downloading = False
+    pending = []
     try:
         if mode != 'tiny':
             for component in [path.parents[2],path.parents[1],path.parent,path]:
@@ -221,15 +277,12 @@ def prepare(cfg, progress, *, transfer=None):
                     raise UserError('内置 Tiny 文件校验失败，请从完整安装包恢复 models 文件夹')
                 if file.is_symlink() or file.is_junction():
                     raise UserError('外部模型链接不支持自动修复，请更换目录')
-                url = 'https://huggingface.co/{repo}/resolve/{revision}/'.format(**spec) + name
-                downloading = True
-                part = file.with_suffix(file.suffix + '.luma-part')
-                if not part.exists():
-                    report(completed)
-                download(url, file, size, digest, lambda n: report(completed+n))
-            completed += size
-        if downloading:
-            report(completed)
+                if recover_part(file,size,digest) or reuse_weight(cfg,spec,file,progress):
+                    continue
+                pending.append((file,size,digest))
+        if pending:
+            fetch_files('https://huggingface.co/{repo}/resolve/{revision}/'.format(**spec),
+                        pending,sum(record[0] for record in files.values()),mode,progress,transfer)
     except (OSError, ValueError) as exc:
         raise UserError('下载或校验失败，请检查网络、代理与目录权限，再重试') from exc
     check_folder(cfg)

@@ -129,6 +129,8 @@ The number on the left measures time from receipt of the last audio frame to cap
 
 Enable the service under Settings → Push & OBS and paste the copied URL into an OBS browser source. The default is `http://127.0.0.1:18765/overlay`. Append `?mode=translated&lines=2&align=left` for two left-aligned translations. Other programs on the same PC can read the captions while this local service is running. Turn it off when finished.
 
+For a second PC, expand **LAN sharing**, select this PC’s private IPv4 address and start sharing. Use **Copy LAN link** and paste the entire link into an OBS browser source on the same subnet. Anyone on that subnet with the link can read recent and live captions. The link contains an access key and HTTP traffic is unencrypted. Only share on a trusted network. Stopping sharing leaves the local source running. Start sharing again after restarting the app or changing the port. The link remains valid if the address, port and key are unchanged. Replace it in OBS after a reset.
+
 <a id="online"></a>
 
 ## <img src="docs/assets/readme/nav.svg" width="30" align="absmiddle" alt=""> **Online services**

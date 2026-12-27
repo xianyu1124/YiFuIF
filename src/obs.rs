@@ -1,5 +1,6 @@
-//! Local loopback-only HTTP + SSE server for OBS Studio transparent Browser Source.
-//! Strictly bound to 127.0.0.1 so captions never leave the user's machine.
+//! OBS browser source. Loopback stays available when optional LAN sharing is stopped.
+#[path = "obs_lan.rs"]
+mod lan;
 use serde_json::{json, Value};
 use std::{
     collections::VecDeque,
@@ -21,7 +22,7 @@ struct Shared {
     style: Value,
     lines: VecDeque<Value>,
     pending: VecDeque<Value>,
-    clients: Vec<SyncSender<String>>,
+    clients: Vec<(std::sync::Weak<AtomicBool>, SyncSender<String>)>,
 }
 
 impl Shared {
@@ -36,7 +37,8 @@ impl Shared {
 
     fn broadcast(&mut self, event: &str, payload: &Value) {
         let frame = format!("event: {event}\ndata: {payload}\n\n");
-        self.clients.retain(|tx| tx.try_send(frame.clone()).is_ok());
+        self.clients
+            .retain(|(_, tx)| tx.try_send(frame.clone()).is_ok());
     }
 }
 
@@ -45,6 +47,106 @@ pub struct ObsServer {
     running: Arc<AtomicBool>,
     shared: Arc<Mutex<Shared>>,
     addr: SocketAddr,
+    lan: Option<LanListener>,
+}
+
+struct LanListener {
+    network: lan::Network,
+    running: Arc<AtomicBool>,
+    thread: thread::JoinHandle<()>,
+    key: Arc<str>,
+}
+
+impl ObsServer {
+    fn stop_lan(&mut self) {
+        if let Some(lan) = self.lan.take() {
+            lan.running.store(false, Ordering::Release);
+            lan.thread.thread().unpark();
+            if let Ok(mut s) = self.shared.lock() {
+                s.clients.retain(|(owner, _)| {
+                    owner
+                        .upgrade()
+                        .is_some_and(|flag| flag.load(Ordering::Acquire))
+                });
+            }
+            let _ = lan.thread.join();
+        }
+    }
+
+    fn share(&mut self, network: lan::Network, key: Arc<str>) -> std::io::Result<()> {
+        let listener = TcpListener::bind((network.ip, self.port))?;
+        listener.set_nonblocking(true)?;
+        let running = Arc::new(AtomicBool::new(true));
+        let flag = running.clone();
+        let state = self.shared.clone();
+        let access = key.clone();
+        // Only the optional LAN socket polls. It can be stopped even when
+        // its adapter has disappeared and a wake-up connection would fail.
+        let thread = thread::Builder::new().spawn(move || {
+            while flag.load(Ordering::Acquire) {
+                match listener.accept() {
+                    Ok((stream, peer))
+                        if network.allows(peer.ip())
+                            && Arc::strong_count(&flag) < MAX_CLIENTS + 2 + 4 =>
+                    {
+                        let (s, f, k) = (state.clone(), flag.clone(), access.clone());
+                        let _ = thread::Builder::new()
+                            .spawn(move || handle_client(stream, s, f, Some(k)));
+                    }
+                    Ok(_) => (),
+                    Err(_) => thread::park_timeout(Duration::from_millis(125)),
+                }
+            }
+        })?;
+        self.lan = Some(LanListener {
+            network,
+            running,
+            thread,
+            key,
+        });
+        Ok(())
+    }
+
+    pub fn lan_status(&self) -> Value {
+        if let Some(lan) = &self.lan {
+            json!({"ip":lan.network.ip, "url":format!("http://{}:{}/s/{}/overlay",lan.network.ip,self.port,lan.key)})
+        } else {
+            Value::Null
+        }
+    }
+
+    pub fn lan_action(&mut self, msg: &Value) -> Value {
+        let networks = lan::networks();
+        let mut error = "";
+        let action = msg["action"].as_str().unwrap_or("");
+        if self
+            .lan
+            .as_ref()
+            .is_some_and(|l| !networks.contains(&l.network))
+        {
+            self.stop_lan();
+            error = "address";
+        }
+        match action {
+            "stop" => self.stop_lan(),
+            "start" | "renew" => {
+                self.stop_lan();
+                if let Some(net) = networks.iter().find(|n| msg["ip"] == n.ip.to_string()) {
+                    let path = crate::data_dir().join("obs-link.dat");
+                    error = match lan::link_key(&path, action == "renew") {
+                        Ok(key) if self.share(*net, Arc::from(key.as_str())).is_ok() => "",
+                        Ok(_) => "bind",
+                        Err(_) => "key",
+                    };
+                } else {
+                    error = "address"
+                }
+            }
+            _ => (),
+        }
+        json!({"kind":"obsLan","lan":self.lan_status(),"error":error,
+               "addresses":networks.iter().map(|n|n.ip).collect::<Vec<_>>()})
+    }
 }
 
 pub fn style_snapshot(cfg: &Value) -> Value {
@@ -103,7 +205,8 @@ impl ObsServer {
                         }
                         let s = state.clone();
                         let f = flag.clone();
-                        let _ = thread::Builder::new().spawn(move || handle_client(stream, s, f));
+                        let _ =
+                            thread::Builder::new().spawn(move || handle_client(stream, s, f, None));
                     }
                     Err(_) => {
                         if !flag.load(Ordering::Acquire) {
@@ -119,6 +222,7 @@ impl ObsServer {
             running,
             shared,
             addr,
+            lan: None,
         })
     }
 
@@ -201,6 +305,7 @@ impl ObsServer {
 
 impl Drop for ObsServer {
     fn drop(&mut self) {
+        self.stop_lan();
         self.running.store(false, Ordering::Release);
         if let Ok(mut s) = self.shared.lock() {
             s.clients.clear();
@@ -209,7 +314,12 @@ impl Drop for ObsServer {
     }
 }
 
-fn handle_client(mut stream: TcpStream, shared: Arc<Mutex<Shared>>, running: Arc<AtomicBool>) {
+fn handle_client(
+    mut stream: TcpStream,
+    shared: Arc<Mutex<Shared>>,
+    running: Arc<AtomicBool>,
+    access: Option<Arc<str>>,
+) {
     let _ = stream.set_nonblocking(false);
     let _ = stream.set_read_timeout(Some(Duration::from_secs(4)));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(4)));
@@ -217,7 +327,9 @@ fn handle_client(mut stream: TcpStream, shared: Arc<Mutex<Shared>>, running: Arc
     {
         // Bound both the header count and the total number of bytes read.
         let mut reader = BufReader::new((&stream).take(16 * 1024));
-        let Ok(addr) = stream.local_addr() else { return };
+        let Ok(addr) = stream.local_addr() else {
+            return;
+        };
         let expected_host = addr.to_string();
         let expected_origin = format!("http://{expected_host}");
         if reader.read_line(&mut request_line).is_err() || !request_line.ends_with('\n') {
@@ -239,7 +351,9 @@ fn handle_client(mut stream: TcpStream, shared: Arc<Mutex<Shared>>, running: Arc
                 }
                 Ok(_) => {}
             }
-            let Some((key, value)) = hdr.split_once(':') else { return };
+            let Some((key, value)) = hdr.split_once(':') else {
+                return;
+            };
             let value = value.trim();
             match key.to_ascii_lowercase().as_str() {
                 "host" if !valid_host && value == expected_host => valid_host = true,
@@ -257,10 +371,28 @@ fn handle_client(mut stream: TcpStream, shared: Arc<Mutex<Shared>>, running: Arc
     let method = parts.next().unwrap_or("");
     let raw_target = parts.next().unwrap_or("/");
     if method != "GET" && method != "HEAD" {
-        let _ = write_response(&mut stream, "405 Method Not Allowed", "text/plain", b"Method Not Allowed", method == "HEAD");
+        let _ = write_response(
+            &mut stream,
+            "405 Method Not Allowed",
+            "text/plain",
+            b"Method Not Allowed",
+            method == "HEAD",
+        );
         return;
     }
     let path = raw_target.split('?').next().unwrap_or("/");
+    // Require the key for the HTML and the event stream. No bare LAN
+    // endpoints, directory traversal, redirects, or alternate state API.
+    let path = if let Some(key) = access {
+        let route = path.strip_prefix("/s/").and_then(|x| x.split_once('/'));
+        match route {
+            Some((token, "overlay")) if token == key.as_ref() => "/overlay",
+            Some((token, "events")) if token == key.as_ref() => "/events",
+            _ => "",
+        }
+    } else {
+        path
+    };
     match path {
         "/" | "/overlay" => {
             let _ = write_response(
@@ -286,13 +418,25 @@ fn handle_client(mut stream: TcpStream, shared: Arc<Mutex<Shared>>, running: Arc
         }
         "/events" => {
             if method == "HEAD" {
-                let _ = write_response(&mut stream, "200 OK", "text/event-stream; charset=utf-8", b"", true);
+                let _ = write_response(
+                    &mut stream,
+                    "200 OK",
+                    "text/event-stream; charset=utf-8",
+                    b"",
+                    true,
+                );
                 return;
             }
             stream_events(stream, shared, running);
         }
         _ => {
-            let _ = write_response(&mut stream, "404 Not Found", "text/plain; charset=utf-8", b"Not Found", method == "HEAD");
+            let _ = write_response(
+                &mut stream,
+                "404 Not Found",
+                "text/plain; charset=utf-8",
+                b"Not Found",
+                method == "HEAD",
+            );
         }
     }
 }
@@ -305,7 +449,7 @@ fn write_response(
     head_only: bool,
 ) -> std::io::Result<()> {
     let header = format!(
-        "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nCross-Origin-Resource-Policy: same-origin\r\nContent-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'\r\nConnection: close\r\n\r\n",
+        "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nX-Content-Type-Options: nosniff\r\nCross-Origin-Resource-Policy: same-origin\r\nContent-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'\r\nConnection: close\r\n\r\n",
         body.len()
     );
     stream.write_all(header.as_bytes())?;
@@ -319,10 +463,20 @@ fn stream_events(mut stream: TcpStream, shared: Arc<Mutex<Shared>>, running: Arc
     let (tx, rx) = mpsc::sync_channel::<String>(32);
     let init_payload = {
         let Ok(mut s) = shared.lock() else { return };
-        if s.clients.len() >= MAX_CLIENTS {
-            s.clients.remove(0);
+        if !running.load(Ordering::Acquire) {
+            return;
         }
-        s.clients.push(tx);
+        if s.clients.len() >= MAX_CLIENTS {
+            let Some(index) = s
+                .clients
+                .iter()
+                .position(|(owner, _)| owner.ptr_eq(&Arc::downgrade(&running)))
+            else {
+                return;
+            };
+            s.clients.remove(index);
+        }
+        s.clients.push((Arc::downgrade(&running), tx));
         s.snapshot()
     };
     let head = concat!(
@@ -523,7 +677,7 @@ function render(){
 }
 window.addEventListener("resize",render);
 function connect(){
- const es=new EventSource("/events");
+ const es=new EventSource(new URL("events",location.href));
  es.addEventListener("init",e=>{
   try{
    const d=JSON.parse(e.data);
@@ -591,6 +745,43 @@ mod tests {
     }
 
     #[test]
+    fn lan_routes_require_the_link_and_do_not_publish_state() {
+        let server = ObsServer::start(0, &json!({})).unwrap();
+        assert!(server.lan_status().is_null());
+        server.push_caption(&json!({"seq":0,"a":"private"}));
+        let request = |path: &str| {
+            let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+            let port = listener.local_addr().unwrap().port();
+            let shared = server.shared.clone();
+            let running = server.running.clone();
+            let task = thread::spawn(move || {
+                let (stream, _) = listener.accept().unwrap();
+                handle_client(stream, shared, running, Some(Arc::from("sample")));
+            });
+            let body = http_get(port, path);
+            task.join().unwrap();
+            body
+        };
+        for path in [
+            "/",
+            "/overlay",
+            "/events",
+            "/state.json",
+            "/s/sample/state.json",
+            "/s/other/events",
+            "/s/other/overlay",
+        ] {
+            let resp = request(path);
+            assert!(resp.starts_with("HTTP/1.1 404"));
+            assert!(!resp.contains("private"));
+        }
+        let html = request("/s/sample/overlay?mode=translated");
+        assert!(html.starts_with("HTTP/1.1 200"));
+        assert!(html.contains("Referrer-Policy: no-referrer"));
+        assert!(html.contains("new URL(\"events\",location.href)"));
+    }
+
+    #[test]
     fn obs_serves_overlay_state_and_live_sse() {
         let cfg = json!({"bg":"#09151e","obsBg":"transparent","pairs":2,"uiLanguage":"en"});
         let server = ObsServer::start(0, &cfg).unwrap();
@@ -604,7 +795,11 @@ mod tests {
         // Connect SSE listener and verify live caption delivery
         let mut sse = TcpStream::connect(("127.0.0.1", port)).unwrap();
         sse.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
-        write!(sse, "GET /events HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n").unwrap();
+        write!(
+            sse,
+            "GET /events HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n"
+        )
+        .unwrap();
         let mut reader = BufReader::new(sse);
         let mut init_seen = false;
         for _ in 0..20 {
@@ -618,7 +813,9 @@ mod tests {
             }
         }
         assert!(init_seen);
-        server.push_caption(&json!({"seq":1,"a":"Hello","b":"你好","speaker":"remote","latencyMs":120}));
+        server.push_caption(
+            &json!({"seq":1,"a":"Hello","b":"你好","speaker":"remote","latencyMs":120}),
+        );
         let mut caption_seen = false;
         for _ in 0..20 {
             let mut line = String::new();

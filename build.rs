@@ -6,6 +6,8 @@ fn main() {
         .set("OriginalFilename", "YiFuIF.exe")
         .set("InternalName", "YiFuIF")
         .set("ProductName", "译浮if")
+        .set("CompanyName", "xianyu1124")
+        .set("LegalCopyright", "© 2026 YiFuIF contributors")
         .set("FileDescription", "译浮if · 双语实时字幕");
     res.compile().unwrap();
 }

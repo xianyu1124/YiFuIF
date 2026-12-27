@@ -17,6 +17,7 @@ pub fn catalog() -> &'static Value {
 pub fn cache(cfg: &Value) -> PathBuf {
     cfg["modelCache"]
         .as_str()
+        .filter(|path| !path.is_empty())
         .map(PathBuf::from)
         .unwrap_or_else(|| data_dir().join("models"))
 }
@@ -247,6 +248,10 @@ impl App {
     pub unsafe fn probe_done(&mut self, info: &Value) {
         KillTimer(self.h, PROBE_TIMER);
         self.models.probe = None;
+        if std::mem::take(&mut self.models.rescan) {
+            self.inspect(true);
+            return;
+        }
         self.models.last_probe = info.clone();
         if !info.is_object() {
             self.log("WARN", "环境检测未完成，请检查运行库或重新解压完整程序");
@@ -319,7 +324,7 @@ impl App {
             Ok(()) => self.note("已清理所选缓存文件", false),
             Err(_) => self.note("未能完整清理，请检查路径、权限或文件占用", true),
         }
-        self.post(scan(&self.cfg));
+        self.refresh_model_search();
     }
 }
 
@@ -380,6 +385,20 @@ pub(super) fn config(c: &Value, task: &str) -> Option<Value> {
         for key in ["searchDirs", "reuseLocal"] {
             if !c[key].is_null() {
                 cfg[key] = c[key].clone();
+            }
+        }
+    }
+    // A model listed by hardware inspection must be discoverable by the
+    // download task too. Only pass local, user-selected model directories.
+    if c["reuseLocal"] != false && matches!(task, "prepare" | "downloadModel" | "prepareTranslation") {
+        for key in ["modelDir", "packDir"] {
+            if let Some(path) = c[key].as_str() {
+                if matches!(Path::new(path).components().next(),
+                    Some(std::path::Component::Prefix(p)) if matches!(p.kind(), std::path::Prefix::Disk(_)))
+                    && Path::new(path).is_absolute()
+                {
+                    cfg[key] = c[key].clone();
+                }
             }
         }
     }
@@ -446,6 +465,7 @@ pub(super) fn config(c: &Value, task: &str) -> Option<Value> {
 #[derive(Default)]
 pub struct State {
     probe: Option<worker::Job>,
+    rescan: bool,
     last_probe: Value,
     job: Option<worker::Job>,
     id: u64,
@@ -932,10 +952,19 @@ impl App {
         }
         self.cfg["searchDirs"] = Value::Array(dirs);
         self.save_later();
+        self.refresh_model_search();
+    }
+
+    pub fn refresh_model_search(&mut self) {
         self.models.last_probe = Value::Null;
         self.post(json!({"kind":"searchRefresh"}));
         self.scan_models();
-        self.inspect(true);
+        if self.models.probe.is_some() {
+            // Discard a result for the previous directory before it reaches the UI.
+            self.models.rescan = true;
+        } else {
+            unsafe { self.inspect(true) };
+        }
     }
 
     pub unsafe fn model_dir(&mut self, target: &str, path: String) {
@@ -953,7 +982,7 @@ impl App {
         self.cfg[target] = json!(path);
         self.save_later();
         self.post(json!({"kind":"modelDir","target":target,"path":path,"from":self.cfg["packFrom"],"to":self.cfg["packTo"]}));
-        self.post(scan(&self.cfg));
+        self.refresh_model_search();
     }
 }
 
@@ -1186,6 +1215,21 @@ mod tests {
         assert!(!log.record(2, 1));
         assert_eq!((0..=20000).filter(|n| log.record(*n, 20000)).count(), 11);
         assert!(!log.record(20000, 20000));
+    }
+
+    #[test]
+    fn reuse_selected_directories_only_for_local_model_lookup() {
+        let mut cfg = json!({"modelDir":"E:/old/models","packDir":"E:/models/translations",
+            "searchDirs":["D:/speech"],"reuseLocal":true,"asr":"local","customKey":"secret"});
+        for task in ["downloadModel", "prepareTranslation", "prepare"] {
+            let request = config(&cfg, task).unwrap();
+            assert_eq!(request["modelDir"], cfg["modelDir"]);
+            assert_eq!(request["packDir"], cfg["packDir"]);
+            assert!(request["customKey"].is_null());
+        }
+        assert!(config(&cfg, "removeTranslation").unwrap()["modelDir"].is_null());
+        cfg["reuseLocal"] = json!(false);
+        assert!(config(&cfg, "downloadModel").unwrap()["packDir"].is_null());
     }
 
     #[test]

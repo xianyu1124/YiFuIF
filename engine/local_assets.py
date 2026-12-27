@@ -19,10 +19,23 @@ def roots(cfg):
     if cfg.get('reuseLocal') is False:
         return
     home = Path.home()
-    paths = [*(cfg.get('searchDirs') or [])[:8], APP/'models', APP/'Extensions'/'speech-models',
-             APP/'Data'/'models', Path(os.getenv('LUMA_HOME') or APP/'Data')/'models',
-             cfg.get('modelCache'), cfg.get('modelDir'), cfg.get('packDir'), home/'.cache'/'huggingface'/'hub', home/'.cache'/'whisper',
+    data = Path(os.getenv('LUMA_HOME') or APP/'Data')
+    paths = [cfg.get('modelCache'), *(cfg.get('searchDirs') or [])[:8],
+             cfg.get('modelDir'), cfg.get('packDir'), data/'models', APP/'Data'/'models',
+             APP/'models', APP/'Extensions'/'speech-models', data/'Cache'/'huggingface',
+             home/'.cache'/'huggingface'/'hub', home/'.cache'/'whisper',
              home/'.local'/'share'/'argos-translate'/'packages']
+    # The desktop host falls back to LOCALAPPDATA for read-only installations.
+    # A later update can make the portable Data directory writable again.
+    if os.getenv('LOCALAPPDATA'):
+        fallback = Path(os.environ['LOCALAPPDATA'])/'LumaCaption'
+        paths.extend([fallback/'models',fallback/'Cache'/'huggingface'])
+    # Full/Lite and older portable builds may sit side by side. Only check
+    # their known model directories, never recursively scan the parent.
+    for name in ('YiFuIF','YiFuIF-Lite','LumaCaption'):
+        sibling = APP.parent/name
+        if sibling != APP and local(sibling) and (sibling/'engine/models.json').is_file():
+            paths.extend([sibling/'Data/models',sibling/'models'])
     if os.getenv('HF_HOME'):
         paths.append(Path(os.environ['HF_HOME']))
     for env in ('YIFU_HOST_HUB','YIFU_HOST_CACHE','HF_HUB_CACHE','HUGGINGFACE_HUB_CACHE','XDG_CACHE_HOME'):
@@ -49,6 +62,19 @@ def candidates(root, spec):
     if 'folder' in spec:
         for sub in ('','translations','models','models/translations','Data/models/translations'):
             yield root/sub/spec['folder']
+        # Revisioned translation folders in an existing model library.
+        if 'revision' in spec and spec['folder'].endswith('-'+spec['revision'][:8]):
+            prefix = spec['folder'][:-8]
+            for base in (root/'translations',root/'models/translations',root/'Data/models/translations',root):
+                if base.name != 'translations' or not local(base):
+                    continue
+                try:
+                    from itertools import islice
+                    for other in islice(base.glob(prefix+'????????'),16):
+                        if other.name!=spec['folder']:
+                            yield other
+                except OSError:
+                    pass
     if 'repo' in spec:
         repo = 'models--'+spec['repo'].replace('/','--')
         leaf=spec['repo'].split('/')[-1]
