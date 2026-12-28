@@ -95,7 +95,8 @@ const labels={
  "湖畔晨光":["Daybreak","湖畔の朝"],
  "本机壁纸":["Desktop wallpaper","デスクトップの壁紙"],
  "最近使用":["Recent","最近の色"],
- "动效时长":["Duration","表示時間"],
+ "动效延迟":["Duration","動作時間"],
+ "字幕立即显示，滑块只调节动效持续的时间。":["Captions appear immediately. This adjusts how long the animation lasts.","字幕はすぐに表示されます。調整するのはアニメーションの長さだけです。"],
  "重新预览":["Replay","再確認"],
  "系统已关闭动画。":["Animations are disabled in Windows.","Windows のアニメーションが無効です。"],
  "已开启减少动态效果":["Reduce motion is on","動きを減らす設定が有効です"],
@@ -107,7 +108,7 @@ const labels={
  "左下":["Bottom left","左下"],
  "右下":["Bottom right","右下"],
  "自由位置":["Custom position","自由配置"],
- "请选择渐显或展开来预览动效。":["Choose Fade in or Reveal to preview motion.","フェードか右に展開を選んでください。"],
+ "选择一种动效即可预览。":["Select a transition to preview it.","効果を選ぶとプレビューできます。"],
  "未找到这张背景，已使用备用图片":["Background unavailable. Showing a fallback image.","背景が見つからないため、代替画像を表示しています。"],
  "选择方案或自定义":["Choose a preset or customize","プランの選択・編集"],
  "自定义颜色":["Custom color","カスタムカラー"],
@@ -1126,6 +1127,8 @@ const labels={
  "字幕动效":["Transition","表示効果"],
  "柔和渐显":["Fade in","フェード"],
  "向右展开":["Reveal","右に展開"],
+ "轻盈上浮":["Rise","浮き上がる"],
+ "居中展开":["Expand","中央から展開"],
  "直接显示":["Instant","即時表示"],
  "不透明度":["Opacity","背景の不透明度"],
  "悬浮窗宽度":["Overlay width","字幕窓の幅"],
@@ -1252,9 +1255,7 @@ const labels={
  "更改":["Change","変更"],
  "打开":["Open","開く"],
  "内置离线":["Offline","内蔵"],
- "本地模型包":["Local pack","言語パック"],
  "仅转写":["Transcribe only","文字起こし"],
- "选翻译目录":["Select pack","パックを選択"],
  "试载模型":["Test load","読み込みテスト"],
  "翻译密钥":["Translation key","翻訳キー"],
  "OpenAI 模型":["OpenAI model","OpenAI モデル"],
@@ -1404,9 +1405,7 @@ const labels={
  "随程序安装，无需密钥。":["Included. No key required.","内蔵のためキーは不要です。"],
  "非英语原文经英语中转。":["Other languages go through English.","英語以外は英語を経由します。"],
  "由多语种 Whisper 在本机翻译。":["Translated locally with multilingual Whisper.","多言語 Whisper でローカル翻訳します。"],
- "未选择本地翻译包":["No pack selected","パック未選択"],
  "接口识别可搭配英译中、英译日或日译英。":["Speech APIs support EN → ZH, EN → JA and JA → EN offline.","API 認識との併用は英中・英日・日英に対応します。"],
- "选择已解压的单语对 Argos 包，将自动匹配语言方向。":["Choose an extracted Argos pack to set both languages.","展開した Argos パックを選ぶと翻訳方向が設定されます。"],
  "只显示识别原文，不调用翻译服务。":["Only the transcript is shown. No translation request.","原文のみ表示します。翻訳は行いません。"],
  "文本和所选上下文会发往翻译服务，可能计费。列表仅供选择，可手动填写模型 ID。":["Text and context go to the translation service. Charges may apply. You can also type a model ID.","本文と文脈を翻訳サービスに送信します。料金が発生する場合があります。モデル ID は直接入力もできます。"],
  "地址已改变，原密钥已清除":["Endpoint changed. Previous key cleared.","接続先を変更し、前のキーを削除しました。"],
@@ -1414,11 +1413,9 @@ const labels={
  "请先填写密钥":["Enter a key first","先にキーを入力してください"],
  "请下载并试载模型后再测试":["Download and load the model before testing","先にモデルをダウンロードして読み込んでください"],
  "请先选择识别模型目录":["Select a speech model folder","認識モデルの場所を選択してください"],
- "请先选择翻译包目录":["Select a translation pack folder","翻訳パックの場所を選択してください"],
  "正在准备…":["Preparing…","準備中…"],
  "确认移除":["Confirm removal","削除を確定"],
  "请先选择本地识别模型目录":["Select a local speech model folder","ローカル認識モデルを選択してください"],
- "请先选择本地翻译包目录":["Select a local translation pack","ローカル翻訳パックを選択してください"],
  "本地离线":["Offline","オフライン"],
  "自动检测":["Detect language","自動検出"],
  "英语":["English","英語"],
@@ -1482,7 +1479,6 @@ const labels={
  "Turbo 不适合英语中转，请选其他模型或翻译服务":["Turbo cannot translate via English. Choose another model or service.","Turbo は英語経由の翻訳に非対応です。別のモデルかサービスを選択してください"],
  "请从完整安装包恢复内置模型":["Restore the bundled model from the full package","完全版から内蔵モデルを復元してください"],
  "请先下载当前模型，或切回内置 Tiny":["Download the selected model or switch to Tiny","モデルを取得するか Tiny に切り替えてください"],
- "请选择本地翻译包目录":["Choose a local pack folder","ローカルパックの場所を選択してください"],
  "请填写有效的转写地址":["Enter a valid speech endpoint","有効な認識 URL を入力してください"],
  "请填写识别模型名称":["Enter a speech model name","認識モデル名を入力してください"],
  "请填写语音识别密钥":["Enter the speech API key","音声認識キーを入力してください"],
@@ -1707,6 +1703,13 @@ function localized(data){
 const picker=document.querySelector('#sectionPicker');
 for(const item of document.querySelectorAll('#sections [data-section]')){
  picker.add(new Option(item.textContent.trim(),item.dataset.section))
+}
+// Build the two shortcuts from the same list before collecting localized labels.
+for(const option of document.querySelectorAll('#windowSettings [data-key=motion] option')){
+ document.querySelector('#captionMotionSettings select').add(option.cloneNode(true));
+ const button=document.createElement('button');
+ button.type='button';button.dataset.effect=option.value;button.textContent=option.text;
+ document.querySelector('#motionChoices').append(button)
 }
 const textLabels=[],attrLabels=[];
 for(const el of document.querySelectorAll('body *:not(script,svg,svg *)')){

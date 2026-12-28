@@ -73,6 +73,24 @@ pub fn gemini_asr_config(c: &Value, dst: &mut Value) {
 }
 
 pub fn migrate(cfg: &mut Value) {
+    // The retired folder picker was separate from the built-in offline models.
+    // Keep folder metadata intact and never switch a saved offline choice to a network service.
+    if cfg["service"] == "pack" {
+        cfg["service"] = json!("local");
+    }
+    if let Some(profiles) = cfg.get_mut("_profiles").and_then(Value::as_object_mut) {
+        for profile in profiles.values_mut() {
+            if profile["service"] == "pack" {
+                profile["service"] = json!("local");
+            }
+        }
+    }
+    // Older builds persisted their default even when the slider was never touched.
+    if cfg["_motionDefault"].is_null()
+        && (cfg["motionMs"] == 420 || (cfg["motion"] == "wipe" && cfg["motionMs"] == 560))
+    {
+        cfg["motionMs"] = json!(500);
+    }
     // Ignore legacy paths. Only the app's verified CUDA package is loaded.
     if let Some(map) = cfg.as_object_mut() {
         map.remove("gpuDir");
@@ -149,6 +167,7 @@ pub fn public(cfg: &Value) -> Value {
     }
     let mut result = cfg.clone();
     result.as_object_mut().unwrap().remove("_profiles");
+    result.as_object_mut().unwrap().remove("_motionDefault");
     result.as_object_mut().unwrap().remove("_books");
     result.as_object_mut().unwrap().remove("_fontFiles");
     for k in KEYS {
@@ -183,6 +202,7 @@ pub fn accept(prev: &Value, raw: &Value) -> Option<Value> {
         }
     }
     cfg["_books"] = dictionaries(prev);
+    cfg["_motionDefault"] = json!(500);
     for (k, v) in raw.as_object()? {
         let key = k.as_str();
         if KEYS.contains(&key) && v.is_null() {
@@ -293,7 +313,7 @@ pub fn accept(prev: &Value, raw: &Value) -> Option<Value> {
             ),
             "service" => matches!(
                 v.as_str(),
-                Some("local" | "pack" | "ollama" | "gpt" | "custom" | "gemini" | "off")
+                Some("local" | "ollama" | "gpt" | "custom" | "gemini" | "off")
             ),
             "obsBg" => matches!(v.as_str(), Some("transparent" | "card" | "dark" | "light")),
             "obsPort" => v.as_u64().is_some_and(|n| (1024..=65535).contains(&n)),
@@ -344,7 +364,7 @@ pub fn accept(prev: &Value, raw: &Value) -> Option<Value> {
             }),
             "anchorX" | "anchorY" => v.as_u64().is_some_and(|n| n <= 1000),
             "anchored" | "lineShadow" | "lessMotion" => v.is_boolean(),
-            "motion" => matches!(v.as_str(), Some("fade" | "wipe" | "off")),
+            "motion" => matches!(v.as_str(), Some("fade" | "wipe" | "rise" | "center" | "off")),
             "alignA" | "alignB" => matches!(v.as_str(), Some("left" | "center" | "right")),
             "bg" | "colorA" | "colorB" => v.as_str().is_some_and(|s| {
                 s.len() == 7 && s.starts_with('#') && s[1..].bytes().all(|b| b.is_ascii_hexdigit())

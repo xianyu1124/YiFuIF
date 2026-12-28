@@ -165,7 +165,8 @@ pub fn style_snapshot(cfg: &Value) -> Value {
         "alignA": cfg["alignA"].as_str().unwrap_or("center"),
         "alignB": cfg["alignB"].as_str().unwrap_or("center"),
         "pairs": cfg["pairs"].as_u64().unwrap_or(2).clamp(1, 10),
-        "motion": cfg["motion"].as_str().unwrap_or("fade"),
+        "motion": if cfg["lessMotion"] == true { "off" } else { cfg["motion"].as_str().unwrap_or("fade") },
+        "motionMs": cfg["motionMs"].as_u64().unwrap_or(500).clamp(120, 1200),
         "showLatency": cfg["showLatency"].as_bool().unwrap_or(false),
         "translationOnly": cfg["translationOnly"] == true && cfg["service"] != "off",
         "sourceOnly": cfg["sourceOnly"] == true && !(cfg["translationOnly"] == true && cfg["service"] != "off"),
@@ -551,10 +552,17 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:transparent!impor
   text-shadow:0 2px 6px rgba(0,0,0,.92),0 0 2px rgba(0,0,0,.95),1px 1px 0 rgba(0,0,0,.85),-1px -1px 0 rgba(0,0,0,.85)
 }
 .yifu-pair.is-draft{opacity:.86}
-@keyframes yifu-fade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
-@keyframes yifu-wipe{from{clip-path:inset(0 100% 0 0);opacity:.2}to{clip-path:inset(0 0 0 0);opacity:1}}
-.motion-fade .yifu-pair.is-new:last-child{animation:yifu-fade .24s ease-out both}
-.motion-wipe .yifu-pair.is-new:last-child{animation:yifu-wipe .34s cubic-bezier(.2,.8,.2,1) both}
+@keyframes yifu-fade{from{opacity:0}to{opacity:1}}
+@keyframes yifu-rise{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:translateY(0)}}
+@keyframes yifu-wipe{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
+@keyframes yifu-center{from{clip-path:inset(0 50%)}to{clip-path:inset(0)}}
+@media(prefers-reduced-motion:no-preference){
+ .yifu-pair.is-new:last-child{animation-duration:var(--duration,500ms);animation-timing-function:cubic-bezier(.33,.67,.67,1);animation-fill-mode:both}
+ .motion-fade .yifu-pair.is-new:last-child{animation-name:yifu-fade}
+ .motion-rise .yifu-pair.is-new:last-child{animation-name:yifu-rise}
+ .motion-wipe .yifu-pair.is-new:last-child{animation-name:yifu-wipe;animation-timing-function:linear}
+ .motion-center .yifu-pair.is-new:last-child{animation-name:yifu-center}
+}
 </style>
 </head>
 <body>
@@ -596,6 +604,7 @@ function render(){
  const showMs=q.has("ms")?q.get("ms")==="1":!!style.showLatency;
  const showSpeaker=q.get("speaker")!=="0";
  const motion=q.get("motion")||style.motion||"fade";
+ box.style.setProperty("--duration",(style.motionMs||500)+"ms");
  box.className="yifu-box bg-"+(["transparent","card","dark","light"].includes(bgMode)?bgMode:"transparent")+" motion-"+motion;
  box.classList.toggle("dense",maxPairs>=7);
  if(bgMode==="card"){

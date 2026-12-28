@@ -288,13 +288,19 @@ struct Roll {
     pad: usize,
     distance: usize,
 }
+enum Effect {
+    Fade,
+    Wipe,
+    Center,
+    Rise { travel: usize, previous: usize },
+}
 pub(super) struct Transition {
     roll: Option<Roll>,
     pub surface: Surface,
     pub start: Instant,
     bg: u32,
     pixels: Vec<(usize, u32)>,
-    wipe: bool,
+    effect: Effect,
     duration: u32,
     left: usize,
     span: usize,
@@ -307,7 +313,7 @@ impl Transition {
         top: i32,
         left_inset: i32,
         right_inset: i32,
-        wipe: bool,
+        motion: &str,
         duration: u32,
     ) -> Self {
         let width = surface.size.cx as usize;
@@ -327,13 +333,25 @@ impl Transition {
                 }
             }
         }
+        let effect = match motion {
+            "wipe" => Effect::Wipe,
+            "center" => Effect::Center,
+            "rise" => {
+                // Move whole pixels within the existing bottom padding. The bitmap
+                // and the previous subtitle rows stay fixed during the transition.
+                let height = surface.size.cy as usize;
+                let free = pixels.last().map_or(0, |(i, _)| height - 1 - i / width);
+                Effect::Rise { travel: free.min(9), previous: 0 }
+            }
+            _ => Effect::Fade,
+        };
         Self {
             surface,
             roll: None,
             start: Instant::now(),
             pixels,
             bg,
-            wipe,
+            effect,
             duration: duration.clamp(120, 1200),
             left,
             span: right.saturating_sub(left).max(1),
@@ -386,14 +404,31 @@ impl Transition {
         // Smooth ease-out starting from 0 so fade blooms cleanly on every replay.
         let fade = 256 - (256 - t) * (256 - t) / 256;
         let width = self.surface.size.cx as usize;
+        let offset = if let Effect::Rise { travel, previous } = &mut self.effect {
+            let next = (*travel * (256 - fade as usize) + 128) / 256 * width;
+            if *previous != next {
+                for &(i, _) in &self.pixels {
+                    *self.surface.data.add(i + *previous) = self.bg;
+                }
+                *previous = next;
+            }
+            next
+        } else {
+            0
+        };
         for &(i, target) in &self.pixels {
-            let alpha = if self.wipe {
-                let x = (i % width - self.left) * 256 / self.span;
-                (t * 320).saturating_sub(x as u32 * 256).min(16384) / 64
-            } else {
-                fade
+            let alpha = match self.effect {
+                Effect::Wipe | Effect::Center => {
+                    let x = ((i % width - self.left) * 256 / self.span) as u32;
+                    let (progress, distance) = match self.effect {
+                        Effect::Center => (fade, x.abs_diff(128) * 2),
+                        _ => (t, x),
+                    };
+                    (progress * 320).saturating_sub(distance * 256).min(16384) / 64
+                }
+                _ => fade,
             };
-            *self.surface.data.add(i) = mix(self.bg, target, alpha);
+            *self.surface.data.add(i + offset) = mix(self.bg, target, alpha);
         }
         elapsed >= duration
     }
@@ -433,7 +468,7 @@ mod tests {
     }
     #[test]
     fn transition_preserves_history_and_reaches_final_pixels() {
-        for wipe in [false, true] {
+        for motion in ["fade", "wipe"] {
             let mut data = vec![0xff333333u32; 64];
             let expected = data.clone();
             let bg = 0x88666666;
@@ -445,13 +480,13 @@ mod tests {
                 size: SIZE { cx: 8, cy: 8 },
             };
             unsafe {
-                let mut fx = Transition::new(surface, bg, 4, 1, 1, wipe, 520);
+                let mut fx = Transition::new(surface, bg, 4, 1, 1, motion, 520);
                 assert!(!fx.frame(0));
                 assert_eq!(data[33], bg);
                 assert_eq!(data[..32], expected[..32]);
                 assert!(!fx.frame(140));
                 assert_ne!(data[33], bg);
-                if wipe {
+                if motion == "wipe" {
                     assert_eq!(data[38], bg)
                 } else {
                     assert_eq!(data[38], data[33])

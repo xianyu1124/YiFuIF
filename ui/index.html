@@ -243,8 +243,9 @@
     <div id="windowSettings">
       <label class="studioRange pairRange"><span>显示组数</span><input type="range" min="1" max="10" step="1" data-key="pairs" aria-label="显示组数"><output id="pairsValue"></output></label>
       <label class="motionField"><span>字幕动效</span>
-        <select data-key="motion" aria-label="字幕动效"><option value="fade">柔和渐显</option><option value="wipe">向右展开</option><option value="off">直接显示</option></select>
+        <select data-key="motion" aria-label="字幕动效"><option value="fade">柔和渐显</option><option value="wipe">向右展开</option><option value="rise">轻盈上浮</option><option value="center">居中展开</option><option value="off">直接显示</option></select>
       </label>
+      <label title="字幕立即显示，滑块只调节动效持续的时间。" class="studioRange"><span>动效延迟</span><input id="styleMotionRange" type="range" min="120" max="1200" step="20" data-key="motionMs" aria-label="动效延迟"><output id="styleMotionValue"></output></label>
       <div class="widthMode">
         <label class="studioRange"><span>悬浮窗宽度</span><input aria-label="悬浮窗宽度" type="range" min="380" max="1600" step="20" data-key="width"><output id="widthValue"></output></label>
         <button data-bool="autoWidth" aria-pressed="true" title="切换自适应或手动宽度">自适应</button>
@@ -407,6 +408,13 @@
     <button class="toggleBtn" data-bool="tray">最小化到托盘<span aria-hidden="true"></span></button>
     <button class="toggleBtn" data-bool="lessMotion">减少动态效果<span aria-hidden="true"></span></button>
   </div>
+  </section>
+  <section class="group" id="captionMotionSettings">
+    <div class="title"><h2><i aria-hidden="true"></i>字幕动效</h2></div>
+    <div class="effectSettings">
+      <select data-key="motion" aria-label="字幕动效"></select>
+      <label title="字幕立即显示，滑块只调节动效持续的时间。" class="studioRange"><span>动效延迟</span><input id="settingsMotionRange" type="range" min="120" max="1200" step="20" data-key="motionMs" aria-label="动效延迟"><output id="settingsMotionValue"></output></label>
+    </div>
   </section>
   </div>
   <h3 class="shortcutHeading">快捷入口</h3>
@@ -909,7 +917,6 @@
     <select data-key="service" aria-label="翻译服务">
       <option value="local">离线翻译</option>
       <option value="ollama">本地大模型 (Ollama)</option>
-      <option value="pack">本地模型包</option>
       <option value="gpt">OpenAI</option>
       <option value="gemini">Gemini</option>
       <option value="custom">自定义接口</option>
@@ -934,10 +941,6 @@
     </div>
   </div>
   <div id="textAdvice" hidden></div>
-  <div id="pack">
-    <code id="packPath"></code>
-    <div class="modelPick"><button data-folder="packDir">选翻译目录</button><button data-fetch="pack">试载模型</button></div>
-  </div>
   <div class="fields" id="ollama" hidden>
     <label class="full">Ollama 本地地址<input type="url" maxlength="2048" data-key="ollamaEndpoint" placeholder="http://127.0.0.1:11434/v1"></label>
     <p class="full" id="ollamaDisk" hidden></p>
@@ -1473,9 +1476,8 @@
 <div id="motionPanel" popover="auto" role="dialog" aria-labelledby="motionHeading">
   <div class="motionHead"><h3 id="motionHeading">字幕动效</h3><button id="motionClose" class="iconClose" aria-label="关闭"><i data-i="close"></i></button></div>
   <div class="studioSeg" id="motionChoices" role="group" aria-label="字幕动效">
-    <button data-effect="fade">柔和渐显</button><button data-effect="wipe">向右展开</button><button data-effect="off">直接显示</button>
   </div>
-  <label class="studioRange"><span>动效时长</span><input id="motionRange" type="range" min="120" max="1200" step="20" data-key="motionMs" aria-label="动效时长"><output id="motionValue"></output></label>
+  <label title="字幕立即显示，滑块只调节动效持续的时间。" class="studioRange"><span>动效延迟</span><input id="motionRange" type="range" min="120" max="1200" step="20" data-key="motionMs" aria-label="动效延迟"><output id="motionValue"></output></label>
   <p id="motionNote" hidden></p><button class="textlink" id="motionEnable" hidden>启用动效</button>
   <div class="motionActions"><button class="textlink" id="motionReset">恢复默认</button><button id="motionReplay"><i data-i="refresh"></i>重新预览</button></div>
 </div>

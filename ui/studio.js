@@ -415,19 +415,25 @@ const studio=(()=>{
    for(const name of ['pointerup','pointercancel','lostpointercapture'])el.addEventListener(name,finish)
   }
  }
+ function motionTiming(){
+  sample.style.setProperty('--duration',cfg.motionMs+'ms');
+  for(const input of all('[data-key=motionMs]')){
+   if(input.valueAsNumber!==cfg.motionMs){input.value=cfg.motionMs;paintRange(input)}
+   input.nextElementSibling.textContent=cfg.motionMs+' ms'
+  }
+ }
  function motionControls(){
   $('#radiusValue').textContent=cfg.cornerRadius+' px';
-  $('#motionValue').textContent=cfg.motionMs+' ms';
-  sample.style.setProperty('--duration',cfg.motionMs+'ms');
+  motionTiming();
   const group=$('#motionChoices');
-  selected(group,['fade','wipe','off'].indexOf(cfg.motion));
+  selected(group,[...group.children].findIndex(b=>b.dataset.effect===cfg.motion));
   const disabled=cfg.motion==='off'||reduced();
-  $('#motionRange').disabled=disabled;
+  for(const input of all('[data-key=motionMs]'))input.disabled=disabled;
   $('#motionReplay').disabled=disabled;
   $('#motionEnable').hidden=!cfg.lessMotion||motionPreference.matches;
   const note=$('#motionNote');
   note.hidden=!disabled;
-  note.textContent=motionPreference.matches?tr('系统已关闭动画。'):cfg.lessMotion?tr('已开启减少动态效果'):tr('请选择渐显或展开来预览动效。')
+  note.textContent=motionPreference.matches?tr('系统已关闭动画。'):cfg.lessMotion?tr('已开启减少动态效果'):tr('选择一种动效即可预览。')
  }
  function motionPicker(){
   const panel=$('#motionPanel'),trigger=$('#replayMotion');
@@ -450,8 +456,8 @@ const studio=(()=>{
   $('#motionReplay').onclick=()=>replayMotion(true);
   $('#motionEnable').onclick=()=>{cfg.lessMotion=false;commit();replayMotion(true)};
   for(const b of all('[data-effect]'))b.onclick=()=>{cfg.motion=b.dataset.effect;commit();replayMotion(true)};
-  $('#motionReset').onclick=()=>{cfg.motion='fade';cfg.motionMs=420;commit();replayMotion(true)};
-  $('#motionRange').addEventListener('change',()=>replayMotion(true));
+  $('#motionReset').onclick=()=>{cfg.motion=appearance.motion;cfg.motionMs=appearance.motionMs;commit();replayMotion(true)};
+  for(const input of all('[data-key=motionMs]'))input.addEventListener('change',()=>replayMotion(true));
   motionPreference.addEventListener('change',motionControls)
  }
  const inks=['#ffffff','#ffe477','#91e7ff','#aff3cf','#ffb4c4','#182133'];
@@ -620,7 +626,6 @@ const studio=(()=>{
   }else if(['native','simul'].includes(c.asr)&&!c.whisperModel)speech='';
   let translation=c[c.service+'Model'];
   if(c.service==='local')translation=offlineModelLabel(c);
-  if(c.service==='pack')translation=c.packDir?.split(/[\\/]/).filter(Boolean).pop();
   if(c.service==='off')translation=tr('仅转写');
   return [speech||tr('未指定'),translation||tr('未指定')]
  }
@@ -795,9 +800,6 @@ const studio=(()=>{
   }else if(provider==='local'){
    const name=offlineModelLabel(cfg);
    choices=[['',name]];locked=true
-  }else if(provider==='pack'){
-   choices=[['',cfg.packDir?.split(/[\\/]/).filter(Boolean).at(-1)||tr('未选择本地翻译包')],['pick',tr('选翻译目录')]];
-   locked=busy
   }else if(provider==='off'){
    choices=[['',tr('不翻译')]];locked=true
   }else{
@@ -854,9 +856,6 @@ const studio=(()=>{
    if(activeCjk()){
     const direct=$('#directSelect');
     direct.value=value;direct.dispatchEvent(new Event('change',{bubbles:true}))
-   }else if(cfg.service==='pack'){
-    select.selectedIndex=0;
-    if(value==='pick')$('[data-folder=packDir]').click()
    }else if(['ollama','gpt','gemini','custom'].includes(cfg.service)){
     const input=modelInput(cfg.service+'Model');
     if(!value){
@@ -945,7 +944,7 @@ const studio=(()=>{
  }
  function begin(native=false){
   nativeLayout=native;requestKey='';measured=null;
-  cfg.motionMs??=cfg.motion==='wipe'?560:420;
+  cfg.motionMs??=appearance.motionMs;
   cfg.recentInk??=[];
   cfg.previewScene??='lake';
   showScene(cfg.previewScene)
@@ -980,7 +979,7 @@ const studio=(()=>{
  }
  function mount(){
   stage=$('#scene');sample=$('#sample');mounted=true;
-  cfg.lessMotion??=false;cfg.recentInk??=[];cfg.motionMs??=420;
+  cfg.lessMotion??=false;cfg.recentInk??=[];cfg.motionMs??=appearance.motionMs;
   document.addEventListener('contextmenu',e=>e.preventDefault());
   const navObserver=new ResizeObserver(slideNav);
   for(const node of all('body>header,header nav,header [data-tab],header [data-tab] span,.headerTools'))navObserver.observe(node);
@@ -997,7 +996,7 @@ const studio=(()=>{
   $('#finishSettings').onclick=()=>chooseTab(previous);
   setupZoom();
   $('#themeQuick').onclick=()=>{cfg.uiTheme=cfg.uiTheme==='dark'?lightTheme:'dark';commit()};
-  for(const [selector,name] of Object.entries({'[data-tab=main] i':'lang','[data-tab=style] i':'type','[data-tab=engine] i':'gear','#toggle i':'pop','#replayMotion i':'wind'}))$(selector).innerHTML=icon(name);
+  for(const [selector,name] of Object.entries({'[data-tab=main] i':'lang','[data-tab=style] i':'type','[data-tab=engine] i':'gear','#toggle i':'pop','#replayMotion i':'wind','#captionMotionSettings i':'wind'}))$(selector).innerHTML=icon(name);
   for(const b of all('[data-display]'))b.onclick=()=>{
    cfg.sourceOnly=b.dataset.display==='source';cfg.translationOnly=b.dataset.display==='translation';commit()
   };
@@ -1024,5 +1023,5 @@ const studio=(()=>{
   new ResizeObserver(place).observe(sample)
  }
  return {mount,reflect,swatches,background,fit,radius,layoutResult,place,changePage,reduced,slideNav,expandConfig,
-  motionControls,homeControls,updateProfiles,setProfile,checkProfile,profileStatus,schemeDescription,rememberInk,begin,sceneImage}
+  motionTiming,motionControls,homeControls,updateProfiles,setProfile,checkProfile,profileStatus,schemeDescription,rememberInk,begin,sceneImage}
 })();

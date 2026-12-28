@@ -400,20 +400,16 @@ body:has(#logDrawer:not([hidden])) #transcript{height:max(106px,calc(60vh - 312p
 }
 #style .title small{min-width:0;text-align:right}
 @media(max-width:510px){#style .title small{max-width:68%;white-space:normal}}
-@keyframes caption-in{
- from{opacity:0;transform:translateY(5px)}
- to{opacity:1;transform:translateY(0)}
-}
-@keyframes caption-wipe{
- from{clip-path:inset(0 100% 0 0);opacity:.65}
- 14%{opacity:1}
- to{clip-path:inset(0 0 0 0);opacity:1}
-}
+@keyframes caption-in{from{opacity:0}to{opacity:1}}
+@keyframes caption-rise{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:translateY(0)}}
+@keyframes caption-wipe{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
+@keyframes caption-center{from{clip-path:inset(0 50%)}to{clip-path:inset(0)}}
 @media(prefers-reduced-motion:no-preference){
- #sample [data-motion=fade]{animation:caption-in .42s cubic-bezier(.22,1,.36,1) both}
- #sample [data-motion=wipe]{animation:caption-wipe .62s cubic-bezier(.22,.82,.32,1) both}
- #sample.motionDemo [data-motion=fade]{animation:caption-in .68s cubic-bezier(.22,1,.36,1) both}
- #sample.motionDemo [data-motion=wipe]{animation:caption-wipe .92s cubic-bezier(.22,.8,.3,1) both}
+ #sample [data-motion]{animation-duration:var(--duration,500ms);animation-timing-function:cubic-bezier(.33,.67,.67,1);animation-fill-mode:both}
+ #sample [data-motion=fade]{animation-name:caption-in}
+ #sample [data-motion=rise]{animation-name:caption-rise}
+ #sample [data-motion=wipe]{animation-name:caption-wipe;animation-timing-function:linear}
+ #sample [data-motion=center]{animation-name:caption-center}
 }
 #sample div{text-wrap:pretty}
 #sample.withMs{padding-inline:12px;display:grid;grid-template-columns:minmax(70px,max-content) minmax(0,1fr) minmax(70px,max-content);align-content:start}
@@ -461,11 +457,11 @@ body:has(#logDrawer:not([hidden])) #transcript{height:max(106px,calc(60vh - 312p
 #modelFeedback,#offlineModel{padding:12px 14px;border-radius:12px;background:#eaf3ff;color:#1e538e;font-size:13px}
 #modelFeedback.failed{color:#952231;background:#fff0ef}
 #offlineModel p{margin-top:3px}
-#installBar,#offlineModel,#localPath,#pack,#pack .modelPick,#localServers{margin-top:12px}
+#installBar,#offlineModel,#localPath,#localServers{margin-top:12px}
 #installBar{font-size:13px;color:var(--teal)}
 #models #prepareModel{background:var(--teal);border-color:var(--teal);color:white}
 #models #prepareModel:hover{background:var(--hover)}
-#localServers button,#pack button{flex:1}
+#localServers button{flex:1}
 #models details:not(.group){border-top:1px solid var(--line);padding-top:14px;margin-top:14px}
 #models summary{cursor:pointer;color:var(--hover);font-weight:600;line-height:32px;font-size:13px}
 #models summary:focus-visible{outline:2px solid var(--teal);outline-offset:2px}

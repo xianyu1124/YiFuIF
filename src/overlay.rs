@@ -1100,8 +1100,8 @@ impl Overlay {
                 },
                 inset,
                 right,
-                c["motion"] == "wipe",
-                val("motionMs", if c["motion"] == "wipe" { 560 } else { 420 }, 120, 1200) as u32,
+                c["motion"].as_str().unwrap_or("fade"),
+                val("motionMs", 500, 120, 1200) as u32,
             );
             if let Some(old) = outgoing {
                 fx.roll(old, px(14), newest);

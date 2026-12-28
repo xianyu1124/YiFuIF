@@ -261,6 +261,7 @@ footer .actions{gap:13px}
 #style #passBar .toggleBtn{flex:1}
 #windowSettings{margin:0;padding:0;border:0;border-top:1px solid var(--hair);border-radius:0;background:none}
 #windowSettings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:center;gap:8px clamp(22px,3vw,52px);padding-top:12px}
+#style #windowSettings .studioRange:has(#styleMotionRange){grid-column:1/-1;grid-template-columns:auto minmax(60px,1fr) 58px}
 #windowSettings .widthMode{grid-column:1/-1;display:flex;gap:14px;align-items:center}
 #windowSettings .widthMode label{flex:1;min-width:0}
 #style #windowSettings .studioRange,#style #windowSettings .motionField{display:grid;align-items:center;min-height:38px;column-gap:12px;margin:0;font-size:14px;font-weight:500;color:var(--ink)}
@@ -497,15 +498,20 @@ input[type=range].sliding::-webkit-slider-runnable-track{background:linear-gradi
 input[type=range].sliding::-webkit-slider-thumb{transform:translateX(var(--dragOffset)) scale(1.09);transition:none;box-shadow:0 0 0 5px var(--ring),0 2px 6px #14264b22}
 input[type=range]:disabled{cursor:default}
 #sample.resizing{transition:none}
-#sample [data-motion=fade],#sample [data-motion=wipe]{animation-duration:var(--duration,420ms)}
-#sample [data-motion=wipe]{animation-timing-function:linear}
-#motionPanel{position:fixed;inset:auto;margin:0;width:min(352px,calc(100vw - 20px));padding:14px 16px;max-height:calc(100vh - 24px);overflow:auto;border:1px solid var(--hair);border-radius:15px;background:var(--white);color:var(--ink);box-shadow:0 8px 30px #0d213b26,0 2px 6px #0d213b0a}
+#motionPanel{position:fixed;inset:auto;margin:0;width:min(460px,calc(100vw - 20px));padding:14px 16px;max-height:calc(100vh - 24px);overflow:auto;border:1px solid var(--hair);border-radius:15px;background:var(--white);color:var(--ink);box-shadow:0 8px 30px #0d213b26,0 2px 6px #0d213b0a}
 #motionPanel:popover-open{animation:motionOpen .18s var(--ease)}
 @keyframes motionOpen{from{opacity:0;transform:translateY(-5px)}to{opacity:1;transform:none}}
 .motionHead,.motionActions{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .motionHead h3{font-size:16px;margin:0}
 #motionChoices{margin:10px 0 12px}
-#motionChoices button{font-size:13px}
+#motionChoices button{font-size:13px;padding-inline:3px;white-space:nowrap}
+#captionMotionSettings .effectSettings{display:grid;align-items:center;grid-template-columns:minmax(115px,27%) 1fr;gap:clamp(12px,1.5vw,24px);min-width:0}
+#captionMotionSettings .effectSettings select{margin:0;min-width:0;width:100%;height:36px;font-size:13px}
+#captionMotionSettings .studioRange{display:grid;grid-template-columns:auto minmax(64px,1fr) 58px;gap:10px;align-items:center;margin:0}
+#captionMotionSettings .studioRange input{width:100%;min-width:0;margin:0}
+#captionMotionSettings .studioRange output{float:none;color:var(--dim)}
+.studioRange:has([data-key=motionMs]:disabled){color:var(--dim)}
+@media(max-width:990px){#captionMotionSettings .effectSettings{grid-template-columns:1fr;gap:6px}}
 #motionPanel .studioRange{grid-template-columns:auto 1fr 60px;gap:10px;font-size:13px}
 #motionPanel output,.studioRange output{font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
 #motionNote{font-size:13px;color:var(--dim);margin:5px 0}

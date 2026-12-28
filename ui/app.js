@@ -61,7 +61,7 @@ function svg(key){
  return '<svg aria-hidden="true" viewBox="0 0 24 24" fill="'+(['play','stop'].includes(key)?'currentColor':'none')+'" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision"><path d="'+icons[key]+'"/></svg>'
 }
 all('[data-i]').forEach(i=>i.innerHTML=svg(i.dataset.i));
-const appearance={passThrough:false,translationOnly:false,sourceOnly:false,showLatency:false,motion:'fade',motionMs:420,pairs:1,boldA:false,boldB:true,sizeA:20,sizeB:28,colorA:'#ffffff',colorB:'#ffffff',bg:'#060d18',alignA:'center',alignB:'center',autoWidth:true,fontA:'Microsoft YaHei UI',fontB:'Microsoft YaHei UI',opacity:32,width:820,pin:true,snap:true,cornerRadius:8,lineShadow:true,anchored:false,anchorX:500,anchorY:930};
+const appearance={passThrough:false,translationOnly:false,sourceOnly:false,showLatency:false,motion:'fade',motionMs:500,pairs:1,boldA:false,boldB:true,sizeA:20,sizeB:28,colorA:'#ffffff',colorB:'#ffffff',bg:'#060d18',alignA:'center',alignB:'center',autoWidth:true,fontA:'Microsoft YaHei UI',fontB:'Microsoft YaHei UI',opacity:32,width:820,pin:true,snap:true,cornerRadius:8,lineShadow:true,anchored:false,anchorX:500,anchorY:930};
 
 const slicingDefaults={minAudio:.5,maxAudio:30,targetAudio:5,silence:1,prefix:.5,vad:.35,dynamicSilence:true,dynamicVad:true};
 const extensionAsr=asr=>['native','simul','hf'].includes(asr);
@@ -232,7 +232,7 @@ function setupIssue(settings=false){
  if(probeError)return issue(tr('环境检测未完成'),tr('保留 runtime 和 engine 目录，检查运行库后重试。'),'重新检测','retry');
  if(!machine)return null;
  const g=machine.gpu,c=machine.checks||{},local=cfg.asr==='local';
- const offline=['local','pack'].includes(cfg.service);
+ const offline=cfg.service==='local';
  const core=g.coreMissing??(g.missing||[]).filter(s=>!s.toLowerCase().startsWith('cublas'));
  if((settings||local||offline)&&core.length){
   const size=g.coreBytes??g.downloadBytes;
@@ -760,7 +760,7 @@ function triggerOfflineBanner(force=false){
  offlineBannerTimer=setTimeout(()=>{box.hidden=true;offlineBannerTimer=0},5000)
 }
 function describeModel(){
- const local=cfg.asr==='local',pack=cfg.service==='pack',offline=cfg.service==='local',folder=cfg.mode==='folder';
+ const local=cfg.asr==='local',offline=cfg.service==='local',folder=cfg.mode==='folder';
  const spec=inventory[cfg.mode], size=spec?modelSize(spec.size):'';
  const pendingScan=!folder&&lookingForModel(spec);
  const status=folder?tr(cfg.modelDir?'已选择':'请选择目录'):pendingScan?tr('正在查找本地模型…'):cfg.mode==='tiny'&&spec?.ready?tr('内置 · 低占用'):speechStatus(cfg.mode,spec);
@@ -811,7 +811,7 @@ function describeModel(){
  $('#speech').hidden=cfg.asr!=='speech';
  $('#asrNote').textContent=ext?tr('语音在本机处理，首次使用请安装扩展。'):local?(folder?tr('只支持 Faster-Whisper 的 CTranslate2 格式。'):cfg.mode.endsWith('.en')?tr('英语专用。原文请选择英语或自动检测。'):cfg.mode==='turbo'&&!directPair()?tr('适合多语转写。非英语原文请搭配其他翻译服务。'):cfg.mode==='tiny'?tr('在本机处理语音，适合低负载运行。'):(spec?.size>1e9?tr('模型较大，CPU 实时识别可能较慢。'):'')+(spec?.ready?tr('校验失败时会从 Hugging Face 重新下载文件。'):tr('从 Hugging Face 下载，安装后可离线识别。'))):tr('语音片段会发送到所选转写接口。获取列表只请求模型名称。');
  if(maskedMode(cfg))$('#asrNote').textContent=tr('重叠发言识别使用 CPU（INT8）。Whisper 的加速与测速设置暂不生效。');
- for(const id of ['ollama','gpt','gemini','custom','pack'])$('#'+id).hidden=cfg.service!==id;
+ for(const id of ['ollama','gpt','gemini','custom'])$('#'+id).hidden=cfg.service!==id;
  $('#localServers').hidden=cfg.service!=='custom';
  if(cfg.service==='ollama'){
   $('#ollamaHint').textContent=cfg.historySize>0
@@ -821,12 +821,11 @@ function describeModel(){
  $('#offlineName').textContent=directPair()?tr('离线直译')+' · '+translationName(direction()):cfg.from==='auto'?tr('自动检测'):cfg.to==='en'?tr('Whisper → 英语'):'Whisper → OPUS-MT';
  $('#offlineText').textContent=directPair()?tr('本地直译，使用当前方向的词典。'):cfg.from==='auto'?tr('按识别语言选用对应模型，日中互译不经英语。'):cfg.to==='zh'?tr('此方向使用英语中转。'):tr('由多语种 Whisper 在本机翻译。');
  triggerOfflineBanner(false);
- $('#packPath').textContent=cfg.packDir||tr('未选择本地翻译包');
- $('#advancedTranslation').hidden=offline||pack||cfg.service==='off';
+ $('#advancedTranslation').hidden=offline||cfg.service==='off';
  $('#geminiK').hidden=cfg.service!=='gemini';
  $('#legacyGemini').hidden=!legacyGemini();
  modelInput('geminiKey').disabled=legacyGemini();
- $('#serviceNote').textContent=offline?(!local?tr('请为接口识别选择支持离线直译的语言对。'):''):cfg.service==='ollama'?tr('连接本机 Ollama 服务（默认 127.0.0.1:11434），无需 API 密钥，数据全程留在本机。'):pack?tr('选择已解压的单语对 Argos 包，将自动匹配语言方向。'):cfg.service==='off'?tr('只显示识别原文，不调用翻译服务。'):tr('文本和所选上下文会发往翻译服务，可能计费。列表仅供选择，可手动填写模型 ID。');
+ $('#serviceNote').textContent=offline?(!local?tr('请为接口识别选择支持离线直译的语言对。'):''):cfg.service==='ollama'?tr('连接本机 Ollama 服务（默认 127.0.0.1:11434），无需 API 密钥，数据全程留在本机。'):cfg.service==='off'?tr('只显示识别原文，不调用翻译服务。'):tr('文本和所选上下文会发往翻译服务，可能计费。列表仅供选择，可手动填写模型 ID。');
  $('#serviceNote').hidden=!$('#serviceNote').textContent;
  updateControls();
 }
@@ -1116,7 +1115,6 @@ function taskStart(task,candidate=null,extra={}){
  if((task==='benchmark'||task==='prepare')&&cfg.mode!=='folder'&&lookingForModel(inventory[candidate||cfg.mode]))return modelFeedback(tr('正在查找本地模型…'));
  if(task==='benchmark'&&inventory[cfg.mode]?.ready===false)return modelFeedback(tr('请下载并试载模型后再测试'));
  if(!candidate&&(task==='prepare'||task==='benchmark')&&cfg.mode==='folder'&&!cfg.modelDir)return modelFeedback(tr('请先选择识别模型目录'));
- if(task==='pack'&&!cfg.packDir)return modelFeedback(tr('请先选择翻译包目录'));
  contextToken={task,token:++token,candidate,original:cfg.mode,...extra};
  if(task==='formats')contextToken.url=cfg.url;
  taskState({busy:true,text:tr(task==='summarize'?'正在生成 AI 重点摘要…':'正在准备…')});
@@ -1124,7 +1122,6 @@ function taskStart(task,candidate=null,extra={}){
  if(task!=='streamInfo'&&task!=='summarize'&&!modelMenus.has(task))$('#modelFeedback').scrollIntoView({block:'nearest'});
 }
 function applyPack(){
- if(cfg.service==='pack'&&cfg.packFrom&&cfg.packTo){cfg.from=cfg.packFrom;cfg.to=cfg.packTo}
 }
 function initModels(){
  function restoreParams(keys){for(const k of keys)cfg[k]=modelDefaults[k];commit()}
@@ -1169,7 +1166,6 @@ function schemeReady(){
  if(cfg.asr==='local'&&!maskedMode(cfg)&&cfg.mode==='folder'&&!cfg.modelDir){
   notice(tr('请先选择本地识别模型目录'));return false
  }
- if(cfg.service==='pack'&&!cfg.packDir){notice(tr('请先选择本地翻译包目录'));return false}
  return true
 }
 function removeScheme(name){
@@ -1242,7 +1238,7 @@ function renderAsrPresets(){
  fillMenu(langSel,[new Option(tr('不限语言（手动切换）'),''),...Object.entries(sources()).map(([k,v])=>new Option(v,k))]);
  langSel.value=prevLang||cfg.from||''
 }
-const serviceNames=localized({local:'本地离线',ollama:'本地大模型 (Ollama)',pack:'本地模型包',gpt:'OpenAI',gemini:'Gemini',custom:'自定义接口',off:'仅转写'});
+const serviceNames=localized({local:'本地离线',ollama:'本地大模型 (Ollama)',gpt:'OpenAI',gemini:'Gemini',custom:'自定义接口',off:'仅转写'});
 const lang=localized({auto:'自动检测',en:'英语',zh:'简体中文',ja:'日语',ko:'韩语',fr:'法语',de:'德语',es:'西班牙语',ru:'俄语',it:'意大利语',pt:'葡萄牙语',th:'泰语',vi:'越南语',id:'印尼语',yue:'繁体中文'});
 const languageNames={"en":"english","zh":"chinese","de":"german","es":"spanish","ru":"russian","ko":"korean","fr":"french","ja":"japanese","pt":"portuguese","tr":"turkish","pl":"polish","ca":"catalan","nl":"dutch","ar":"arabic","sv":"swedish","it":"italian","id":"indonesian","hi":"hindi","fi":"finnish","vi":"vietnamese","he":"hebrew","uk":"ukrainian","el":"greek","ms":"malay","cs":"czech","ro":"romanian","da":"danish","hu":"hungarian","ta":"tamil","no":"norwegian","th":"thai","ur":"urdu","hr":"croatian","bg":"bulgarian","lt":"lithuanian","la":"latin","mi":"maori","ml":"malayalam","cy":"welsh","sk":"slovak","te":"telugu","fa":"persian","lv":"latvian","bn":"bengali","sr":"serbian","az":"azerbaijani","sl":"slovenian","kn":"kannada","et":"estonian","mk":"macedonian","br":"breton","eu":"basque","is":"icelandic","hy":"armenian","ne":"nepali","mn":"mongolian","bs":"bosnian","kk":"kazakh","sq":"albanian","sw":"swahili","gl":"galician","mr":"marathi","pa":"punjabi","si":"sinhala","km":"khmer","sn":"shona","yo":"yoruba","so":"somali","af":"afrikaans","oc":"occitan","ka":"georgian","be":"belarusian","tg":"tajik","sd":"sindhi","gu":"gujarati","am":"amharic","yi":"yiddish","lo":"lao","uz":"uzbek","fo":"faroese","ht":"haitian creole","ps":"pashto","tk":"turkmen","nn":"nynorsk","mt":"maltese","sa":"sanskrit","lb":"luxembourgish","my":"myanmar","bo":"tibetan","tl":"tagalog","mg":"malagasy","as":"assamese","tt":"tatar","haw":"hawaiian","ln":"lingala","ha":"hausa","ba":"bashkir","jw":"javanese","su":"sundanese","yue":"cantonese"};
 const localeNames=new Map();
@@ -1363,7 +1359,7 @@ proxyShortcut.addEventListener('keydown',e=>{
  }
 });
 function pending(){
- const settings=[...Object.keys(modelDefaults),'modelCache','modelDir','packDir','useSession','streamReconnect','autoBackup','mode','asr','pace','from','to','service','source','url','file','asrModel','asrKey','gptKey','geminiKey','customKey','gptModel','geminiModel','customModel','endpoint'];
+ const settings=[...Object.keys(modelDefaults),'modelCache','modelDir','useSession','streamReconnect','autoBackup','mode','asr','pace','from','to','service','source','url','file','asrModel','asrKey','gptKey','geminiKey','customKey','gptModel','geminiModel','customModel','endpoint'];
  const proxyChanged=running&&active&&(cfg.proxyMode!==active.proxyMode||(cfg.proxyMode==='manual'&&cfg.proxy!==active.proxy));
  renderProxy(!!proxyChanged);
  $('#apply').hidden=!running||!active||(!proxyChanged&&!editedKeys.size&&!settings.some(k=>cfg[k]!==active[k]));
@@ -2339,11 +2335,11 @@ function updateBook(){
   b.title=translationName(b.dataset.route);
   b.setAttribute('aria-label',b.title);
   b.setAttribute('aria-pressed',b.dataset.route===id);
-  b.disabled=cfg.service==='pack'||cfg.service==='off';
+  b.disabled=cfg.service==='off';
  }
 }
 function chooseRoute(from,to){
- if(cfg.service==='pack'||cfg.service==='off')return;
+ if(cfg.service==='off')return;
  const prevFrom=cfg.from;
  cfg.from=from;cfg.to=to;
  autoSwitchAsrPreset(prevFrom,from);
@@ -2372,6 +2368,7 @@ let sectionName='general';
 const settingIndex=[
  ['style','#overlayQuick','悬浮窗设置','anchor position snap top bottom 位置 吸附 置顶 宽度 组数'],
  ['style','#backgroundSettings','字幕背景','corner radius rounded 圆角 阴影 透明度 背景色'],
+ ['general','#captionMotionSettings','字幕动效','motion duration transition 动效延迟 动效时长 上浮 展开 渐显'],
  ['general','[data-bool=lessMotion]','减少动态效果','motion reduce 动画 动效'],
  ['assets','#downloadedModels','已下载的模型','本地模型 已下载 识别 翻译 installed models'],
  ['assets','#assetDeck','模型管理','模型中心 模型库 管理模型 模型下载 离线模型 已安装 library model manager installed モデル管理 インストール済み'],
@@ -2593,9 +2590,7 @@ function refresh(){
  $('#dualReverseToggle').hidden=!cfg.dualChannel;
  renderObsStatus();
  $('#swap').disabled=cfg.from==='auto'||cfg.to==='yue'||(!targets[cfg.from]&&!directPair())||cfg.service==='off';
- modelInput('to').disabled=cfg.service==='off'||cfg.service==='pack';
- modelInput('from').disabled=cfg.service==='pack';
- if(cfg.service==='pack')$('#swap').disabled=true;
+ modelInput('to').disabled=cfg.service==='off';
  const direct=activeCjk();
  const localTitle=direct&&cfg.from!=='auto'?({m2m:'M2M100',nllb:'NLLB',opus:'OPUS-MT'})[cfg[directFields[direct]]]:'';
  $('#useEngine').innerHTML=(localTitle||serviceNames[cfg.service])+'<i>'+svg('right')+'</i>';
@@ -2628,7 +2623,7 @@ function notice(text,error=true){
  else clearErrorToast(false),$('.status').classList.remove('error'),$('#dismissStatus').hidden=true;
  $('#start').disabled=(moving||benchmarking)&&!running
 }
-const validationFailure=(text,page,field)=>{chooseTab(page);if(page==='engine')section(field==='proxy'?'network':(field&&modelInput(field)?.closest('#services'))||(!field&&cfg.service==='pack')?'services':'models');if(field)$('[data-key="'+field+'"]').focus();notice(text);return false};
+const validationFailure=(text,page,field)=>{chooseTab(page);if(page==='engine')section(field==='proxy'?'network':(field&&modelInput(field)?.closest('#services'))?'services':'models');if(field)$('[data-key="'+field+'"]').focus();notice(text);return false};
 function updateGeminiInheritance(){
  const button=$('[data-bool=inheritGeminiKey]');
  button.disabled=!!cfg.geminiAsrEndpoint.trim()||legacyGemini();
@@ -2710,7 +2705,6 @@ function validate(){
   notice(tr('请先下载或修复翻译模型')+' · '+translationName(required));
   return false
  }
- if(cfg.service==='pack'&&!cfg.packDir)return fail(tr('请选择本地翻译包目录'),'engine');
  if(cfg.asr==='speech'){
   const clean=normalizeBaseUrl(cfg.speechEndpoint,'speech');
   if(clean!==cfg.speechEndpoint){cfg.speechEndpoint=clean;modelInput('speechEndpoint').value=clean}
@@ -2833,8 +2827,7 @@ all('[data-key]').forEach(el=>el.addEventListener('input',()=>{
     $('#radiusValue').textContent=cfg.cornerRadius+' px';
     studio.radius()
    }else if(k==='motionMs'){
-    $('#motionValue').textContent=cfg.motionMs+' ms';
-    sample.style.setProperty('--duration',cfg.motionMs+'ms')
+    studio.motionTiming()
    }else if(k==='width'){
     const wv=$('#widthValue');wv.textContent=cfg.autoWidth?tr('随文字变化'):cfg.width+' px';wv.classList.toggle('is-default',cfg.autoWidth);
     studio.fit()
@@ -3843,7 +3836,6 @@ window.receive=msg=>{
   case 'modelDir':
    cfg[msg.target]=msg.path;
    if(msg.target==='modelCache')for(const k of ['modelDir','packDir'])if(typeof msg[k]==='string')cfg[k]=msg[k];
-   if(msg.target==='packDir'){cfg.packFrom=msg.from;cfg.packTo=msg.to}
    commit();break;
   case 'sceneImage':studio.sceneImage(msg);break;
   case 'profileNames':
@@ -3894,7 +3886,7 @@ window.receive=msg=>{
   case 'fontSelected':
    if(!['fontA','fontB'].includes(msg.key))break;
    customFonts.add(msg.name);cfg[msg.key]=msg.name;listFonts();commit();break;
-  case 'init':books=new Map(Object.entries(msg.books||{}));bookKey='';recent=msg.recent||[];offset=msg.offset||0;Object.assign(cfg,{terms:'',useTerms:true},msg.config);if(!msg.config?.motionMs)cfg.motionMs=cfg.motion==='wipe'?560:420;studio.begin(msg.nativeLayout);listFonts();latest=msg.latest;show=msg.show;active=msg.active;state(msg.state);inspectMachine(true);if(cfg.source==='system')command('audioApps');chooseTab(msg.tab||'main');setBootProgress(66,'正在读取配置与字体…');if(window.ipc&&!bootFinished){if(bootSafety)clearTimeout(bootSafety);bootSafety=setTimeout(()=>finishBoot(false),1200)}if(msg.config?.onboarded===false){setTimeout(()=>{if(!onboardingDialog.open&&!updateDialog.open)openOnboarding()},450)}break;
+  case 'init':books=new Map(Object.entries(msg.books||{}));bookKey='';recent=msg.recent||[];offset=msg.offset||0;Object.assign(cfg,{terms:'',useTerms:true},msg.config);if(!msg.config?.motionMs)cfg.motionMs=appearance.motionMs;studio.begin(msg.nativeLayout);listFonts();latest=msg.latest;show=msg.show;active=msg.active;state(msg.state);inspectMachine(true);if(cfg.source==='system')command('audioApps');chooseTab(msg.tab||'main');setBootProgress(66,'正在读取配置与字体…');if(window.ipc&&!bootFinished){if(bootSafety)clearTimeout(bootSafety);bootSafety=setTimeout(()=>finishBoot(false),1200)}if(msg.config?.onboarded===false){setTimeout(()=>{if(!onboardingDialog.open&&!updateDialog.open)openOnboarding()},450)}break;
   case 'actualBackend':if(active){active.backend=msg.value;pending();gpuStatus()}break;
   case 'active':active=msg.config;editedKeys.clear();pending();break;
   case 'confirmRemoval':
@@ -4080,7 +4072,7 @@ function updateSummaryTarget(){
  const focus=streamFocus[$('#summaryStyle').value];
  $('#streamSummaryOptions').hidden=!focus;
  $('#streamFocus').textContent=focus?tr(focus):'';
- const local=['local','off','pack'].includes(cfg.service);
+ const local=['local','off'].includes(cfg.service);
  let address=cfg.service==='custom'?cfg.endpoint:cfg.ollamaEndpoint||'http://127.0.0.1:11434/v1';
  let host='';
  try{host=new URL(address).hostname}catch{}
