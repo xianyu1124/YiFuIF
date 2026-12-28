@@ -625,7 +625,7 @@ function render(){
   pair.className="yifu-pair yifu-align-"+alignB+(row.draft?" is-draft":"")+(animate?" is-new":"");
   const voice=/^[A-H?]\+?$/.test(row.speaker||"");
   const hasSpk=showSpeaker&&(voice||row.speaker==="remote"||row.speaker==="local");
-  const hasMs=showMs&&Number.isFinite(row.latencyMs);
+  const hasMs=showMs&&!row.a?.startsWith("🎵")&&Number.isFinite(row.latencyMs);
   if(hasSpk||hasMs){
    pair.classList.add("has-meta");
    const meta=document.createElement("div");meta.className="yifu-meta";
@@ -645,7 +645,7 @@ function render(){
   }
   const transparent=bgMode==="transparent";
   const a=onlyB?"":(row.a||"");
-  const b=onlyA?"":(row.b||"");
+  const b=onlyA?"":(row.b||(onlyB&&row.a?.startsWith("🎵")?row.a:""));
   if(a){
    const el=document.createElement("div");el.className="yifu-source";
    el.textContent=a;

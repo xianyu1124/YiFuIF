@@ -11,7 +11,7 @@ pub struct TermBuffer {
 
 impl TermBuffer {
     pub fn decode(&mut self, body: &str) -> Option<Value> {
-        if body.len() > 96 * 1024 {
+        if body.len() > 256 * 1024 {
             return None;
         }
         let mut msg: Value = serde_json::from_str(body).ok()?;
@@ -47,7 +47,8 @@ impl TermBuffer {
     }
 }
 
-pub const KEYS: [&str; 10] = [
+pub const KEYS: [&str; 11] = [
+    "auddKey",
     "gptKey",
     "geminiKey",
     "customKey",
@@ -179,6 +180,30 @@ pub fn public(cfg: &Value) -> Value {
         };
     }
     result
+}
+
+fn valid_reference(id: &str) -> bool {
+    id.len() <= 48 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+}
+
+fn valid_library(v: &Value) -> bool {
+    let Some(rows) = v.as_array() else { return false };
+    let mut ids = std::collections::HashSet::new();
+    rows.len() <= 48 && v.to_string().len() <= 96 * 1024 && rows.iter().all(|row| {
+        row["id"].as_str().is_some_and(|s| !s.is_empty() && valid_reference(s) && ids.insert(s))
+            && matches!(row["kind"].as_str(), Some("skill" | "preset"))
+            && row["name"].as_str().is_some_and(|s| !s.trim().is_empty() && s.len() <= 180 && !s.chars().any(char::is_control))
+            && row["body"].as_str().is_some_and(|s| !s.trim().is_empty() && s.len() <= 49152 && !s.contains('\0'))
+            && row["skill"].as_str().is_some_and(valid_reference)
+            && row.as_object().is_some_and(|obj| obj.len() == 5)
+    })
+}
+
+// Only the selected Markdown text is needed in the worker, never the complete library.
+pub fn guide(cfg: &Value, key: &str, kind: &str) -> Option<Value> {
+    cfg["promptLibrary"].as_array()?.iter()
+        .find(|p| p["kind"] == kind && p["id"] == cfg[key])
+        .map(|p| p["body"].clone())
 }
 
 pub fn accept(prev: &Value, raw: &Value) -> Option<Value> {
@@ -318,6 +343,9 @@ pub fn accept(prev: &Value, raw: &Value) -> Option<Value> {
             "obsBg" => matches!(v.as_str(), Some("transparent" | "card" | "dark" | "light")),
             "obsPort" => v.as_u64().is_some_and(|n| (1024..=65535).contains(&n)),
             "captureAppPid" => v.as_u64().is_some_and(|n| n <= u32::MAX as u64),
+            "promptLibrary" => valid_library(v),
+            "summaryChoice" | "summarySkill" | "translationSkill" => v.as_str().is_some_and(valid_reference),
+            "strictSpeech" | "fileRealtime" | "musicMarker" | "songLookup" | "songLyrics" => v.is_boolean(),
             "onboarded" | "obsEnabled" | "dualChannel" | "dualReverse" | "multiSpeaker"
             | "maskedAsr" | "separateOverlap" | "voiceReference" | "trackQuality" | "targetSpeaker" | "multiStage"
             | "secondDiarization" => v.is_boolean(),
@@ -381,7 +409,7 @@ pub fn accept(prev: &Value, raw: &Value) -> Option<Value> {
             | "ollamaEndpoint" | "ollamaModel" | "captureAppName"
             | "reasoning" | "verbosity" | "serviceTier" | "cacheKey" | "streamFormat"
             | "hfModel" | "whisperModel" | "proxy" | "proxyMode" | "source" | "keywords"
-            | "instruction" | "pace" | "from" | "to" | "speechKey" | "speechEndpoint"
+            | "instruction" | "pace" | "from" | "to" | "auddKey" | "speechKey" | "speechEndpoint"
             | "speechModel" | "fontA" | "fontB" | "gptModel" | "geminiModel" | "customModel"
             | "asrModel" | "file" | "url" | "endpoint" | "gptKey" | "geminiKey" | "customKey"
             | "geminiAsrKey" | "geminiAsrModel" | "geminiAsrEndpoint" | "asrKey" => v.as_str().is_some_and(|s| {

@@ -193,9 +193,19 @@ pub fn launch(config: Value, id: u64, bus: Bus) -> io::Result<Job> {
 
 fn worker_config(c: &Value) -> Value {
     let mut config = c.clone();
+    if c["service"] != "off" {
+        if let Some(text) = crate::settings::guide(c, "translationSkill", "skill") {
+            config["translationGuide"] = text;
+        }
+    }
     if let Some(map) = config.as_object_mut() {
         for k in [
             "_books",
+            "promptLibrary",
+            "summaryChoice",
+            "summarySkill",
+            "translationSkill",
+            "_motionDefault",
             "_fontFiles",
             "uiLanguage",
             "uiTheme",
@@ -263,6 +273,9 @@ fn worker_config(c: &Value) -> Value {
     } else {
         config["geminiAsrKey"] = Value::Null;
         config["geminiAsrEndpoint"] = Value::Null;
+    }
+    if c["songLookup"] != true || c["source"] == "mic" || c["dualChannel"] == true {
+        config.as_object_mut().unwrap().remove("auddKey");
     }
     // Never forward an inactive service's key.
     for (service, field) in [

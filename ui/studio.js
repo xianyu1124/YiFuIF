@@ -996,7 +996,7 @@ const studio=(()=>{
   $('#finishSettings').onclick=()=>chooseTab(previous);
   setupZoom();
   $('#themeQuick').onclick=()=>{cfg.uiTheme=cfg.uiTheme==='dark'?lightTheme:'dark';commit()};
-  for(const [selector,name] of Object.entries({'[data-tab=main] i':'lang','[data-tab=style] i':'type','[data-tab=engine] i':'gear','#toggle i':'pop','#replayMotion i':'wind','#captionMotionSettings i':'wind'}))$(selector).innerHTML=icon(name);
+  for(const [selector,name] of Object.entries({'[data-tab=main] i':'lang','[data-tab=style] i':'type','[data-tab=engine] i':'gear','#toggle i':'pop','#replayMotion i':'wind'}))$(selector).innerHTML=icon(name);
   for(const b of all('[data-display]'))b.onclick=()=>{
    cfg.sourceOnly=b.dataset.display==='source';cfg.translationOnly=b.dataset.display==='translation';commit()
   };

@@ -486,8 +486,9 @@ impl Journal {
             let only_b = cfg["translationOnly"] == true && cfg["service"] != "off";
             let only_a = cfg["sourceOnly"] == true && !only_b;
             let mut lines = Vec::new();
-            if !only_b {
-                lines.push(row["a"].as_str().unwrap_or("").to_string());
+            let original = row["a"].as_str().unwrap_or("");
+            if !only_b || (original.starts_with('🎵') && row["b"].as_str().unwrap_or("").is_empty()) {
+                lines.push(original.to_string());
             }
             if !only_a {
                 if let Some(dst) = row["b"].as_str().filter(|s| !s.is_empty()) {
@@ -621,7 +622,7 @@ pub fn display_localized(
     let a = row["a"].as_str().unwrap_or_default();
     let b = row["b"].as_str().unwrap_or_default();
     let latency = match row["latencyMs"].as_u64() {
-        Some(ms) if show && ms <= u32::MAX as u64 => format!("{ms} ms"),
+        Some(ms) if show && !a.starts_with('🎵') && ms <= u32::MAX as u64 => format!("{ms} ms"),
         _ => String::new(),
     };
     let line_a = if only_b {
@@ -633,6 +634,8 @@ pub fn display_localized(
     };
     let line_b = if only_a {
         String::new()
+    } else if only_b && b.is_empty() && a.starts_with('🎵') {
+        a.to_owned()
     } else if only_b && b.is_empty() {
         "译文暂不可用".to_owned()
     } else if only_b && !spk.is_empty() {
@@ -679,6 +682,145 @@ pub fn read(cfg: &Value, name: &str) -> io::Result<String> {
     }
     fs::read_to_string(path)
 }
+// Friendly titles are metadata, never paths. Do not change the stable session ID
+// used by backups, exports, and the rolling display.
+pub fn titles(cfg: &Value, items: &[String]) -> Value {
+    let mut labels = json!({});
+    let root = dir(cfg, false);
+    for name in items {
+        let p = root.join(format!("{name}.title"));
+        if p.symlink_metadata().is_ok_and(|m| m.is_file() && m.len() <= 320) {
+            if let Ok(s) = fs::read_to_string(p) {
+                if !s.is_empty() && !s.chars().any(char::is_control) {
+                    labels[name] = json!(s);
+                }
+            }
+        }
+    }
+    labels
+}
+
+// Stage both files before touching the originals. A completed edit keeps the
+// prior pair under a separate revision. Failed moves are rolled back together.
+fn revise(root: &Path, name: &str, changes: &[(&str, Option<String>)]) -> io::Result<()> {
+    let vault = root.join("RecordHistory");
+    if !vault.try_exists()? { fs::create_dir(&vault)?; }
+    let meta = vault.symlink_metadata()?;
+    if !meta.is_dir() { return Err(io::ErrorKind::InvalidInput.into()); }
+    #[cfg(windows)]
+    if std::os::windows::fs::MetadataExt::file_attributes(&meta) & 0x400 != 0 {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    let revision = vault.join(format!("{name}-{}", std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos()));
+    fs::create_dir(&revision)?;
+    let mut moves = Vec::new();
+    for (ext, text) in changes {
+        let filename = format!("{name}.{ext}");
+        let path = root.join(&filename);
+        if path.try_exists()? {
+            if !path.symlink_metadata()?.is_file() { return Err(io::ErrorKind::InvalidInput.into()); }
+            moves.push((path.clone(), revision.join(&filename)));
+        }
+        if let Some(body) = text {
+            let staged = revision.join(format!("{filename}.pending"));
+            let mut file = File::create_new(&staged)?;
+            file.write_all(body.as_bytes())?;
+            file.sync_all()?;
+            moves.push((staged, path));
+        }
+    }
+    for (i, (src, dst)) in moves.iter().enumerate() {
+        if let Err(err) = fs::rename(src, dst) {
+            for (a,b) in moves[..i].iter().rev() { let _ = fs::rename(b,a); }
+            return Err(err);
+        }
+    }
+    Ok(())
+}
+
+impl Journal {
+    pub fn edit_record(&mut self, cfg: &Value, msg: &Value) -> io::Result<()> {
+        let bad = || io::Error::from(io::ErrorKind::InvalidInput);
+        let name = msg["name"].as_str().filter(|n| valid(n)).ok_or_else(bad)?;
+        let current = self.name == name;
+        let root = dir(cfg, false);
+        if current && (self.files.is_some() || self.root.as_ref() != Some(&root)) { return Err(bad()); }
+        let source = read(cfg, name)?;
+        let action = msg["action"].as_str().ok_or_else(bad)?;
+        if action == "title" {
+            let title = msg["title"].as_str().ok_or_else(bad)?.trim();
+            if title.len() > 320 || title.chars().any(char::is_control) { return Err(bad()); }
+            return revise(&root, name, &[("title", (!title.is_empty()).then(|| title.to_owned()))]);
+        }
+        if action == "remove" && msg["confirmed"] == true {
+            revise(&root, name, &[("srt",None), ("md",None), ("title",None)])?;
+            if current { self.start(); }
+            return Ok(());
+        }
+        let deleting = action == "removeCue" && msg["confirmed"] == true;
+        if !deleting && action != "cue" { return Err(bad()); }
+        let clean = |field: &str| -> io::Result<String> {
+            let text = msg[field].as_str().ok_or_else(bad)?.trim();
+            if text.len() > 32768 || text.contains(['\r','\n','\0']) { return Err(bad()); }
+            Ok(text.to_owned())
+        };
+        let (a,b) = (clean("a")?,clean("b")?);
+        if !deleting && a.is_empty() { return Err(bad()); }
+        let raw = source.replace('\r',"");
+        let blocks: Vec<_> = raw.trim().split("\n\n").filter(|b| !b.trim().is_empty()).collect();
+        if deleting && blocks.len() <= 1 { return Err(bad()); }
+        let index = msg["index"].as_u64().ok_or_else(bad)? as usize;
+        let live = current && msg["live"] == true;
+        let pos = if live {
+            if self.seq != blocks.len() || index >= self.recent.len() { return Err(bad()); }
+            self.seq - self.recent.len() + index
+        } else { index };
+        if pos >= blocks.len() { return Err(bad()); }
+        let mut srt=String::new();
+        let mut md=format!("# 译浮if · {name}\n\n");
+        let mut number=0;
+        for (i,block) in blocks.iter().enumerate() {
+            let mut lines=block.lines();
+            let _id=lines.next().ok_or_else(bad)?;
+            let timing=lines.next().ok_or_else(bad)?;
+            let (start,end)=timing.split_once(" --> ").ok_or_else(bad)?;
+            if !timecode(start) || !timecode(end) { return Err(bad()); }
+            let mut text=lines.collect::<Vec<_>>().join("\r\n");
+            if i==pos {
+                let expected = if live {
+                    let row=&self.recent[index];
+                    format!("{} --> {}",stamp(row["start"].as_u64().unwrap_or(0)),stamp(row["end"].as_u64().unwrap_or(0)))
+                } else { msg["timing"].as_str().unwrap_or("").replace('→',"-->") };
+                let old=msg["before"].as_str().ok_or_else(bad)?;
+                let original=if live {format!("{}{old}",speaker_prefix(self.recent[index]["speaker"].as_str(),None))} else {old.to_owned()};
+                if expected!=timing || original!=text { return Err(bad()); }
+                if deleting { continue; }
+                let prefix=if live {speaker_prefix(self.recent[index]["speaker"].as_str(),None)} else {String::new()};
+                text=format!("{prefix}{a}");
+                if !b.is_empty(){text.push_str("\r\n");text.push_str(&b);}
+            }
+            number+=1;
+            srt.push_str(&format!("{number}\r\n{timing}\r\n{text}\r\n\r\n"));
+            md.push_str(&format!("## {number} · `{timing}`\n\n    {}\n\n",text.replace("\r\n","\n    ")));
+        }
+        if srt.len()>8*1024*1024 {return Err(bad());}
+        revise(&root,name,&[("srt",Some(srt)),("md",Some(md))])?;
+        if current {
+            if let Some(k)=pos.checked_sub(self.seq.saturating_sub(self.recent.len())) {
+                if deleting { self.recent.remove(k); }
+                else if let Some(item)=self.recent.get_mut(k) {
+                    item["a"]=json!(a);item["b"]=json!(b);
+                    if !live { item["speaker"]=Value::Null; }
+                }
+            }
+            self.seq=number;
+            self.offset=self.offset.min(self.recent.len().saturating_sub(1));
+        }
+        Ok(())
+    }
+}
+
 /// Normalize history SRT to the same time anchors as the rolling transcript.
 /// Sample whole cues across very long streams, including the ending.
 pub fn stream_excerpt(text: &str, archived: bool) -> String {

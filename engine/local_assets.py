@@ -1,18 +1,43 @@
 """Read-only lookup in known caches. No recursive disk scan or imports from these paths."""
 from pathlib import Path
 import os
+import stat
 from functools import lru_cache
 
 APP = Path(__file__).resolve().parents[1]
 
 
+@lru_cache(maxsize=32)
+def local_drive(anchor):
+    if os.name != 'nt':
+        return True
+    import ctypes
+    return ctypes.windll.kernel32.GetDriveTypeW(anchor) in (2,3,6)
+
+
 def local(path):
-    if not path.is_absolute() or '..' in path.parts or path.drive.startswith('\\\\'):
+    if (not path.is_absolute() or '..' in path.parts or path.drive.startswith('\\\\')
+            or not local_drive(path.anchor)):
         return False
     try:
-        return not any(p.is_symlink() or p.is_junction() for p in reversed((path,*path.parents)))
+        for part in reversed((path,*path.parents)):
+            info = part.lstat()
+            if stat.S_ISLNK(info.st_mode) or getattr(info,'st_file_attributes',0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+                return False
+        return True
+    except FileNotFoundError:
+        # A missing ancestor has no descendants to check.
+        return True
     except (OSError,RuntimeError):
         return False
+
+
+def siblings():
+    for name in ('YiFuIF','YiFuIF-Lite','YiFuIF-Studio','LumaCaption'):
+        sibling = APP.parent/name
+        marker = sibling/'engine/models.json'
+        if sibling != APP and local(marker) and marker.is_file():
+            yield sibling
 
 
 def roots(cfg):
@@ -32,10 +57,8 @@ def roots(cfg):
         paths.extend([fallback/'models',fallback/'Cache'/'huggingface'])
     # Full/Lite and older portable builds may sit side by side. Only check
     # their known model directories, never recursively scan the parent.
-    for name in ('YiFuIF','YiFuIF-Lite','LumaCaption'):
-        sibling = APP.parent/name
-        if sibling != APP and local(sibling) and (sibling/'engine/models.json').is_file():
-            paths.extend([sibling/'Data/models',sibling/'models'])
+    for sibling in siblings():
+        paths.extend([sibling/'Data/models',sibling/'models',sibling/'Extensions/speech-models'])
     if os.getenv('HF_HOME'):
         paths.append(Path(os.environ['HF_HOME']))
     for env in ('YIFU_HOST_HUB','YIFU_HOST_CACHE','HF_HUB_CACHE','HUGGINGFACE_HUB_CACHE','XDG_CACHE_HOME'):
@@ -89,7 +112,7 @@ def candidates(root, spec):
             # Same model files may have been committed under a newer revision.
             # File sizes are checked during discovery and hashes before use.
             try:
-                if snapshots.is_dir() and local(snapshots):
+                if local(snapshots) and snapshots.is_dir():
                     from itertools import islice
                     for other in islice(snapshots.iterdir(),16):
                         if other.name!=spec['revision']:
@@ -99,7 +122,7 @@ def candidates(root, spec):
 
 
 def readable(directory, names):
-    if not directory.is_dir() or not local(directory):
+    if not local(directory) or not directory.is_dir():
         return False
     for name in names:
         f = directory/name
@@ -110,27 +133,43 @@ def readable(directory, names):
             if directory.parent.name != 'snapshots':
                 return False
             blobs = directory.parent.parent/'blobs'
-            if not local(blobs) or f.resolve(strict=True).parent != blobs:
+            link = os.readlink(f)
+            if os.name=='nt' and link.startswith('\\\\?\\') and link[5:7]==':\\':
+                link=link[4:]
+            target = Path(os.path.abspath(f.parent / link))
+            if (target.parent != blobs or not local(target)
+                    or f.resolve(strict=True).parent != blobs):
                 return False
         if not f.is_file():
             return False
     return True
 
 
-def find(cfg, spec, own, *, sources=None):
+def find(cfg, spec, own, *, sources=None, verify=False):
+    # A stale copy of the expected size must not mask a valid second folder.
+    from model_store import UserError
+    invalid = False
     files = spec['files']
     for root in roots(cfg) if sources is None else sources:
         for directory in candidates(root,spec):
             if directory == own:
                 continue
             try:
-                if not directory.is_dir() or not local(directory):
-                    continue
-                if (all((directory/n).stat().st_size==size for n,(size,_) in files.items())
-                        and readable(directory,files)):
-                    return directory
+                if readable(directory,files) and all((directory/n).stat().st_size==size for n,(size,_) in files.items()):
+                    if not verify:
+                        # Keep discovery fast for multi-GB weights, but discard
+                        # invalid metadata and small model files immediately.
+                        if all(s>1024**2 or check_one(directory/n,s,h) for n,(s,h) in files.items()):
+                            return directory
+                        continue
+                    try:
+                        return checked(directory,spec)
+                    except UserError:
+                        invalid = True
             except (ValueError, RuntimeError, OSError):
                 continue
+    if invalid:
+        raise UserError('本地模型校验失败，请更换目录或关闭优先复用后下载')
 
 
 @lru_cache(maxsize=128)
@@ -155,11 +194,52 @@ def checked(directory, spec):
     raise UserError('本地模型校验失败，请更换目录或关闭优先复用后下载')
 
 
+def package_roots(cfg):
+    """Only known local caches and folders chosen in the native picker."""
+    if cfg.get('reuseLocal') is False:
+        return
+    paths = [APP, *(cfg.get('searchDirs') or [])[:8], cfg.get('modelCache'),
+             *siblings(), Path.home()/'Downloads']
+    seen=set()
+    for raw in paths:
+        if isinstance(raw,(Path,str)):
+            root=Path(raw)
+            if root not in seen and local(root) and root.is_dir():
+                seen.add(root)
+                yield root
+
+
+def component_files(sources, names, size, subdirs=('', 'GPU', 'packages', 'Extensions/packages', 'wheels')):
+    # Candidate names and sizes are taken only from the bundled manifests.
+    for root in sources:
+        for sub in subdirs:
+            for name in names:
+                path = root/sub/name
+                try:
+                    if local(path) and path.is_file() and path.stat().st_size==size:
+                        yield path
+                except (OSError,ValueError):
+                    continue
+
+
+def component_package(sources, names, size, digest):
+    from model_store import verified
+    for path in component_files(sources,names,size):
+        if verified(path,size,digest):
+            return path
+
+
 def inspect(cfg):
     import model_store as speech
     import translation_store as translation
     sources = list(roots(cfg))
     groups = {'speech':{}, 'translation':{}}
+    packages=list(package_roots(cfg))
+    if packages:
+        import asr_extra
+        if not asr_extra.ready():
+            groups['packages']=sum(any(component_files(packages,[Path(spec['url']).name],spec['size']))
+                                   for spec in asr_extra.SPEC)
     if not sources:
         return groups
     for key,spec in speech.CATALOG.items():
@@ -210,7 +290,7 @@ def ollama_models(cfg):
     found=set()
     def children(path,limit):
         try:
-            if path.is_dir() and local(path):
+            if local(path) and path.is_dir():
                 yield from islice(path.iterdir(),limit)
         except (ValueError,OSError):
             pass

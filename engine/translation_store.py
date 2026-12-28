@@ -72,8 +72,7 @@ def ready(cfg,key,deep=False):
 def external(cfg,key):
     spec=spec_for(key)
     folder,legacy=location(cfg,key)
-    path=local_assets.find(cfg,spec,folder if legacy or managed(folder) else None)
-    return local_assets.checked(path,spec) if path else None
+    return local_assets.find(cfg,spec,folder if legacy or managed(folder) else None,verify=True)
 
 
 def require(cfg,key):

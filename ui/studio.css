@@ -235,7 +235,7 @@ footer .actions{gap:13px}
 .studioHint{display:flex;align-items:center;gap:6px;margin:9px 0 16px;color:var(--dim);font-size:13px}
 .studioHint svg{flex:none}
 #saveStyle{margin-top:auto;width:100%;min-height:44px}
-#styleOverlayCard{grid-area:overlay;min-height:0;margin:0;border:none;background:transparent;padding:0 var(--gutter) 18px;overflow:auto}
+#styleOverlayCard{container:overlay / inline-size;grid-area:overlay;min-height:0;margin:0;border:none;background:transparent;padding:0 var(--gutter) 18px;overflow:auto}
 #backgroundSettings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:center;column-gap:clamp(22px,3vw,52px);row-gap:5px;padding:14px 0}
 #backgroundSettings>*{margin:0;font-size:14px;padding:0;min-width:0}
 #style #backgroundSettings #bgOn{font-size:15px;font-weight:650;width:fit-content;gap:14px;min-height:38px;--knob:17px;--travel:17px}
@@ -252,21 +252,36 @@ footer .actions{gap:13px}
 #overlayQuick .windowTitle{display:flex;align-items:center;gap:6px;min-height:34px;margin-bottom:6px}
 #overlayQuick h2{font-size:15px;font-weight:650;line-height:1.4;margin:0}
 #overlayQuick #center{margin-left:auto;padding:0;gap:6px;min-height:32px;color:var(--accent-ink);font-size:13px}
-.windowSwitches{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 clamp(22px,3vw,52px)}
+.windowSwitches{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0 clamp(16px,2.5vw,40px)}
 #overlayQuick .windowSwitches .toggleBtn{display:flex;align-items:center;justify-content:flex-start;min-width:0;min-height:41px;padding:0;gap:9px;font-size:14px;--knob:17px;--travel:17px;white-space:normal;text-align:left;line-height:1.35;margin:0}
 #overlayQuick .toggleBtn i{color:var(--dim);width:17px;flex:none}
 #overlayQuick .toggleBtn span{margin-left:auto}
 #style #passBar{flex-wrap:nowrap;gap:7px;margin:0}
 #style #passBar .helpBtn{order:-1;padding:0;min-width:22px;width:22px;margin-left:-3px}
-#style #passBar .toggleBtn{flex:1}
+#style #passBar .toggleBtn{flex:1;min-width:0;padding:0}
+#style #overlayQuick .windowSwitches .toggleBtn{gap:7px;white-space:nowrap}
+#style #backgroundSettings .studioRange{grid-template-columns:max-content minmax(36px,1fr) 42px}
+@container overlay (width < 775px){
+ #overlayQuick:lang(en) .toggleBtn i,#overlayQuick:lang(ja) .toggleBtn i{display:none}
+ #overlayQuick .windowSwitches:lang(en),#overlayQuick .windowSwitches:lang(ja){grid-template-columns:1fr 1.18fr 1fr 1fr}
+}
+@container overlay (width < 625px){
+ #style #overlayQuick .windowSwitches:not(:lang(zh)){grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@container overlay (width < 560px){
+ #style #windowSettings:lang(ja) .pairRange{grid-template-columns:auto minmax(42px,1fr) auto}
+}
+#style #windowSettings .studioRange span,#style #windowSettings .studioRange output{white-space:nowrap;font-variant-numeric:tabular-nums}
 #windowSettings{margin:0;padding:0;border:0;border-top:1px solid var(--hair);border-radius:0;background:none}
 #windowSettings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:center;gap:8px clamp(22px,3vw,52px);padding-top:12px}
-#style #windowSettings .studioRange:has(#styleMotionRange){grid-column:1/-1;grid-template-columns:auto minmax(60px,1fr) 58px}
-#windowSettings .widthMode{grid-column:1/-1;display:flex;gap:14px;align-items:center}
+#windowSettings .widthMode{display:flex;gap:10px;align-items:center;min-width:0;position:relative}
 #windowSettings .widthMode label{flex:1;min-width:0}
 #style #windowSettings .studioRange,#style #windowSettings .motionField{display:grid;align-items:center;min-height:38px;column-gap:12px;margin:0;font-size:14px;font-weight:500;color:var(--ink)}
 #style #windowSettings .studioRange{grid-template-columns:auto minmax(36px,1fr) 48px}
-#style #windowSettings .widthMode .studioRange{grid-template-columns:auto minmax(36px,1fr) auto}
+#style #windowSettings .widthMode .studioRange{grid-template-columns:auto minmax(60px,1fr) 50px;column-gap:9px}
+#style #windowSettings .widthMode .studioRange:has(.is-default){grid-template-columns:auto minmax(60px,1fr)}
+#windowSettings #widthValue.is-default{display:none}
+#style #windowSettings .durationRange{grid-template-columns:auto minmax(64px,1fr) 54px}
 #style #windowSettings .studioRange output{font-size:13px;font-weight:450;color:var(--dim);justify-self:end}
 #style #windowSettings .motionField{grid-template-columns:auto minmax(0,1fr)}
 #style #windowSettings .motionField select{height:35px;min-height:0;margin-left:auto;width:min(175px,100%);min-width:0;border-radius:8px;padding:0 26px 0 10px;font-size:13px}
@@ -505,13 +520,7 @@ input[type=range]:disabled{cursor:default}
 .motionHead h3{font-size:16px;margin:0}
 #motionChoices{margin:10px 0 12px}
 #motionChoices button{font-size:13px;padding-inline:3px;white-space:nowrap}
-#captionMotionSettings .effectSettings{display:grid;align-items:center;grid-template-columns:minmax(115px,27%) 1fr;gap:clamp(12px,1.5vw,24px);min-width:0}
-#captionMotionSettings .effectSettings select{margin:0;min-width:0;width:100%;height:36px;font-size:13px}
-#captionMotionSettings .studioRange{display:grid;grid-template-columns:auto minmax(64px,1fr) 58px;gap:10px;align-items:center;margin:0}
-#captionMotionSettings .studioRange input{width:100%;min-width:0;margin:0}
-#captionMotionSettings .studioRange output{float:none;color:var(--dim)}
 .studioRange:has([data-key=motionMs]:disabled){color:var(--dim)}
-@media(max-width:990px){#captionMotionSettings .effectSettings{grid-template-columns:1fr;gap:6px}}
 #motionPanel .studioRange{grid-template-columns:auto 1fr 60px;gap:10px;font-size:13px}
 #motionPanel output,.studioRange output{font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
 #motionNote{font-size:13px;color:var(--dim);margin:5px 0}
@@ -767,7 +776,7 @@ input[type=range]:disabled{cursor:default}
  :root{--gutter:clamp(16px,2vw,22px);--pad:17px}
  #main #speechBlock .quickPair,#main #translationBlock .quickPair{gap:7px}
  #main :is(#homeModels,#homeTranslation).quickPair{grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr)}
- #backgroundSettings,.windowSwitches{column-gap:20px}
+ #backgroundSettings{column-gap:20px}
  #backgroundSettings .studioRange{column-gap:8px}
  #style .windowSwitches .toggleBtn{font-size:13.5px}
 }
@@ -786,7 +795,6 @@ input[type=range]:disabled{cursor:default}
  #style #backgroundSettings .palette{justify-content:flex-start}
  #style #backgroundSettings #bgOn{width:100%}
  #backgroundSettings .studioRange{min-height:32px}
- .windowSwitches{grid-template-columns:minmax(0,1fr)}
  #style #passBar .helpBtn{position:static;clip-path:none;width:22px;height:22px}
 }
 @media(max-width:410px){
@@ -796,14 +804,18 @@ input[type=range]:disabled{cursor:default}
 }
 @media(min-width:720px) and (max-height:764px){
  #style #styleTextCard{
-  display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:start;align-items:center;
-  grid-template-areas:"mode actions" "types types" "position position" "shadow save";
+  display:grid;grid-template-columns:minmax(0,1fr) 32px 62px;align-content:start;align-items:center;
+  grid-template-areas:"mode mode actions" "types types types" "position position position" "shadow save save";
   gap:6px 10px;padding-block:13px
  }
  #style #styleTextCard>.title{grid-area:actions;flex-wrap:nowrap;justify-content:flex-end;gap:14px;margin:0}
  #style #styleTextCard>.title h2,#styleTextCard #reset span,#styleTextCard .studioHint{display:none}
  #styleTextCard #reset{padding:0;min-width:32px;min-height:32px;justify-content:center}
  #style #captionDisplayMode{grid-area:mode}
+ #style #captionDisplayMode:lang(en) button{font-size:12px;padding-inline:1px;word-break:normal;overflow-wrap:normal}
+ #style #styleTextCard>.title{gap:5px}
+ #style #styleTextCard:lang(ja) #saveStyle i{display:none}
+ #style #styleTextCard:lang(ja) #saveStyle{font-size:13px}
  #style #captionDisplayMode button{font-size:13px;padding-inline:3px;min-height:30px}
  #style #types{grid-area:types}
  #style #types .type{padding-block:8px;row-gap:5px}
@@ -817,7 +829,6 @@ input[type=range]:disabled{cursor:default}
 }
 @media(min-width:720px) and (max-width:1100px){
  #style #windowSettings .motionField select{width:100%}
- #style #windowSettings #widthValue{white-space:normal}
  #engine #settingsContent #push .group{padding-inline:15px}
  #push .channelHeader{min-height:52px}
 }
@@ -835,19 +846,54 @@ input[type=range]:disabled{cursor:default}
 #main #profileBlock .title .helpBtn{padding:0;width:23px;min-height:24px}
 #main #profileBlock .title h2{white-space:normal}
 #main #profileBlock .quickPair{gap:8px}
-#engine #cookieShortcut{display:flex;align-items:center;justify-content:flex-start;flex:none;min-width:0;min-height:36px;padding:6px 10px;gap:7px;font-size:13px;font-weight:600;color:var(--accent-ink);white-space:normal;text-align:left;border:1px solid color-mix(in srgb,var(--teal) 16%,var(--hair));background:var(--white);border-radius:9px}
-#cookieShortcut i,#cookieShortcut svg,#cookieGuide summary i{flex:none;width:16px;height:16px}
-#cookieShortcut i:last-child{margin-left:auto}
+#cookieGuide summary i{flex:none;width:16px;height:16px}
 #settingsContent #cookieGuide summary{scroll-margin-top:18px}
 @media(min-width:760px) and (max-height:760px){
  #engine .settingsRail{gap:9px}
  #engine #sections .directoryGroup button{min-height:32px;padding-block:5px}
 }
-#engine #cookieShortcut:hover,#settingsContent #cookieGuide summary{background:var(--soft);color:var(--accent-ink)}
+#settingsContent #cookieGuide summary{background:var(--soft);color:var(--accent-ink)}
 #settingsContent #cookieGuide{margin:8px 0 10px;padding:0;border:none}
 #settingsContent #cookieGuide summary{display:flex;align-items:center;justify-content:flex-start;gap:8px;font-weight:600;white-space:normal;line-height:1.45}
 #cookieGuide summary:after{margin-left:auto}
-@media(max-width:759px){#engine #cookieShortcut{grid-column:1/-1;grid-row:2}}
+
+#records #transcript article{position:relative;padding-right:60px}
+#records #transcript.readOnly article{padding-right:0}
+#transcript .cueEdit{position:absolute;right:0;top:9px;font-size:13px;min-height:32px;padding:3px 9px;color:var(--dim);background:transparent;border-radius:7px}
+#transcript article:is(:hover,:focus-within) .cueEdit{color:var(--accent-ink);background:var(--soft)}
+#transcript.readOnly .cueEdit{display:none}
+#records .recordTools #sessions{flex:1;min-width:0;width:0}
+.guideLine{display:flex;align-items:center;gap:12px;font-size:14px;font-weight:500;margin:14px 0 4px}
+.guideLine select{flex:1;width:0;min-width:70px}
+.guideLine :is(button,span){flex:none;white-space:nowrap}
+#records .guideLine .textlink,#settingsContent .guideLine .textlink{padding:4px 0;font-size:13px}
+#settingsContent :is(#guides,#translationGuide,#audioOptions,#musicOptions) p,.workDialog p{font-size:13px;line-height:1.65;color:var(--dim);margin:6px 0 12px;overflow-wrap:anywhere}
+#settingsContent :is(#audioOptions,#musicOptions) .toggleBtn{display:flex;align-items:center;justify-content:space-between;width:100%;padding:0;background:none;border:0;min-height:36px;text-align:left;font-weight:550}
+#settingsContent #guides .libraryBox{margin-bottom:18px}
+#guides .title{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#guides .guideList>div{display:flex;align-items:center;gap:12px;padding:11px 0;border-top:1px solid var(--hair)}
+#guides .guideList>div>div{min-width:0;flex:1}
+#guides .guideList :is(strong,small){display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#guides .guideList small{font-size:13px;color:var(--dim);margin-top:4px}
+#guides .guideList button{flex:none}
+#guides .guideList>p{padding:14px;margin:10px 0 0;border-radius:9px;background:var(--control);text-align:center}
+dialog.workDialog{width:min(510px,calc(100% - 42px));max-height:calc(100dvh - 42px);padding:22px;background:var(--white);border:1px solid var(--line);color:var(--ink);border-radius:16px;overflow:auto;box-shadow:0 18px 58px #10214424}
+.workDialog .dialogTop,.workActions{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.workDialog h2{font-size:18px;font-weight:650;margin:0}
+.workDialog label{display:grid;gap:7px;font-size:14px;font-weight:550;margin:15px 0 0}
+.workDialog :is(input,textarea,select){min-width:0;width:100%;margin:0;font:400 14px/1.6 var(--ui);border-radius:9px}
+.workDialog textarea{resize:vertical;padding:10px;min-height:84px}
+.workDialog #guideBody{height:clamp(110px,24vh,250px)}
+.workDialog :is(#guideIssue,#recordIssue){color:var(--danger,#d14854);margin:8px 0}
+.workActions{justify-content:flex-end;border-top:1px solid var(--hair);padding-top:14px;margin-top:18px}
+.workActions button{min-width:76px;min-height:36px;font-size:14px}
+.workDialog .workDanger{color:var(--danger,#c23c47);background:color-mix(in srgb,#e55255 9%,transparent);border-color:transparent}
+.workDialog .workDanger:hover{background:color-mix(in srgb,#e55255 16%,transparent)}
+#removeRecord,#importGuide{margin-right:auto}
+#workConfirm{width:min(396px,calc(100% - 42px))}
+#workConfirm p{margin-top:12px}
+#songServices[hidden],.workDialog [hidden],#translationGuide[hidden]{display:none}
+@media(max-width:660px){#records .recordTools #sessions{width:100%;grid-column:1/-1}.guideLine{gap:7px}}
 @media(min-width:720px){
  #main .sessionSheet{--field-h:clamp(34px,4.75vh,42px);padding-block:clamp(12px,2.5vh,28px)}
  #main .sessionSheet .sessionBlock{display:flex;flex-direction:column;justify-content:center;flex:1 0 auto;padding-block:clamp(10px,1.6vh,17px)}
@@ -908,11 +954,35 @@ input[type=range]:disabled{cursor:default}
 @media(max-width:805px){
  #stageActions #zoomTools{order:3}
  #stageActions #overlayTools{order:4}
- #style #windowSettings{grid-template-columns:minmax(0,1fr);gap:4px}
 }
-@media(max-width:500px){
- #style #windowSettings .widthMode{flex-wrap:wrap;gap:4px}
- #style #windowSettings .widthMode label{flex-basis:100%}
+/* Match controls to the available left pane, including zoom and the inspector. */
+@container overlay (width < 730px){
+ #style #overlayQuick .windowSwitches{column-gap:clamp(16px,3cqi,24px)}
+ #style #overlayQuick .windowSwitches .toggleBtn{font-size:13px;--knob:16px;--travel:15px}
+}
+@container overlay (width < 650px){
+ #style #overlayQuick .toggleBtn i{display:none}
+ #style #passBar{gap:3px}
+ #style #windowSettings{column-gap:20px;row-gap:8px}
+ #style #windowSettings .durationRange,#style #windowSettings .widthMode .studioRange,
+ #style #windowSettings .widthMode .studioRange:has(.is-default){grid-template-columns:1fr auto;grid-template-rows:30px 30px;column-gap:4px}
+ #style #windowSettings :is(.durationRange,.widthMode) input{grid-column:1/-1;grid-row:2}
+ #style #windowSettings .widthMode button{position:absolute;right:0;top:0;min-height:30px;padding:2px 8px}
+ #style #windowSettings #widthValue{margin-right:70px;white-space:nowrap}
+}
+@container overlay (width < 495px){
+ #style #overlayQuick .windowSwitches{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:22px}
+ #style #windowSettings .motionField{grid-template-columns:minmax(0,1fr)}
+ #style #windowSettings .motionField>span{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+ #style #windowSettings .motionField select{width:100%}
+}
+@container overlay (width < 436px){
+ #style #windowSettings{grid-template-columns:minmax(0,1fr);gap:5px}
+ #style #windowSettings .motionField{grid-template-columns:auto 1fr}
+ #style #windowSettings .motionField>span{position:static;clip-path:none;width:auto;height:auto}
+}
+@container overlay (width < 300px){
+ #style #overlayQuick .windowSwitches{grid-template-columns:1fr}
 }
 @media(min-width:720px) and (max-height:880px){
  #style:has(#scene.stacked) #studioStage{padding-top:10px}
@@ -939,6 +1009,24 @@ input[type=range]:disabled{cursor:default}
  #style #scene{min-height:min(var(--captionHeight),143px)}
  #main #scene{min-height:min(var(--captionHeight),148px)}
 }
+#localSources #localStatus{margin:7px 0 0;line-height:1.6}
+#localSources #componentSources{margin:2px 0 4px;font-size:13px;line-height:1.6;color:var(--dim);overflow-wrap:anywhere}
+#localSources [data-bool=reuseLocal]{width:100%;min-height:44px;margin:5px 0;justify-content:space-between}
+#localSources #sourceFolders{margin:3px 0 0;border:1px solid var(--hair);background:var(--white);border-radius:10px;padding:0;overflow:clip}
+#localSources #sourceFolders summary{display:flex;align-items:center;justify-content:flex-start;gap:9px;min-height:42px;padding:8px 13px;line-height:1.4;color:var(--ink);font-size:14px;font-weight:550;cursor:pointer;white-space:normal}
+#localSources #sourceFolders summary:hover,#localSources #sourceFolders[open] summary{background:var(--soft)}
+#sourceFolders summary i{color:var(--dim);flex:none}
+#sourceFolders summary small{margin-left:auto;font-size:13px;white-space:nowrap;letter-spacing:.2px;color:var(--dim);font-variant-numeric:tabular-nums}
+#localSources #sourceFolders summary:after{margin-left:3px;flex:none}
+#localSources #sourceFolders summary:focus-visible{outline-offset:-3px}
+#localSources .sourceBody{padding:10px 13px 13px}
+#localSources #sourceAdvice{margin:0;color:var(--dim);font-size:13px;line-height:1.55}
+#localSources #sourcePaths .folderRow{display:flex;align-items:center;margin:0;padding:5px 0;gap:12px;border-bottom:1px solid var(--hair)}
+#localSources #sourcePaths code{padding:0;min-width:0;flex:1;line-height:1.5;background:transparent;color:var(--ink);font-size:13px;user-select:text}
+#sourcePaths .textlink{flex:none;min-height:34px;padding:0 3px;color:var(--dim)}
+#sourcePaths .textlink:hover{color:var(--danger,#ba3535)}
+#localSources [data-folder=searchDirs]{display:inline-flex;align-items:center;gap:7px;color:var(--accent-ink);min-height:36px;margin-top:11px;padding:0 12px}
+#localSources [data-folder=searchDirs][hidden]{display:none}
 /* Compact summaries keep the status in view and details out of the way. */
 #settingsContent .componentDetails{padding:0;border:0;background:none;min-width:0}
 #settingsContent .componentDetails summary{padding:5px 11px;min-height:36px;cursor:pointer}

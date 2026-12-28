@@ -99,13 +99,35 @@ class Slices:
         raise ValueError('offset')
 
 
-def download(folder,transfer):
+def copy_range(sources,url,size,start,end,dest):
+    """Read the same pinned ranges from an existing SDK archive, without extracting it."""
+    import local_assets
+    for package in local_assets.component_files(sources,[url.rsplit('/',1)[-1]],size):
+        try:
+            with package.open('rb') as src, dest.open('wb') as out:
+                src.seek(start)
+                for i in range(start,end,BLOCK):
+                    out.write(src.read(min(BLOCK,end-i)))
+            if model_store.verified(dest,end-start,DIGESTS[start]):
+                return True
+        except OSError:
+            pass
+        dest.unlink(missing_ok=True)
+    return False
+
+
+def download(folder,transfer,sources=()):
     received=0
     # Keep at most three requests and three bounded blocks outstanding.
     with ThreadPoolExecutor(3) as pool:
-        for key,(_,_,ranges) in SOURCES.items():
+        for key,(url,size,ranges) in SOURCES.items():
             for start,end in ranges:
-                with (folder/f'{key}-{start}').open('xb') as f:
+                dest=folder/f'{key}-{start}'
+                if copy_range(sources,url,size,start,end,dest):
+                    received+=end-start
+                    transfer('AMD ROCm',received,TOTAL)
+                    continue
+                with dest.open('xb') as f:
                     for group in range(start,end,3*BLOCK):
                         jobs=[pool.submit(fetch,key,i,min(i+BLOCK,end))
                               for i in range(group,min(group+3*BLOCK,end),BLOCK)]
@@ -153,7 +175,7 @@ def extract(folder,dest):
                     shutil.copyfileobj(src,out,1024*1024)
 
 
-def install(status,progress,transfer):
+def install(status,progress,transfer,sources=()):
     if status.get('state') not in ('missing','repair','installed'):
         raise UserError('当前 AMD 显卡、系统或驱动不兼容，使用 CPU 即可')
     gpu_runtime.require_core()
@@ -168,7 +190,7 @@ def install(status,progress,transfer):
             tmp=Path(scratch)
             dest=tmp/'runtime'
             progress('正在按需下载 AMD 识别组件…')
-            download(tmp,transfer)
+            download(tmp,transfer,sources)
             progress('正在校验 AMD 运行库和识别引擎…')
             extract(tmp,dest)
             if not amd.verify(dest):

@@ -68,7 +68,7 @@ const extensionAsr=asr=>['native','simul','hf'].includes(asr);
 const maskedMode=c=>c.asr==='local'&&!!(c.multiSpeaker&&c.maskedAsr);
 const trelisMode=c=>c.asr==='local'&&!!(c.multiSpeaker&&c.separateOverlap&&!c.maskedAsr);
 const asrLabel=c=>maskedMode(c)?'Nemotron 3.5 ASR':({local:modelNames[c.mode],native:'Whisper · '+c.whisperModel,simul:'SimulStreaming · '+c.whisperModel,hf:c.hfModel,api:c.asrModel,geminiAsr:c.geminiAsrModel,speech:c.speechModel})[c.asr];
-const modelDefaults={...slicingDefaults,multiSpeaker:false,maskedAsr:false,separateOverlap:false,voiceReference:false,targetSpeaker:false,multiStage:false,secondDiarization:false,trackQuality:false,streamFormat:'ba/wa*',deviceInterval:.16,manifestInterval:2,filterSymbols:false,filterChain:'',whisperModel:'tiny',hfModel:'openai/whisper-tiny',simulFaster:false,inheritKey:false,
+const modelDefaults={...slicingDefaults,strictSpeech:true,fileRealtime:true,musicMarker:true,songLookup:false,songLyrics:false,translationSkill:'',multiSpeaker:false,maskedAsr:false,separateOverlap:false,voiceReference:false,targetSpeaker:false,multiStage:false,secondDiarization:false,trackQuality:false,streamFormat:'ba/wa*',deviceInterval:.16,manifestInterval:2,filterSymbols:false,filterChain:'',whisperModel:'tiny',hfModel:'openai/whisper-tiny',simulFaster:false,inheritKey:false,
  powerMode:'auto',geminiEndpoint:'',ollamaEndpoint:'http://127.0.0.1:11434/v1',ollamaModel:'qwen2.5:3b',captureAppPid:0,captureAppName:'',dualChannel:false,dualReverse:true,obsEnabled:false,obsPort:18765,obsBg:'transparent',cacheKey:'',reasoning:'',verbosity:'',serviceTier:'',extraBody:'',debugMode:false,insecureTls:false,
  liveTxt:false,outputTime:true,outputName:'',saveTranslatedSrt:false,translatedName:'',sendCq:false,cqUrl:'',cqToken:'',sendDiscord:false,discordHook:'',sendTelegram:false,chatId:'',telegramToken:'',gpuInt8:false,accelerator:'auto',jaZhModel:'opus',zhJaModel:'opus',textCpu:false,terms:'',useTerms:true,micDevice:'',systemDevice:'',threads:0,beam:1,keywords:'',asrContext:false,filterEmoji:false,filterRepetition:false,languageFilter:true,
  geminiAsrKey:'',geminiAsrModel:'gemini-transcribe-1',geminiAsrEndpoint:'',inheritGeminiKey:true,
@@ -122,21 +122,41 @@ function mergeLocal(){
  renderDownloaded()
 }
 function sourceStatus(){
- const locked=probing||busy||moving||running;
+ const dirs=cfg.searchDirs||[],enabled=cfg.reuseLocal!==false;
+ const scanning=probing||(!lastScan&&!probeError);
+ const locked=scanning||busy||moving||running;
  const total=[...Object.values(inventory),...Object.values(translationModels||{})].filter(x=>x.external).length;
  const ready=items=>Object.values(items||{}).filter(x=>x.ready).length;
  const status=tr('已就绪 · 识别 {s} · 翻译 {t} · 其中外部复用 {count}').replace('{s}',ready(inventory)).replace('{t}',ready(translationModels)).replace('{count}',total);
- $('#localStatus').textContent=probing?tr('正在查找本地模型…'):probeError?tr('检测未完成，请刷新重试。'):
-  status+(cfg.reuseLocal===false?' · '+tr('已暂停查找外部目录'):'');
- for(const b of all('#localSources button'))b.disabled=locked;
- const dirs=cfg.searchDirs||[],list=$('#sourcePaths'),stamp=JSON.stringify([locale,dirs]);
+ const gpu=machine?.gpu,parts=[];
+ if(machine?.extensionReady)parts.push(tr('识别扩展'));
+ if(gpu?.driverOK&&gpu.available)parts.push('CUDA');
+ else if(gpu?.localCuda)parts.push(tr('可导入 cuBLAS'));
+ if(gpu?.vulkan?.available)parts.push('Vulkan');
+ if(gpu?.amd?.available)parts.push('ROCm');
+ if(enabled&&machine?.localAssets?.packages)parts.push(tr('扩展安装包 {n} 个').replace('{n}',machine.localAssets.packages));
+ if(enabled&&machine?.ollamaLocal?.length)parts.push('Ollama × '+machine.ollamaLocal.length);
+ $('#localStatus').textContent=scanning?tr('正在查找本地模型与组件…'):probeError?tr('检测未完成，请刷新重试。'):
+  status+(!enabled?' · '+tr('已暂停查找外部目录'):'');
+ const components=$('#componentSources');
+ components.hidden=scanning||probeError||!parts.length;
+ components.textContent=parts.length?tr('本机检测')+' · '+parts.join('  /  '):'';
+ $('#sourceCount').textContent=dirs.length+' / 8';
+ $('#sourceAdvice').textContent=tr(scanning?'正在查找本地模型与组件…':probeError?'检测未完成，请刷新重试。':!enabled?'添加目录后将重新启用本地查找。':
+  dirs.length>=8?'目录已满。移除路径不会删除本地文件。':
+  '已自动查找常用位置。仍有缺少的模型或组件时，可按住 Ctrl 多选文件夹。');
+ for(const b of all('#localSources button:not(.helpBtn)'))b.disabled=locked;
+ const add=$('#sourceFolders [data-folder]');
+ add.disabled=locked||dirs.length>=8;
+ add.hidden=scanning;
+ const list=$('#sourcePaths'),stamp=JSON.stringify([locale,dirs]);
  if(list.dataset.stamp===stamp)return;
  list.dataset.stamp=stamp;
  list.replaceChildren(...dirs.map((path,index)=>{
   const row=document.createElement('div'),text=document.createElement('code'),b=document.createElement('button');
   row.className='folderRow';text.textContent=path;b.textContent=tr('移除路径');b.className='textlink';b.disabled=locked;
   b.setAttribute('aria-label',tr('移除路径')+' '+path);
-  b.onclick=()=>command('chooseDir',{target:'forgetSearch',index});
+  b.onclick=()=>command('chooseDir',{target:'forgetSearch',index,path});
   row.append(text,b);return row
  }))
 }
@@ -145,6 +165,7 @@ let missingFile='',probeError=false;
 function inspectMachine(quick=false){
  if(probing||!window.ipc)return;
  probing=true;
+ sourceStatus();
  $('#hardwareDetail').textContent=tr('正在检测本机硬件…');
  $('#deviceNote').textContent=tr('正在枚举音频设备…');
  $('#refreshDevices').disabled=$('#refreshMachine').disabled=true;
@@ -480,7 +501,7 @@ function updateControls(){
 }
 let lastModelTask=null,storageStamp='',selectedSpeechId='',selectedPairId='';
 function libraryView(id){
- const target={modelFiles:['models','#modelFiles','#speechFilesDetails'],packLibrary:['services','#packLibrary','#pairLibraryDetails'],modelLocation:['storage','#modelLocation'],localSources:['storage','#localSources']}[id];
+ const target={modelFiles:['models','#modelFiles','#speechFilesDetails'],packLibrary:['services','#packLibrary','#pairLibraryDetails'],modelLocation:['storage','#modelLocation'],localSources:['storage','#localSources','#sourceFolders']}[id];
  if(!target)return;
  section(target[0]);
  if(target[2])$(target[2]).open=true;
@@ -1058,7 +1079,7 @@ function taskState(msg){
  if(!busy&&!msg.error&&!msg.cancelled&&msg.text!=='已取消'&&contextToken?.task==='prepare'&&contextToken.candidate&&msg.token===contextToken.token&&cfg.asr==='local'&&!running&&contextToken.original===cfg.mode){
   Object.assign(cfg,{mode:contextToken.candidate,accelerator:'auto',threads:0,beam:1});commit()
  }
- for(const b of all('[data-fetch], #models [data-folder], #services [data-folder], #modelLocation [data-folder], #localSources [data-folder]'))b.disabled=busy;
+ for(const b of all('[data-fetch], #models [data-folder], #services [data-folder], #modelLocation [data-folder]'))b.disabled=busy;
  $('#vkInstall').disabled=busy||running||probing||!!machine?.gpu?.coreMissing?.length;
  $('#vkRemove').disabled=$('#amdRemove').disabled=$('#removeAsr').disabled=busy||running||probing;
  $('#amdInstall').disabled=busy||running||probing||!!machine?.gpu?.coreMissing?.length;
@@ -1070,7 +1091,7 @@ function taskState(msg){
    list.hidden=false;list.focus()
  }
  if(current==='summarize'){
-  for(const id of ['summaryTopic','summaryStyle','summaryTerms'])$('#'+id).disabled=busy;
+  for(const id of ['summaryTopic','summaryStyle','summarySkill','summaryTerms'])$('#'+id).disabled=busy;
   if(!busy)hint();
  }
  if(current==='summarize'&&!busy&&contextToken?.name===sessions.value){
@@ -1160,7 +1181,7 @@ function initModels(){
  };
 }
 
-const cfg={...modelDefaults,...appearance,previewZoom:75,onboarded:true,reuseLocal:true,uiLanguage:'zh',uiTheme:'sky',endpointPresets:[],asrPresets:[],activeAsrPreset:'',proxyMode:"system",proxy:"http://127.0.0.1:7890",autoBackup:true,streamReconnect:true,useSession:false,keepDays:7,panelFade:0,tray:true,source:'system',url:'',file:'',mode:'tiny',from:'en',to:'zh',pace:'normal',asr:'local',service:'local',asrKey:'',asrModel:'whisper-1',geminiKey:'',geminiModel:'gemini-2.5-flash-lite',gptKey:'',gptModel:'gpt-4o-mini',customKey:'',endpoint:'http://127.0.0.1:11434/v1',customModel:''};
+const cfg={...modelDefaults,...appearance,promptLibrary:[],summaryChoice:'stream',summarySkill:'',auddKey:'',previewZoom:75,onboarded:true,reuseLocal:true,uiLanguage:'zh',uiTheme:'sky',endpointPresets:[],asrPresets:[],activeAsrPreset:'',proxyMode:"system",proxy:"http://127.0.0.1:7890",autoBackup:true,streamReconnect:true,useSession:false,keepDays:7,panelFade:0,tray:true,source:'system',url:'',file:'',mode:'tiny',from:'en',to:'zh',pace:'normal',asr:'local',service:'local',asrKey:'',asrModel:'whisper-1',geminiKey:'',geminiModel:'gemini-2.5-flash-lite',gptKey:'',gptModel:'gpt-4o-mini',customKey:'',endpoint:'http://127.0.0.1:11434/v1',customModel:''};
 let linkedSchemes=new Set();
 function schemeReady(){
  if(cfg.asr==='local'&&!maskedMode(cfg)&&cfg.mode==='folder'&&!cfg.modelDir){
@@ -1265,6 +1286,7 @@ for(const el of keyInputs){
  el.onchange=()=>{if(el.value.trim()){cfg[k]=null;el.value='';keys();pending()}};
 }
 function keys(){
+ $('#songKeyHint').hidden=saved('auddKey');
  for(const el of keyInputs){
   const k=el.dataset.key;
   el.placeholder=cfg[k]===null?tr('已保存 · 输入可替换'):tr(el.dataset.hint);
@@ -1360,9 +1382,11 @@ proxyShortcut.addEventListener('keydown',e=>{
 });
 function pending(){
  const settings=[...Object.keys(modelDefaults),'modelCache','modelDir','useSession','streamReconnect','autoBackup','mode','asr','pace','from','to','service','source','url','file','asrModel','asrKey','gptKey','geminiKey','customKey','gptModel','geminiModel','customModel','endpoint'];
+ const selectedGuide=c=>c?.promptLibrary?.find(g=>g.id===c.translationSkill)?.body||'';
+ const skillChanged=running&&active&&selectedGuide(cfg)!==selectedGuide(active);
  const proxyChanged=running&&active&&(cfg.proxyMode!==active.proxyMode||(cfg.proxyMode==='manual'&&cfg.proxy!==active.proxy));
  renderProxy(!!proxyChanged);
- $('#apply').hidden=!running||!active||(!proxyChanged&&!editedKeys.size&&!settings.some(k=>cfg[k]!==active[k]));
+ $('#apply').hidden=!running||!active||(!proxyChanged&&!skillChanged&&!editedKeys.size&&!settings.some(k=>cfg[k]!==active[k]));
  $('#inUse').hidden=!running||!active;
  studio.profileStatus();
  if(running&&active){
@@ -1927,7 +1951,7 @@ closeApp.addEventListener('close',()=>{
  if(choice==='quit'||choice==='minimize')send(choice)
 });
 function latencyText(row){
- return cfg.showLatency&&Number.isSafeInteger(row.latencyMs)&&row.latencyMs>=0&&row.latencyMs<=4294967295?row.latencyMs+' ms':''
+ return cfg.showLatency&&!row.a?.startsWith('🎵')&&Number.isSafeInteger(row.latencyMs)&&row.latencyMs>=0&&row.latencyMs<=4294967295?row.latencyMs+' ms':''
 }
 function speakerLabel(role){
  return role==='remote'?tr('对方'):role==='local'?tr('我'):/^[A-H?]\+?$/.test(role||'')?role:''
@@ -1967,7 +1991,7 @@ function deskLine(item){
  row.append(meta);
  const onlyB=cfg.translationOnly&&cfg.service!=='off';
  const onlyA=!onlyB&&(cfg.sourceOnly||cfg.service==='off');
- for(const [key,text] of [['a',!onlyB&&item.a],['b',!onlyA&&(item.b||(!partial&&tr('译文暂不可用')))]]){
+ for(const [key,text] of [['a',!onlyB&&item.a],['b',!onlyA&&(item.b||(item.a?.startsWith('🎵')?(onlyB?item.a:''):!partial&&tr('译文暂不可用')))]]){
   if(!text)continue;
   const line=document.createElement('p');
   line.className=key==='b'?'translated':'original';
@@ -2069,7 +2093,7 @@ function preview(animate=false,roll=false,replay=false){
    ms.title=$('#latency').title;pair.append(ms)
   }
   for(const k of ['A','B']){
-   const value=onlyB?(k==='A'?'':row.b||tr('译文暂不可用')):onlyA?(k==='A'?row.a:''):k==='A'?row.a:demo&&cfg.service==='off'?'':row.b||(row.kind==='partial'&&cfg.service!=='off'?'\u200b':'');
+   const value=onlyB?(k==='A'?'':row.b||(row.a?.startsWith('🎵')?row.a:tr('译文暂不可用'))):onlyA?(k==='A'?row.a:''):k==='A'?row.a:demo&&cfg.service==='off'?'':row.b||(row.kind==='partial'&&cfg.service!=='off'?'\u200b':'');
    if(!value)continue;
    const blankSlot=value==='\u200b';
    const el=document.createElement('div');
@@ -2368,7 +2392,11 @@ let sectionName='general';
 const settingIndex=[
  ['style','#overlayQuick','悬浮窗设置','anchor position snap top bottom 位置 吸附 置顶 宽度 组数'],
  ['style','#backgroundSettings','字幕背景','corner radius rounded 圆角 阴影 透明度 背景色'],
- ['general','#captionMotionSettings','字幕动效','motion duration transition 动效延迟 动效时长 上浮 展开 渐显'],
+ ['guides','#skillRows','Skill 与预设','skill prompt 预设 纪要 摘要 翻译规则'],
+ ['services','#translationGuide','翻译 Skill','skill 指令 预设 prompt'],
+ ['audio','#audioOptions','实时听译','本地文件 视频 低延迟 过滤低可信度语音'],
+ ['audio','#musicOptions','音乐与歌词','歌曲 唱歌 歌词 song lyrics audd music'],
+ ['style','#windowSettings','字幕动效','motion duration transition 动效延迟 动效时长 上浮 展开 渐显'],
  ['general','[data-bool=lessMotion]','减少动态效果','motion reduce 动画 动效'],
  ['assets','#downloadedModels','已下载的模型','本地模型 已下载 识别 翻译 installed models'],
  ['assets','#assetDeck','模型管理','模型中心 模型库 管理模型 模型下载 离线模型 已安装 library model manager installed モデル管理 インストール済み'],
@@ -2431,7 +2459,7 @@ const settingIndex=[
  ['services','#translation','翻译服务','api key openai gpt gemini ollama 自定义 兼容 接口 密钥 翻译 模型包 日语 英语'],
  ['services','#advancedTranslation','翻译指令与高级参数','json top prompt 温度 提示词 参数 上下文 模型'],
  ['dictionary','#terms','术语词典','glossary dictionary 词库 词典 字典 单词 英日 日英 辞書'],
- ['storage','#localSources','本地模型与组件','hf hub cache 本地搜索 复用 导入 模型目录 locate existing cache 検索 キャッシュ'],
+ ['storage','#localSources','本地模型与组件','hf hub cache 本地搜索 附加搜索目录 添加搜索目录 复用 导入 模型目录 locate existing cache search folders 検索 キャッシュ'],
  ['streams','#listenMember','沿用浏览器登录','会员 网页 登录 浏览器 网站登录 cookie browser cookies ログイン'],
  ['streams','#membership','网站登录与会话','cookie 会话 登录 会员 youtube 网站登录'],
  ['streams','#cookieGuide','如何手动导出 Cookie 文件（含图文与工具引导）','cookie cookies.txt netscape 导出 图文 教程 扩展 插件 get cookies locally export 書き出し'],
@@ -2524,6 +2552,7 @@ function updateLanguage(){
  if(sessions.options[0])sessions.options[0].text=tr('本次字幕');
  studio.slideNav();
  if(inventory.tiny)storage();
+ sourceStatus();
  renderEndpointQuick();renderAsrPresets();renderAudioApps();renderObsStatus();
  if(lastExportMsg){$('#exportHint').textContent=lastExportMsg.file?tr('已导出')+' · '+lastExportMsg.dir+'\\'+lastExportMsg.file:tr('未能导出，请检查记录内容、目录权限和剩余空间。')}
  if(lastSummarySavedMsg){$('#summaryHint').textContent=tr('已保存摘要')+' · '+lastSummarySavedMsg.dir+'\\'+lastSummarySavedMsg.file}
@@ -2551,6 +2580,7 @@ function refresh(){
  }
  updateLanguage();
  renderPowerMode();
+ library.sync();
  updateSummaryTarget();
  for(const input of all('[data-exact]')){
   const k=input.dataset.exact,v=cfg[k];
@@ -3348,6 +3378,7 @@ function handleMove(msg){
  }
  if(!changed)return;
  for(const b of all('[data-folder]'))b.disabled=moving||busy;
+ sourceStatus();
  $('#backup').disabled=moving;
  $('#start').disabled=(moving||benchmarking)&&!running;
  storage();translationLibrary();
@@ -3471,9 +3502,12 @@ function rowNode(item){
   }
   row.append(node)
  }
+ const edit=document.createElement('button');edit.className='cueEdit textlink';edit.textContent=tr('编辑');
+ edit.onclick=()=>recordManager.show(item);row.append(edit);
  return row
 }
 function hint(){
+ recordManager.sync();list.classList.toggle('readOnly',!recordManager.ready());
  const live=!sessions.value;
  const hasRows=Boolean(live?recent.length:archived.length);
  $('#exportNow').disabled=exporting||!hasRows;
@@ -3540,12 +3574,13 @@ $('#newer').onclick=()=>command('scroll',{step:-1});
 function archive(body){
  return body.replace(/\r/g,'').trim().split(/\n{2,}/).map(block=>{
   const [,timing,a,...lines]=block.split('\n');
-  return {timing:timing?.replace('-->','→'),a,b:lines.join(' ')}
+  return {timing:timing?.replace('-->','→'),a,b:lines.join(' '),before:[a,...lines].join('\r\n')}
  }).filter(row=>row.timing&&row.a)
 }
-function catalog(items){
+function catalog(items,titles={},current=''){
  const selected=sessions.value;
- fillMenu(sessions,[new Option(tr('本次字幕'),''),...items.map(n=>new Option(n.slice(5,15)+' · '+n.slice(16,24).replaceAll('-',':')+(n.length===32?' · '+n.slice(29):''),n))]);
+ const live=titles[current]?tr('本次字幕')+' · '+titles[current]:tr('本次字幕');
+ fillMenu(sessions,[new Option(live,''),...items.map(n=>new Option((titles[n]?titles[n]+' · ':'')+n.slice(5,15)+' · '+n.slice(16,24).replaceAll('-',':')+(n.length===32?' · '+n.slice(29):''),n))]);
  if(items.includes(selected))sessions.value=selected;
 }
 function sessionInfo(expires){
@@ -3871,7 +3906,8 @@ window.receive=msg=>{
   case 'useSession':cfg.useSession=msg.enabled;refresh();break;
   case 'log':appendLog(msg.line);break;
   case 'logs':logs=promptLogs.length?[...(msg.lines||[]),...promptLogs].sort((a,b)=>a.slice(0,23).localeCompare(b.slice(0,23))).slice(-300):(msg.lines||[]).slice(-300);drawLog();break;
-  case 'catalog':catalog(msg.items);break;
+  case 'catalog':catalog(msg.items,msg.titles,msg.current);recordManager.catalog(msg);hint();break;
+  case 'recordResult':recordManager.complete(msg);break;
   case 'exported':
    exporting=false;lastExportMsg=msg;hint();
    $('#exportHint').hidden=false;
@@ -3879,7 +3915,7 @@ window.receive=msg=>{
    break;
   case 'passThrough':cfg.passThrough=msg.enabled;refresh();break;
   case 'archive':if(msg.name===sessions.value){archived=archive(msg.body);renderRecords()}break;
-  case 'newSession':followDesk=true;resetStreamContext();drafts.clear();clearPromptLogs();recent=[];offset=0;latest=null;sessions.value='';renderRecords();preview();break;
+  case 'newSession':recordManager.catalog({});followDesk=true;resetStreamContext();drafts.clear();clearPromptLogs();recent=[];offset=0;latest=null;sessions.value='';renderRecords();preview();break;
   case 'offset':if(offset!==msg.value){offset=msg.value;hint();preview()}break;
   case 'fontList':setBootProgress(84,'正在检查模型状态…');systemFonts=msg.items;customFonts=new Set(msg.custom);listFonts();break;
   case 'fontData':receiveFont(msg);break;
@@ -4069,7 +4105,7 @@ function updateSummaryTarget(){
  const enabled=cfg.useTerms!==false&&Boolean(cfg.terms?.trim());
  $('#summaryTerms').disabled=!enabled||Boolean(busy);
  if(!enabled)$('#summaryTerms').checked=false;
- const focus=streamFocus[$('#summaryStyle').value];
+ const focus=streamFocus[$('#summaryStyle').value]||library.find(cfg.summaryChoice)?.body.slice(0,140);
  $('#streamSummaryOptions').hidden=!focus;
  $('#streamFocus').textContent=focus?tr(focus):'';
  const local=['local','off'].includes(cfg.service);
@@ -4080,7 +4116,6 @@ function updateSummaryTarget(){
  $('#summaryDestination').textContent=tr('摘要服务')+' · '+(local?tr('仅本机 Ollama'):provider)+' · '+(focus?tr('长直播分时段选取片段，可能遗漏细节'):tr('最多处理前 36,000 个字符'));
  return !local||['localhost','127.0.0.1','[::1]'].includes(host)
 }
-$('#summaryStyle').onchange=()=>{updateSummaryTarget();resetSummary()};
 $('#summarizeNow').onclick=()=>{
  if(busy||moving)return;
  if(!updateSummaryTarget())return notice(tr('离线模式仅使用本机 Ollama 生成摘要'));
@@ -4091,7 +4126,7 @@ $('#summarizeNow').onclick=()=>{
  $('#summaryHint').hidden=false;$('#summaryHint').classList.remove('failed');
  $('#summaryHint').textContent=tr('正在生成 AI 重点摘要…');
  $('#summarizeNow').disabled=true;
- const style=$('#summaryStyle').value;
+ const style=library.find(cfg.summaryChoice)?'stream':$('#summaryStyle').value;
  taskStart('summarize',null,{name:sessions.value,style,...(streamFocus[style]?{
   topic:$('#summaryTopic').value.trim(),includeTerms:$('#summaryTerms').checked
  }:{})})
@@ -4233,5 +4268,147 @@ for(const b of all('[data-ob-preset]'))b.onclick=()=>{obPreset=b.dataset.obPrese
 for(const b of all('[data-ob-scene]'))b.onclick=()=>{obScene=b.dataset.obScene;if(obScene==='dual')obAudio='system';renderOnboarding()};
 for(const b of all('[data-ob-audio]'))b.onclick=()=>{obAudio=b.dataset.obAudio;renderOnboarding()};
 
+// Plain-text guides are selected by stable ID, independent of display names.
+function confirmWork(title,detail,action){
+ const d=$('#workConfirm');
+ $('#workQuestion').textContent=tr(title);$('#workDetail').textContent=detail;
+ $('#workYes').onclick=()=>{d.close();action()};
+ d.showModal()
+}
+for(const b of all('.workDialog [data-dismiss]'))b.onclick=()=>b.closest('dialog').close();
+const library=(()=>{
+ const style=$('#summaryStyle'),defaults=[...style.options],select=modelInput('translationSkill');
+ const dialog=$('#guideDialog'),binding=$('#linkedGuide'),name=$('#guideName'),body=$('#guideBody'),issue=$('#guideIssue');
+ const rows=()=>cfg.promptLibrary||[];
+ const find=id=>rows().find(row=>row.id===id);
+ const ofKind=k=>rows().filter(row=>row.kind===k);
+ const options=k=>ofKind(k).map(g=>new Option(g.name,g.id));
+ const fill=(el,value)=>{fillMenu(el,[new Option(tr('不引用'),''),...options('skill')]);el.value=find(value)?.kind==='skill'?value:''};
+ let editing='',kind='',stamp='';
+ function editor(type,row){
+  editing=row?.id||'';kind=type;const skill=kind==='skill';
+  $('#guideTitle').textContent=tr(skill?(row?'编辑 Skill':'新建 Skill'):(row?'编辑预设':'新建预设'));
+  $('#guideBinding').hidden=skill;$('#importGuide').hidden=!skill;
+  $('#guideLabel').textContent=tr(skill?'规则与术语':'纪要格式与要求');
+  name.value=row?.name||'';body.value=row?.body||'';issue.textContent='';
+  body.placeholder=tr(skill?'例如：保留人名。每行可写一条 原词=译词。':'例如：按时间列出结论、负责人和待办，未提及的内容留空。');
+  fill(binding,row?.skill);dialog.showModal();name.focus()
+ }
+ function remove(row){
+  confirmWork(row.kind==='skill'?'删除 Skill？':'删除预设？',row.name+' · '+tr('已有引用将取消，已生成的记录不受影响。'),()=>{
+   cfg.promptLibrary=rows().filter(g=>g.id!==row.id).map(g=>g.skill===row.id?{...g,skill:''}:g);
+   for(const key of ['translationSkill','summarySkill','summaryChoice'])if(cfg[key]===row.id)cfg[key]=key==='summaryChoice'?'stream':'';
+   resetSummary();commit()
+  })
+ }
+ function render(kind,container){
+  const fragment=document.createDocumentFragment();
+  for(const item of ofKind(kind)){
+   const row=document.createElement('div'),info=document.createElement('div'),title=document.createElement('strong'),hint=document.createElement('small');
+   title.textContent=item.name;hint.textContent=(find(item.skill)?.name?find(item.skill).name+' · ':'')+item.body.replace(/\s+/g,' ').slice(0,100);
+   info.append(title,hint);row.append(info);
+   for(const [text,action] of [['编辑',()=>editor(kind,item)],['删除',()=>remove(item)]]){
+    const btn=document.createElement('button');btn.className='textlink';btn.textContent=tr(text);btn.onclick=action;row.append(btn)
+   }
+   fragment.append(row)
+  }
+  if(!fragment.childNodes.length){
+   const empty=document.createElement('p');empty.textContent=tr(kind==='skill'?'还没有 Skill':'还没有自定义预设');fragment.append(empty)
+  }
+  container.replaceChildren(fragment)
+ }
+ function sync(){
+  const next=JSON.stringify([locale,cfg.promptLibrary]);
+  if(next!==stamp){
+   stamp=next;render('skill',$('#skillRows'));render('preset',$('#presetRows'));
+   fillMenu(style,[...defaults,...options('preset')]);
+   fill(select,cfg.translationSkill);fill($('#summarySkill'),cfg.summarySkill)
+  }
+  style.value=cfg.summaryChoice||'stream';if(!style.value)style.value='stream';
+  $('#summarySkill').value=cfg.summarySkill||'';
+  if(!find(cfg.translationSkill))cfg.translationSkill='';
+  select.value=cfg.translationSkill;
+  $('#translationGuide').hidden=cfg.service==='off';
+  $('#songServices').hidden=!cfg.songLookup;
+  $('#songKeyHint').hidden=saved('auddKey');
+  $('#skillUsage').textContent=tr(cfg.service==='local'?'离线翻译只应用每行一条的「原词=译词」，同名词条优先使用术语词典。':'所选 Skill 的文本将和翻译指令一起发送给当前模型。')
+ }
+ $('#newSkill').onclick=()=>editor('skill');$('#newPreset').onclick=()=>editor('preset');
+ $('#importGuide').onclick=()=>$('#guideFile').click();
+ $('#guideFile').onchange=async e=>{
+  const file=e.target.files[0];e.target.value='';if(!file)return;
+  try{
+   if(file.size>49152)throw Error();
+   const raw=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer());
+   if(!dialog.open||kind!=='skill')return;
+   const meta=raw.match(/^---\s*\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/);
+   const clean=raw.slice(meta?.[0].length||0).trim();
+   if(!clean||clean.length>16000||clean.includes('\0'))throw Error();
+   name.value=(meta?.[1].match(/^name:\s*(.+)$/m)?.[1]?.replace(/^['"]|['"]$/g,'')||file.name.replace(/\.[^.]+$/,'')).slice(0,38);
+   body.value=clean;issue.textContent=''
+  }catch{issue.textContent=tr('请选择 UTF-8 文本，最多 16,000 个字符。')}
+ };
+ $('#saveGuide').onclick=()=>{
+  const n=name.value.trim(),text=body.value.trim();issue.textContent='';
+  if(!n||!text||ofKind(kind).some(g=>g.id!==editing&&g.name===n)){issue.textContent=tr('请填写内容并使用不重复的名称。');return}
+  const entry={kind,id:editing||'g-'+Date.now().toString(36),name:n,body:text,skill:kind==='preset'?binding.value:''};
+  const next=editing?rows().map(g=>g.id===editing?entry:g):[...rows(),entry];
+  if(next.length>48||new TextEncoder().encode(JSON.stringify(next)).length>96*1024){issue.textContent=tr('最多 48 项，合计不能超过 96 KB。');return}
+  cfg.promptLibrary=next;
+  if(kind==='preset'&&entry.id===cfg.summaryChoice)cfg.summarySkill=entry.skill;
+  dialog.close();resetSummary();commit()
+ };
+ for(const b of all('[data-library]'))b.onclick=()=>{chooseTab('engine');section('guides')};
+ style.onchange=()=>{
+  cfg.summaryChoice=style.value;
+  if(find(style.value))cfg.summarySkill=find(style.value).skill;
+  sync();updateSummaryTarget();resetSummary();send('config',true)
+ };
+ $('#summarySkill').onchange=e=>{cfg.summarySkill=e.target.value;resetSummary();send('config',true)};
+ return {sync,find}
+})();
+const recordManager=(()=>{
+ const dialog=$('#recordDialog'),issue=$('#recordIssue');
+ let current='',labels={},draft=null,waiting=false;
+ const ready=()=>!!(sessions.value||current)&&!(running&&(!sessions.value||current===sessions.value));
+ function sync(){ $('#manageRecord').disabled=!ready()||waiting||moving||exporting }
+ function show(item){
+  if(!ready())return notice(tr('请先结束当前听译再编辑。'));
+  const name=sessions.value||current,live=!sessions.value;
+  const index=item?(live?recent:archived).indexOf(item):-1;
+  if(item&&index<0)return;
+  draft={name,index,live,timing:item?.timing||'',before:item?.before||[item?.a,item?.b].filter(Boolean).join('\r\n')};
+  $('#recordDialogTitle').textContent=tr(item?'编辑字幕':'管理记录');
+  $('#recordNameLabel').hidden=!!item;$('#cueFields').hidden=!item;
+  $('#removeRecord').textContent=tr(item?'删除本句':'删除记录');
+  $('#removeRecord').disabled=!!item&&(live?recent:archived).length<=1;
+  $('#recordTitle').value=labels[name]||'';
+  $('#cueTime').textContent=item?(item.timing||timeLabel(item.start)+' → '+timeLabel(item.end)):'';
+  $('#cueA').value=item?.a||'';$('#cueB').value=item?.b||'';
+  issue.textContent='';dialog.showModal();$(item?'#cueA':'#recordTitle').focus()
+ }
+ function sendEdit(removing){
+  if(!draft||waiting)return;
+  const cue=draft.index>=0;
+  const text=id=>$(id).value.replace(/[\r\n]+/g,' ').trim();
+  const a=text('#cueA'),b=text('#cueB');
+  if(cue&&!removing&&!a){issue.textContent=tr('原文不能为空。');return}
+  waiting=true;sync();$('#storeRecord').disabled=true;
+  command('editRecord',{...draft,action:cue?(removing?'removeCue':'cue'):(removing?'remove':'title'),title:text('#recordTitle'),a,b,confirmed:removing})
+ }
+ $('#manageRecord').onclick=()=>show(null);
+ $('#storeRecord').onclick=()=>sendEdit(false);
+ $('#removeRecord').onclick=()=>confirmWork(draft.index<0?'删除这条记录？':'删除这句字幕？',tr('修改前的原件保留在保存目录下的 RecordHistory 中。独立导出和备份不变。'),()=>sendEdit(true));
+ function complete(msg){
+  waiting=false;sync();$('#storeRecord').disabled=false;
+  if(msg.error){issue.textContent=tr('保存失败，请重新打开记录，检查文件是否已更改或被占用。');return}
+  dialog.close();resetSummary();
+  if(msg.recent){recent=msg.recent;latest=recent.at(-1)||null;offset=msg.offset||0}
+  if(msg.action==='remove'){sessions.value='';archived=[];resetStreamContext()}
+  else if(sessions.value===msg.name&&msg.action!=='title')command('history',{name:msg.name});
+  renderRecords();notice(tr(msg.action==='remove'||msg.action==='removeCue'?'已移至记录回收目录':'记录已保存'),false)
+ }
+ return {sync,show,complete,ready,catalog(msg){current=msg.current||'';labels=msg.titles||{};sync()}}
+})();
 studio.mount();
 refresh();chooseTab('main');send('ready');

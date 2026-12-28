@@ -38,7 +38,18 @@ def word_char(c):
 
 class Glossary:
     def __init__(self,cfg):
-        self.words=parse(cfg.get('terms','')) if cfg.get('useTerms',True) else {}
+        self.words={}
+        # Offline models support literal terms, not free-form prompt instructions.
+        # Only an entire unambiguous "source=translation" line is a mapping.
+        for raw in (cfg.get('translationGuide') or '').splitlines():
+            line=raw.strip()
+            if line.count('=')==1 and not line.startswith(('#','-','*','`','<','[')):
+                try:
+                    self.words.update(parse(line))
+                except UserError:
+                    pass
+        if cfg.get('useTerms',True):
+            self.words.update(parse(cfg.get('terms','')))
         # Path-compressed character trie (Radix trie) with precomputed
         # self-containment offsets. Matching is O(len(text)) independent of
         # glossary size, avoiding per-length slicing and repeated .lower() calls.

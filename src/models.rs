@@ -31,6 +31,65 @@ pub(crate) fn folder(root: &Path, spec: &Value) -> PathBuf {
     .join(spec["revision"].as_str().unwrap())
 }
 
+const SEARCH_LIMIT: usize = 8;
+
+fn local_search_folder(path: &Path) -> bool {
+    use std::path::{Component, Prefix};
+    let Some(Component::Prefix(prefix)) = path.components().next() else { return false };
+    let Prefix::Disk(drive) = prefix.kind() else { return false };
+    if !path.is_absolute() || path.components().any(|p| matches!(p, Component::ParentDir)) {
+        return false;
+    }
+    let root = [drive as u16, 58, 92, 0];
+    // Only local removable, fixed and RAM drives. Reject junctions in parents too.
+    let kind = unsafe { windows_sys::Win32::Storage::FileSystem::GetDriveTypeW(root.as_ptr()) };
+    matches!(kind, 2 | 3 | 6) && path.ancestors().collect::<Vec<_>>().into_iter().rev().all(|p| regular(p, true))
+}
+
+unsafe fn pick_search_folders(owner: windows_sys::Win32::Foundation::HWND) -> windows::core::Result<Vec<String>> {
+    use windows::Win32::{
+        Foundation::HWND,
+        System::Com::{CoCreateInstance, CoTaskMemFree, CLSCTX_INPROC_SERVER},
+        UI::Shell::{FileOpenDialog, IFileOpenDialog, FOS_ALLOWMULTISELECT, FOS_FORCEFILESYSTEM,
+                    FOS_NOCHANGEDIR, FOS_DONTADDTORECENT, FOS_PICKFOLDERS, FOS_PATHMUSTEXIST,
+                    SIGDN_FILESYSPATH},
+    };
+    let dialog: IFileOpenDialog = match CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER) {
+        Ok(dialog) => dialog,
+        Err(_) => return Ok(crate::journal::choose(owner).into_iter().collect()),
+    };
+    dialog.SetOptions(dialog.GetOptions()? | FOS_PICKFOLDERS | FOS_ALLOWMULTISELECT
+                      | FOS_FORCEFILESYSTEM | FOS_NOCHANGEDIR | FOS_DONTADDTORECENT | FOS_PATHMUSTEXIST)?;
+    if let Err(err) = dialog.Show(Some(HWND(owner))) {
+        if err.code() == windows::core::HRESULT::from_win32(1223) {
+            return Ok(Vec::new());
+        }
+        return Err(err);
+    }
+    let items = dialog.GetResults()?;
+    let mut folders = Vec::new();
+    for index in 0..items.GetCount()?.min(SEARCH_LIMIT as u32 + 1) {
+        let value = items.GetItemAt(index)?.GetDisplayName(SIGDN_FILESYSPATH)?;
+        let path = value.to_string();
+        CoTaskMemFree(Some(value.0.cast()));
+        folders.push(path?);
+    }
+    Ok(folders)
+}
+
+fn merge_search_folders(dirs: &[Value], selected: &[String]) -> Result<Vec<Value>, &'static str> {
+    let mut merged: Vec<Value> = Vec::new();
+    for name in selected.iter().map(String::as_str).chain(dirs.iter().filter_map(Value::as_str)) {
+        if !merged.iter().any(|v| v.as_str().is_some_and(|p| p.eq_ignore_ascii_case(name))) {
+            merged.push(json!(name));
+        }
+    }
+    if merged.len() > SEARCH_LIMIT {
+        return Err("最多添加 8 个本地目录");
+    }
+    Ok(merged)
+}
+
 fn regular(path: &Path, dir: bool) -> bool {
     use std::os::windows::fs::MetadataExt;
     path.symlink_metadata()
@@ -372,9 +431,9 @@ pub(super) fn config(c: &Value, task: &str) -> Option<Value> {
             "from",
         ],
         "streamCheck" | "streamInfo" | "streamInstall" | "streamUpdate" | "streamRemove"
-        | "streamReset" | "gpuInstall" | "amdInstall" | "vulkanInstall" | "vulkanRemove" | "amdRemove" | "asrRemove"
-        | "coreRepair" => &[],
-        "downloadModel" | "prepareTranslation" | "removeTranslation" => &["modelCache"],
+        | "streamReset" | "vulkanRemove" | "amdRemove" | "asrRemove" => &[],
+        "gpuInstall" | "amdInstall" | "vulkanInstall" | "coreRepair"
+        | "downloadModel" | "prepareTranslation" | "removeTranslation" => &["modelCache"],
         "prepare" | "benchmark" if c["asr"] == "local" => &[
             "mode",
             "modelDir",
@@ -411,7 +470,8 @@ pub(super) fn config(c: &Value, task: &str) -> Option<Value> {
             cfg[k] = c[k].clone()
         }
     }
-    if matches!(task, "gpuInstall" | "prepare" | "downloadModel" | "benchmark" | "prepareTranslation" | "asrInstall") {
+    if matches!(task, "gpuInstall" | "amdInstall" | "vulkanInstall" | "coreRepair"
+        | "prepare" | "downloadModel" | "benchmark" | "prepareTranslation" | "asrInstall") {
         for key in ["searchDirs", "reuseLocal"] {
             if !c[key].is_null() {
                 cfg[key] = c[key].clone();
@@ -474,6 +534,14 @@ pub(super) fn config(c: &Value, task: &str) -> Option<Value> {
             "local" | "off" | "pack" => Some("ollama"),
             _ => None,
         }?;
+        for (key, kind, field) in [
+            ("summaryChoice", "preset", "summaryGuide"),
+            ("summarySkill", "skill", "summarySkillText"),
+        ] {
+            if let Some(text) = crate::settings::guide(c, key, kind) {
+                cfg[field] = text;
+            }
+        }
         cfg["summaryProvider"] = json!(provider);
         cfg["summaryLocalOnly"] = json!(matches!(preferred, "local" | "off" | "pack"));
         let extra: &[&str] = match provider {
@@ -955,29 +1023,33 @@ impl App {
 
     /// Search roots are chosen in a native dialog. Forgetting one never touches disk.
     pub unsafe fn search_locations(&mut self, target: &str, msg: &Value) {
-        if self.models.job.is_some() || self.models.probe.is_some() {
+        if self.models.job.is_some() || self.models.probe.is_some() || self.job.is_some() || self.migration.is_some() {
             self.note("请等待本次检测完成", true);
             return;
         }
         let mut dirs = self.cfg["searchDirs"].as_array().cloned().unwrap_or_default();
         if target == "searchDirs" {
-            if dirs.len() >= 8 {
+            let Ok(paths) = pick_search_folders(self.h) else {
+                self.note("请选择普通本地文件夹", true);
+                return;
+            };
+            if paths.is_empty() { return; }
+            if paths.len() > SEARCH_LIMIT {
                 self.note("最多添加 8 个本地目录", true);
                 return;
             }
-            let Some(path) = crate::journal::choose(self.h) else { return };
-            let dir = Path::new(&path);
-            if !dir.is_absolute() || !matches!(dir.components().next(),
-                Some(std::path::Component::Prefix(p)) if matches!(p.kind(), std::path::Prefix::Disk(_)))
-                || !regular(dir,true) {
-                self.note("请选择普通本地文件夹",true);
+            if paths.iter().any(|p| !local_search_folder(Path::new(p))) {
+                self.note("请选择普通本地文件夹", true);
                 return;
             }
-            dirs.retain(|d| !d.as_str().is_some_and(|s|s.eq_ignore_ascii_case(&path)));
-            dirs.insert(0,json!(path));
+            dirs = match merge_search_folders(&dirs, &paths) {
+                Ok(next) => next,
+                Err(msg) => { self.note(msg, true); return; }
+            };
             self.cfg["reuseLocal"] = json!(true);
         } else if target == "forgetSearch" {
             let Some(index) = msg["index"].as_u64().filter(|i| *i < dirs.len() as u64) else { return };
+            if dirs[index as usize] != msg["path"] { self.scan_models(); return; }
             dirs.remove(index as usize);
         }
         self.cfg["searchDirs"] = Value::Array(dirs);
@@ -1071,6 +1143,9 @@ const FIELDS: &[&str] = &[
     "filterRepetition",
     "languageFilter",
     "instruction",
+    "translationSkill",
+    "strictSpeech",
+    "fileRealtime",
     "historySize",
     "asrTimeout",
     "asrParallel",
@@ -1125,6 +1200,23 @@ const ASR_PRESET_FIELDS: &[&str] = &[
 fn profile_config(cfg: &Value, name: &str) -> Option<Value> {
     let profile = cfg["_profiles"].get(name)?;
     let mut values = snapshot(profile);
+    // Older schemes predate Skills and the two new listening options.
+    // Never carry a different scheme's instructions into them.
+    for (key, default) in [
+        ("translationSkill", json!("")),
+        ("strictSpeech", json!(true)),
+        ("fileRealtime", json!(true)),
+    ] {
+        if values[key].is_null() && !cfg[key].is_null() {
+            values[key] = default;
+        }
+    }
+    if let Some(id) = values["translationSkill"].as_str().filter(|id| !id.is_empty()) {
+        if !cfg["promptLibrary"].as_array().is_some_and(|rows|
+            rows.iter().any(|row| row["id"] == id && row["kind"] == "skill")) {
+            values["translationSkill"] = json!("");
+        }
+    }
     if profile["_asrPreset"] == true {
         if let Some(item) = cfg["asrPresets"].as_array().and_then(|items| {
             items.iter().find(|item| item["name"] == name)

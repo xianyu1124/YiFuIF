@@ -84,6 +84,17 @@ def models():
     for name,digest in WEIGHTS.items():
         fetch(WHISPER+name,MODEL/'whisper-tiny'/name,digest)
     copy(MODEL/'whisper-tiny',OUT/'models'/'whisper-tiny')
+    yamnet='https://huggingface.co/mydubber-org/yamnet-onnx/resolve/fc1697c7001385c7aead5a7411cf0474a4812a5d/'
+    for file,digest in {
+        'yamnet.onnx':'844ee869ca5426d12c6aa1876280c40099487bda74827da1ccbeeaffbe7143dd',
+        'LICENSE':'4f10acc209addacfad28293315c74c4cd648f771ee1263a748f1781d1e0265e4',
+        'README.md':'a0b2a6124ead1d6993a132e2657f0552e31bd90812fefa715fc9518e33440216',
+        'yamnet_class_map.csv':'cdf24d193e196d9e95912a2667051ae203e92a2ba09449218ccb40ef787c6df2',
+    }.items():
+        fetch(yamnet+file,MODEL/'yamnet'/file,digest)
+        dest=OUT/'models'/'yamnet'/file
+        dest.parent.mkdir(exist_ok=True,parents=True)
+        shutil.copyfile(MODEL/'yamnet'/file,dest)
 
 
 def copy(src,dst):
@@ -190,6 +201,7 @@ def archive(lite=False):
                 continue
             include_engine=rel.parts[0]=="engine" and (p.suffix==".py" or p.name in ("LICENSE","requirements.txt","models.json","translations.json","benchmark.wav","asr_wheels.json","LICENCE.txt","mel_filters.npz","multilingual.tiktoken","gpt2.tiktoken"))
             include=(include_engine or rel==icon or rel.parts[0]=='runtime' or
+                     (rel.parts[:2]==('models','yamnet') and p.name in ('yamnet.onnx','LICENSE','README.md','yamnet_class_map.csv')) or
                      (rel.parts[:2]==('models','whisper-tiny') and p.name in WEIGHTS) or
                      rel.as_posix() in SITE_FILES or rel.as_posix() in DOCUMENTS or str(rel)==PROGRAM)
             if p.is_file() and include and '__pycache__' not in rel.parts:

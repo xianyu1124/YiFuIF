@@ -395,6 +395,7 @@ fn panel(h: HWND, bus: Bus, theme: Option<&str>) -> wry::Result<WebView> {
                             | "audioApps"
                             | "obsPreview"
                             | "obsLan"
+                            | "editRecord"
                             | "saveSummary"
                     )
                 ) {
@@ -638,8 +639,10 @@ impl App {
         self.post(json!({"kind":"notice","text":text,"error":error}))
     }
     fn catalog(&self) {
+        let items = journal::catalog(&self.cfg);
+        let titles = journal::titles(&self.cfg, &items);
         self.post(
-            json!({"kind":"catalog","items":journal::catalog(&self.cfg),"current":self.book.name}),
+            json!({"kind":"catalog","items":items,"titles":titles,"current":self.book.name}),
         );
     }
     unsafe fn disarm_overlay_idle(&mut self) {
@@ -1239,6 +1242,23 @@ impl App {
             "profile" => self.profile(&msg),
             "paths" => self.post(journal::paths(&self.cfg)),
             "logs" => self.post(json!({"kind":"logs","lines":journal::tail()})),
+            "editRecord" => {
+                let name = msg["name"].as_str().unwrap_or("");
+                let current = self.book.name == name;
+                if self.migration.is_some() || self.exporting || (current && self.job.is_some())
+                    || self.book.edit_record(&self.cfg, &msg).is_err()
+                {
+                    self.post(json!({"kind":"recordResult","error":true}));
+                } else {
+                    self.catalog();
+                    if current {
+                        self.latest = self.book.recent.back().cloned();
+                        self.draw();
+                    }
+                    self.post(json!({"kind":"recordResult","name":name,"action":msg["action"],
+                        "recent":if current {json!(self.book.recent)} else {Value::Null},"offset":self.book.offset}));
+                }
+            }
             "history" => {
                 let name = msg["name"].as_str().unwrap_or("");
                 if name.is_empty() {

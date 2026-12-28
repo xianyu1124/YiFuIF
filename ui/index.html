@@ -245,7 +245,7 @@
       <label class="motionField"><span>字幕动效</span>
         <select data-key="motion" aria-label="字幕动效"><option value="fade">柔和渐显</option><option value="wipe">向右展开</option><option value="rise">轻盈上浮</option><option value="center">居中展开</option><option value="off">直接显示</option></select>
       </label>
-      <label title="字幕立即显示，滑块只调节动效持续的时间。" class="studioRange"><span>动效延迟</span><input id="styleMotionRange" type="range" min="120" max="1200" step="20" data-key="motionMs" aria-label="动效延迟"><output id="styleMotionValue"></output></label>
+      <label title="字幕立即显示，滑块只调节动效持续的时间。" class="studioRange durationRange"><span>动效延迟</span><input id="styleMotionRange" type="range" min="120" max="1200" step="20" data-key="motionMs" aria-label="动效延迟"><output id="styleMotionValue"></output></label>
       <div class="widthMode">
         <label class="studioRange"><span>悬浮窗宽度</span><input aria-label="悬浮窗宽度" type="range" min="380" max="1600" step="20" data-key="width"><output id="widthValue"></output></label>
         <button data-bool="autoWidth" aria-pressed="true" title="切换自适应或手动宽度">自适应</button>
@@ -257,6 +257,7 @@
   <div class="recordsHeading"><h2>字幕记录</h2><p id="recordHint"></p></div>
   <div class="recordTools">
     <select id="sessions" aria-label="选择字幕记录"><option value="">本次字幕</option></select>
+    <button id="manageRecord" type="button" disabled>管理记录</button>
     <button id="openRecords"><i data-i="folder"></i>保存目录</button>
     <button id="latest">回到最新</button>
   </div>
@@ -273,6 +274,7 @@
       <button type="button" id="summarizeNow" class="streamPrimary">一键生成摘要</button>
       <button type="button" class="helpBtn" data-help-for="summaryHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
     </div>
+    <div class="guideLine"><span>摘要 Skill</span><select id="summarySkill" aria-label="摘要 Skill"></select><button type="button" class="textlink" data-library>管理预设</button></div>
     <p id="summaryHelp" class="helpCopy">使用「翻译服务」中已配置的本地 Ollama 或在线大模型，为当前或选中的历史字幕提炼带时间戳的重点摘要，并支持保存为 Markdown。</p>
     <div id="streamSummaryOptions">
       <p id="streamFocus"></p>
@@ -311,7 +313,6 @@
     <h1>设置</h1>
     <label class="finder"><i data-i="searchLog"></i><input id="findSetting" type="search" autocomplete="off" placeholder="搜索设置" aria-label="搜索设置" aria-controls="foundSettings"><kbd aria-hidden="true">Ctrl K</kbd></label>
     <div id="foundSettings" hidden></div>
-    <button class="textlink" id="cookieShortcut" data-go="streams" data-target="cookieGuide"><i data-i="book"></i>Cookie 导出教程<i data-i="right"></i></button>
     <div id="sections" role="group" aria-label="设置分类">
       <div id="sectionList">
         <div class="directoryGroup"><div class="railLabel">偏好与资源</div>
@@ -327,6 +328,7 @@
         <div class="directoryGroup"><div class="railLabel">识别与翻译</div>
           <button data-section="models" aria-controls="models"><i data-i="mic"></i>语音识别</button>
           <button data-section="services" aria-controls="services"><i data-i="globe"></i>翻译服务</button>
+          <button data-section="guides" aria-controls="guides"><i data-i="book"></i>Skill 与预设</button>
           <button data-section="dictionary" aria-controls="dictionary"><i data-i="book"></i>术语词典</button>
         </div>
         <div class="directoryGroup"><div class="railLabel">输出与系统</div>
@@ -408,13 +410,6 @@
     <button class="toggleBtn" data-bool="tray">最小化到托盘<span aria-hidden="true"></span></button>
     <button class="toggleBtn" data-bool="lessMotion">减少动态效果<span aria-hidden="true"></span></button>
   </div>
-  </section>
-  <section class="group" id="captionMotionSettings">
-    <div class="title"><h2><i aria-hidden="true"></i>字幕动效</h2></div>
-    <div class="effectSettings">
-      <select data-key="motion" aria-label="字幕动效"></select>
-      <label title="字幕立即显示，滑块只调节动效持续的时间。" class="studioRange"><span>动效延迟</span><input id="settingsMotionRange" type="range" min="120" max="1200" step="20" data-key="motionMs" aria-label="动效延迟"><output id="settingsMotionValue"></output></label>
-    </div>
   </section>
   </div>
   <h3 class="shortcutHeading">快捷入口</h3>
@@ -538,6 +533,26 @@
     </div>
     <p id="deviceNote" class="helpCopy" role="status">按播放设备和输入设备分别保存。</p>
   </section>
+  <section class="group" id="audioOptions">
+    <div class="title"><h2>实时听译</h2></div>
+    <button type="button" class="toggleBtn" data-bool="fileRealtime">本地文件低延迟<span></span></button>
+    <p>边播放边显示临时原文，停顿时尽早翻译。适用于单人本地识别，保留自定义断句。</p>
+    <button type="button" class="toggleBtn" data-bool="strictSpeech">过滤低可信度语音<span></span></button>
+    <p>本地识别会略过听不清的片段，减少背景噪声、抢话和重复词引起的误识别。可能漏掉轻声或短句。</p>
+  </section>
+  <section class="group" id="musicOptions">
+    <div class="title"><h2>音乐与歌词</h2></div>
+    <button type="button" class="toggleBtn" data-bool="musicMarker">音乐片段只显示 🎵<span></span></button>
+    <p>在本机区分说话和音乐。持续音乐只标记一次，听到说话时恢复字幕。</p>
+    <button type="button" class="toggleBtn" data-bool="songLookup">在线识别歌曲名<span></span></button>
+    <p>默认关闭。开启后，检测到音乐时会将约 8 秒音频发给 AudD，可能产生费用。麦克风和双路对话禁用此功能。</p>
+    <div class="fields" id="songServices" hidden>
+     <label class="full">AudD API Token<input type="password" data-key="auddKey" autocomplete="off" placeholder="输入自己的 AudD 密钥" maxlength="512"></label>
+     <p class="full" id="songKeyHint">填写密钥后才能识别歌名。未填写时仅在本机检测音乐。</p>
+     <button type="button" class="full toggleBtn" data-bool="songLyrics">匹配同步歌词并翻译<span></span></button>
+     <p class="full">向 LRCLIB 查询歌名和歌手，按时间轴显示匹配的歌词。缺少译文时使用当前翻译服务。翻唱或改编可能无法匹配。</p>
+    </div>
+  </section>
   <section class="group" id="slicingPanel">
     <div class="title">
       <div class="titleLead"><h2><i data-i="timer"></i>字幕节奏与断句</h2><button type="button" class="helpBtn" data-help-for="paceHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
@@ -576,6 +591,18 @@
     <p id="streamOptHelp" class="helpCopy">先在首页填写直播链接。格式支持 yt-dlp 语法，HLS 设为 0 可关闭限频。</p>
    </details>
   </section>
+  </div>
+  <div id="guides" class="settingsPage" hidden>
+    <section class="group libraryBox">
+      <div class="title"><h2>Skill 库</h2><button type="button" class="streamPrimary" id="newSkill">新建 Skill</button></div>
+      <p>导入 SKILL.md 或直接编写规则。仅使用文本，不会运行文件里的脚本。使用在线模型时，所选内容会随请求发送。</p>
+      <div id="skillRows" class="guideList"></div>
+    </section>
+    <section class="group libraryBox">
+      <div class="title"><h2>摘要与纪要预设</h2><button type="button" class="streamPrimary" id="newPreset">新建预设</button></div>
+      <p>按需要定义纪要结构、关注点和引用的 Skill。在字幕记录中选择预设即可使用。</p>
+      <div id="presetRows" class="guideList"></div>
+    </section>
   </div>
   <div id="dictionary" class="settingsPage" hidden>
   <section class="group" id="termsPanel">
@@ -977,6 +1004,10 @@
     <label>自定义翻译模型<input data-key="customModel" maxlength="256" placeholder="输入模型 ID 或获取列表" list="customModels"><datalist id="customModels"></datalist></label>
     <div class="modelPick full"><button data-fetch="custom">获取模型列表</button></div>
   </div>
+  <div id="translationGuide">
+    <div class="guideLine"><span>翻译 Skill</span><select data-key="translationSkill" aria-label="翻译 Skill"></select><button type="button" class="textlink" data-library>管理 Skill</button></div>
+    <p id="skillUsage"></p>
+  </div>
   <p id="serviceNote" class="helpCopy"></p>
   <div id="keyHelp" class="helpCopy"><p id="keyHelpText">多个密钥用英文逗号分隔，最多 32 个。按顺序轮换，密钥失效、无权限或限流时自动切换。</p></div>
   <details id="advancedTranslation">
@@ -1231,11 +1262,16 @@
         <button id="rescanLocal" class="textlink">重新查找</button>
       </div>
       <p id="localStatus" role="status"></p>
-      <div class="rowActions">
-        <button class="toggleBtn" data-bool="reuseLocal">优先复用本地文件<span></span></button>
-        <button data-folder="searchDirs">添加搜索目录</button>
-      </div>
-      <div id="sourcePaths"></div>
+      <p id="componentSources"></p>
+      <button type="button" class="toggleBtn" data-bool="reuseLocal">优先复用本地文件<span></span></button>
+      <details id="sourceFolders">
+        <summary><i data-i="folder" aria-hidden="true"></i><span>附加搜索目录</span><small id="sourceCount"></small></summary>
+        <div class="sourceBody">
+          <p id="sourceAdvice"></p>
+          <div id="sourcePaths"></div>
+          <button type="button" data-folder="searchDirs" aria-describedby="sourceAdvice"><i data-i="folder" aria-hidden="true"></i>添加搜索目录</button>
+        </div>
+      </details>
       <p id="localSourcesHelp" class="helpCopy">只读查找常用缓存和指定目录，使用前校验文件。可选择模型目录或扩展安装包目录。移除路径不会删除文件。</p>
     </section>
     <section class="group">
@@ -1436,6 +1472,25 @@
       <button type="button" id="obNext" class="streamPrimary" autofocus>下一步</button>
     </div>
   </div>
+</dialog>
+<dialog id="guideDialog" class="workDialog" aria-labelledby="guideTitle">
+  <div class="dialogTop"><h2 id="guideTitle"></h2><button type="button" data-dismiss class="iconClose" aria-label="关闭"><i data-i="close"></i></button></div>
+  <label>名称<input id="guideName" maxlength="38" autocomplete="off"></label>
+  <label id="guideBinding">引用 Skill<select id="linkedGuide"></select></label>
+  <label><span id="guideLabel"></span><textarea id="guideBody" rows="8" spellcheck="false" maxlength="16000"></textarea></label>
+  <p id="guideIssue" role="alert"></p>
+  <div class="workActions"><input type="file" id="guideFile" accept=".md,.txt" hidden><button type="button" id="importGuide" class="textlink">导入 SKILL.md</button><button type="button" data-dismiss>取消</button><button class="streamPrimary" id="saveGuide">保存</button></div>
+</dialog>
+<dialog id="recordDialog" class="workDialog" aria-labelledby="recordDialogTitle">
+  <div class="dialogTop"><h2 id="recordDialogTitle"></h2><button type="button" data-dismiss class="iconClose" aria-label="关闭"><i data-i="close"></i></button></div>
+  <label id="recordNameLabel">记录标题<input id="recordTitle" maxlength="80" placeholder="留空使用记录时间"></label>
+  <div id="cueFields"><p id="cueTime"></p><label>原文<textarea id="cueA" rows="3" maxlength="8192"></textarea></label><label>译文<textarea id="cueB" rows="3" maxlength="8192"></textarea></label></div>
+  <p id="recordIssue" role="alert"></p>
+  <div class="workActions"><button id="removeRecord" class="workDanger">删除记录</button><button data-dismiss>取消</button><button class="streamPrimary" id="storeRecord">保存</button></div>
+</dialog>
+<dialog id="workConfirm" class="workDialog" aria-labelledby="workQuestion">
+  <h2 id="workQuestion"></h2><p id="workDetail"></p>
+  <div class="workActions"><button type="button" data-dismiss autofocus>取消</button><button id="workYes" class="workDanger">确认删除</button></div>
 </dialog>
 <dialog id="profileManager" aria-labelledby="managerTitle" aria-describedby="managerHint">
   <div class="dialogTop"><h2 id="managerTitle">方案管理</h2><button class="iconClose" id="managerClose" aria-label="关闭窗口" autofocus><i data-i="close"></i></button></div>

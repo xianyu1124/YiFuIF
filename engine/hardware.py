@@ -105,8 +105,8 @@ def gpu_info(cfg):
         result['reason']='AMD 组件已安装，识别时验证 GPU'
     try:
         quick=cfg.get('quick') is True
-        roots=cfg.get('searchDirs') if cfg.get('reuseLocal') is not False else None
-        extra={'search':roots} if roots else {}
+        import local_assets
+        extra={'search':list(local_assets.package_roots(cfg)) if cfg.get('reuseLocal') is not False else None}
         result.update(gpu_runtime.check(verify=not quick,with_cuda=result['driverOK'],**extra))
         if result['missing']:
             result['reason']='待安装或修复 · '+str(len(result['missing']))+' 个组件'

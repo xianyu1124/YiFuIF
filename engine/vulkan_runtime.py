@@ -139,7 +139,7 @@ def open_model(cfg,path,threads,progress,root=ROOT,card=None):
     return Session(root,weights,threads,cfg.get('from'),vulkan=card)
 
 
-def install(progress,transfer):
+def install(progress,transfer,sources=()):
     info=status(True)
     if not info.get('card'):
         raise UserError('未找到兼容的 Vulkan 设备，请更新显卡驱动')
@@ -154,13 +154,17 @@ def install(progress,transfer):
         progress('正在准备 Vulkan 识别组件…')
         if not gpu_runtime.local(archive):
             raise UserError('Vulkan 目录异常')
+        external=None
         if not model_store.verified(archive,SIZE,SHA):
-            model_store.download(URL,archive,SIZE,SHA,lambda done:transfer('Vulkan',done,SIZE),block_size=1048576)
+            import local_assets
+            external=local_assets.component_package(sources,[archive.name,URL.rsplit('/',1)[-1]],SIZE,SHA)
+            if not external:
+                model_store.download(URL,archive,SIZE,SHA,lambda done:transfer('Vulkan',done,SIZE),block_size=1048576)
         with tempfile.TemporaryDirectory(dir=ROOT.parent,prefix='.vk-') as scratch:
             tmp=Path(scratch)
             dest=tmp/'bin'
             dest.mkdir()
-            with zipfile.ZipFile(archive) as z:
+            with zipfile.ZipFile(external or archive) as z:
                 for name,(size,_) in DLLS.items():
                     member=z.getinfo('build/win-x64/'+name)
                     if member.file_size!=size:
@@ -188,7 +192,8 @@ def install(progress,transfer):
                 if (tmp/'previous').exists():
                     (tmp/'previous').rename(ROOT)
                 raise
-        archive.unlink(missing_ok=True)
+        if not external:
+            archive.unlink(missing_ok=True)
         return info['card']['name']
     except UserError:
         raise

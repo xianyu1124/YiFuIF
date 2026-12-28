@@ -93,6 +93,7 @@ def install(report, cfg):
     cache.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=ROOT,prefix='install-') as temp:
         stage=Path(temp)/'site'
+        sources=list(local_assets.package_roots(cfg))
         for i,spec in enumerate(SPEC):
             url=spec['url']
             if not re.fullmatch(r'https://files\.pythonhosted\.org/packages/[a-zA-Z0-9_./+-]+',url) or '..' in url:
@@ -103,12 +104,12 @@ def install(report, cfg):
             prefix=f'识别扩展 {i+1}/{len(SPEC)} · '+file.name.split('-')[0]
             report(prefix)
             if not verified(file,size,digest):
-                found=local_assets.file(cfg,file.name,digest,('','packages','Extensions/packages','wheels'),size)
+                found=local_assets.component_package(sources,[file.name],size,digest)
                 if found:
                     report('复用本地扩展包 · '+file.name.split('-')[0])
                     file=found
-            if not verified(file,size,digest):
-                download(url,file,size,digest,lambda n:report(prefix+f' · {n*100//size}%'),block_size=8*1024*1024)
+                else:
+                    download(url,file,size,digest,lambda n:report(prefix+f' · {n*100//size}%'),block_size=8*1024*1024)
             if not verified(file,size,digest):
                 raise UserError('扩展校验失败')
             unpack(file,stage)

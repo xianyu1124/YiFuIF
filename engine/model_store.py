@@ -48,8 +48,7 @@ def folder(cfg):
     mode=cfg['mode']
     if mode in ('tiny','folder') or complete(own,CATALOG[mode]):
         return own
-    external=local_assets.find(cfg,CATALOG[mode],own)
-    return local_assets.checked(external,CATALOG[mode]) if external else own
+    return local_assets.find(cfg,CATALOG[mode],own,verify=True) or own
 
 
 def check_folder(cfg):

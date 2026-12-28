@@ -118,6 +118,8 @@ def cuda_source(selected=None, *, deep=True, search=()):
     from local_assets import local as safe_path
     native = CUDA['url'].rsplit('/',1)[-1]
     unpacked = CUDA['prefix'].rstrip('/')
+    if search is None and not selected:
+        return '',None
     roots = [Path(selected)] if selected else [*default_roots(), *map(Path,search)]
     seen=set()
     for base in roots:
@@ -134,7 +136,7 @@ def cuda_source(selected=None, *, deep=True, search=()):
                                   base/'GPU'/BIN.name,base/'runtime'/'bundled'/BIN.name):
                     if directory==BIN or directory==APP/'runtime'/'bundled'/BIN.name:
                         continue
-                    if not directory.is_dir() or not safe_path(directory):
+                    if not safe_path(directory) or not directory.is_dir():
                         continue
                     if all(safe_path(directory/name) and (directory/name).is_file() and
                            (directory/name).stat().st_size==CUDA['files']['bin/'+name][0] and
@@ -273,7 +275,7 @@ def publish(files,dest,temp):
         raise
 
 
-def install_component(package,dest,progress):
+def install_component(package,dest,progress,search=()):
     if not local(ROOT) or not local(dest):
         raise UserError('请在普通本地目录安装，GPU 路径不能包含链接')
     ROOT.mkdir(exist_ok=True)
@@ -282,13 +284,18 @@ def install_component(package,dest,progress):
         raise UserError('安装包路径异常，请检查 GPU 文件夹')
     size=package['size']
     cached=model_store.verified(archive,size,package['digest'])
+    external=None
+    if not cached and search:
+        import local_assets
+        external=local_assets.component_package(search,[package['archive'],package['url'].rsplit('/',1)[-1]],
+                                                size,package['digest'])
     part=archive.with_suffix(archive.suffix+'.luma-part')
     already=min(size,part.stat().st_size) if local(part) and part.is_file() else 0
-    needed=sum(s for s,_ in package['files'].values())+(0 if cached else size-already)
+    needed=sum(s for s,_ in package['files'].values())+(0 if cached or external else size-already)
     if shutil.disk_usage(ROOT).free<needed+32*1024*1024:
         raise UserError(f'程序所在磁盘空间不足，请至少预留 {needed/1e9+.04:.2f} GB')
     label='cuBLAS' if package is CUDA else 'CTranslate2'
-    if not cached:
+    if not cached and not external:
         previous=-1
         def report(done):
             nonlocal previous
@@ -302,11 +309,12 @@ def install_component(package,dest,progress):
     # Keep the staged files and backups on the destination volume. Only
     # use the manifest basenames. No ZIP member can choose a destination.
     with tempfile.TemporaryDirectory(dir=ROOT,prefix='.install-') as tmp:
-        files=stage(archive,package,Path(tmp))
+        files=stage(external or archive,package,Path(tmp))
         dest.mkdir(parents=True,exist_ok=True)
         progress(f'正在安装 {label}…')
         publish(files,dest,Path(tmp))
-    archive.unlink(missing_ok=True)
+    if not external:
+        archive.unlink(missing_ok=True)
 
 
 def install(progress, *, with_cuda=True, selected=None, offline=False, search=()):
@@ -317,7 +325,7 @@ def install(progress, *, with_cuda=True, selected=None, offline=False, search=()
             if broken(CORE,CT):
                 if offline:
                     raise UserError('请先修复本地推理组件，再导入 cuBLAS。')
-                install_component(CORE,CT,progress)
+                install_component(CORE,CT,progress,search)
             require_core.cache_clear()
             require_core()
         if not with_cuda:

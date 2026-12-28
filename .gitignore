@@ -86,6 +86,7 @@
 !/docs/guide.js
 !/engine/advanced.py
 !/engine/live_summary.py
+!/engine/music_caption.py
 !/engine/asr_extra.py
 !/engine/asr_wheels.json
 !/engine/proxy_bridge.py

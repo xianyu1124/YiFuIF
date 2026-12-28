@@ -264,6 +264,7 @@ pub(crate) fn record_name(name: &str) -> bool {
     let Some((stem, ext)) = name.rsplit_once('.') else {
         return false;
     };
+    if ext == "title" { return journal::valid(stem); }
     if !matches!(ext, "md" | "srt" | "vtt" | "txt") {
         return false;
     }
