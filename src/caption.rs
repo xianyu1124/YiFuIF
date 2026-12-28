@@ -259,7 +259,9 @@ fn mix(a: u32, b: u32, t: u32) -> u32 {
 pub(super) fn reduce_mask(src: &[u32], dst: &mut [u32], w: usize) {
     for (rows, out) in src.chunks_exact(w * 4).zip(dst.chunks_exact_mut(w)) {
         let (a, b) = rows.split_at(w * 2);
-        for ((a, b), v) in a.chunks_exact(2).zip(b.chunks_exact(2)).zip(out) {
+        let (top, _) = a.as_chunks::<2>();
+        let (bottom, _) = b.as_chunks::<2>();
+        for ((a, b), v) in top.iter().zip(bottom).zip(out) {
             *v = ((a[0] & 255) + (a[1] & 255) + (b[0] & 255) + (b[1] & 255) + 2) / 4;
         }
     }

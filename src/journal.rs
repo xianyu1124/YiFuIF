@@ -72,7 +72,7 @@ pub fn inside_app_dir(path: &Path) -> bool {
 pub fn default_backup_dir() -> PathBuf {
     #[cfg(test)]
     {
-        return data_dir().join("Backups");
+        data_dir().join("Backups")
     }
     #[cfg(not(test))]
     {

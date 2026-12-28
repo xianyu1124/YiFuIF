@@ -332,7 +332,7 @@ pub fn expire(days: u64) -> Result<()> {
 fn expire_at(root: &Path, days: u64, timestamp: u64) -> Result<()> {
     let prev = root.join(PREVIOUS);
     let w = root.join(WORK);
-    let _guard = maintenance(&root)?;
+    let _guard = maintenance(root)?;
     ensure(!w.try_exists()?)?;
     let record = receipt(&prev)?;
     ensure(timestamp >= record.expires(days))?;
@@ -369,7 +369,7 @@ fn lock(w: &Path) -> Result<File> {
 }
 fn lock_file(path: &Path) -> Result<File> {
     if path.try_exists()? {
-        plain(&path, false)?
+        plain(path, false)?
     }
     let f = File::options()
         .read(true)

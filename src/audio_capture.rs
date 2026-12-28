@@ -115,7 +115,7 @@ pub fn windows_build() -> u32 {
         if ntdll.is_null() {
             return 0;
         }
-        let proc = GetProcAddress(ntdll, b"RtlGetVersion\0".as_ptr());
+        let proc = GetProcAddress(ntdll, c"RtlGetVersion".as_ptr().cast());
         let Some(func) = proc else { return 0 };
         let rtl: RtlGetVersionFn = std::mem::transmute(func);
         let mut info = RtlOsVersionInfoW {
@@ -658,7 +658,7 @@ fn run_process_capture(pid: u32) -> io::Result<()> {
             if mmdev.is_null() {
                 return Err(io::Error::new(io::ErrorKind::Unsupported, "mmdevapi missing"));
             }
-            let sym = GetProcAddress(mmdev, b"ActivateAudioInterfaceAsync\0".as_ptr());
+            let sym = GetProcAddress(mmdev, c"ActivateAudioInterfaceAsync".as_ptr().cast());
             let Some(sym) = sym else {
                 return Err(io::Error::new(
                     io::ErrorKind::Unsupported,
@@ -704,7 +704,7 @@ fn run_process_capture(pid: u32) -> io::Result<()> {
             if hr != 0 {
                 handler_release(handler_ptr.cast());
                 CloseHandle(done_evt);
-                return Err(io::Error::new(io::ErrorKind::Other, format!("activate hr={hr:#x}")));
+                return Err(io::Error::other(format!("activate hr={hr:#x}")));
             }
             let wait = WaitForSingleObject(done_evt, 5_000);
             if !op.is_null() {
@@ -722,7 +722,7 @@ fn run_process_capture(pid: u32) -> io::Result<()> {
                 if !client.is_null() {
                     com_release(client);
                 }
-                return Err(io::Error::new(io::ErrorKind::Other, "process loopback failed"));
+                return Err(io::Error::other("process loopback failed"));
             }
 
             let cvtbl = *(client as *const *const IAudioClientVtbl);
@@ -766,7 +766,7 @@ fn run_process_capture(pid: u32) -> io::Result<()> {
             }
             let Some(fmt) = chosen else {
                 com_release(client);
-                return Err(io::Error::new(io::ErrorKind::Other, "IAudioClient::Initialize failed"));
+                return Err(io::Error::other("IAudioClient::Initialize failed"));
             };
 
             let sample_evt = CreateEventW(null(), 0, 0, null());
@@ -777,7 +777,7 @@ fn run_process_capture(pid: u32) -> io::Result<()> {
             if ((*cvtbl).set_event_handle)(client, sample_evt) != 0 {
                 CloseHandle(sample_evt);
                 com_release(client);
-                return Err(io::Error::new(io::ErrorKind::Other, "SetEventHandle failed"));
+                return Err(io::Error::other("SetEventHandle failed"));
             }
             let mut capture: *mut c_void = null_mut();
             if ((*cvtbl).get_service)(client, &IID_IAUDIOCAPTURECLIENT, &mut capture) != 0
@@ -785,13 +785,13 @@ fn run_process_capture(pid: u32) -> io::Result<()> {
             {
                 CloseHandle(sample_evt);
                 com_release(client);
-                return Err(io::Error::new(io::ErrorKind::Other, "GetService failed"));
+                return Err(io::Error::other("GetService failed"));
             }
             if ((*cvtbl).start)(client) != 0 {
                 com_release(capture);
                 CloseHandle(sample_evt);
                 com_release(client);
-                return Err(io::Error::new(io::ErrorKind::Other, "Start failed"));
+                return Err(io::Error::other("Start failed"));
             }
 
             let stdout = io::stdout();

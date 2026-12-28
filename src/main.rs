@@ -103,8 +103,10 @@ fn theme_name(idx: u8) -> &'static str {
         _ => "sky",
     }
 }
-// (bg_rgb, accent_rgb, ink_rgb, track_rgb) for the initial native frame.
-fn theme_surface(idx: u8) -> ((u8, u8, u8), (u8, u8, u8), (u8, u8, u8), (u8, u8, u8)) {
+type Rgb = (u8, u8, u8);
+
+// Background, accent, ink and track for the initial native frame.
+fn theme_surface(idx: u8) -> (Rgb, Rgb, Rgb, Rgb) {
     match idx {
         1 => ((242, 243, 239), (17, 115, 90), (24, 32, 28), (220, 224, 217)),
         2 => ((245, 242, 237), (201, 82, 16), (34, 27, 21), (227, 219, 208)),
@@ -112,7 +114,7 @@ fn theme_surface(idx: u8) -> ((u8, u8, u8), (u8, u8, u8), (u8, u8, u8), (u8, u8,
         _ => ((246, 248, 251), (36, 102, 237), (23, 33, 51), (224, 229, 237)),
     }
 }
-fn rgb_colorref((r, g, b): (u8, u8, u8)) -> u32 {
+fn rgb_colorref((r, g, b): Rgb) -> u32 {
     (r as u32) | ((g as u32) << 8) | ((b as u32) << 16)
 }
 unsafe fn paint_boot_surface(h: HWND, dc: HDC) {
