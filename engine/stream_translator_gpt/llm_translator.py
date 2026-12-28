@@ -112,7 +112,10 @@ class LLMTranslator(LoopWorkerBase):
     def _prepare_context(self, task: TranslationTask):
         if self.recent_transcripts is not None:
             task.context_transcripts = list(self.recent_transcripts)
-            self.recent_transcripts.append(task.transcript)
+            text = task.transcript
+            if hasattr(task, 'overlap'):
+                text = f"[{task.speaker}{'+' if task.overlap else ''}] {text}"
+            self.recent_transcripts.append(text)
 
     def _trigger(self, translation_task: TranslationTask):
         if not translation_task.start_time:

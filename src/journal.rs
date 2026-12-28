@@ -461,10 +461,11 @@ impl Journal {
                         .unwrap_or(0)
                         .max(start.saturating_add(1));
                     let cue = format!(
-                        "{}\r\n{} --> {}\r\n{}\r\n\r\n",
+                        "{}\r\n{} --> {}\r\n{}{}\r\n\r\n",
                         self.translated_seq + 1,
                         stamp(start),
                         stamp(end),
+                        speaker_prefix(row["speaker"].as_str().filter(|s| anonymous(s)), None),
                         text.replace(['\n', '\r', '\0'], " ")
                     );
                     self.translated_srt
@@ -494,6 +495,9 @@ impl Journal {
                 }
             }
             if !lines.is_empty() {
+                if let Some(tag) = row["speaker"].as_str().filter(|s| anonymous(s)) {
+                    lines[0].insert_str(0, &format!("[{tag}] "));
+                }
                 if cfg["outputTime"] != false {
                     let time = |k: &str| stamp(row[k].as_u64().unwrap_or(0)).replace(',', ".");
                     lines.insert(0, format!("{} --> {}", time("start"), time("end")));
@@ -581,8 +585,13 @@ impl Journal {
         out
     }
 }
-pub fn speaker_prefix(speaker: Option<&str>, ui_lang: Option<&str>) -> &'static str {
+fn anonymous(tag: &str) -> bool {
+    matches!(tag.strip_suffix('+').unwrap_or(tag).as_bytes(), [b'A'..=b'H' | b'?'])
+}
+
+pub fn speaker_prefix(speaker: Option<&str>, ui_lang: Option<&str>) -> String {
     match (speaker, ui_lang) {
+        (Some(id), _) if anonymous(id) => return format!("[{id}] "),
         (Some("remote"), Some("en")) => "[Remote] ",
         (Some("local"), Some("en")) => "[Me] ",
         (Some("remote"), Some("ja")) => "[相手] ",
@@ -590,7 +599,7 @@ pub fn speaker_prefix(speaker: Option<&str>, ui_lang: Option<&str>) -> &'static 
         (Some("remote"), _) => "[对方] ",
         (Some("local"), _) => "[我] ",
         _ => "",
-    }
+    }.to_owned()
 }
 // Original, translation and latency are separate display columns. Never decorate the transcript.
 #[cfg(test)]
@@ -780,6 +789,13 @@ pub fn export(cfg: &Value, name: &str, format: &str, lines: &str) -> io::Result<
         let dst = parts.collect::<Vec<_>>().join(" ");
         let text = match lines {
             "source" => src.to_owned(),
+            "translated" if !dst.is_empty() => {
+                // A bilingual SRT stores the anonymous label on its source line.
+                match src.strip_prefix('[').and_then(|s| s.split_once("] ")) {
+                    Some((id, _)) if anonymous(id) => format!("[{id}] {dst}"),
+                    _ => dst,
+                }
+            }
             "translated" => dst,
             _ if !dst.is_empty() => format!("{src}\n{dst}"),
             _ => src.to_owned(),
@@ -925,6 +941,26 @@ pub fn backup_before_update(cfg: &Value, version: &str) -> io::Result<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn speaker_labels_survive_overlay_and_translated_exports() {
+        let path = data_dir().join("voices").join(stem());
+        let cfg = json!({"recordDir":path,"saveTranslatedSrt":true,"translatedName":"labels.srt",
+            "service":"local","translationOnly":true,"outputTime":false,"liveTxt":true});
+        let row = json!({"speaker":"C+","a":"Hello","b":"你好","start":500,"end":1700});
+        assert_eq!(display(&row, false, false)[0], "[C+] Hello");
+        assert_eq!(display(&row, false, true)[1], "[C+] 你好");
+        assert_eq!(speaker_prefix(Some("?"), None), "[?] ");
+        assert_eq!(speaker_prefix(Some("I"), None), "");
+        let mut log = Journal::default();
+        log.push(row, &cfg).unwrap();
+        log.close();
+        assert!(read(&cfg, &log.name).unwrap().contains("[C+] Hello"));
+        for format in ["txt", "srt", "vtt"] {
+            let file = export(&cfg, &log.name, format, "translated").unwrap();
+            assert!(fs::read_to_string(path.join(file)).unwrap().contains("[C+] 你好"));
+        }
+        assert!(fs::read_to_string(path.join("labels.srt")).unwrap().contains("[C+] 你好"));
+    }
     #[test]
     fn simultaneous_sessions_are_distinct_and_readable() {
         let path = data_dir().join("clock-collisions").join(stem());

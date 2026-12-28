@@ -119,6 +119,18 @@ def install(report, cfg):
         safe(file)
         file.unlink(missing_ok=True)
 
+def remove():
+    # The extension and the user's weights live in separate sibling directories.
+    if SITE != ROOT/('asr-'+hashlib.sha256(LOCK).hexdigest()[:12]) or not ready():
+        raise UserError('识别扩展目录不完整，未执行移除')
+    try:
+        for item in SITE.rglob('*'):
+            safe(item)
+        shutil.rmtree(SITE)
+    except OSError:
+        raise UserError('无法移除识别扩展，请检查文件占用') from None
+
+
 def activate():
     safe(ROOT)
     safe(SITE)

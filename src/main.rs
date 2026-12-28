@@ -13,6 +13,7 @@ mod settings;
 mod tray;
 mod updates;
 mod worker;
+mod scenes;
 
 use overlay::{bounds, Overlay};
 use raw_window_handle::{
@@ -34,7 +35,7 @@ use windows_sys::{
         UI::{HiDpi::*, Input::KeyboardAndMouse::ReleaseCapture, WindowsAndMessaging::*},
     },
 };
-use wry::{MemoryUsageLevel, WebView, WebViewBuilder, WebViewExtWindows};
+use wry::{MemoryUsageLevel, WebView, WebViewBuilder, WebViewBuilderExtWindows, WebViewExtWindows};
 
 const WAKE: u32 = WM_APP + 27;
 const PIN: usize = 1;
@@ -51,8 +52,8 @@ const OVERLAY_MENU: usize = 23;
 const PIN_HOVER: usize = 24;
 const LIVE: usize = 25;
 
-fn examples() -> &'static [[String; 3]; 10] {
-    static SAMPLES: std::sync::OnceLock<[[String; 3]; 10]> = std::sync::OnceLock::new();
+fn examples() -> &'static [[String; 3]] {
+    static SAMPLES: std::sync::OnceLock<Vec<[String; 3]>> = std::sync::OnceLock::new();
     SAMPLES.get_or_init(|| serde_json::from_str(include_str!("../ui/examples.json")).unwrap())
 }
 const STARTUP: usize = 63;
@@ -102,13 +103,13 @@ fn theme_name(idx: u8) -> &'static str {
         _ => "sky",
     }
 }
-// (bg_rgb, accent_rgb, ink_rgb, track_rgb) matching ui/style.css exact tokens
+// (bg_rgb, accent_rgb, ink_rgb, track_rgb) for the initial native frame.
 fn theme_surface(idx: u8) -> ((u8, u8, u8), (u8, u8, u8), (u8, u8, u8), (u8, u8, u8)) {
     match idx {
         1 => ((242, 243, 239), (17, 115, 90), (24, 32, 28), (220, 224, 217)),
         2 => ((245, 242, 237), (201, 82, 16), (34, 27, 21), (227, 219, 208)),
-        3 => ((19, 21, 25), (76, 143, 245), (236, 239, 244), (45, 51, 64)),
-        _ => ((243, 244, 246), (29, 95, 209), (23, 27, 34), (221, 225, 232)),
+        3 => ((18, 21, 27), (57, 122, 252), (241, 244, 251), (66, 75, 93)),
+        _ => ((246, 248, 251), (36, 102, 237), (23, 33, 51), (224, 229, 237)),
     }
 }
 fn rgb_colorref((r, g, b): (u8, u8, u8)) -> u32 {
@@ -224,7 +225,7 @@ unsafe fn apply_window_theme(h: HWND, theme: Option<&str>) {
         4,
     );
     let caption_bgr: u32 = match theme {
-        Some("dark") => 0x0020_1a17,   // #171a20
+        Some("dark") => 0x0026_1e1a,   // #1a1e26
         Some("forest") => 0x00f7_fafa, // #fafaf7
         Some("amber") => 0x00f7_fafc,  // #fcfaf7
         _ => 0x00ff_ffff,              // #ffffff
@@ -314,16 +315,21 @@ impl Bus {
 }
 
 fn panel(h: HWND, bus: Bus, theme: Option<&str>) -> wry::Result<WebView> {
+    use base64::{engine::general_purpose::STANDARD, Engine};
     let terms = std::cell::RefCell::new(settings::TermBuffer::default());
     let mut context = wry::WebContext::new(Some(data_dir().join("WebView")));
     let idx = theme_index(theme);
     let ((r, g, b), _, _, _) = theme_surface(idx);
     let html_tag = format!("<html lang=\"zh-CN\" data-theme=\"{}\">", theme_name(idx));
     WebViewBuilder::new_with_web_context(&mut context)
+        .with_default_context_menus(false)
         .with_html(
             include_str!("../ui/index.html")
                 .replacen("<html lang=\"zh-CN\">", &html_tag, 1)
                 .replace("/*STYLE*/", include_str!("../ui/style.css"))
+                .replace("/*SURFACE*/", include_str!("../ui/studio.css"))
+                .replace("__COAST__", &STANDARD.encode(include_bytes!("../ui/coast.webp")))
+                .replace("/*STUDIO*/", include_str!("../ui/studio.js"))
                 .replace("<!--ICON-->", include_str!("../ui/icon.svg"))
                 .replace("/*LANGUAGE*/", include_str!("../ui/locale.js"))
                 .replace("/*EXAMPLES*/", include_str!("../ui/examples.json"))
@@ -367,6 +373,8 @@ fn panel(h: HWND, bus: Bus, theme: Option<&str>) -> wry::Result<WebView> {
                             | "history"
                             | "scroll"
                             | "previewExample"
+                            | "previewLayout"
+                            | "scene"
                             | "previewMotion"
                             | "fonts"
                             | "pickFont"
@@ -379,6 +387,7 @@ fn panel(h: HWND, bus: Bus, theme: Option<&str>) -> wry::Result<WebView> {
                             | "setupHelp"
                             | "export"
                             | "removeModel"
+                            | "removalAnswer"
                             | "modelTask"
                             | "modelCancel"
                             | "modelScan"
@@ -485,8 +494,10 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESU
             let max_w = (mon.right - mon.left).max(480);
             let max_h = (mon.bottom - mon.top).max(480);
             mm.ptMinTrackSize = POINT {
-                x: (720 * dpi / 96).min(max_w),
-                y: (580 * dpi / 96).min(max_h),
+                // Leave room for both columns and the non-client frame. The
+                // monitor work area still takes precedence on small screens.
+                x: (944 * dpi / 96).min(max_w),
+                y: (690 * dpi / 96).min(max_h),
             };
             0
         }
@@ -513,8 +524,8 @@ unsafe fn window(overlay: bool) -> HWND {
     RegisterClassW(&wc);
     let monitor = overlay::work(&RECT::default());
     let dpi = GetDpiForSystem() as i32;
-    let width = (860 * dpi / 96).min(monitor.right - monitor.left);
-    let height = (748 * dpi / 96).min(monitor.bottom - monitor.top - 16);
+    let width = (1240 * dpi / 96).min(monitor.right - monitor.left);
+    let height = (848 * dpi / 96).min(monitor.bottom - monitor.top - 16);
     let (ex, style) = if overlay {
         (
             WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
@@ -561,6 +572,8 @@ struct App {
     overlay: Overlay,
     fonts: fonts::Library,
     preview_example: Option<usize>,
+    removal_id: u64,
+    pending_removal: Option<(Value, String)>,
     status: Value,
     latest: Option<Value>,
     pending_lines: Vec<Value>,
@@ -732,7 +745,7 @@ impl App {
         if self.book.offset == 0 {
             self.overlay.review_width = None;
         }
-        let demo = self.tab == "style" && self.job.is_none() && self.preview_example.is_some();
+        let demo = self.job.is_none() && self.preview_example.is_some();
         let ui_lang = self.cfg["uiLanguage"].as_str();
         let mut rows = if demo {
             vec![]
@@ -880,6 +893,10 @@ impl App {
             return;
         }
         let kind = msg["kind"].as_str().unwrap_or_default();
+        if id == scenes::EVENT {
+            self.post(msg);
+            return;
+        }
         if id == migration::EVENT {
             self.migration_event(msg);
             return;
@@ -1035,6 +1052,13 @@ impl App {
                 self.overlay.roll = false;
             }
             let changed = [
+                "cornerRadius",
+                "motionMs",
+                "lineShadow",
+                "lessMotion",
+                "anchored",
+                "anchorX",
+                "anchorY",
                 "opacity",
                 "width",
                 "sizeA",
@@ -1101,7 +1125,7 @@ impl App {
             "ready" => {
                 PANEL_READY.store(true, std::sync::atomic::Ordering::Release);
                 KillTimer(self.h, GUARD);
-                self.post(json!({"kind":"init","config":settings::public(&self.cfg),"books":settings::dictionaries(&self.cfg),"show":self.overlay.visible && !self.overlay.idle_hidden,"state":self.status,"latest":self.latest,"active":self.active,"tab":self.tab,"recent":self.book.recent,"offset":self.book.offset}));
+                self.post(json!({"kind":"init","nativeLayout":true,"config":settings::public(&self.cfg),"books":settings::dictionaries(&self.cfg),"show":self.overlay.visible && !self.overlay.idle_hidden,"state":self.status,"latest":self.latest,"active":self.active,"tab":self.tab,"recent":self.book.recent,"offset":self.book.offset}));
                 self.sync_fonts(true);
                 if let Some(change) = &self.migration {
                     self.post(change.progress.clone());
@@ -1118,6 +1142,12 @@ impl App {
                 self.log("DEBUG", "控制面板已就绪");
                 if self.tab == "records" {
                     self.catalog()
+                }
+            }
+            "scene" => scenes::request(&self.bus, msg["name"].as_str().unwrap_or("")),
+            "previewLayout" => {
+                if let Some(layout) = self.overlay.preview_layout(&msg) {
+                    self.post(layout);
                 }
             }
             "previewMotion" => {
@@ -1143,7 +1173,7 @@ impl App {
                         self.overlay.temporary = false;
                         self.show(false);
                     }
-                    let leave_demo = t != "style" && self.preview_example.is_some();
+                    let leave_demo = !matches!(t, "style" | "main") && self.preview_example.is_some();
                     if leave_demo {
                         self.preview_example = None;
                     }
@@ -1202,8 +1232,9 @@ impl App {
                     }
                 }
             }
-            "removeModel" => self.remove_model(&msg),
-            "modelTask" => self.model_action(&msg),
+            "removeModel" => self.remove_model(&msg, None),
+            "removalAnswer" => self.removal_answer(&msg),
+            "modelTask" => self.model_action(&msg, None),
             "modelCancel" => self.cancel_model("操作已取消"),
             "profile" => self.profile(&msg),
             "paths" => self.post(journal::paths(&self.cfg)),
@@ -1364,11 +1395,16 @@ impl App {
             }
             "fonts" => self.send_fonts(),
             "pickFont" => self.pick_font(&msg),
-            "previewExample" if self.job.is_none() && self.tab == "style" => {
+            "previewExample"
+                if self.job.is_none() && matches!(self.tab.as_str(), "style" | "main") =>
+            {
                 self.preview_example = msg["index"]
                     .as_u64()
                     .filter(|n| *n < examples().len() as u64)
                     .map(|n| n as usize);
+                if self.tab == "main" && !self.overlay.visible {
+                    return;
+                }
                 if !self.overlay.visible {
                     self.overlay.temporary = true;
                 }
@@ -1383,6 +1419,7 @@ impl App {
                 self.show(next)
             }
             "center" => {
+                self.cfg["anchored"] = json!(false);
                 self.overlay.temporary = false;
                 self.overlay.pos = None;
                 self.overlay.anchor_size = None;
@@ -1501,6 +1538,23 @@ unsafe fn run() -> Result<(), String> {
     settings::migrate(&mut cfg);
     if fresh_install {
         cfg["onboarded"] = json!(false);
+        cfg["colorA"] = json!("#ffffff");
+        cfg["colorB"] = json!("#ffffff");
+        cfg["bg"] = json!("#060d18");
+        cfg["opacity"] = json!(32);
+        cfg["sizeA"] = json!(20);
+        cfg["sizeB"] = json!(28);
+        cfg["showLatency"] = json!(false);
+        cfg["cornerRadius"] = json!(8);
+        cfg["lineShadow"] = json!(true);
+    } else {
+        // Preserve the old automatic text shadow and corner treatment on upgrade.
+        if cfg["lineShadow"].is_null() {
+            cfg["lineShadow"] = json!(cfg["opacity"].as_i64().unwrap_or(76) < 59);
+        }
+        if cfg["cornerRadius"].is_null() {
+            cfg["cornerRadius"] = json!(16);
+        }
     }
     BOOT_THEME.store(
         theme_index(cfg["uiTheme"].as_str()),
@@ -1529,6 +1583,8 @@ unsafe fn run() -> Result<(), String> {
         overlay,
         fonts: Default::default(),
         preview_example: None,
+        removal_id: 0,
+        pending_removal: None,
         dirty: false,
         latest: None,
         pending_lines: Vec::new(),
@@ -1587,6 +1643,11 @@ unsafe fn run() -> Result<(), String> {
                 }
                 MOVED => {
                     let r = bounds(sub);
+                    // Dragging the overlay directly takes priority over preview positioning.
+                    if msg.lParam == 0 && app.cfg["anchored"] == true {
+                        app.cfg["anchored"] = json!(false);
+                        app.post(json!({"kind":"overlayMoved"}));
+                    }
                     app.overlay.pos = Some((r.left, r.top));
                     app.overlay.anchor_size = Some((r.right - r.left, r.bottom - r.top));
                     if app.overlay.visible && !app.overlay.idle_hidden {

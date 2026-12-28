@@ -392,6 +392,7 @@ function render(code){
    const target=document.getElementById(location.hash.slice(1));
    if(target)target.scrollIntoView()
  }else{
+   $('#previewImage').src=lang==='zh'?'assets/promo-cover.png':'assets/v1-'+lang+'.png';
    $('#previewImage').alt=m.previewAlt;
    $('#agreement').replaceChildren(...m.agreement.map(t=>node('p',t)));
    $('#archPills').replaceChildren(...m.archPills.map(([title,desc])=>{

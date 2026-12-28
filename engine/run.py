@@ -618,6 +618,8 @@ class Online:
             user += f'\n{heading}\n{task.transcript}'
         else:
             system, user = self.prompts._build_messages(task)
+        if hasattr(task,'overlap'):
+            system += f'\nCurrent speaker: {speaker_tag(task)}. Labels in the dialogue are context only. Omit labels in your translation.'
         system += self.glossary.instruction(task.transcript)
         deadline=time.monotonic()+self.timeout if self.timeout else float('inf')
         for attempt in range(self.retry_limit+1):
@@ -1006,10 +1008,14 @@ def backend(model):
     return 'GPU CUDA INT8/FP16' if model.model.compute_type=='int8_float16' else 'GPU CUDA FP16'
 
 
-def recognize(cfg, model, audio, **kwargs):
+def recognize(cfg, model, audio, quality=None, **kwargs):
     # GPU allocation can fail when the lazy segment iterator is first consumed.
     def process(m):
         parts,info=m.transcribe(audio,**kwargs)
+        if quality is not None:
+            parts=list(parts)
+            quality.update(logprob=min((getattr(s,'avg_logprob',0) for s in parts),default=0),
+                           noSpeech=max((getattr(s,'no_speech_prob',0) for s in parts),default=0))
         return ''.join(s.text for s in parts),info.language
     try:
         text,language=process(model)
@@ -1128,6 +1134,16 @@ def translator_for(cfg,key):
     return EnglishChinese(folder,key.split('-')[1])
 
 
+def masked_asr(cfg):
+    return (cfg.get('asr')=='local' and cfg.get('multiSpeaker') is True
+            and cfg.get('maskedAsr') is True)
+
+
+def separate_overlap(cfg):
+    return (cfg.get('asr')=='local' and cfg.get('multiSpeaker') is True
+            and cfg.get('separateOverlap') is True and not masked_asr(cfg))
+
+
 def preflight(cfg):
     filter_names(cfg)
     for key in ('asrParallel','translationParallel','asrTimeout','timeout'):
@@ -1143,7 +1159,18 @@ def preflight(cfg):
         advanced.slicing(cfg)
     if cfg['asr'] not in ('api','geminiAsr','local','speech','native','hf','simul') or service not in ('local','pack','ollama','gpt','gemini','custom','off'):
         raise UserError('请选择识别与翻译服务')
-    if cfg['asr'] == 'local':
+    if masked_asr(cfg):
+        if cfg.get('from') not in ('ja','en'):
+            raise UserError('Nemotron 3.5 试用版请指定原文为日语或英语')
+        if cfg.get('source')=='system' and cfg.get('dualChannel'):
+            raise UserError('请关闭双路对话或切回 Whisper')
+        if service=='local' and not direct_pack(cfg):
+            raise UserError('扩展识别搭配离线翻译时请选择支持直译的语言对')
+    elif cfg['asr'] == 'local':
+        if model_store.CATALOG.get(mode,{}).get('role'):
+            raise UserError('请选择 Faster-Whisper 识别模型')
+        if separate_overlap(cfg) and cfg.get('accelerator','auto') not in ('auto','cuda'):
+            raise UserError('Trelis 需要 NVIDIA 显卡，请选择自动或 CUDA 加速')
         model_store.check_folder(cfg)
         if mode.endswith('.en') and cfg['from'] not in ('en','auto'):
             raise UserError('英文专用模型只支持英语')
@@ -1358,6 +1385,16 @@ def model_task(cfg):
         except OSError as exc:
             raise UserError('翻译模型操作失败，请检查目录、网络或文件占用') from exc
         return
+    if provider=='amdRemove':
+        import amd_runtime
+        amd_runtime.remove()
+        emit('done',text='已移除 AMD 组件，保留原模型')
+        return
+    if provider=='asrRemove':
+        import asr_extra
+        asr_extra.remove()
+        emit('done',text='已移除识别扩展，保留原模型')
+        return
     if provider=='vulkanRemove':
         import vulkan_runtime
         vulkan_runtime.remove()
@@ -1384,11 +1421,18 @@ def model_task(cfg):
         emit('done',text='本地推理组件已修复，使用 CPU')
     elif provider == 'vulkanInstall':
         import vulkan_runtime
+        if vulkan_runtime.verified(vulkan_runtime.ROOT):
+            emit('done',text='已是当前版本支持的最新组件')
+            return
         card=vulkan_runtime.install(progress,transfer_progress)
         emit('done',text='Vulkan 组件已安装，Tiny 推理验证通过 · '+card)
     elif provider == 'amdInstall':
         import amd_install
-        amd_install.install(hardware.amd_info(True),progress,transfer_progress)
+        info=hardware.amd_info(True)
+        if info.get('state')=='installed':
+            emit('done',text='已是当前版本支持的最新组件')
+            return
+        amd_install.install(info,progress,transfer_progress)
         emit('done',text='AMD 组件已安装，Tiny 推理验证通过')
     elif provider == 'gpuInstall':
         if not hardware.driver_info()['driverOK']:
@@ -1418,6 +1462,18 @@ def model_task(cfg):
         if provider=='downloadModel' and cfg.get('mode') not in model_store.CATALOG:
             raise UserError('不支持此识别模型，请重新选择')
         model_store.prepare(cfg,progress,transfer=transfer_progress)
+        if cfg['mode']=='trelis':
+            emit('done',text='Trelis · 2.93 GB')
+            return
+        if cfg['mode']=='nemotron35':
+            import nemotron_asr
+            nemotron_asr.load(cfg)
+            emit('done',text='Nemotron 3.5 ASR 已就绪')
+            return
+        if cfg['mode']=='nemotron3':
+            load_speakers(cfg)
+            emit('done',text='Nemotron 3 说话人模型已就绪')
+            return
         if provider=='downloadModel':
             emit('done',text='识别模型已就绪')
             return
@@ -1752,6 +1808,24 @@ def quiet_session(cfg):
         mode=='quiet' or (mode=='auto' and hardware.laptop_power()))
 
 
+def load_speakers(cfg):
+    progress('正在加载 Nemotron 3 说话人模型…')
+    try:
+        import speakers
+        return speakers.Nemotron(speakers.model_path(cfg))
+    except UserError:
+        raise
+    except Exception as exc:
+        raise UserError('多人识别失败，请校验 Nemotron 3 模型或关闭多人模式') from exc
+
+
+def speaker_tag(task):
+    speaker = getattr(task, 'speaker', None)
+    if not speaker or speaker in ('remote','local'):
+        return speaker
+    return speaker + ('+' if getattr(task,'overlap',False) else '')
+
+
 def run(cfg):
     progress('正在检查识别和翻译配置…')
     quiet=quiet_session(cfg)
@@ -1770,7 +1844,14 @@ def run(cfg):
         stream_tools.activate(progress)
     cfg['_proxy']=network(cfg)
     preflight(cfg)
-    cold_file=needs_file_warmup(cfg)
+    diarizer = load_speakers(cfg) if cfg['asr']=='local' and cfg.get('multiSpeaker') is True else None
+    masked = None
+    if masked_asr(cfg):
+        import nemotron_asr
+        progress('正在加载 Nemotron 3.5 ASR…')
+        masked = nemotron_asr.load(cfg)
+        emit('diagnostic',text='Nemotron 3 + 3.5 ASR · CPU INT8',backend='Nemotron 3.5 ASR · CPU INT8')
+    cold_file=not masked and needs_file_warmup(cfg)
     # The first kernel compilation can exceed the length of several utterances.
     # Start it during live buffering; don't burn an extra decode on warm starts.
     cold_live=False
@@ -1808,7 +1889,7 @@ def run(cfg):
     # Capture during model loading. The bounded queue preserves the start
     # of speech and original timestamps. Dual inputs still start together.
     getter=frames=None
-    if (cfg['asr']=='local' and cfg['mode']!='tiny' and
+    if (not masked and not separate_overlap(cfg) and cfg['asr']=='local' and cfg['mode']!='tiny' and not (diarizer and cfg['source']=='file') and
             not (cfg['source']=='system' and cfg.get('dualChannel'))):
         progress('正在连接直播音频…' if cfg['source']=='url' else '正在打开音频…')
         getter=source(cfg)
@@ -1816,7 +1897,7 @@ def run(cfg):
         frames=InputFrames(255)
         threading.Thread(target=pump,args=(getter,frames),daemon=True).start()
     slicer=transcriber=None
-    if cfg['asr']=='local' and cfg['mode']!='tiny':
+    if not masked and cfg['asr']=='local' and (cfg['mode']!='tiny' or separate_overlap(cfg)):
         if cfg['source']=='url' and getter is not None:
             emit('diagnostic',text='正在加载识别模型…')
         else:
@@ -1829,7 +1910,17 @@ def run(cfg):
             transcriber=whisper(cfg,on_loading=begin_vad)
             if ready:
                 slicer=ready.result()
-    if cfg['pace']=='manual' and slicer is None:
+    separator = None
+    if separate_overlap(cfg):
+        import trelis
+        progress('正在加载并预热 Trelis，完成后开始收音…')
+        separator = trelis.load(cfg, emit)
+        if (cfg.get('secondDiarization') is True and cfg.get('multiStage') is True
+                and separator.targets is not None):
+            from rediar import SecondPass
+            separator.targets.second = SecondPass(diarizer)
+        emit('diagnostic',text='Whisper + Nemotron 3 + Trelis · CUDA')
+    if not masked and cfg['pace']=='manual' and slicer is None:
         slicer=make_slicer('manual',cfg)
     pair=direct_pack(cfg)
     # Only use CUDA after the isolated runtime has been checked by Whisper.
@@ -1940,18 +2031,25 @@ def run(cfg):
         priming=pool.submit(warm_recognizer,cuda_model,language)
         pool.shutdown(wait=False)
         warm_cuda=cold_live=False
-    if warm_cuda and cold_file:
+    # File playback has its own clock. In speaker mode, keep the first turns
+    # out of the queue until the GPU is ready, even with a partial JIT cache.
+    prime_file = bool(diarizer and cfg['source']=='file' and transcriber
+                      and transcriber.model.device=='cuda' and priming is None)
+    if (warm_cuda and cold_file) or prime_file:
         # First-use driver compilation can take longer than several phrases.
         # Start the file clock only after this one-off preparation.
         progress('首次准备 GPU，正在预热模型…')
-        prepare_translation()
+        if warm_key:
+            prepare_translation()
         warm_recognizer(transcriber,language)
         warm_cuda=False
     # Overlap initial CUDA compilation with stream resolution and HLS buffering.
     # Only this decoder thread touches Whisper. The capture thread and slicer
     # must stay free to read frames if the network is faster than the warmup.
     # Start the dual capture before warming the decoder, not on first speech.
-    cold_live=bool(cold_live and transcriber and transcriber.model.device=='cuda')
+    # Prewarm during live capture, including partially populated CUDA caches.
+    cold_live=bool((cold_live or (diarizer and cfg['source']!='file' and priming is None))
+                   and transcriber and transcriber.model.device=='cuda')
     if dual_mode or cold_live:
         warm_cuda=False
     warm_stream = warm_cuda and cfg['source'] == 'url'
@@ -1968,6 +2066,20 @@ def run(cfg):
         not cfg.get('translationOnly') or cfg['service']=='off')
     if previews and quiet:
         previews='quiet'
+    def start_input(speaker=None, seq_gen=None, on_eof=None):
+        if masked:
+            args=(frames,tasks,stream_timeout,diarizer,masked,cfg,on_speech,emit)
+            threading.Thread(target=nemotron_asr.split,args=args,daemon=True).start()
+        elif diarizer:
+            import speakers
+            emit('diagnostic',text='Nemotron 3 · CPU INT8 · A–H')
+            args=(frames,tasks,cfg['pace'],slicer or make_slicer(cfg['pace'],cfg),on_speech,
+                  stream_timeout,diarizer,segment_ready,emit,seq_gen,on_eof,separator)
+            threading.Thread(target=speakers.split,args=args,daemon=True).start()
+        else:
+            args=(frames,tasks,cfg['pace'],slicer,on_speech,stream_timeout,previews,speaker,seq_gen,on_eof)
+            threading.Thread(target=split_audio,args=args,daemon=True).start()
+
     if dual_mode and mic_getter is not None:
         seq_lock = threading.Lock()
         seq_counter = [0]
@@ -1987,7 +2099,7 @@ def run(cfg):
         if slicer is None:
             slicer=make_slicer(cfg['pace'],cfg)
         mic_slicer = make_slicer(cfg['pace'], cfg)
-        threading.Thread(target=split_audio, args=(frames,tasks,cfg['pace'],slicer,on_speech,stream_timeout,previews,'remote',alloc_seq,channel_eof),daemon=True).start()
+        start_input('remote',alloc_seq,channel_eof)
         threading.Thread(target=split_audio, args=(mic_frames,tasks,cfg['pace'],mic_slicer,prepare_reverse,None,previews,'local',alloc_seq,channel_eof),daemon=True).start()
         threading.Thread(target=pump,args=(getter,frames),daemon=True).start()
         def pump_mic():
@@ -1998,7 +2110,7 @@ def run(cfg):
                 mic_frames.put(None)
         threading.Thread(target=pump_mic,daemon=True).start()
     else:
-        threading.Thread(target=split_audio, args=(frames,tasks,cfg['pace'],slicer,on_speech,stream_timeout,previews),daemon=True).start()
+        start_input()
         if not prefetched:
             threading.Thread(target=pump,args=(getter,frames),daemon=True).start()
     warm_live=priming is None and (cold_live or bool(dual_mode and transcriber and transcriber.model.device=='cuda'))
@@ -2055,10 +2167,19 @@ def run(cfg):
         if cfg['service']!='off' and not task.translation and not warning:
             warning = '未返回译文，请检查翻译模型'
         start_ms,end_ms=(max(0,round(t*1000)) for t in task.time_range)
-        extra = {'speaker': task.speaker} if getattr(task, 'speaker', None) else {}
+        tag = speaker_tag(task)
+        extra = {'speaker': tag} if tag else {}
+        if getattr(task,'separated',False):
+            extra['separated']=True
+            if getattr(task,'redetected',False):
+                extra['redetected']=True
         emit('caption',seq=task.seq,asrMs=task.asr_ms,a=task.transcript,b=single_line(task.translation),warn=warning,
              start=start_ms,end=max(start_ms+1,end_ms),latencyMs=latency_ms(task.final_frame_ns),**extra)
-        publisher.send(task.transcript,single_line(task.translation),start_ms,max(start_ms+1,end_ms))
+        prefix = f'[{tag}] ' if tag and tag not in ('remote','local') else ''
+        dst=single_line(task.translation)
+        if prefix and cfg.get('translationOnly') and cfg['service']!='off' and dst:
+            dst=prefix+dst
+        publisher.send(prefix+task.transcript,dst,start_ms,max(start_ms+1,end_ms))
         last = time.monotonic()
         count += 1
 
@@ -2113,8 +2234,9 @@ def run(cfg):
         task_lang = cfg['to'] if is_reverse else language
         task_target = cfg['from'] if is_reverse else cfg['to']
         spoken = task_lang
-        prompt = single_line(cfg.get('keywords','')+' '+previous.get(speaker,''))
-        if cfg['asr']=='local' and transcriber is None:
+        history = '' if getattr(task,'cascade',False) else previous.get(speaker,'')
+        prompt = single_line(cfg.get('keywords','')+' '+history)
+        if not masked and cfg['asr']=='local' and transcriber is None:
             transcriber=whisper(cfg)
         if draft:
             started=time.monotonic_ns()
@@ -2145,11 +2267,16 @@ def run(cfg):
                 preview_backoff=12
                 emit('diagnostic',text='已恢复实时预览')
             continue
-        if transcriber:
+        if masked:
+            text=task.transcript
+        elif transcriber:
             transcriber.release_segment()
             transcriber.shared=offline and not pair and not is_reverse and task_lang not in ('en',task_target)
             limits={}
-            if cfg['source']=='url' and task_lang=='ja' and len(task.audio)<3*16000:
+            if getattr(task,'separated',False):
+                limits.update(max_new_tokens=min(192,40+24*(len(task.audio)//16000)),no_repeat_ngram_size=10)
+                limits['quality']=getattr(task,'track_quality',None)
+            elif cfg['source']=='url' and task_lang=='ja' and len(task.audio)<3*16000:
                 # A short fragment at an HLS boundary can otherwise use the
                 # whole Whisper output window generating the same syllable.
                 limits['max_new_tokens']=48 if len(task.audio)<2*16000 else 72
@@ -2176,6 +2303,23 @@ def run(cfg):
         if not isinstance(text,str) or len(text)>8192:
             raise UserError('识别响应格式或长度异常')
         task.transcript = filter_text(text, spoken, cfg)
+        if diarizer and not masked and not task.transcript and tasks.qsize()<2:
+            import speakers
+            retry=speakers.retry_japanese(task,spoken,text)
+            if retry is not None:
+                transcriber,text,spoken=recognize(cfg,transcriber,retry,language=spoken,
+                    beam_size=beam,temperature=0,initial_prompt=prompt or None,
+                    condition_on_previous_text=False,without_timestamps=True,**limits)
+                task.transcript=filter_text(text,spoken,cfg)
+                if task.transcript:
+                    task.audio=retry
+        if task.transcript and getattr(task,'track_quality',None) is not None:
+            from track_quality import reject
+            reason=reject(task.track_quality)
+            if reason:
+                emit('diagnostic',text=f'已跳过低质量分轨 · {speaker} · {reason}',qualityDrop=reason,
+                     qualitySpeaker=speaker,qualityStart=round(task.time_range[0]*1000))
+                task.transcript=''
         if not task.transcript:
             if drafted.get(speaker) and drafted[speaker][0]==task.seq:
                 emit('partial',seq=task.seq,a='',discard=True)
@@ -2189,9 +2333,10 @@ def run(cfg):
             first_text=False
             emit('translating')
         if cfg['service']!='off' and not cfg.get('translationOnly'):
-            extra = {'speaker': speaker} if speaker else {}
+            extra = {'speaker': speaker_tag(task)} if speaker else {}
             emit('partial',seq=task.seq,a=task.transcript,draft=False,latencyMs=task.asr_ms,**extra)
-        if cfg.get('asrContext') and cfg['asr']!='geminiAsr':
+        if (cfg.get('asrContext') and cfg['asr']!='geminiAsr' and speaker != '?'
+                and not getattr(task,'overlap',False)):
             previous[speaker] = task.transcript[-240:]
         direct_key=None
         translator_override=None

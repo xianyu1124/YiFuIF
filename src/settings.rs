@@ -214,14 +214,14 @@ pub fn accept(prev: &Value, raw: &Value) -> Option<Value> {
             "uiTheme" => matches!(v.as_str(), Some("sky" | "forest" | "amber" | "dark")),
             "activeAsrPreset" => v
                 .as_str()
-                .is_some_and(|s| s.len() <= 48 && !s.chars().any(char::is_control)),
+                .is_some_and(|s| s.chars().count() <= 48 && !s.chars().any(char::is_control)),
             "asrPresets" => v.as_array().is_some_and(|items| {
                 items.len() <= 24
                     && items.iter().all(|item| {
                         item.is_object()
                             && item["name"].as_str().is_some_and(|s| {
                                 !s.trim().is_empty()
-                                    && s.len() <= 48
+                                    && s.chars().count() <= 48
                                     && !s.chars().any(char::is_control)
                             })
                             && item["lang"].as_str().is_some_and(|s| {
@@ -285,7 +285,8 @@ pub fn accept(prev: &Value, raw: &Value) -> Option<Value> {
             }
             "mode" => v
                 .as_str()
-                .is_some_and(|m| m == "folder" || crate::models::catalog().get(m).is_some()),
+                .is_some_and(|m| m == "folder" || crate::models::catalog().get(m)
+                    .is_some_and(|spec| spec.get("role").is_none())),
             "asr" => matches!(
                 v.as_str(),
                 Some("local" | "api" | "geminiAsr" | "speech" | "native" | "simul" | "hf")
@@ -297,7 +298,9 @@ pub fn accept(prev: &Value, raw: &Value) -> Option<Value> {
             "obsBg" => matches!(v.as_str(), Some("transparent" | "card" | "dark" | "light")),
             "obsPort" => v.as_u64().is_some_and(|n| (1024..=65535).contains(&n)),
             "captureAppPid" => v.as_u64().is_some_and(|n| n <= u32::MAX as u64),
-            "onboarded" | "obsEnabled" | "dualChannel" | "dualReverse" => v.is_boolean(),
+            "onboarded" | "obsEnabled" | "dualChannel" | "dualReverse" | "multiSpeaker"
+            | "maskedAsr" | "separateOverlap" | "voiceReference" | "trackQuality" | "targetSpeaker" | "multiStage"
+            | "secondDiarization" => v.is_boolean(),
             "jaZhModel" | "zhJaModel" => matches!(v.as_str(), Some("opus" | "m2m" | "nllb")),
             "minAudio" | "maxAudio" | "targetAudio" | "silence" | "prefix" | "vad"
             | "deviceInterval" | "manifestInterval" => {
@@ -327,6 +330,20 @@ pub fn accept(prev: &Value, raw: &Value) -> Option<Value> {
                 .is_some_and(|n| n == -1 || (1..=1000).contains(&n)),
             "filterSymbols" | "asrContext" | "filterEmoji" | "filterRepetition"
             | "languageFilter" | "retry" | "jsonResult" | "textCpu" => v.is_boolean(),
+            "cornerRadius" => v.as_u64().is_some_and(|n| n <= 24),
+            "previewZoom" => v.as_u64().is_some_and(|n| (1..=200).contains(&n)),
+            "motionMs" => v.as_u64().is_some_and(|n| (120..=1200).contains(&n)),
+            "previewScene" => matches!(
+                v.as_str(),
+                Some("lake" | "dawn" | "desktop" | "coast" | "light" | "dark")
+            ),
+            "recentInk" => v.as_array().is_some_and(|colors| {
+                colors.len() <= 5 && colors.iter().all(|c| c.as_str().is_some_and(|s| {
+                    s.len() == 7 && s.starts_with('#') && s[1..].bytes().all(|b| b.is_ascii_hexdigit())
+                }))
+            }),
+            "anchorX" | "anchorY" => v.as_u64().is_some_and(|n| n <= 1000),
+            "anchored" | "lineShadow" | "lessMotion" => v.is_boolean(),
             "motion" => matches!(v.as_str(), Some("fade" | "wipe" | "off")),
             "alignA" | "alignB" => matches!(v.as_str(), Some("left" | "center" | "right")),
             "bg" | "colorA" | "colorB" => v.as_str().is_some_and(|s| {
@@ -389,6 +406,23 @@ pub fn accept(prev: &Value, raw: &Value) -> Option<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn speaker_model_is_optional_and_never_a_whisper_choice() {
+        let cfg = accept(&json!({}), &json!({"mode":"small","multiSpeaker":true})).unwrap();
+        assert_eq!(cfg["multiSpeaker"], true);
+        assert!(accept(&cfg, &json!({"mode":"nemotron3"})).is_none());
+        assert!(accept(&cfg, &json!({"mode":"nemotron35"})).is_none());
+        assert!(accept(&cfg, &json!({"mode":"trelis"})).is_none());
+        assert!(accept(&cfg, &json!({"separateOverlap":1})).is_none());
+        for flag in ["voiceReference", "trackQuality", "targetSpeaker", "multiStage", "secondDiarization"] {
+            assert!(accept(&cfg, &json!({(flag):1})).is_none());
+            assert_eq!(accept(&cfg, &json!({(flag):true})).unwrap()[flag], true);
+        }
+        assert_eq!(accept(&cfg, &json!({"separateOverlap":true})).unwrap()["separateOverlap"], true);
+        assert!(accept(&cfg, &json!({"maskedAsr":"true"})).is_none());
+        assert_eq!(accept(&cfg, &json!({"maskedAsr":true})).unwrap()["maskedAsr"], true);
+        assert!(accept(&cfg, &json!({"multiSpeaker":"yes"})).is_none());
+    }
     #[test]
     fn direct_model_selection() {
         let choice = json!({"jaZhModel":"m2m","zhJaModel":"nllb"});
@@ -552,6 +586,33 @@ mod tests {
             json!({"boldA":"false"}),
         ] {
             assert!(accept(&prior, &invalid).is_none());
+        }
+    }
+    #[test]
+    fn studio_appearance_round_trip() {
+        let style = json!({"anchored":true,"anchorX":0,"anchorY":1000,
+            "lessMotion":false,"lineShadow":true,"cornerRadius":24,
+            "recentInk":["#1e8eb0","#098765"],"motionMs":680,"previewZoom":125,"previewScene":"lake"});
+        let saved = accept(&json!({}), &style).unwrap();
+        let exposed = public(&saved);
+        for (key, value) in style.as_object().unwrap() {
+            assert_eq!(&exposed[key], value);
+        }
+        for invalid in [
+            json!({"anchored":"false"}),
+            json!({"lineShadow":0}),
+            json!({"cornerRadius":25}),
+            json!({"recentInk":["#123456","#765432","#123456","#654321","#111111","#000000"]}),
+            json!({"recentInk":["bad"]}),
+            json!({"motionMs":1201}),
+            json!({"previewZoom":0}),
+            json!({"previewZoom":201}),
+            json!({"previewScene":"file:///bad"}),
+            json!({"anchorX":-1}),
+            json!({"anchorY":1001}),
+            json!({"lessMotion":"yes"}),
+        ] {
+            assert!(accept(&saved, &invalid).is_none());
         }
     }
     #[test]

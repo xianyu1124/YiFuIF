@@ -136,7 +136,7 @@ DOCUMENTS = ('CHANGELOG.md','CHANGELOG.en.md','CHANGELOG.ja.md','LICENSES.md','R
 # Chinese README under docs in portable builds, with links relative to it.
 SITE_FILES = ['docs/README.zh.md']
 SITE_FILES += ['docs/'+name for name in ('index.html','guide.html','site.js','guide.js','style.css')]
-SITE_FILES += ['docs/assets/'+name for name in ('cat.svg','lake.svg','promo-cover.png','social-preview.png','logs.png','style.png','style-en.png','style-ja.png','logs-en.png','logs-ja.png')]
+SITE_FILES += ['docs/assets/'+name for name in ('cat.svg','lake.svg','promo-cover.png','v1-en.png','v1-ja.png','social-preview.png','logs.png','style.png','style-en.png','style-ja.png','logs-en.png','logs-ja.png')]
 
 
 # Keep the README navigation available offline. Never glob an unreviewed asset directory.

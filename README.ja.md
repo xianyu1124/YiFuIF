@@ -23,7 +23,7 @@
 >
 > [1.0.0 のソースコード](https://github.com/xianyu1124/YiFuIF/tree/release/v1.0.0) · [現行の安定版 v0.5.1](https://github.com/xianyu1124/YiFuIF/releases/tag/v0.5.1)
 
-<p align="center"><a href="docs/assets/promo-cover.png"><img src="docs/assets/promo-cover.png" alt="译浮if 1.0.0 のプレビュー画面。左に二言語字幕、右に音声認識と翻訳のプランを表示" width="920"></a></p>
+<p align="center"><a href="docs/assets/v1-ja.png"><img src="docs/assets/v1-ja.png" alt="译浮if 1.0.0 のプレビュー画面。左に二言語字幕、右に音声認識と翻訳のプランを表示" width="920"></a></p>
 
 ## 比較一覧：なぜ YiFuIF を選ぶのか？
 

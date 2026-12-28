@@ -210,6 +210,12 @@ fn scan(cfg: &Value) -> Value {
             json!({"size":size,"ready":ready,"bytes":bytes,"partial":partial,"managed":managed});
     }
     let pairs = translation_inventory(&root, &worker::paths().1);
+    let tse = worker::paths().1.join("Extensions/TSE");
+    items["trelis"]["targetSpeaker"] = json!(["enroll.onnx", "step.onnx", "voxceleb_resnet34_LM.onnx"]
+        .iter().all(|name| tse.join(name).is_file()));
+    let ext = worker::paths().1.join("Extensions/Trelis");
+    items["trelis"]["runtime"] = json!(["separator.py", "audiovae.py", "torch/__init__.py",
+        "safetensors/__init__.py", "transformers/__init__.py"].iter().all(|p| ext.join(p).is_file()));
     json!({"kind":"modelScan","items":items,"translations":pairs,"cache":root,"free":free,
         "searchDirs":cfg["searchDirs"],"reuseLocal":cfg["reuseLocal"]!=false})
 }
@@ -260,7 +266,32 @@ impl App {
         }
         self.post(json!({"kind":"hardware","info":info,"error":!info.is_object()}));
     }
-    pub unsafe fn remove_model(&mut self, msg: &Value) {
+    // Never trust a flag on the original request. Bind the answer to a single
+    // pending action and recheck ownership, size, path and job state on reply.
+    fn ask_removal(&mut self, action: Value, text: String) {
+        self.removal_id += 1;
+        self.post(json!({"kind":"confirmRemoval","id":self.removal_id,"text":text}));
+        self.pending_removal = Some((action, text));
+    }
+    pub unsafe fn removal_answer(&mut self, msg: &Value) {
+        if msg["id"].as_u64() != Some(self.removal_id) {
+            return;
+        }
+        let Some((action, text)) = self.pending_removal.take() else { return };
+        if msg["accept"] != true || self.migration.is_some() {
+            if action["task"] == "removeTranslation" {
+                self.post(json!({"kind":"modelStatus","task":"removeTranslation",
+                    "busy":false,"cancelled":true,"text":"已取消"}));
+            }
+            return;
+        }
+        if action["task"] == "removeTranslation" {
+            self.model_action(&action, Some(&text));
+        } else {
+            self.remove_model(&action, Some(&text));
+        }
+    }
+    pub unsafe fn remove_model(&mut self, msg: &Value, approved: Option<&str>) {
         let mode = msg["mode"].as_str().unwrap_or("");
         let spec = &catalog()[mode];
         let partial = msg["partial"] == true;
@@ -270,7 +301,12 @@ impl App {
         if self.models.job.is_some()
             || (self.job.is_some()
                 && self.active["asr"] == "local"
-                && (self.active["mode"] == mode || self.active["mode"] == "folder"))
+                && (self.active["mode"] == mode || self.active["mode"] == "folder"
+                    || (mode == "nemotron3" && self.active["multiSpeaker"] == true)
+                    || (mode == "trelis" && self.active["multiSpeaker"] == true
+                        && self.active["separateOverlap"] == true)
+                    || (mode == "nemotron35" && self.active["multiSpeaker"] == true
+                        && self.active["maskedAsr"] == true)))
         {
             self.note("请先停止使用该模型的任务或等待模型操作结束", true);
             return;
@@ -282,17 +318,16 @@ impl App {
             self.note("该模型不属于译浮if管理的缓存，未执行删除", true);
             return;
         }
-        use windows_sys::Win32::UI::WindowsAndMessaging::*;
         let mb = size as f64 / 1e6;
         let path = dir.display();
-        let (text, title) = match self.cfg["uiLanguage"].as_str() {
+        let text = match self.cfg["uiLanguage"].as_str() {
             Some("en") => {
                 let what = if partial {
                     "incomplete download"
                 } else {
                     "speech model"
                 };
-                (format!("Delete the {mode} {what} ({mb:.1} MB)?\n\n{path}\n\nThis cannot be undone. You can download it again."),"译浮if · Confirm removal")
+                format!("Delete the {mode} {what} ({mb:.1} MB)?\n\n{path}\n\nThis cannot be undone. You can download it again.")
             }
             Some("ja") => {
                 let what = if partial {
@@ -300,7 +335,7 @@ impl App {
                 } else {
                     "認識モデル"
                 };
-                (format!("{mode} の{what}（約 {mb:.1} MB）を削除しますか？\n\n{path}\n\n元に戻せません。再ダウンロードは可能です。"),"译浮if · 削除の確認")
+                format!("{mode} の{what}（約 {mb:.1} MB）を削除しますか？\n\n{path}\n\n元に戻せません。再ダウンロードは可能です。")
             }
             _ => {
                 let what = if partial {
@@ -308,16 +343,11 @@ impl App {
                 } else {
                     "识别模型文件"
                 };
-                (format!("删除 {mode} 的{what}（约 {mb:.1} MB）？\n\n{path}\n\n此操作不可撤销。需要时可重新下载。"),"译浮if · 确认清理")
+                format!("删除 {mode} 的{what}（约 {mb:.1} MB）？\n\n{path}\n\n此操作不可撤销。需要时可重新下载。")
             }
         };
-        if MessageBoxW(
-            self.h,
-            crate::wide(&text).as_ptr(),
-            crate::wide(title).as_ptr(),
-            MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2,
-        ) != IDYES
-        {
+        if approved != Some(&text) {
+            self.ask_removal(json!({"mode":mode, "partial":partial}), text);
             return;
         }
         match clean(&root, mode, partial) {
@@ -342,7 +372,7 @@ pub(super) fn config(c: &Value, task: &str) -> Option<Value> {
             "from",
         ],
         "streamCheck" | "streamInfo" | "streamInstall" | "streamUpdate" | "streamRemove"
-        | "streamReset" | "gpuInstall" | "amdInstall" | "vulkanInstall" | "vulkanRemove"
+        | "streamReset" | "gpuInstall" | "amdInstall" | "vulkanInstall" | "vulkanRemove" | "amdRemove" | "asrRemove"
         | "coreRepair" => &[],
         "downloadModel" | "prepareTranslation" | "removeTranslation" => &["modelCache"],
         "prepare" | "benchmark" if c["asr"] == "local" => &[
@@ -373,7 +403,7 @@ pub(super) fn config(c: &Value, task: &str) -> Option<Value> {
         .chain(["proxyMode", "proxy"].into_iter().filter(|_| {
             !matches!(
                 task,
-                "benchmark" | "vulkanRemove" | "removeTranslation" | "streamInfo" | "streamRemove" | "streamReset"
+                "benchmark" | "vulkanRemove" | "amdRemove" | "asrRemove" | "removeTranslation" | "streamInfo" | "streamRemove" | "streamReset"
             )
         }))
     {
@@ -610,7 +640,7 @@ impl App {
             self.models.job = None;
             if matches!(
                 self.models.latest["task"].as_str(),
-                Some("gpuInstall" | "amdInstall" | "vulkanInstall" | "vulkanRemove" | "coreRepair" | "asrInstall")
+                Some("gpuInstall" | "amdInstall" | "vulkanInstall" | "vulkanRemove" | "amdRemove" | "asrRemove" | "coreRepair" | "asrInstall")
             ) {
                 self.models.last_probe = Value::Null;
             }
@@ -683,7 +713,7 @@ impl App {
                         | "gpuInstall"
                         | "amdInstall"
                         | "vulkanInstall"
-                        | "vulkanRemove"
+                        | "vulkanRemove" | "amdRemove" | "asrRemove"
                         | "streamUpdate"
                         | "streamInstall"
                         | "streamRemove"
@@ -696,14 +726,13 @@ impl App {
                 )
             )
     }
-    unsafe fn confirm_translation_removal(&self, key: &str) -> bool {
-        use windows_sys::Win32::UI::WindowsAndMessaging::*;
+    fn translation_question(&self, key: &str) -> Option<String> {
         let root = cache(&self.cfg);
         let app = worker::paths().1;
         let inventory = translation_inventory(&root, &app);
         let item = &inventory[key];
         if item["managed"] != true || item["bytes"] == 0 {
-            return false;
+            return None;
         }
         let dir = translation_dir(&root, &app, &translations()[key]).0;
         let mb = item["bytes"].as_u64().unwrap_or_default() as f64 / 1e6;
@@ -718,14 +747,9 @@ impl App {
             Some("ja")=>format!("{pair} の翻訳モデルと未完了ファイル（{mb:.1} MB）を削除しますか？\n\n{path}\n\n用語集と字幕は残ります。"),
             _=>format!("删除 {pair} 翻译模型和下载分片（{mb:.1} MB）？\n\n{path}\n\n词典与字幕记录会保留。")
         };
-        MessageBoxW(
-            self.h,
-            crate::wide(&question).as_ptr(),
-            crate::wide("译浮if").as_ptr(),
-            MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2,
-        ) == IDYES
+        Some(question)
     }
-    pub unsafe fn model_action(&mut self, msg: &Value) {
+    pub unsafe fn model_action(&mut self, msg: &Value, approved: Option<&str>) {
         let task = msg["task"].as_str().unwrap_or_default();
         if matches!(
             task,
@@ -733,7 +757,7 @@ impl App {
                 | "gpuInstall"
                 | "amdInstall"
                 | "vulkanInstall"
-                | "vulkanRemove"
+                | "vulkanRemove" | "amdRemove" | "asrRemove"
                 | "streamUpdate"
                 | "streamInstall"
                 | "streamRemove"
@@ -854,9 +878,15 @@ impl App {
                 self.post(json!({"kind":"modelStatus","busy":false,"error":true,"text":"未知翻译模型","task":task}));
                 return;
             }
-            if task == "removeTranslation" && !self.confirm_translation_removal(key) {
-                self.post(json!({"kind":"modelStatus","busy":false,"error":false,"text":"已取消","task":task}));
-                return;
+            if task == "removeTranslation" {
+                let Some(question) = self.translation_question(key) else {
+                    self.post(json!({"kind":"modelStatus","busy":false,"error":true,"text":"该模型不属于译浮if管理的缓存，未执行删除","task":task}));
+                    return;
+                };
+                if approved != Some(&question) {
+                    self.ask_removal(json!({"task":task,"pair":key,"token":msg["token"]}), question);
+                    return;
+                }
             }
             input["pair"] = json!(key);
         }
@@ -884,7 +914,7 @@ impl App {
                             | "gpuInstall"
                             | "amdInstall"
                             | "vulkanInstall"
-                            | "vulkanRemove"
+                            | "vulkanRemove" | "amdRemove" | "asrRemove"
                             | "streamUpdate"
                             | "streamInstall"
                             | "streamRemove"
@@ -1011,6 +1041,14 @@ const FIELDS: &[&str] = &[
     "ollamaModel",
     "dualChannel",
     "dualReverse",
+    "multiSpeaker",
+    "maskedAsr",
+    "separateOverlap",
+    "voiceReference",
+    "trackQuality",
+    "targetSpeaker",
+    "multiStage",
+    "secondDiarization",
     "jaZhModel",
     "zhJaModel",
     "textCpu",
@@ -1054,7 +1092,7 @@ fn snapshot(c: &Value) -> Value {
         }
     }
     let extra = match c["asr"].as_str() {
-        Some("api") => &["asrModel"][..],
+        Some("api") => &["asrModel", "inheritKey"][..],
         Some("geminiAsr") => &["geminiAsrModel", "geminiAsrEndpoint", "inheritGeminiKey"],
         Some("speech") => &["speechEndpoint", "speechModel"],
         Some("local") if c["mode"] == "folder" => &["modelDir"],
@@ -1065,7 +1103,7 @@ fn snapshot(c: &Value) -> Value {
         Some("custom") => &["endpoint", "customModel"],
         Some("ollama") => &["ollamaEndpoint", "ollamaModel"],
         Some("gpt") => &["gptModel"],
-        Some("gemini") => &["geminiModel"],
+        Some("gemini") => &["geminiModel", "geminiEndpoint"],
         _ => &[],
     };
     for &k in extra.iter().chain(translation) {
@@ -1076,65 +1114,269 @@ fn snapshot(c: &Value) -> Value {
     result
 }
 
-impl App {
-    pub fn profile_names(&self) {
-        let names: Vec<_> = self.cfg["_profiles"]
-            .as_object()
-            .into_iter()
-            .flat_map(|o| o.keys())
-            .collect();
-        self.post(json!({"kind":"profileNames","names":names}));
-    }
-    pub unsafe fn profile(&mut self, msg: &Value) {
-        let name = msg["name"].as_str().unwrap_or("").trim();
-        if name.is_empty() || name.chars().count() > 24 || name.chars().any(char::is_control) {
-            self.note("请输入 1–24 字的方案名", true);
-            return;
+const ASR_PRESET_FIELDS: &[&str] = &[
+    "asrParallel", "asrTimeout", "threads", "beam", "keywords",
+    "asrContext", "languageFilter", "filterSymbols", "filterEmoji",
+    "filterRepetition", "filterChain",
+];
+
+// A manually saved recognition preset also appears in the joint scheme
+// picker. Existing language-only parameter sets stay independent.
+fn profile_config(cfg: &Value, name: &str) -> Option<Value> {
+    let profile = cfg["_profiles"].get(name)?;
+    let mut values = snapshot(profile);
+    if profile["_asrPreset"] == true {
+        if let Some(item) = cfg["asrPresets"].as_array().and_then(|items| {
+            items.iter().find(|item| item["name"] == name)
+        }) {
+            for &k in ASR_PRESET_FIELDS {
+                if let Some(v) = item.get(k) {
+                    values[k] = v.clone();
+                }
+            }
         }
-        match msg["action"].as_str() {
-            Some("save") => {
-                if self.cfg["_profiles"].get(name).is_some() {
-                    self.note("方案已存在，请换一个名字", true);
-                    return;
-                }
-                if self.cfg["_profiles"]
-                    .as_object()
-                    .is_some_and(|o| o.len() >= 12)
-                {
-                    self.note("最多保存 12 套方案", true);
-                    return;
-                }
-                self.cfg["_profiles"][name] = snapshot(&self.cfg);
-                self.note("已保存模型方案", false)
-            }
-            Some("delete") => {
-                if let Some(o) = self.cfg["_profiles"].as_object_mut() {
-                    o.remove(name);
-                }
-                self.note("方案已移除", false)
-            }
-            Some("load") => {
-                if let Some(p) = self.cfg["_profiles"].get(name) {
-                    let config = snapshot(p);
-                    for field in ["modelDir", "packDir", "packFrom", "packTo"] {
-                        if let Some(v) = config.get(field) {
-                            self.cfg[field] = v.clone()
-                        }
-                    }
-                    self.post(json!({"kind":"profileLoaded","config":config}));
-                }
-                return;
-            }
-            _ => return,
-        }
-        self.save_later();
-        self.profile_names()
     }
+    Some(values)
 }
 
+fn ordered_profiles(cfg: &Value) -> Vec<String> {
+    let mut names: Vec<_> = cfg["_profiles"].as_object().into_iter()
+        .flat_map(|o| o.keys().cloned()).collect();
+    names.sort_by_key(|name| cfg["_profiles"][name]["_order"].as_u64().unwrap_or(u64::MAX));
+    names
+}
+
+// Only the selected model identifiers belong in the manager. Keep endpoints,
+// prompts, credentials and parent directories out of the list response.
+fn profile_models(profile: &Value) -> Value {
+    let mut models = json!({});
+    let mut keys = vec!["asr", "service"];
+    match profile["asr"].as_str() {
+        Some("local") => {
+            keys.extend(["mode", "multiSpeaker", "maskedAsr"]);
+            if profile["mode"] == "folder" {
+                keys.push("modelDir");
+            }
+        }
+        Some("native" | "simul") => keys.push("whisperModel"),
+        Some("api") => keys.push("asrModel"),
+        Some("speech") => keys.push("speechModel"),
+        Some("geminiAsr") => keys.push("geminiAsrModel"),
+        Some("hf") => keys.push("hfModel"),
+        _ => (),
+    }
+    match profile["service"].as_str() {
+        Some("local") => keys.extend(["from", "to", "jaZhModel", "zhJaModel"]),
+        Some("pack") => keys.push("packDir"),
+        Some("custom") => keys.push("customModel"),
+        Some("ollama") => keys.push("ollamaModel"),
+        Some("gpt") => keys.push("gptModel"),
+        Some("gemini") => keys.push("geminiModel"),
+        _ => (),
+    }
+    for key in keys {
+        match &profile[key] {
+            Value::String(path) if matches!(key, "modelDir" | "packDir") => {
+                if let Some(base) = path.rsplit(['/', '\\']).find(|p| !p.is_empty()) {
+                    models[key] = json!(base);
+                }
+            }
+            value @ (Value::String(_) | Value::Bool(_)) => models[key] = value.clone(),
+            _ => (),
+        }
+    }
+    models
+}
+
+fn profile_list(cfg: &Value, preferred: Option<&str>) -> Value {
+    let names = ordered_profiles(cfg);
+    let linked: Vec<_> = names.iter()
+        .filter(|name| cfg["_profiles"][*name]["_asrPreset"] == true).collect();
+    let current = snapshot(cfg);
+    let matched = preferred.into_iter().chain(names.iter().map(String::as_str))
+        .find(|name| profile_config(cfg, name).as_ref() == Some(&current));
+    let models: serde_json::Map<String, Value> = names.iter()
+        .map(|name| (name.clone(), profile_models(&cfg["_profiles"][name])))
+        .collect();
+    json!({"kind":"profileNames","names":names,"models":models,"linked":linked,"matched":matched,
+        "fields":current.as_object().unwrap().keys().collect::<Vec<_>>()})
+}
+
+fn valid_profile_name(name: &str, linked: bool) -> bool {
+    !name.is_empty() && name.chars().count() <= if linked { 48 } else { 24 }
+        && !name.chars().any(char::is_control)
+}
+
+// Keep the order in the private profile records, outside the engine config.
+// Renaming or reordering must never capture uncommitted model changes.
+fn edit_profile(cfg: &mut Value, msg: &Value) -> Result<Value, &'static str> {
+    let name = msg["name"].as_str().unwrap_or("").trim();
+    let action = msg["action"].as_str().unwrap_or("");
+    let linked = cfg["_profiles"][name]["_asrPreset"] == true;
+    let parameter_save = action == "saveAsr";
+    if !valid_profile_name(name, parameter_save || linked) {
+        return Err("请检查方案名称");
+    }
+    let mut names = ordered_profiles(cfg);
+    let index = names.iter().position(|n| n == name);
+    let mut selected = name;
+    match action {
+        "save" | "saveAsr" | "update" => {
+            if action == "update" {
+                if index.is_none() { return Err("找不到该方案"); }
+            } else if index.is_some() && !(parameter_save && linked) {
+                return Err("方案已存在，请换一个名字");
+            }
+            if parameter_save && !cfg["asrPresets"].as_array().is_some_and(|list| {
+                list.iter().any(|item| item["name"] == name)
+            }) {
+                return Err("找不到该方案");
+            }
+            if index.is_none() {
+                let count = names.iter().filter(|n| {
+                    (cfg["_profiles"][*n]["_asrPreset"] == true) == parameter_save
+                }).count();
+                if count >= if parameter_save { 24 } else { 12 } {
+                    return Err(if parameter_save { "最多保存 24 套识别方案" } else { "最多保存 12 套方案" });
+                }
+                names.push(name.to_owned());
+            }
+            let mut data = snapshot(cfg);
+            if parameter_save || linked {
+                data["_asrPreset"] = json!(true);
+                if action == "update" {
+                    if let Some(item) = cfg["asrPresets"].as_array_mut().and_then(|list| {
+                        list.iter_mut().find(|p| p["name"] == name)
+                    }) {
+                        for &key in ASR_PRESET_FIELDS {
+                            if let Some(value) = data.get(key) { item[key] = value.clone(); }
+                        }
+                    }
+                }
+            }
+            cfg["_profiles"][name] = data;
+        }
+        "rename" => {
+            let pos = index.ok_or("找不到该方案")?;
+            let new = msg["newName"].as_str().unwrap_or("").trim();
+            if !valid_profile_name(new, linked) { return Err("请检查方案名称"); }
+            if cfg["_profiles"].get(new).is_some() || cfg["asrPresets"].as_array()
+                .is_some_and(|list| list.iter().any(|item| item["name"] == new)) {
+                return Err("方案已存在，请换一个名字");
+            }
+            let profiles = cfg["_profiles"].as_object_mut().ok_or("找不到该方案")?;
+            let old = profiles.remove(name).ok_or("找不到该方案")?;
+            profiles.insert(new.to_owned(), old);
+            names[pos] = new.to_owned();
+            selected = new;
+        }
+        "move" => {
+            let pos = index.ok_or("找不到该方案")?;
+            let target = msg["index"].as_u64().filter(|&i| i < names.len() as u64)
+                .ok_or("请检查方案顺序")? as usize;
+            let item = names.remove(pos);
+            names.insert(target, item);
+        }
+        "delete" => {
+            names.remove(index.ok_or("找不到该方案")?);
+            cfg["_profiles"].as_object_mut().ok_or("找不到该方案")?.remove(name);
+            selected = "";
+        }
+        _ => return Err("找不到该方案"),
+    }
+    if linked && matches!(action, "rename" | "delete") {
+        if let Some(list) = cfg["asrPresets"].as_array_mut() {
+            if action == "delete" {
+                list.retain(|p| p["name"] != name);
+            } else if let Some(item) = list.iter_mut().find(|p| p["name"] == name) {
+                item["name"] = json!(selected);
+            }
+        }
+        if cfg["activeAsrPreset"] == name { cfg["activeAsrPreset"] = json!(selected); }
+    }
+    for (position, key) in names.iter().enumerate() {
+        cfg["_profiles"][key]["_order"] = json!(position);
+    }
+    let mut result = profile_list(cfg, Some(selected));
+    result["change"] = json!({"action":action,"previous":name,"name":selected,"linked":linked});
+    Ok(result)
+}
+
+impl App {
+    pub fn profile_names(&self) {
+        self.post(profile_list(&self.cfg, None));
+    }
+    pub unsafe fn profile(&mut self, msg: &Value) {
+        if msg["action"] == "load" {
+            let name = msg["name"].as_str().unwrap_or("").trim();
+            if let Some(config) = profile_config(&self.cfg, name) {
+                let linked = self.cfg["_profiles"][name]["_asrPreset"] == true;
+                for field in ["modelDir", "packDir", "packFrom", "packTo"] {
+                    if let Some(v) = config.get(field) {
+                        self.cfg[field] = v.clone()
+                    }
+                }
+                self.post(json!({"kind":"profileLoaded","config":config,"name":name,"linked":linked}));
+            }
+            return;
+        }
+        match edit_profile(&mut self.cfg, msg) {
+            Ok(result) => {
+                self.save_later();
+                self.post(result);
+                match msg["action"].as_str() {
+                    Some("move") => (),
+                    Some("rename") => self.note("方案已重命名", false),
+                    Some("delete") => self.note("方案已移除", false),
+                    _ => self.note("已保存识别与翻译方案", false),
+                }
+            }
+            Err(reason) => self.note(reason, true),
+        }
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn scheme_manager_updates_only_the_target_and_persists_the_order() {
+        let mut cfg = json!({"asr":"local","mode":"tiny","service":"local","from":"ja","to":"zh",
+            "asrPresets":[{"name":"直播","lang":"ja","beam":1}],"activeAsrPreset":"直播","beam":1});
+        edit_profile(&mut cfg, &json!({"action":"saveAsr","name":"直播"})).unwrap();
+        cfg["service"] = json!("gpt");
+        cfg["gptKey"] = json!("private");
+        cfg["gptModel"] = json!("test");
+        cfg["mode"] = json!("small");
+        edit_profile(&mut cfg, &json!({"action":"save","name":"A"})).unwrap();
+        assert_eq!(ordered_profiles(&cfg), ["直播","A"]);
+        let old = cfg.clone();
+        for bad in [json!({"action":"rename","name":"直播","newName":" A "}),
+                    json!({"action":"update","name":"unknown"}),
+                    json!({"action":"move","name":"A","index":2})] {
+            assert!(edit_profile(&mut cfg,&bad).is_err());
+            assert_eq!(cfg,old);
+        }
+        edit_profile(&mut cfg, &json!({"action":"rename","name":"直播","newName":"直播专用"})).unwrap();
+        assert_eq!(cfg["asrPresets"][0]["name"],"直播专用");
+        assert_eq!(cfg["activeAsrPreset"],"直播专用");
+        assert_eq!(profile_config(&cfg,"直播专用").unwrap()["mode"],"tiny");
+        edit_profile(&mut cfg, &json!({"action":"move","name":"A","index":0})).unwrap();
+        cfg["beam"] = json!(4);
+        cfg["mode"] = json!("base");
+        edit_profile(&mut cfg, &json!({"action":"update","name":"直播专用"})).unwrap();
+        let restored: Value = serde_json::from_str(&cfg.to_string()).unwrap();
+        assert_eq!(ordered_profiles(&restored), ["A","直播专用"]);
+        let saved = profile_config(&restored,"直播专用").unwrap();
+        assert_eq!(saved["gptModel"],"test");
+        assert_eq!(saved["beam"],4);
+        assert_eq!(saved["mode"],"base");
+        assert!(!restored["_profiles"].to_string().contains("private"));
+        assert_eq!(profile_config(&restored,"A"),profile_config(&old,"A"));
+        edit_profile(&mut cfg,&json!({"action":"delete","name":"直播专用"})).unwrap();
+        assert_eq!(ordered_profiles(&cfg),["A"]);
+        assert_eq!(cfg["asrPresets"],json!([]));
+        assert_eq!(cfg["activeAsrPreset"],"");
+    }
     #[test]
     fn cleanup_is_scoped_to_owned_manifest_files() {
         let scratch = crate::data_dir().join(format!(
@@ -1182,7 +1424,7 @@ mod tests {
                 json!({"_task":task,"proxyMode":"direct"})
             );
         }
-        for task in ["streamInfo", "streamRemove", "streamReset"] {
+        for task in ["streamInfo", "streamRemove", "streamReset", "amdRemove", "asrRemove", "vulkanRemove"] {
             assert_eq!(config(&c, task).unwrap(), json!({"_task":task}));
         }
         assert!(config(&c, "arbitrary").is_none());
@@ -1258,6 +1500,76 @@ mod tests {
         let cfg = config(&conf, "benchmark").unwrap();
         assert!(!cfg.to_string().contains("private"));
         assert_eq!(cfg["accelerator"], "auto");
+    }
+    #[test]
+    fn manager_lists_saved_models_without_private_settings() {
+        let mut cfg = json!({"_profiles":{
+            "local":{"asr":"local","mode":"folder","modelDir":"D:\\private\\whisper-v3\\",
+                "service":"pack","packDir":"private/models/en-zh/","instruction":"private"},
+            "cloud":{"asr":"speech","speechModel":"Whisper","speechEndpoint":"private",
+                "service":"gpt","gptModel":"chat","gptKey":"private","ollamaModel":"private"},
+            "legacy":{"asr":"local","mode":"tiny"}
+        }});
+        let before = cfg.clone();
+        let menu = profile_list(&cfg, None);
+        assert_eq!(cfg, before);
+        assert_eq!(menu["models"]["local"]["modelDir"], "whisper-v3");
+        assert_eq!(menu["models"]["local"]["packDir"], "en-zh");
+        assert_eq!(menu["models"]["cloud"]["speechModel"], "Whisper");
+        assert_eq!(menu["models"]["cloud"]["gptModel"], "chat");
+        assert!(menu["models"]["legacy"].get("service").is_none());
+        assert!(!menu.to_string().contains("private"));
+        cfg["asr"] = json!("native");
+        cfg["whisperModel"] = json!("small");
+        cfg["service"] = json!("off");
+        let updated = edit_profile(&mut cfg, &json!({"action":"update","name":"cloud"})).unwrap();
+        assert_eq!(updated["models"]["cloud"]["service"], "off");
+        assert_eq!(updated["models"]["cloud"]["whisperModel"], "small");
+        let renamed = edit_profile(&mut cfg, &json!({"action":"rename","name":"cloud","newName":"other"})).unwrap();
+        assert_eq!(renamed["models"]["other"], updated["models"]["cloud"]);
+        assert!(renamed["models"].get("cloud").is_none());
+    }
+    #[test]
+    fn paired_schemes_restore_models_together_and_keep_credentials_private() {
+        let mut cfg = json!({
+            "asr":"native", "whisperModel":"small", "service":"ollama",
+            "ollamaModel":"dialogue", "ollamaEndpoint":"http://localhost:11434/v1",
+            "from":"ja", "to":"zh", "previewZoom":125, "beam":2, "keywords":"game",
+            "asrPresets":[{"name":"直播专用","beam":4,"keywords":"updated"}],
+            "gptKey":"private", "geminiKey":"private", "customKey":"private"
+        });
+        let mut live = snapshot(&cfg);
+        live["_asrPreset"] = json!(true);
+        cfg["_profiles"]["直播专用"] = live;
+        cfg["asr"] = json!("api");
+        cfg["asrModel"] = json!("voice");
+        cfg["service"] = json!("gemini");
+        cfg["geminiEndpoint"] = json!("https://example.test/v1");
+        cfg["geminiModel"] = json!("meeting");
+        cfg["_profiles"]["会议"] = snapshot(&cfg);
+        let saved = profile_config(&cfg, "直播专用").unwrap();
+        assert_eq!(saved["asr"], "native");
+        assert_eq!(saved["whisperModel"], "small");
+        assert_eq!(saved["service"], "ollama");
+        assert_eq!(saved["ollamaModel"], "dialogue");
+        assert_eq!(saved["beam"], 4);
+        assert_eq!(saved["keywords"], "updated");
+        let other = profile_config(&cfg, "会议").unwrap();
+        assert_eq!(other["asrModel"], "voice");
+        assert_eq!(other["geminiModel"], "meeting");
+        assert_eq!(other["geminiEndpoint"], "https://example.test/v1");
+        assert!(other.get("previewZoom").is_none());
+        assert!(!cfg["_profiles"].to_string().contains("private"));
+        let menu = profile_list(&cfg,None);
+        assert_eq!(menu["matched"], "会议");
+        assert_eq!(menu["linked"], json!(["直播专用"]));
+        assert_eq!(menu["models"]["直播专用"]["ollamaModel"], "dialogue");
+        assert_eq!(menu["models"]["会议"]["asrModel"], "voice");
+        assert!(!menu["models"].to_string().contains("http"));
+        cfg["service"] = json!("local");
+        cfg["jaZhModel"] = json!("m2m");
+        assert_eq!(snapshot(&cfg)["jaZhModel"], "m2m");
+        assert_eq!(profile_list(&cfg,None)["matched"], Value::Null);
     }
     #[test]
     fn isolate_tasks_and_snapshots() {

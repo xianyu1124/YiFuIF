@@ -295,6 +295,7 @@ pub(super) struct Transition {
     bg: u32,
     pixels: Vec<(usize, u32)>,
     wipe: bool,
+    duration: u32,
     left: usize,
     span: usize,
 }
@@ -307,6 +308,7 @@ impl Transition {
         left_inset: i32,
         right_inset: i32,
         wipe: bool,
+        duration: u32,
     ) -> Self {
         let width = surface.size.cx as usize;
         let x0 = (left_inset.max(0) as usize).min(width);
@@ -332,6 +334,7 @@ impl Transition {
             pixels,
             bg,
             wipe,
+            duration: duration.clamp(120, 1200),
             left,
             span: right.saturating_sub(left).max(1),
         }
@@ -356,7 +359,7 @@ impl Transition {
             let w = self.surface.size.cx as usize;
             let dst = std::slice::from_raw_parts_mut(self.surface.data, r.target.len());
             let h = dst.len() / w;
-            let remaining = 1. - elapsed.min(240) as f32 / 240.;
+            let remaining = 1. - elapsed.min(self.duration) as f32 / self.duration as f32;
             let shift = (r.distance as f32 * remaining * remaining).round() as usize;
             for y in r.pad..h - r.pad {
                 let x = r.pad.min(6);
@@ -378,7 +381,7 @@ impl Transition {
             }
             return shift == 0;
         }
-        let duration = if self.wipe { 560 } else { 420 };
+        let duration = self.duration;
         let t = elapsed.min(duration) * 256 / duration;
         // Smooth ease-out starting from 0 so fade blooms cleanly on every replay.
         let fade = 256 - (256 - t) * (256 - t) / 256;
@@ -442,7 +445,7 @@ mod tests {
                 size: SIZE { cx: 8, cy: 8 },
             };
             unsafe {
-                let mut fx = Transition::new(surface, bg, 4, 1, 1, wipe);
+                let mut fx = Transition::new(surface, bg, 4, 1, 1, wipe, 520);
                 assert!(!fx.frame(0));
                 assert_eq!(data[33], bg);
                 assert_eq!(data[..32], expected[..32]);

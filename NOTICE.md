@@ -136,6 +136,26 @@
   <a href="CHANGELOG.ja.md"><img src="docs/assets/readme/changes-ja.svg" width="140" alt="更新履歴"></a>
 </p>
 
+### Speaker diarization (optional download)
+
+[NVIDIA Nemotron 3 Diarization](https://huggingface.co/nvidia/Nemotron-3-Diarization) uses the [NealCaren INT8 ONNX export](https://huggingface.co/NealCaren/Nemotron-3-Diarization-ONNX/tree/46642c09b3bd014c5ceb19d20524fa2f1dc27dee). The pinned snapshot includes the OpenMDW 1.1 license. The streaming speaker cache in engine/speakers.py adapts the algorithm in [Hugging Face Transformers, Nemotron3DiarizationSpeakerCache](https://github.com/huggingface/transformers/blob/main/src/transformers/models/nemotron3_diarization/modeling_nemotron3_diarization.py) to NumPy and ONNX Runtime. The model runs locally and keeps its speaker memory for the current session only.
+
+### Experimental overlapping speech recognition (optional download)
+
+[NVIDIA Nemotron 3.5 ASR Streaming 0.6B](https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b) is distributed under [OpenMDW 1.1](https://openmdw.ai/license/1-1/). The optional CPU backend uses the [320 ms INT8 sherpa-onnx export by csukuangfj2](https://huggingface.co/csukuangfj2/sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-320ms-int8-2026-06-11/tree/424ce58898995b713f84341f2e1492f9207a26aa). The local streaming implementation follows the [NVIDIA multitalker integration guide](https://huggingface.co/nvidia/Nemotron-3-Diarization/blob/main/ASR_INTEGRATION_GUIDE.md) and the [sherpa-onnx RNNT model interface](https://github.com/k2-fsa/sherpa-onnx/blob/372085d359e260744843084ba9f5849a62ff96cb/sherpa-onnx/csrc/online-transducer-nemo-model.cc). The application uses its own ONNX Runtime sessions, feature masking and per-speaker endpoint logic.
+
+### Trelis speaker separation (optional experimental extension)
+
+[Trelis Speaker Separation 1](https://huggingface.co/Trelis/speaker-separation-1/tree/857c838583d8d28228679830065accab93d4bcf6) and the original separator.py and audiovae.py modules from the [Trelis reference Space](https://huggingface.co/spaces/Trelis/speaker-separation-1/tree/46feb06cda4992f692f14d22f5a9c393c3ff7237) are Apache-2.0. The model builds on [W2V-BERT 2.0](https://huggingface.co/facebook/w2v-bert-2.0) (MIT) and [VoxCPM2](https://huggingface.co/openbmb/VoxCPM2) (Apache-2.0). YiFuIF supplies streaming Nemotron speaker probabilities, windowing, audio conversion and per-track Whisper decoding. The local extension uses PyTorch with CUDA libraries, Transformers, safetensors and Pydantic. See the extension's distribution metadata and licenses in Extensions/Trelis and the Apache license in LICENSE. No benchmark recordings or source transcripts are included.
+
+The experimental voice reference path in engine/voice_reference.py adapts the Apache-2.0 Trelis inference loop from the pinned Space above. YiFuIF adds a rolling solo-speech buffer, a local implementation of prompt encoding and blending, and optional per-track checks using Silero and Whisper. The public Space uses null prompts in its example inference path.
+
+### Target speaker extraction (optional experimental extension)
+
+YiFuIF uses the ONNX enrollment and extraction models from [Scicom-intl voice-isolator-cpu](https://huggingface.co/Scicom-intl/voice-isolator-cpu/tree/e5799ee4a33539658cc349a6d1b063694e382e87) under Apache-2.0. The turn-based STFT, enrollment, ONNX and synthesis logic in engine/tse_models.py adapts the upstream voice_isolator/onnx_stream.py for explicit references and bounded, independent inputs. The upstream license is in Extensions/TSE/LICENSE.
+
+Speaker similarity uses the unmodified [WeSpeaker VoxCeleb ResNet34-LM ONNX weights](https://huggingface.co/Wespeaker/wespeaker-voxceleb-resnet34-LM/tree/f0c48c298fd835726c27956a5d617bad7115627e) from the [WeSpeaker project](https://github.com/wenet-e2e/wespeaker) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See Extensions/TSE/WeSpeaker.md for attribution and model details. YiFuIF supplies the input features, local session profiles, validation and routing. Neither project endorses this adaptation.
+
 ### Vulkan speech recognition (optional download)
 
 [Whisper.net.Runtime.Vulkan 1.9.6](https://www.nuget.org/packages/Whisper.net.Runtime.Vulkan/1.9.6) is downloaded separately on request from NuGet. It provides a Windows x64 build of [whisper.cpp and ggml](https://github.com/ggml-org/whisper.cpp/tree/96ec4d9823e9d0211944172da35f9f29134af990). See the [Whisper.net license](https://github.com/sandrohanea/whisper.net/blob/1.9.6/LICENSE) and [whisper.cpp license](https://github.com/ggml-org/whisper.cpp/blob/96ec4d9823e9d0211944172da35f9f29134af990/LICENSE). Model conversion runs locally and does not change the model license.

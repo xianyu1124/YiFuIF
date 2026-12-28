@@ -541,6 +541,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:transparent!impor
 }
 .yifu-speaker{display:inline-flex;align-items:center;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:700;letter-spacing:.02em;line-height:1.4}
 .yifu-speaker.remote{background:rgba(29,95,209,.88);color:#fff}
+.yifu-speaker.voice{background:rgba(30,67,122,.94);color:#fff}
 .yifu-speaker.local{background:rgba(17,115,90,.88);color:#fff}
 .yifu-ms{font-size:12px;font-weight:600;white-space:nowrap;opacity:.9;font-variant-numeric:tabular-nums;color:#dbeafe}
 .bg-transparent .yifu-ms{text-shadow:0 1px 3px #000}
@@ -613,15 +614,16 @@ function render(){
   const pair=document.createElement("div");
   const animate=row===visible[visible.length-1]&&row.seq!==lastVisible;
   pair.className="yifu-pair yifu-align-"+alignB+(row.draft?" is-draft":"")+(animate?" is-new":"");
-  const hasSpk=showSpeaker&&(row.speaker==="remote"||row.speaker==="local");
+  const voice=/^[A-H?]\+?$/.test(row.speaker||"");
+  const hasSpk=showSpeaker&&(voice||row.speaker==="remote"||row.speaker==="local");
   const hasMs=showMs&&Number.isFinite(row.latencyMs);
   if(hasSpk||hasMs){
    pair.classList.add("has-meta");
    const meta=document.createElement("div");meta.className="yifu-meta";
    if(hasSpk){
     const badge=document.createElement("span");
-    badge.className="yifu-speaker "+row.speaker;
-    badge.textContent=lang[row.speaker];
+    badge.className="yifu-speaker "+(voice?"voice":row.speaker);
+    badge.textContent=voice?row.speaker:lang[row.speaker];
     meta.append(badge);
    }
    if(hasMs){

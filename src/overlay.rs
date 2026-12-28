@@ -382,7 +382,8 @@ pub unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
             0
         }
         WM_DPICHANGED | WM_DISPLAYCHANGE => {
-            PostMessageW(OWNER.get(), WAKE, MOVED, 0);
+            // A display change is not a manual drag. Keep the relative anchor.
+            PostMessageW(OWNER.get(), WAKE, MOVED, 1);
             0
         }
         WM_MOUSEACTIVATE => MA_NOACTIVATE as _,
@@ -551,7 +552,159 @@ fn preview_slot(m: RECT, host: RECT, w: i32, h: i32, gap: i32) -> Option<(i32, i
     }
 }
 
+// Both surfaces lay out in monitor pixels. The panel scales this finished
+// frame as one unit, so a narrower preview cannot change the line breaks.
+struct Layout<'a> {
+    w: i32, h: i32, a: i32, b: i32, sa: i32, sb: i32, gap: i32, between: i32,
+    inset: i32, right: i32, ms_size: i32, pages: usize,
+    rows: Vec<(caption::Pair<'a>, &'a str)>,
+}
+
+unsafe fn measure<'a>(
+    dc: HDC, c: &Value, scale: f32, m: RECT, locked_width: Option<i32>, page: usize,
+    lines: impl DoubleEndedIterator<Item = &'a [String; 3]> + Clone,
+) -> Option<Layout<'a>> {
+    let px = |n: i32| (n as f32 * scale).round() as i32;
+    let val = |name: &str, def: i64, min: i64, max: i64| {
+        c[name].as_i64().unwrap_or(def).clamp(min, max) as i32
+    };
+    let (a, b) = (px(val("sizeA", 21, 12, 52)), px(val("sizeB", 29, 12, 52)));
+    let gap = px(12);
+    let screen = m.right - m.left;
+    if screen < px(160) || m.bottom - m.top < px(100) {
+        return None;
+    }
+    let face = |key: &str| c[key].as_str().unwrap_or("Microsoft YaHei UI");
+    let weight_a = if c["boldA"] == true { 700 } else { 400 };
+    let weight_b = if c["boldB"] != false { 700 } else { 400 };
+    let pairs = || lines.clone();
+    let ms_size = px(12);
+    let ms_width = longest(dc, pairs().map(|p| &p[2]), "Segoe UI", ms_size, 500);
+    let gutter = if ms_width > 0 {
+        px(52).max(ms_width + px(15))
+    } else {
+        px(24)
+    };
+    let right = px(26);
+    let w = if let Some(locked) = locked_width.filter(|_| c["autoWidth"] != false) {
+        locked.clamp(px(160), screen)
+    } else if c["autoWidth"] != false {
+        let wa = longest(dc, pairs().map(|p| &p[0]), face("fontA"), a, weight_a);
+        let wb = longest(dc, pairs().map(|p| &p[1]), face("fontB"), b, weight_b);
+        // Quantize in small increments to avoid jitter between similar phrases.
+        let step = px(12).max(1);
+        let natural = (wa.max(wb) + gutter + right + px(12) + step - 1) / step * step;
+        natural
+            .max(px(320))
+            .min((screen - px(24)).min(screen * 9 / 10).max(px(160)))
+    } else {
+        px(val("width", 820, 360, 1800)).min(screen)
+    };
+    let inset = gutter.min((w - px(60)) / 2);
+    let available = w - inset - right - px(3);
+    // Bound the scratch allocation by the caption area, not the screen height.
+    let resolution = 2;
+    let (sa, sb, between) = (a * 3 / 2, b * 3 / 2, px(3));
+    let cap = m.bottom - m.top - px(48);
+    let mut rows = Vec::new();
+    let mut h = px(28);
+    let mut pages = 1;
+    for pair in lines.rev() {
+        let mut row = caption::Pair(
+            caption::wrap(
+                dc,
+                &pair[0],
+                available * resolution,
+                face("fontA"),
+                a * resolution,
+                weight_a,
+            ),
+            caption::wrap(
+                dc,
+                &pair[1],
+                available * resolution,
+                face("fontB"),
+                b * resolution,
+                weight_b,
+            ),
+        );
+        if rows.is_empty() {
+            pages = row.pages(sa, sb, between, cap);
+            if pages > 1 {
+                row.select(page.min(pages - 1), pages);
+            }
+        } else if h + gap + row.height(sa, sb, between) > m.bottom - m.top - px(20) {
+            break;
+        }
+        if !rows.is_empty() {
+            h += gap;
+        }
+        h += row.height(sa, sb, between);
+        rows.push((row, pair[2].as_str()));
+        if pages > 1 {
+            break;
+        }
+    }
+    if rows.is_empty() || h > m.bottom - m.top {
+        return None;
+    }
+    let ms_size = ms_size.min(ms_size * (inset - px(13)) / ms_width.max(1)).max(1);
+    Some(Layout { w, h, a, b, sa, sb, gap, between, inset, right, ms_size, pages, rows })
+}
+
 impl Overlay {
+    unsafe fn target(&self) -> RECT {
+        if DRAG.get().is_some() {
+            bounds(self.hwnd)
+        } else if let Some((x, y)) = self.pos {
+            RECT { left: x, top: y, right: x + 1, bottom: y + 1 }
+        } else {
+            bounds(OWNER.get())
+        }
+    }
+    pub unsafe fn preview_layout(&self, msg: &Value) -> Option<Value> {
+        use serde_json::json;
+        let id = msg["id"].as_u64()?;
+        let lines = msg["lines"].as_array()?;
+        if lines.is_empty() || lines.len() > 10 {
+            return None;
+        }
+        let lines: Vec<[String; 3]> = serde_json::from_value(msg["lines"].clone()).ok()?;
+        let c = &msg["style"];
+        let scale = GetDpiForWindow(self.hwnd).max(96) as f32 / 96.;
+        let target = self.target();
+        let monitor = work(&target);
+        let locked = if DRAG.get().is_some() { Some(target.right - target.left) } else { self.review_width };
+        let dc = CreateCompatibleDC(null_mut());
+        if dc.is_null() {
+            return None;
+        }
+        let mut frames = Vec::new();
+        let mut end = lines.len();
+        let mut page = 0;
+        while end > 0 {
+            let Some(frame) = measure(dc, c, scale, monitor, locked, page, lines[..end].iter()) else {
+                break;
+            };
+            let start = end - frame.rows.len();
+            let rows: Vec<_> = frame.rows.iter().rev()
+                .map(|(r, _)| [&r.0, &r.1]).collect();
+            frames.push(json!({
+                "start":start, "rows":rows, "w":frame.w, "h":frame.h,
+                "a":frame.a, "b":frame.b, "sa":frame.sa, "sb":frame.sb,
+                "gap":frame.gap, "between":frame.between, "ms":frame.ms_size,
+                "inset":frame.inset, "right":frame.right
+            }));
+            page += 1;
+            if page == frame.pages {
+                end = start;
+                page = 0;
+            }
+        }
+        DeleteDC(dc);
+        Some(json!({"kind":"previewLayout", "id":id, "scale":scale, "frames":frames}))
+    }
+
     pub unsafe fn new(hwnd: HWND, owner: HWND) -> Self {
         OWNER.set(owner);
         DRAG.set(None);
@@ -602,11 +755,10 @@ impl Overlay {
         if self.effect.take().is_some() {
             KillTimer(OWNER.get(), FRAME);
         }
-        let animate =
-            std::mem::take(&mut self.animate) && c["motion"] != "off" && caption::motion_enabled();
+        let motion = c["motion"] != "off" && c["lessMotion"] != true && caption::motion_enabled();
+        let animate = std::mem::take(&mut self.animate) && motion;
         let roll = std::mem::take(&mut self.roll);
-        let complete =
-            std::mem::take(&mut self.complete) && c["motion"] != "off" && caption::motion_enabled();
+        let complete = std::mem::take(&mut self.complete) && motion;
         MAGNET.set(c["snap"] != false);
         let pass = c["passThrough"] == true;
         let style = GetWindowLongW(self.hwnd, GWL_EXSTYLE) as u32;
@@ -635,26 +787,10 @@ impl Overlay {
         let val = |name: &str, def: i64, min: i64, max: i64| {
             c[name].as_i64().unwrap_or(def).clamp(min, max) as i32
         };
-        let (a, b) = (px(val("sizeA", 21, 12, 52)), px(val("sizeB", 29, 12, 52)));
-        let mut target = bounds(OWNER.get());
+        let target = self.target();
         let dragging = DRAG.get().is_some();
-        if dragging {
-            target = bounds(self.hwnd);
-        } else if let Some((x, y)) = self.pos {
-            target = RECT {
-                left: x,
-                top: y,
-                right: x + 1,
-                bottom: y + 1,
-            }
-        }
         let m = work(&target);
 
-        let gap = px(12);
-        let screen = m.right - m.left;
-        if screen < px(160) || m.bottom - m.top < px(100) {
-            return;
-        }
         let dc = CreateCompatibleDC(null_mut());
         if dc.is_null() {
             return;
@@ -662,90 +798,28 @@ impl Overlay {
         let face = |key: &str| c[key].as_str().unwrap_or("Microsoft YaHei UI");
         let weight_a = if c["boldA"] == true { 700 } else { 400 };
         let weight_b = if c["boldB"] != false { 700 } else { 400 };
-        let pairs = || self.history.iter().chain(std::iter::once(&self.lines));
-        let ms_size = px(12);
-        let ms_width = longest(dc, pairs().map(|p| &p[2]), "Segoe UI", ms_size, 500);
-        let gutter = if ms_width > 0 {
-            px(52).max(ms_width + px(15))
-        } else {
-            px(24)
-        };
-        let right = px(26);
         let locked_width = if dragging {
             Some(target.right - target.left)
         } else {
             self.review_width
         };
-        let w = if let Some(locked) = locked_width.filter(|_| c["autoWidth"] != false) {
-            locked.clamp(px(160), screen)
-        } else if c["autoWidth"] != false {
-            let wa = longest(dc, pairs().map(|p| &p[0]), face("fontA"), a, weight_a);
-            let wb = longest(dc, pairs().map(|p| &p[1]), face("fontB"), b, weight_b);
-            // Quantize in small increments to avoid jitter between similar phrases.
-            let step = px(12).max(1);
-            let natural = (wa.max(wb) + gutter + right + px(12) + step - 1) / step * step;
-            natural
-                .max(px(320))
-                .min((screen - px(24)).min(screen * 9 / 10).max(px(160)))
-        } else {
-            px(val("width", 820, 360, 1800)).min(screen)
-        };
-        let inset = gutter.min((w - px(60)) / 2);
-        let available = w - inset - right - px(3);
-        let resolution = if i64::from(w) * i64::from(m.bottom - m.top) <= 2_500_000 {
-            2
-        } else {
-            1
-        };
-        let (sa, sb, between) = (a * 3 / 2, b * 3 / 2, px(3));
-        let cap = m.bottom - m.top - px(48);
-        let mut rows = Vec::new();
-        let mut h = px(28);
-        self.pages = 1;
-        for pair in std::iter::once(&self.lines).chain(self.history.iter().rev()) {
-            let mut row = caption::Pair(
-                caption::wrap(
-                    dc,
-                    &pair[0],
-                    available * resolution,
-                    face("fontA"),
-                    a * resolution,
-                    weight_a,
-                ),
-                caption::wrap(
-                    dc,
-                    &pair[1],
-                    available * resolution,
-                    face("fontB"),
-                    b * resolution,
-                    weight_b,
-                ),
-            );
-            if rows.is_empty() {
-                self.pages = row.pages(sa, sb, between, cap);
-                if self.pages > 1 {
-                    row.select(self.page.min(self.pages - 1), self.pages);
-                }
-            } else if h + gap + row.height(sa, sb, between) > m.bottom - m.top - px(20) {
-                break;
-            }
-            if !rows.is_empty() {
-                h += gap;
-            }
-            h += row.height(sa, sb, between);
-            rows.push((row, pair[2].as_str()));
-            if self.pages > 1 {
-                break;
-            }
-        }
-        if h > m.bottom - m.top {
+        let lines = self.history.iter().chain(std::iter::once(&self.lines));
+        let Some(Layout { w, h, a, b, sa, sb, gap, between, inset, right, ms_size, pages, rows }) =
+            measure(dc, c, scale, m, locked_width, self.page, lines)
+        else {
             DeleteDC(dc);
             return;
-        }
+        };
+        self.pages = pages;
         let (mut x, mut y) = self
             .pos
             .unwrap_or(((m.left + m.right - w) / 2, m.bottom - h - px(52)));
-        if self.pos.is_some() {
+        if c["anchored"] == true && !self.temporary && !dragging {
+            let dx = (m.right - m.left - w).max(0);
+            let dy = (m.bottom - m.top - h).max(0);
+            x = m.left + (dx * val("anchorX", 500, 0, 1000) + 500) / 1000;
+            y = m.top + (dy * val("anchorY", 930, 0, 1000) + 500) / 1000;
+        } else if self.pos.is_some() {
             if let Some((ow, oh)) = self.anchor_size {
                 if (x + ow - m.right).abs() <= px(2) {
                     x = m.right - w
@@ -802,7 +876,7 @@ impl Overlay {
         hi.bmiHeader.biWidth = w * 2;
         hi.bmiHeader.biHeight = -h * 2;
         let mut mask = null_mut();
-        let scratch = if resolution == 2 {
+        let scratch = if i64::from(w) * i64::from(h) <= 2_500_000 {
             CreateDIBSection(dc, &hi, DIB_RGB_COLORS, &mut mask, null_mut(), 0)
         } else {
             null_mut()
@@ -852,9 +926,7 @@ impl Overlay {
                 alignment(&c["alignB"]),
             );
             if !ms.is_empty() {
-                let size = ms_size
-                    .min(ms_size * (inset - px(13)) / ms_width.max(1))
-                    .max(1);
+                let size = ms_size;
                 // Keep the number centered on the first visible line, even when it wraps.
                 let step = if row.0.is_empty() { sb } else { sa };
                 caption::draw(
@@ -887,7 +959,7 @@ impl Overlay {
         // Alpha=1 keeps hit-testing available on visually clear areas of a layered HWND.
         let alpha = (val("opacity", 76, 0, 100) * 255 / 100).max(1) as u32;
         let (color_a, color_b) = (rgb(&c["colorA"], 0x25313c), rgb(&c["colorB"], 0x18549c));
-        let radius = px(16);
+        let radius = px(val("cornerRadius", 16, 0, 24)).min(w / 2).min(h / 2);
         let surface = rgb(&c["bg"], 0xe5e7eb);
         let light =
             ((surface >> 16) * 299 + ((surface >> 8) & 255) * 587 + (surface & 255) * 114) > 140000;
@@ -898,8 +970,14 @@ impl Overlay {
         let palette = |fg| -> [u32; 256] { std::array::from_fn(|n| over(bg, fg, n as u32)) };
         let (original, translation, latency) =
             (palette(color_a), palette(color_b), palette(ms_color));
-        for (j, line) in buf.chunks_exact_mut(w as usize).enumerate() {
-            let j = j as i32;
+        // Read the original coverage one logical pixel above each glyph before
+        // overwriting the mask. This also works for fully opaque backgrounds.
+        let shadow = c["lineShadow"].as_bool().unwrap_or(alpha < 150);
+        let shadow_y = px(1);
+        let stride = w as usize;
+        for j in (0..h).rev() {
+            let (above, rest) = buf.split_at_mut(j as usize * stride);
+            let line = &mut rest[..stride];
             let is_translation = split.iter().any(|(start, end)| j >= *start && j < *end);
             let colors = if is_translation {
                 &translation
@@ -928,23 +1006,29 @@ impl Overlay {
             }
             let end = line.len() - edge;
             let mid = (inset as usize).clamp(edge, end);
+            if shadow && j >= shadow_y {
+                let offset = (j - shadow_y) as usize * stride;
+                let source = &above[offset..offset + stride];
+                let ink = if is_translation { color_b } else { color_a };
+                for x in edge..end {
+                    let coverage = line[x] & 255;
+                    let shade = source[x] & 255;
+                    line[x] = if shade == 0 || coverage == 255 {
+                        let table = if x < mid { &latency } else { colors };
+                        table[coverage as usize]
+                    } else {
+                        let fg = if x < mid { ms_color } else { ink };
+                        let shaded = over(bg, 0x061327, shade * 168 / 255);
+                        over(shaded, fg, coverage)
+                    };
+                }
+                continue;
+            }
             for pixel in &mut line[edge..mid] {
                 *pixel = latency[(*pixel & 255) as usize];
             }
             for pixel in &mut line[mid..end] {
                 *pixel = colors[(*pixel & 255) as usize];
-            }
-        }
-        if alpha < 150 {
-            // Composite a short dark shadow beneath the glyphs for bright video frames.
-            let step = (w * px(1)) as usize;
-            for i in (step..buf.len()).rev() {
-                let below = (buf[i - step] >> 24).saturating_sub(alpha);
-                if below > 0 {
-                    let coverage = below * 210 / (255 - alpha);
-                    let added = (255 - (buf[i] >> 24)) * coverage / 255;
-                    buf[i] += added << 24;
-                }
             }
         }
         let pinned = c["pin"] != false;
@@ -990,7 +1074,7 @@ impl Overlay {
             .leading
             .take()
             .filter(|old| animate && roll && rows.len() > 1 && old.rows >= rows.len() && !dragging);
-        if rows.len() > 1 && c["motion"] != "off" && !dragging {
+        if rows.len() > 1 && motion && !dragging {
             self.leading = Some(caption::Leading::capture(
                 buf,
                 w,
@@ -1017,6 +1101,7 @@ impl Overlay {
                 inset,
                 right,
                 c["motion"] == "wipe",
+                val("motionMs", if c["motion"] == "wipe" { 560 } else { 420 }, 120, 1200) as u32,
             );
             if let Some(old) = outgoing {
                 fx.roll(old, px(14), newest);
@@ -1079,6 +1164,73 @@ mod tests {
                 assert_eq!(ENUMS.get(), before + 1);
             }
             DestroyWindow(h);
+        }
+    }
+    #[test]
+    #[ignore = "Requires an interactive Windows desktop"]
+    fn studio_preview_uses_the_real_frame() {
+        unsafe {
+            let owner = crate::window(false);
+            let h = crate::window(true);
+            let mut overlay = Overlay::new(h, owner);
+            overlay.visible = true;
+            let samples = crate::examples();
+            let mut lines: Vec<[String; 3]> = samples.iter().rev().take(5)
+                .map(|s| [s[2].clone(), s[1].clone(), "281 ms".into()]).collect();
+            lines.reverse();
+            overlay.history = lines[..4].to_vec();
+            overlay.lines = lines[4].clone();
+            for (auto, width, a, b) in [(true,820,20,20), (false,360,28,36), (false,820,16,23), (false,1800,52,48)] {
+                let cfg = serde_json::json!({
+                    "motion":"off","pin":false,"autoWidth":auto,"width":width,
+                    "sizeA":a,"sizeB":b,"boldA":true,"boldB":true,"cornerRadius":20
+                });
+                overlay.render(&cfg);
+                let r = bounds(h);
+                let response = overlay.preview_layout(&serde_json::json!({
+                    "id":1,"lines":lines,"style":cfg
+                })).unwrap();
+                let frame = &response["frames"][0];
+                assert_eq!(frame["w"], r.right-r.left);
+                assert_eq!(frame["h"], r.bottom-r.top);
+                let dpi = response["scale"].as_f64().unwrap();
+                assert_eq!(frame["a"], (a as f64*dpi).round() as i32);
+                assert_eq!(frame["b"], (b as f64*dpi).round() as i32);
+                assert_eq!(frame["gap"], (12.*dpi).round() as i32);
+                assert_eq!(frame["between"], (3.*dpi).round() as i32);
+                assert_eq!(frame["sa"], frame["a"].as_i64().unwrap()*3/2);
+                assert_eq!(frame["sb"], frame["b"].as_i64().unwrap()*3/2);
+            }
+            DestroyWindow(h);
+            DestroyWindow(owner);
+        }
+    }
+    #[test]
+    #[ignore = "Requires an interactive Windows desktop"]
+    fn studio_positions_follow_caption_size() {
+        unsafe {
+            let owner = crate::window(false);
+            let h = crate::window(true);
+            let mut overlay = Overlay::new(h, owner);
+            overlay.visible = true;
+            overlay.lines = ["海沿いを走るこの電車が好き。".into(), "我喜欢这趟沿海行驶的电车。".into(), String::new()];
+            let m = work(&bounds(owner));
+            for (x, y, size, radius, opacity) in [(0, 0, 16, 0, 0), (500, 500, 28, 8, 32), (1000, 930, 42, 22, 100)] {
+                let cfg = serde_json::json!({
+                    "pin":false, "snap":false, "motion":"off", "anchored":true,
+                    "anchorX":x, "anchorY":y, "sizeB":size, "cornerRadius":radius,
+                    "lineShadow":true, "opacity":opacity, "bg":"#060d18",
+                    "colorA":"#ffffff", "colorB":"#ffffff", "autoWidth":true
+                });
+                overlay.render(&cfg);
+                let r = bounds(h);
+                let dx = m.right - m.left - (r.right - r.left);
+                let dy = m.bottom - m.top - (r.bottom - r.top);
+                assert_eq!(r.left, m.left + (dx * x + 500) / 1000);
+                assert_eq!(r.top, m.top + (dy * y + 500) / 1000);
+            }
+            DestroyWindow(h);
+            DestroyWindow(owner);
         }
     }
     #[test]

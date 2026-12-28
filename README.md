@@ -23,7 +23,7 @@ Save a speech model and a translation model together. Switch from a live stream 
 >
 > [View 1.0.0 source](https://github.com/xianyu1124/YiFuIF/tree/release/v1.0.0) · [Stable release v0.5.1](https://github.com/xianyu1124/YiFuIF/releases/tag/v0.5.1)
 
-<p align="center"><a href="docs/assets/promo-cover.png"><img src="docs/assets/promo-cover.png" alt="YiFuIF 1.0.0 preview with a bilingual overlay on the left and a model preset on the right" width="920"></a></p>
+<p align="center"><a href="docs/assets/v1-en.png"><img src="docs/assets/v1-en.png" alt="YiFuIF 1.0.0 preview with a bilingual overlay on the left and a model preset on the right" width="920"></a></p>
 
 ## Why YiFuIF? Comparison at a Glance
 

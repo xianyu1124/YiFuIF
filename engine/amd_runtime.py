@@ -61,6 +61,17 @@ def verify(path, deep=True):
         return False
 
 
+def remove():
+    # Delete only the exact app-managed ROCm bundle. Never touch system drivers.
+    import shutil
+    if not verify(ROOT):
+        raise UserError('AMD 组件目录或文件异常，未执行移除')
+    try:
+        shutil.rmtree(ROOT)
+    except OSError:
+        raise UserError('无法移除 AMD 组件，请检查文件占用') from None
+
+
 def status(rows, deep=False):
     """A driver version is not proof that its HIP runtime works."""
     cards = [row for row in rows if row[0]=='amd']
