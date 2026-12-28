@@ -19,9 +19,9 @@
 
 配信や会議、語学学習に合わせて音声認識と翻訳のモデルをセットで保存。プランを選ぶだけで両方を切り替えられます。
 
-> **1.0.0 正式版に向けてテストと調整を進めています。画面構成や操作方法が大きく変わる可能性があります。今回はソースコードのみの公開で、アプリの更新は配信しません。**
+> **1.0.0 正式版に向けてテストと調整を進めています。画面構成や操作方法が大きく変わる可能性があります。**
 >
-> [1.0.0 のソースコード](https://github.com/xianyu1124/YiFuIF/tree/release/v1.0.0) · [現行の安定版 v0.5.1](https://github.com/xianyu1124/YiFuIF/releases/tag/v0.5.1)
+> [1.0.0 ブランチを見る](https://github.com/xianyu1124/YiFuIF/tree/release/v1.0.0) · [現行の安定版 v0.5.1](https://github.com/xianyu1124/YiFuIF/releases/tag/v0.5.1)
 
 <p align="center"><a href="docs/assets/promo-cover.png"><img src="docs/assets/promo-cover.png" alt="译浮if 1.0.0 のプレビュー画面。左に二言語字幕、右に音声認識と翻訳のプランを表示" width="920"></a></p>
 

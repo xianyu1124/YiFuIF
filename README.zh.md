@@ -19,9 +19,9 @@
 
 看直播、开会、练听力，都可以各存一套识别和翻译方案。切换时，两个模型一起换。
 
-> **1.0.0 正式版仍在测试和调整中，界面和操作方式可能有较大变化。本次仅同步源码，不推送应用更新。**
+> **1.0.0 正式版仍在测试和调整中，界面和操作方式可能有较大变化。**
 >
-> [查看 1.0.0 源码](https://github.com/xianyu1124/YiFuIF/tree/release/v1.0.0) · [当前稳定版 v0.5.1](https://github.com/xianyu1124/YiFuIF/releases/tag/v0.5.1)
+> [查看 1.0.0 分支](https://github.com/xianyu1124/YiFuIF/tree/release/v1.0.0) · [当前稳定版 v0.5.1](https://github.com/xianyu1124/YiFuIF/releases/tag/v0.5.1)
 
 <p align="center"><a href="docs/assets/promo-cover.png"><img src="docs/assets/promo-cover.png" alt="译浮if 1.0.0 测试界面，左侧预览悬浮字幕，右侧设置识别和翻译方案" width="920"></a></p>
 
