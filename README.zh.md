@@ -6,7 +6,7 @@
 
 <h1 align="center"><img src="docs/assets/readme/brand.svg" alt="译浮if · YiFuIF" width="354"><br><strong>开源、完全本地运行的 Windows 实时双语字幕工具</strong></h1>
 
-<p align="center">零云端订阅费、无限时长、拒绝 Electron 臃肿。基于原生 <strong>Rust + WebView2</strong> 架构打造，专注直播、会议、游戏与视频的超低延迟双语悬浮字幕 —— 内置按单应用捕获音频、OBS 透明浏览器源、Ollama 本地大模型意译、双路对话同传与一键 AI 会议纪要。</p>
+<p align="center">在 Windows 上为直播、会议和视频添加双语悬浮字幕。可以只捕获一个应用的声音，在本机完成识别和翻译，或把字幕送到 OBS。</p>
 
 <p align="center">
   <a href="https://github.com/xianyu1124/YiFuIF/releases/download/v0.5.1/YiFuIF-0.5.1-full-portable-windows-x64.zip"><img src="docs/assets/readme/download-zh.svg" width="140" alt="下载软件"></a>
@@ -15,7 +15,15 @@
   <a href="GUIDE.zh.md#help"><img src="docs/assets/readme/help-zh.svg" width="140" alt="常见问题"></a>
 </p>
 
-<p align="center"><a href="docs/index.html?lang=zh"><img src="docs/assets/promo-cover.png" alt="译浮if 实时双语悬浮字幕封面预览" width="920"></a></p>
+## 译浮if 1.0.0 大版本预告
+
+看直播、开会、练听力，都可以各存一套识别和翻译方案。切换时，两个模型一起换。
+
+> **1.0.0 正式版仍在测试和调整中，界面和操作方式可能有较大变化。本次仅同步源码，不推送应用更新。**
+>
+> [查看 1.0.0 源码](https://github.com/xianyu1124/YiFuIF/tree/release/v1.0.0) · [当前稳定版 v0.5.1](https://github.com/xianyu1124/YiFuIF/releases/tag/v0.5.1)
+
+<p align="center"><a href="docs/assets/promo-cover.png"><img src="docs/assets/promo-cover.png" alt="译浮if 1.0.0 测试界面，左侧预览悬浮字幕，右侧设置识别和翻译方案" width="920"></a></p>
 
 ## 为什么选择译浮if？核心对比一览
 

@@ -6,7 +6,7 @@
 
 <h1 align="center"><img src="docs/assets/readme/brand.svg" alt="YiFuIF · 译浮if" width="354"><br><strong>The Open-Source, Fully-Local Real-Time Bilingual Caption App for Windows</strong></h1>
 
-<p align="center">Zero cloud fees, zero subscriptions, zero Electron bloat. Built with native <strong>Rust + WebView2</strong> for sub-second live bilingual captions across streams, meetings, games, and local videos — with Per-App Audio Capture, OBS Browser Source, Local LLM (Ollama) translation, Dual-Channel Conversation Mode, and 1-click AI Meeting Notes.</p>
+<p align="center">Add bilingual captions to live streams, meetings and videos on Windows. Capture a single app, recognize and translate speech locally, or send captions to OBS.</p>
 
 <p align="center">
   <a href="https://github.com/xianyu1124/YiFuIF/releases/download/v0.5.1/YiFuIF-0.5.1-full-portable-windows-x64.zip"><img src="docs/assets/readme/download-en.svg" width="140" alt="Download"></a>
@@ -15,7 +15,15 @@
   <a href="GUIDE.en.md#help"><img src="docs/assets/readme/help-en.svg" width="140" alt="Help"></a>
 </p>
 
-<p align="center"><a href="docs/index.html?lang=en"><img src="docs/assets/promo-cover.png" alt="YiFuIF real-time bilingual caption desktop studio preview" width="920"></a></p>
+## YiFuIF 1.0.0 preview
+
+Save a speech model and a translation model together. Switch from a live stream to a meeting by choosing a single preset.
+
+> **Version 1.0.0 is still in testing. The layout and workflows may change significantly before release. Only source code is available. No app update is rolling out.**
+>
+> [View 1.0.0 source](https://github.com/xianyu1124/YiFuIF/tree/release/v1.0.0) · [Stable release v0.5.1](https://github.com/xianyu1124/YiFuIF/releases/tag/v0.5.1)
+
+<p align="center"><a href="docs/assets/promo-cover.png"><img src="docs/assets/promo-cover.png" alt="YiFuIF 1.0.0 preview with a bilingual overlay on the left and a model preset on the right" width="920"></a></p>
 
 ## Why YiFuIF? Comparison at a Glance
 

@@ -6,7 +6,7 @@
 
 <h1 align="center"><img src="docs/assets/readme/brand.svg" alt="译浮if · YiFuIF" width="354"><br><strong>オープンソース・完全ローカルの Windows 向けリアルタイム対訳字幕アプリ</strong></h1>
 
-<p align="center">クラウド課金なし、サブスクなし、重い Electron なし。ネイティブ <strong>Rust + WebView2</strong> で配信・会議・ゲーム・動画に超低遅延の二言語字幕を表示 — アプリ別音声キャプチャ、OBS 透過ブラウザーソース、Ollama ローカル LLM 翻訳、2 チャンネル同時通訳、ワンクリック AI 議事録を搭載。</p>
+<p align="center">Windows でライブ配信や会議、動画に二言語字幕を重ねて表示。アプリごとの音声取得、ローカルでの音声認識と翻訳、OBS への字幕出力に対応しています。</p>
 
 <p align="center">
   <a href="https://github.com/xianyu1124/YiFuIF/releases/download/v0.5.1/YiFuIF-0.5.1-full-portable-windows-x64.zip"><img src="docs/assets/readme/download-ja.svg" width="140" alt="ダウンロード"></a>
@@ -15,7 +15,15 @@
   <a href="GUIDE.ja.md#help"><img src="docs/assets/readme/help-ja.svg" width="140" alt="よくある質問"></a>
 </p>
 
-<p align="center"><a href="docs/index.html?lang=ja"><img src="docs/assets/promo-cover.png" alt="译浮if リアルタイム二言語字幕プレビュー" width="920"></a></p>
+## 译浮if 1.0.0 大型アップデート予告
+
+配信や会議、語学学習に合わせて音声認識と翻訳のモデルをセットで保存。プランを選ぶだけで両方を切り替えられます。
+
+> **1.0.0 正式版に向けてテストと調整を進めています。画面構成や操作方法が大きく変わる可能性があります。今回はソースコードのみの公開で、アプリの更新は配信しません。**
+>
+> [1.0.0 のソースコード](https://github.com/xianyu1124/YiFuIF/tree/release/v1.0.0) · [現行の安定版 v0.5.1](https://github.com/xianyu1124/YiFuIF/releases/tag/v0.5.1)
+
+<p align="center"><a href="docs/assets/promo-cover.png"><img src="docs/assets/promo-cover.png" alt="译浮if 1.0.0 のプレビュー画面。左に二言語字幕、右に音声認識と翻訳のプランを表示" width="920"></a></p>
 
 ## 比較一覧：なぜ YiFuIF を選ぶのか？
 

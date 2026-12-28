@@ -5,7 +5,12 @@ const messages={
     "terms": "使用条款与隐私",
     "h1": "听见原声，",
     "h2": "看见双语。",
-    "intro": "开源、完全本地运行的 Windows 实时双语字幕工具。零云端订阅费，基于轻量 Rust + WebView2 架构，内置单应用音频捕获、OBS 透明浏览器源、Ollama 本地大模型意译与双路对话同传。",
+    "intro": "在 Windows 上为直播、会议和视频添加双语悬浮字幕。可以只捕获一个应用的声音，在本机完成识别和翻译，或把字幕送到 OBS。",
+    "previewLabel": "1.0.0 大版本预告",
+    "stableLabel": "当前稳定版",
+    "previewNotice": "1.0.0 正式版仍在测试和调整中，界面和操作方式可能有较大变化。本次仅同步源码，不推送应用更新。",
+    "previewSource": "查看 1.0.0 源码",
+    "previewAlt": "译浮if 1.0.0 测试界面，左侧预览悬浮字幕，右侧设置识别和翻译方案",
     "code": "查看源码",
     "example": "交互示例",
     "tone": "深色",
@@ -14,12 +19,12 @@ const messages={
     "f1": "离线直译 + Ollama",
     "f2": "单应用与双路音源",
     "f3": "OBS 源与 AI 纪要",
-    "archTitle": "原生 Rust + WebView2，拒绝 Electron 臃肿。",
-    "archDesc": "宿主仅 ~35–60 MB 内存，原生 DWM 标题栏、ClearType 右键菜单与零闪烁分层悬浮窗，把显卡和内存留给实时语音识别与大模型翻译。",
+    "archTitle": "译浮if 1.0.0 大版本预告",
+    "archDesc": "看直播、开会、练听力，都可以各存一套识别和翻译方案。切换时，两个模型一起换。",
     "archPills": [
-      ["零闪烁 GDI 分层悬浮窗", "支持边缘吸附、鼠标点击穿透、静默 10 秒淡出与 30 秒隐藏唤醒。"],
-      ["按单应用捕获 + OBS 源", "Win10 Build 20348+ / Win11 只听指定应用过滤通知音；内置本机透明 OBS 浏览器源。"],
-      ["30 秒硬件引导上手", "首次启动自动检测 CPU / NVIDIA 显卡并一键应用推荐模型与场景方案。"]
+      ["一套方案，两个模型","展开方案就能分行查看识别和翻译模型。更换模型后，可以覆盖当前方案或另存为新方案。"],
+      ["预览悬浮字幕","滚轮缩放整块字幕。修改字号、行距或圆角时，预览保持原来的缩放比例。"],
+      ["边听边回看","本次字幕和悬浮窗预览放在同一页。听漏一句时，直接对照原文和译文。"]
     ],
     "compareTitle": "为什么选择译浮if？",
     "compareDesc": "对比付费云端同传与系统自带字幕：不限时长、隐私留在本地、原生双语体验。",
@@ -95,7 +100,12 @@ const messages={
     "terms": "Use & privacy",
     "h1": "Hear the words.",
     "h2": "Read both.",
-    "intro": "The open-source, fully-local real-time bilingual caption app for Windows. Zero cloud fees, lightweight native Rust + WebView2 host — with Per-App Audio Capture, OBS Browser Source, Ollama Local LLM translation, and Dual-Channel Conversation Mode.",
+    "intro": "Add bilingual captions to live streams, meetings and videos on Windows. Capture a single app, recognize and translate speech locally, or send captions to OBS.",
+    "previewLabel": "1.0.0 preview",
+    "stableLabel": "Stable release",
+    "previewNotice": "Version 1.0.0 is still in testing. The layout and workflows may change significantly before release. Only source code is available. No app update is rolling out.",
+    "previewSource": "View 1.0.0 source",
+    "previewAlt": "YiFuIF 1.0.0 preview with a bilingual overlay on the left and a model preset on the right",
     "code": "Source code",
     "example": "Interactive preview",
     "tone": "Dark",
@@ -104,12 +114,12 @@ const messages={
     "f1": "Offline MT + Ollama",
     "f2": "Per-app & dual audio",
     "f3": "OBS source & AI notes",
-    "archTitle": "Native Rust + WebView2 — zero Electron bloat.",
-    "archDesc": "The desktop host idles at ~35–60 MB RAM with native DWM titlebars, ClearType context menus, and a flicker-free layered caption overlay, saving VRAM and memory for speech recognition and local models.",
+    "archTitle": "YiFuIF 1.0.0 preview",
+    "archDesc": "Save a speech model and a translation model together. Switch from a live stream to a meeting by choosing a single preset.",
     "archPills": [
-      ["Flicker-free GDI overlay", "Edge snapping, click-through mode, and automatic silence dim (10s) & hide (30s)."],
-      ["Per-app audio + OBS source", "Isolate Chrome, PotPlayer, or Zoom on Win10 Build 20348+/Win11; stream transparent HTML captions into OBS."],
-      ["30-second hardware setup", "Detects your CPU and NVIDIA GPU on first run and configures the optimal preset in 3 clicks."]
+      ["One preset for both models","See speech and translation models on separate lines. Save changes to the current preset or create a new one."],
+      ["Preview the overlay","Zoom with the mouse wheel. The scale stays fixed while you adjust text size, line spacing and corners."],
+      ["Catch up as you listen","The overlay preview and session transcript share one screen. Compare a missed line with its translation while the stream continues."]
     ],
     "compareTitle": "Why YiFuIF?",
     "compareDesc": "Compare against paid cloud caption tools and Windows Live Captions: unlimited local hours, private by default.",
@@ -185,7 +195,12 @@ const messages={
     "terms": "利用条件とプライバシー",
     "h1": "音声を聴いて、",
     "h2": "二言語で読む。",
-    "intro": "オープンソース・完全ローカルの Windows 向けリアルタイム対訳字幕アプリ。軽量ネイティブ Rust + WebView2 構成で、アプリ別音声キャプチャ、OBS 透過ソース、Ollama ローカル LLM 翻訳、2 チャンネル同時通訳に対応します。",
+    "intro": "Windows でライブ配信や会議、動画に二言語字幕を重ねて表示。アプリごとの音声取得、ローカルでの音声認識と翻訳、OBS への字幕出力に対応しています。",
+    "previewLabel": "1.0.0 の新機能を先行紹介",
+    "stableLabel": "現行の安定版",
+    "previewNotice": "1.0.0 正式版に向けてテストと調整を進めています。画面構成や操作方法が大きく変わる可能性があります。今回はソースコードのみの公開で、アプリの更新は配信しません。",
+    "previewSource": "1.0.0 のソースコード",
+    "previewAlt": "译浮if 1.0.0 のプレビュー画面。左に二言語字幕、右に音声認識と翻訳のプランを表示",
     "code": "ソースコード",
     "example": "表示サンプル",
     "tone": "ダーク",
@@ -194,12 +209,12 @@ const messages={
     "f1": "オフライン + Ollama",
     "f2": "アプリ別・2 チャンネル",
     "f3": "OBS ソース・AI 要約",
-    "archTitle": "非 Electron のネイティブ Rust + WebView2 設計。",
-    "archDesc": "ホストのメモリ消費は約 35〜60 MB。DWM タイトルバー、ClearType メニュー、ちらつきのないレイヤード字幕窓で、GPU とメモリを音声認識・翻訳に集中させます。",
+    "archTitle": "译浮if 1.0.0 大型アップデート予告",
+    "archDesc": "配信や会議、語学学習に合わせて音声認識と翻訳のモデルをセットで保存。プランを選ぶだけで両方を切り替えられます。",
     "archPills": [
-      ["ちらつきのない字幕窓", "画面端スナップ、クリック透過、10 秒無音フェード・30 秒自動非表示に対応。"],
-      ["アプリ別取得 + OBS ソース", "Win10 Build 20348+/Win11 で指定アプリ音のみ分離。OBS 用ローカル透過字幕を内蔵。"],
-      ["30 秒の初回ガイド", "初回起動時に CPU・NVIDIA GPU を判定し、推奨構成を 3 ステップで適用。"]
+      ["2 つのモデルをまとめて管理","プランを開くと、認識と翻訳のモデルが別々の行に表示されます。変更は上書き保存も別名保存もできます。"],
+      ["字幕を実際の比率で確認","マウスホイールでプレビューの倍率を調整。文字サイズや行間、角の丸みを変えても倍率はそのままです。"],
+      ["聞き逃したらその場で確認","字幕プレビューと今回の字幕を同じ画面に表示。配信を見ながら、原文と訳文を見比べられます。"]
     ],
     "compareTitle": "なぜ YiFuIF を選ぶのか？",
     "compareDesc": "有料クラウド翻訳や OS 標準字幕との比較。時間制限なし、音声はローカル完結。",
@@ -364,7 +379,7 @@ function render(code){
  lang=code;select.value=code;
  const m=messages[lang];
  document.documentElement.lang=lang==='zh'?'zh-Hans':lang;
- document.title='译浮if · '+(page==='guide'?m.guide:m.home);
+ document.title='译浮if · '+(page==='guide'?m.guide:m.home+' · '+m.previewLabel);
  document.querySelectorAll('[data-i]').forEach(el=>{el.textContent=m[el.dataset.i]});
  for(const el of document.querySelectorAll('a[data-guide],a[data-home]')){
    el.href=(el.hasAttribute('data-guide')?'guide':'index')+'.html?lang='+lang+el.hash
@@ -377,6 +392,7 @@ function render(code){
    const target=document.getElementById(location.hash.slice(1));
    if(target)target.scrollIntoView()
  }else{
+   $('#previewImage').alt=m.previewAlt;
    $('#agreement').replaceChildren(...m.agreement.map(t=>node('p',t)));
    $('#archPills').replaceChildren(...m.archPills.map(([title,desc])=>{
     const card=node('div',null,'archPill');
