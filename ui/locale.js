@@ -1,5 +1,9 @@
 'use strict';
 const labels={
+ "Cookie 导出教程":["Cookie export help","Cookie 出力手順"],
+ "配置与下载":["Setup & downloads","設定とダウンロード"],
+ "按原文语言切换识别参数":["Speech settings by source language","原文言語ごとの認識設定"],
+ "保存并关联语言":["Save with language","言語を指定して保存"],
  "选择方案会同时载入识别和翻译模型、语言及参数。开始翻译时使用面板上的配置。手动调整后，点击「保存」更新方案，或「另存为」新方案。翻译运行中需点击「应用切换」才会生效。切换接口地址后需重新填写密钥。":["A preset fills in both models, languages and parameters. Translation starts with the selections shown here. Save updates this preset. Save as creates a new one. During a session, use Apply changes to switch. Enter a new key if the endpoint changes.","プランを選ぶと認識・翻訳モデル、言語、パラメーターが一緒に読み込まれます。開始時には画面上の設定が使われます。「保存」で更新し、「別名保存」で新規作成できます。翻訳中は切り替え操作が必要です。接続先の変更時はキーを再入力してください。"],
  "改动未保存，点击「应用切换」后生效。":["Unsaved changes. Select Apply to switch.","変更は未保存です。「適用」で切り替えます。"],
  "点击「应用切换」后使用上方配置。":["Apply changes to use the settings above.","切り替えを適用すると上の設定に変わります。"],

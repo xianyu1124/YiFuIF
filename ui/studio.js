@@ -509,8 +509,12 @@ const studio=(()=>{
  function slideNav(){
   const b=$('header [data-tab][aria-pressed=true]'),mark=$('#navCursor');
   if(!b)return;
-  const rect=b.getBoundingClientRect();
-  mark.style.transform='translate3d('+Math.round(rect.left+4)+'px,0,0) scaleX('+Math.max(1,Math.round(rect.width-8))+')';
+  const label=b.querySelector('span').getBoundingClientRect();
+  const rect=label.width>1?label:b.querySelector('i').getBoundingClientRect();
+  if(!rect.width)return;
+  const origin=mark.parentElement.getBoundingClientRect().left;
+  mark.style.width=rect.width+'px';
+  mark.style.transform='translate3d('+(rect.left-origin)+'px,0,0)';
   if(!mark.classList.contains('ready'))requestAnimationFrame(()=>mark.classList.add('ready'))
  }
  let activeProfile='',savedState=null,profileNames=[],profileModels=new Map(),profileDirty=false;
@@ -547,13 +551,10 @@ const studio=(()=>{
    btn.classList.toggle('hasChanges',!!dirty);
    btn.title=tr('保存到当前方案')+(activeProfile?' · '+activeProfile:'')
   }
+  $('#settingsDirty').hidden=!dirty;
   for(const id of ['homeProfile','profileSelect']){
    const input=$('#'+id);
-   for(const option of input.options){
-    if(!option.value)continue;
-    const caption=option.value+(id==='profileSelect'&&dirty&&option.value===activeProfile?' · '+tr('已修改'):'');
-    if(option.text!==caption)option.text=caption
-   }
+   if(input.options.length&&input.options[0].text!==tr('自定义'))input.options[0].text=tr('自定义');
    if(input.value!==activeProfile)input.value=activeProfile;
    input.title=input.selectedOptions[0]?.text||''
   }
@@ -562,7 +563,9 @@ const studio=(()=>{
   profileNames=msg.names||[];
   profileModels=new Map(Object.entries(msg.models||{}));
   const change=msg.change;
-  fillMenu($('#homeProfile'),[new Option(tr('自定义'),''),...profileNames.map(name=>new Option(name,name))]);
+  for(const picker of [$('#homeProfile'),$('#profileSelect')]){
+   fillMenu(picker,[new Option(tr('自定义'),''),...profileNames.map(name=>new Option(name,name))])
+  }
   if(['rename','delete','move'].includes(change?.action)){
    if(change.previous===activeProfile)activeProfile=change.name;
    if(!profileNames.includes(activeProfile))setProfile('',[]);
@@ -621,13 +624,13 @@ const studio=(()=>{
   if(c.service==='off')translation=tr('仅转写');
   return [speech||tr('未指定'),translation||tr('未指定')]
  }
- function schemeDescription(name,compact=false){
+ function schemeDescription(name,compact=false,headingText=name){
   const [speech,translation]=schemeModelLabels(profileModels.get(name)||{});
   const info=document.createElement('div');
   info.className='schemeInfo';
   const heading=document.createElement('div'),title=document.createElement('span');
   heading.className='schemeHeading';
-  title.className='schemeName';title.textContent=name;title.title=name;
+  title.className='schemeName';title.textContent=headingText;title.title=headingText;
   heading.append(title);
   if(!compact&&name===activeProfile){
    const mark=document.createElement('small');mark.textContent=tr('当前');heading.append(mark)
@@ -706,17 +709,42 @@ const studio=(()=>{
   manager.addEventListener('click',e=>{if(e.target===manager)manager.close()})
  }
  function syncPicker(select,src,value){
-  const options=Array.from(src.options);
-  const stamp=JSON.stringify(options.map(o=>[o.value,o.textContent,o.disabled,o.hidden]));
+  const speech=select.id==='homeModel',unique=new Map();
+  for(const option of src.options){
+   const id=option.value;
+   // English-only weights are separate models. Keep an existing selection
+   // visible during a language change so it can be corrected explicitly.
+   if(speech&&id.endsWith('.en')&&cfg.from!=='en'&&id!==value)continue;
+   if(!unique.has(id))unique.set(id,option)
+  }
+  const options=Array.from(unique.values());
+  const stamp=JSON.stringify([locale,options.map(o=>[o.value,o.textContent,o.disabled,o.hidden])]);
   if(select.dataset.menu!==stamp){
    select.dataset.menu=stamp;
-   fillMenu(select,options.map(o=>o.cloneNode(true)))
+   fillMenu(select,options.map(o=>{
+    const copy=o.cloneNode(true);
+    if(speech){
+     copy.dataset.shortName=o.firstChild?.textContent?.trim()||o.value;
+     if(o.value.endsWith('.en')){
+      const note=document.createElement('small');
+      note.textContent=' · '+tr('英语专用');copy.firstChild.after(note)
+     }
+    }
+    return copy
+   }))
   }
   select.value=value;select.disabled=src.disabled
  }
  function modelChoices(provider,value){
-  const ids=new Set([value,...(modelMenus.get(provider)?.values()||[])]);
-  const choices=Array.from(ids,id=>[id,id||tr('选择模型')]);
+  const ids=new Map();
+  for(const raw of [value,...(modelMenus.get(provider)?.values()||[])]){
+   const id=typeof raw==='string'?raw.trim():'';
+   if(!id)continue;
+   // Ollama resolves an untagged model to :latest. Preserve the selected ID.
+   const key=provider==='ollama'?id.replace(/:latest$/,''):id;
+   if(!ids.has(key))ids.set(key,raw===value?value:id)
+  }
+  const choices=Array.from(ids.values(),id=>[id,id]);
   choices.push(['',tr('自定义')+'…']);
   return choices
  }
@@ -732,9 +760,6 @@ const studio=(()=>{
  function homeControls(){
   if(!mounted)return;
   checkProfile();
-  const home=$('#homeProfile');
-  if(home.options[0])home.options[0].text=tr('自定义');
-  home.value=activeProfile;
   const local=cfg.asr==='local',whisper=['native','simul'].includes(cfg.asr);
   syncPicker($('#homeAsr'),modelInput('asr'),cfg.asr);
   const model=$('#homeModel');
@@ -843,7 +868,7 @@ const studio=(()=>{
   }
  }
  function expandConfig(id,open){
-  const button=$('#push .foldButton[aria-controls="'+id+'"]');
+  const button=$('.foldButton[aria-controls="'+id+'"]');
   const content=document.getElementById(id);
   if(!button||!content)return;
   button.setAttribute('aria-expanded',String(open));
@@ -852,7 +877,7 @@ const studio=(()=>{
    {duration:180,easing:'ease-out'})
  }
  function setupDisclosure(){
-  for(const button of all('#push .foldButton')){
+  for(const button of all('.foldButton')){
    button.onclick=()=>expandConfig(button.getAttribute('aria-controls'),button.getAttribute('aria-expanded')!=='true')
   }
   const panels=all('.recordActions details');
@@ -958,7 +983,8 @@ const studio=(()=>{
   cfg.lessMotion??=false;cfg.recentInk??=[];cfg.motionMs??=420;
   document.addEventListener('contextmenu',e=>e.preventDefault());
   const navObserver=new ResizeObserver(slideNav);
-  for(const node of all('body>header,header nav,header [data-tab]'))navObserver.observe(node);
+  for(const node of all('body>header,header nav,header [data-tab],header [data-tab] span,.headerTools'))navObserver.observe(node);
+  document.fonts.ready.then(slideNav);
   new ResizeObserver(([e])=>{
    $('.settingsRail').style.setProperty('--mainHeight',Math.floor(e.contentRect.height)+'px')
   }).observe($('main'));

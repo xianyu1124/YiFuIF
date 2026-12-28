@@ -138,6 +138,7 @@ footer .actions{gap:13px}
 .guideX,.guideY{position:absolute;background:#fff9;pointer-events:none;box-shadow:0 1px 3px #0b142988}
 .guideX{inset:0 50% 0 auto;width:1px}.guideY{inset:50% 0 auto;height:1px}
 #stageActions,#overlayTools{display:flex;align-items:center;gap:20px}
+#stageActions{container:preview-tools / inline-size}
 #stageActions{padding:clamp(11px,1.8vh,20px) 0;border-bottom:1px solid var(--line)}
 #stageActions button{height:39px;min-height:39px;display:inline-flex;align-items:center;gap:7px;padding:0;font-size:14px;color:var(--ink);background:none;border:0;box-shadow:none;border-radius:9px;white-space:nowrap}
 #stageActions button:hover{color:var(--accent-ink)}
@@ -396,8 +397,7 @@ body[data-workspace=engine] main .wrap,body[data-workspace=records] main .wrap{h
  header .headerTools{gap:1px}
  body>header{gap:8px;grid-template-columns:auto 1fr auto}
  header nav{justify-self:center}
- #stageActions button:not(#toggle) i{display:none}
- #stageActions button{font-size:13px;white-space:normal;line-height:1.3}
+ #stageActions button{font-size:13px;white-space:nowrap;line-height:1.3}
  #stageActions #toggle{padding:0 8px}
  #style .positionLine h3{font-size:14px}
  #general .themeChoices button{font-size:13px}
@@ -427,7 +427,6 @@ body[data-workspace=engine] main .wrap,body[data-workspace=records] main .wrap{h
  #styleOverlayCard{padding-bottom:24px}
  #style #studioStage{order:-1}
  #stageActions{border-bottom:none}
- #stageActions button:not(#toggle) i{display:inline-flex}
  #scene{height:clamp(158px,24vh,215px)}
  #style .type .studioColors button:before{width:min(20px,calc(100% - 5px))}
  #style .type .studioColors{max-width:225px}
@@ -445,7 +444,6 @@ body[data-workspace=engine] main .wrap,body[data-workspace=records] main .wrap{h
  .brand svg{width:32px;height:32px}
  #start{width:auto;min-width:104px;padding-inline:13px;min-height:40px;font-size:14px}
  #main .routeBar{flex-wrap:wrap}
- #stageActions button:not(#toggle) i{display:none}
  #scene .top{inset:9px 9px auto}
  #scene.toolsBelow .top{inset:auto 9px 9px}
  #settingsContent #sectionTitle{gap:4px 10px;margin-bottom:10px;padding-block:10px}
@@ -475,7 +473,10 @@ body[data-workspace=engine] main .wrap,body[data-workspace=records] main .wrap{h
 #style input[type=color][data-custom=true]::-webkit-color-swatch{opacity:1}
 #style input[type=color][data-custom=true]{background:var(--white);outline:2px solid var(--teal)}
 #styleOverlayCard .studioRange span{white-space:nowrap}
-#stageActions .textlink{font-weight:500}
+#stageActions :is(#nextExample,#replayMotion){font-weight:650;gap:6px}
+#stageActions :is(#nextExample,#replayMotion) i:first-child,
+#stageActions :is(#nextExample,#replayMotion) i:first-child svg{display:inline-flex;flex:none;width:16px;height:16px;stroke-width:2}
+#stageActions :is(#nextExample,#replayMotion):hover{color:var(--accent-ink)}
 #onboarding .obHwBox{margin-bottom:12px}
 #onboarding .obCard{padding:12px 14px;border-radius:10px}
 #onboarding .obCard:hover{border-color:var(--teal)}
@@ -488,8 +489,8 @@ body[data-workspace=engine] main .wrap,body[data-workspace=records] main .wrap{h
 body>main{overflow-x:clip}
 main .wrap{overflow-x:clip}
 header nav button:after{display:none}
-#navCursor{position:absolute;bottom:-1px;left:0;width:1px;height:3px;background:var(--teal);transform-origin:0 50%;pointer-events:none}
-#navCursor.ready{transition:transform .32s cubic-bezier(.2,.81,.27,1)}
+#navCursor{position:absolute;bottom:0;left:0;width:0;height:3px;border-radius:999px;background:var(--teal);pointer-events:none}
+#navCursor.ready{transition:transform .32s cubic-bezier(.2,.81,.27,1),width .32s cubic-bezier(.2,.81,.27,1)}
 input[type=range]{cursor:pointer;touch-action:pan-y;user-select:none;outline-offset:1px}
 input[type=range].sliding{cursor:grabbing}
 input[type=range].sliding::-webkit-slider-runnable-track{background:linear-gradient(to right,var(--teal) var(--dragFill),var(--track) var(--dragFill))}
@@ -828,7 +829,19 @@ input[type=range]:disabled{cursor:default}
 #main #profileBlock .title .helpBtn{padding:0;width:23px;min-height:24px}
 #main #profileBlock .title h2{white-space:normal}
 #main #profileBlock .quickPair{gap:8px}
-#models .presetRow .profileHeading{font-size:14px;line-height:1.4;color:var(--ink);font-weight:600}
+#engine #cookieShortcut{display:flex;align-items:center;justify-content:flex-start;flex:none;min-width:0;min-height:36px;padding:6px 10px;gap:7px;font-size:13px;font-weight:600;color:var(--accent-ink);white-space:normal;text-align:left;border:1px solid color-mix(in srgb,var(--teal) 16%,var(--hair));background:var(--white);border-radius:9px}
+#cookieShortcut i,#cookieShortcut svg,#cookieGuide summary i{flex:none;width:16px;height:16px}
+#cookieShortcut i:last-child{margin-left:auto}
+#settingsContent #cookieGuide summary{scroll-margin-top:18px}
+@media(min-width:760px) and (max-height:760px){
+ #engine .settingsRail{gap:9px}
+ #engine #sections .directoryGroup button{min-height:32px;padding-block:5px}
+}
+#engine #cookieShortcut:hover,#settingsContent #cookieGuide summary{background:var(--soft);color:var(--accent-ink)}
+#settingsContent #cookieGuide{margin:8px 0 10px;padding:0;border:none}
+#settingsContent #cookieGuide summary{display:flex;align-items:center;justify-content:flex-start;gap:8px;font-weight:600;white-space:normal;line-height:1.45}
+#cookieGuide summary:after{margin-left:auto}
+@media(max-width:759px){#engine #cookieShortcut{grid-column:1/-1;grid-row:2}}
 @media(min-width:720px){
  #main .sessionSheet{--field-h:clamp(34px,4.75vh,42px);padding-block:clamp(12px,2.5vh,28px)}
  #main .sessionSheet .sessionBlock{display:flex;flex-direction:column;justify-content:center;flex:1 0 auto;padding-block:clamp(10px,1.6vh,17px)}
@@ -873,9 +886,18 @@ input[type=range]:disabled{cursor:default}
 }
 @media(max-width:975px){
  #stageActions{column-gap:9px;row-gap:5px}
- #stageActions :is(#nextExample,#replayMotion) i:first-child{display:none}
+ #stageActions :is(#nextExample,#replayMotion){gap:4px}
  #stageActions #toggle{padding-inline:9px}
  #stageActions #toggle i{display:none}
+}
+@container preview-tools (max-width:448px){
+ #stageActions:has(#nextExample:not([hidden])) #toggle{width:34px;padding:0;justify-content:center}
+ #stageActions:has(#nextExample:not([hidden])) #toggle i{display:inline-flex}
+ #stageActions:has(#nextExample:not([hidden])) #toggle span{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+}
+@container preview-tools (max-width:358px){
+ #stageActions #replayMotion{margin-right:auto}
+ #stageActions #zoomTools{margin-left:auto}
 }
 @media(max-width:805px){
  #stageActions #zoomTools{order:3}
@@ -987,15 +1009,19 @@ body>main:has(#engine:not([hidden])),body>main:has(#records:not([hidden])),
 #main #profileBlock #manageHome{margin-left:auto;padding:0 1px;font-size:13px;white-space:nowrap;min-height:26px}
 #main #profileBlock #homeUpdate,#main #profileBlock #homeSave{min-height:0;font:500 13px/1.2 var(--ui);padding:0 10px;height:var(--field-h);border-radius:8px}
 #main #homeUpdate:not([hidden])+#homeSave i{display:none}
-#models #updateProfile.hasChanges{background:var(--soft);color:var(--accent-ink);border-color:var(--accent-border,var(--line-strong))}
-#models .presetRow{display:flex;flex-wrap:wrap}
-#models .presetRow select{flex:1 1 145px}
-#models .presetRow button:not(.helpBtn){padding-inline:10px;min-height:40px;font-size:13px}
-#models #manageProfiles{background:transparent;color:var(--accent-ink);border-color:transparent}
-#models #manageProfiles:hover{background:var(--soft)}
+#settingsProfile{display:grid;gap:8px;margin-bottom:15px;min-width:0}
+#settingsProfile .profileTop{display:flex;align-items:center;flex-wrap:wrap;gap:4px 7px}
+#settingsProfile h3{font:650 15px/1.4 var(--ui);color:var(--ink);margin:0}
+#settingsProfile #manageProfiles{margin-left:auto;padding:0;min-height:27px;font:600 13px var(--ui);color:var(--accent-ink)}
+#settingsDirty{font:500 12px var(--ui);color:var(--accent-ink)}
+#settingsProfile .presetRow{display:flex;flex-wrap:wrap;gap:8px}
+#settingsProfile :is(.presetRow,.modelPick) :is(input,select){min-width:0;flex:1 1 160px;height:40px;font:600 14px var(--ui)}
+#settingsProfile :is(.presetRow,.modelPick) button{flex:none;padding-inline:13px;min-height:40px;font-size:13px}
+#settingsProfile #updateProfile.hasChanges,#settingsProfile #confirmProfile{background:var(--teal);color:white;border-color:var(--teal)}
+#settingsContent #languageRules{margin:12px 0;padding:0;border:1px solid var(--hair);border-radius:9px}
+#settingsContent #languageRules summary{font-size:13px;font-weight:550}
+#languageRules .asrPresetBar,#languageRules #asrPresetEditor{margin:10px}
 @media(max-width:1040px){
- #models .presetRow .profileHeading{flex-basis:100%}
- #models .presetRow select{flex-basis:120px}
  #main #profileBlock #homeSave,#main #profileBlock #homeUpdate{padding-inline:7px}
 }
 #profileManager{color:var(--ink);width:min(576px,calc(100vw - 32px));max-height:calc(100vh - 40px);padding:0;border:1px solid var(--line);border-radius:16px;background:var(--white);box-shadow:0 18px 64px #10213b30}
@@ -1083,10 +1109,18 @@ body>main:has(#engine:not([hidden])),body>main:has(#records:not([hidden])),
 .downloadedTools{display:flex;align-items:center;justify-content:space-between;border-top:1px solid var(--hair);padding-top:7px;gap:8px;flex-wrap:wrap}
 .downloadedTools button.textlink{font-size:13px;min-height:32px;gap:6px}
 @media(max-width:970px){#downloadedLists{grid-template-columns:1fr}}
-#speakerMode [data-bool=multiSpeaker]{display:flex;gap:9px}
-#speakerMode [data-bool=multiSpeaker] strong{font-weight:500;line-height:1.4;text-align:left;white-space:normal}
-#speakerMode [data-bool=multiSpeaker] em{font:500 12px/1.6 var(--ui);color:var(--accent-ink);background:var(--soft);padding:1px 7px;border-radius:5px}
-#speakerMode [data-bool=multiSpeaker] span{margin-left:auto}
+#speakerMode .speakerHead{display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:9px;padding:2px 10px}
+#speakerMode #speakerFold{display:flex;align-items:center;justify-content:flex-start;gap:8px;flex:1;min-width:0;min-height:38px;padding:4px 2px;text-align:left;white-space:normal;background:none;border:none;box-shadow:none}
+#speakerFold strong{font:600 14px/1.4 var(--ui);color:var(--ink)}
+#speakerFold em{font:500 12px/1.6 var(--ui);color:var(--accent-ink);background:var(--soft);padding:1px 7px;border-radius:5px}
+#speakerFold span{margin-left:auto;color:var(--dim);font:500 13px/1.4 var(--ui)}
+#speakerFold i{flex:none;color:var(--dim);transition:transform .2s var(--ease)}
+#speakerFold:is(:hover,[aria-expanded=true]) :is(span,i){color:var(--accent-ink)}
+#speakerFold[aria-expanded=true] i{transform:rotate(180deg)}
+#speakerMode .speakerHead [data-bool=multiSpeaker]{display:flex;align-items:center;justify-content:center;flex:none;width:46px;min-height:38px;padding:0;border:none;box-shadow:none;background:none}
+#speakerMode .speakerHead [data-bool=multiSpeaker] span{margin:0}
+#speakerSetup{margin-top:10px;padding:8px 14px;border:1px solid var(--hair);border-radius:10px;background:var(--bg)}
+@media(max-width:860px){#speakerFold span{display:none}#speakerFold i{margin-left:auto}}
 #speakerMode #speakerHelp,#benchPanel #amdSupportNote{color:var(--dim);font-size:13px;line-height:1.65;display:block;margin:6px 0 0}
 #benchPanel [data-choice=accelerator]{display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
 #benchPanel [data-choice=accelerator] button{padding-inline:4px;font-size:13px;white-space:normal}
@@ -1111,11 +1145,15 @@ dialog .iconClose i,dialog .iconClose svg,#closeUpdates.iconClose svg{display:bl
  #downloadedModels[open] .modelFoldBody,#profileManager[open]{animation:studio-reveal .18s var(--ease)}
 }
 /* One preset editor owns the two model selections and their save actions. */
-#main .sessionSheet #profileBlock{flex:2 0 auto;min-width:0;justify-content:flex-start;padding-top:clamp(16px,2.8vh,32px)}
+#main .sessionSheet #profileBlock{flex:1 0 auto;min-width:0;justify-content:flex-start;padding-top:clamp(16px,2.8vh,32px)}
+@media(min-width:720px) and (min-height:870px){
+ #main .sessionSheet #sourceBlock{justify-content:space-evenly}
+ #main .sessionSheet #profileBlock .profileForm{padding-block:clamp(16px,2.25vh,28px)}
+}
 #main #profileBlock>.title{flex-wrap:wrap}
 #main #profileBlock .profileForm{
  --form-gap:clamp(13px,2.05vh,23px);
- display:grid;grid-template-columns:minmax(0,1fr);align-items:center;gap:var(--form-gap);
+ display:grid;grid-template-columns:minmax(0,1fr);align-items:center;gap:var(--form-gap);flex:1 0 auto;align-content:space-between;
  padding:clamp(10px,1.15vw,17px);border:1px solid var(--line);border-radius:12px;
  background:color-mix(in srgb,var(--bg) 75%,var(--white))
 }

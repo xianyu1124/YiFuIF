@@ -487,11 +487,10 @@ function libraryView(id){
  revealSetting($(target[1]))
 }
 function updateSpeakerMode(){
- const enabled=cfg.asr==='local'&&cfg.multiSpeaker;
- $('#speakerSetup').hidden=!enabled;
- const masked=maskedMode(cfg);
- $('#whisperChoice').hidden=masked;
- const separate=trelisMode(cfg);
+ // Expanding setup and enabling live inference are independent.
+ $('#whisperChoice').hidden=maskedMode(cfg);
+ const masked=!!cfg.maskedAsr;
+ const separate=cfg.separateOverlap&&!masked;
  $('#mainVoiceHelp').hidden=masked||separate;
  $('#trelisSetup').hidden=!separate;
  $('[data-bool=secondDiarization]').hidden=$('#rediarHelp').hidden=!separate||!cfg.targetSpeaker||!cfg.multiStage;
@@ -502,7 +501,6 @@ function updateSpeakerMode(){
   if(!$('#trelisRuntime').hidden)$('#prepareTrelis').disabled=true
  }
  $('#maskedSetup').hidden=!masked;
- if(!enabled)return;
  speakerAsset('nemotron3','Nemotron 3','#speakerState','#prepareSpeaker','下载说话人模型');
  if(masked)speakerAsset('nemotron35','Nemotron 3.5 ASR','#maskedState','#prepareMasked','下载识别模型');
 }
@@ -1143,8 +1141,12 @@ function initModels(){
   if(e.target.value)command('profile',{action:'load',name:e.target.value});
   else studio.setProfile('',[])
  };
- $('#saveProfile').onclick=()=>{$('#profileEditor').hidden=false;$('#profileName').focus()};
- $('#cancelProfile').onclick=()=>$('#profileEditor').hidden=true;
+ $('#saveProfile').onclick=()=>{
+  $('#profileEditor').hidden=false;$('#saveProfile').setAttribute('aria-expanded','true');$('#profileName').focus()
+ };
+ $('#cancelProfile').onclick=()=>{
+  $('#profileEditor').hidden=true;$('#saveProfile').setAttribute('aria-expanded','false');$('#saveProfile').focus()
+ };
  $('#confirmProfile').onclick=()=>{
   const name=$('#profileName').value.trim();
   if(!name)return $('#profileName').focus();
@@ -1154,7 +1156,11 @@ function initModels(){
   if(!schemeReady())return;
   command('profile',{action:'save',name,config:cfg})
  };
- $('#profileName').onkeydown=e=>{if(e.key==='Enter'&&!e.ctrlKey)$('#confirmProfile').click()};
+ $('#profileName').onkeydown=e=>{
+  if(e.isComposing)return;
+  if(e.key==='Enter'&&!e.ctrlKey)$('#confirmProfile').click();
+  if(e.key==='Escape')$('#cancelProfile').click()
+ };
 }
 
 const cfg={...modelDefaults,...appearance,previewZoom:75,onboarded:true,reuseLocal:true,uiLanguage:'zh',uiTheme:'sky',endpointPresets:[],asrPresets:[],activeAsrPreset:'',proxyMode:"system",proxy:"http://127.0.0.1:7890",autoBackup:true,streamReconnect:true,useSession:false,keepDays:7,panelFade:0,tray:true,source:'system',url:'',file:'',mode:'tiny',from:'en',to:'zh',pace:'normal',asr:'local',service:'local',asrKey:'',asrModel:'whisper-1',geminiKey:'',geminiModel:'gemini-2.5-flash-lite',gptKey:'',gptModel:'gpt-4o-mini',customKey:'',endpoint:'http://127.0.0.1:11434/v1',customModel:''};
@@ -1388,6 +1394,7 @@ function libraryOption(name,meta,id){
  }
  return item
 }
+const isProfilePicker=el=>el.id==='homeProfile'||el.id==='profileSelect'||el.id==='asrPresetSelect';
 function fillMenu(input,items){
  if(richMenus)input.replaceChildren(menuButton(),...items);
  else input.replaceChildren(...items)
@@ -1481,7 +1488,8 @@ function searchableMenus(){
   }
   for(const option of options){
    const alias=(option.value==='speech'||option.value==='custom')?' 兼容接口 custom api':'';
-   const content=field.id==='homeProfile'&&option.value?studio.schemeDescription(option.value,true):option.textContent;
+   const paired=isProfilePicker(field)&&option.value&&(field.id!=='asrPresetSelect'||linkedSchemes.has(option.value));
+   const content=paired?studio.schemeDescription(option.value,true,option.textContent):option.textContent;
    if(term&&!(numeric?(option.value.startsWith(term)||fuzzy(option.textContent,term)):fuzzy((content.textContent||content)+' '+(option.dataset.native||'')+alias,term)||fuzzy(option.value,term)))continue;
    if(option.selected)selected=actions.length;
    add(content,()=>select(option.value),option.selected,option.style.fontFamily);
@@ -1523,12 +1531,12 @@ function searchableMenus(){
   const cs=getComputedStyle(target);
   const padL=parseFloat(cs.paddingLeft)||14,padR=Math.max(28,parseFloat(cs.paddingRight)||28);
   const fontSize=cs.fontSize,fontFamily=cs.fontFamily,fontWeight=cs.fontWeight;
-  const currentText=target.selectedOptions[0]?.textContent?.trim()||'';
+  const currentText=target.selectedOptions[0]?.dataset.shortName||target.selectedOptions[0]?.textContent?.trim()||'';
   const ariaLabel=target.getAttribute('aria-label')||tr('筛选选项');
   const insetL=Math.max(6,padL);
   const insetR=Math.min(padR,Math.max(26,r.width*0.26));
   const h=Math.max(20,r.height-2);
-  const schemes=target.id==='homeProfile';
+  const schemes=isProfilePicker(target);
   const width=Math.min(innerWidth-24,Math.max(schemes?392:240,r.width));
   const above=r.top-14,below=innerHeight-r.bottom-14,up=below<(schemes?310:240)&&above>below;
   popup.classList.toggle('schemePicker',schemes);
@@ -2148,6 +2156,7 @@ function controls(){
 }
 function visibility(on){
  show=on;$('#toggle span').textContent=show?tr('隐藏悬浮窗'):tr('显示悬浮窗');
+ $('#toggle').title=$('#toggle span').textContent;
  $('#toggle').setAttribute('aria-pressed',show);
 }
 
@@ -2516,7 +2525,7 @@ function updateLanguage(){
  $('#message').textContent=tr(lastState.text);
  if(machine&&!probing)hardwareResult({info:machine});
  if(sessions.options[0])sessions.options[0].text=tr('本次字幕');
- if($('#profileSelect').options[0])$('#profileSelect').options[0].text=tr($('#profileSelect').options.length>1?tr('套用模型方案'):tr('我的方案'));
+ studio.slideNav();
  if(inventory.tiny)storage();
  renderEndpointQuick();renderAsrPresets();renderAudioApps();renderObsStatus();
  if(lastExportMsg){$('#exportHint').textContent=lastExportMsg.file?tr('已导出')+' · '+lastExportMsg.dir+'\\'+lastExportMsg.file:tr('未能导出，请检查记录内容、目录权限和剩余空间。')}
@@ -3162,6 +3171,7 @@ $('#importHost').onclick=()=>{
  command('importSession',{forLink:true,config:cfg})
 };
 function revealDetails(el){
+ if(el.id==='speakerMode')studio.expandConfig('speakerSetup',true);
  const content=el.closest('.foldContent');
  if(content?.hidden)studio.expandConfig(content.id,true);
  for(let p=el;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;
@@ -3175,7 +3185,8 @@ function revealSetting(target){
  const focus=target.matches('button,select,input,textarea,summary,[tabindex]')?target:
    target.querySelector('summary,button:not(:disabled),input,select,textarea');
  focus?.focus({preventScroll:true});
- target.scrollIntoView({block:'center'});
+ if(target.id==='cookieGuide')focus?.scrollIntoView({block:'start'});
+ else target.scrollIntoView({block:'center'});
 }
 // Share the actual model controls with the library. Moving the two sections
 // keeps selections, progress and confirmation actions tied to a single job.
@@ -3280,6 +3291,7 @@ function section(name,scroll=true){
  $('#sectionPicker').value=name;
  $('#sectionTitle h2').textContent=current.textContent.trim();
  $('#showUpdates').hidden=name!=='updates';
+ $('#settingsProfile').hidden=name!=='models'&&name!=='services';
  $('#assetLink').hidden=!['models','services','performance','storage'].includes(name);
  $('#assetPath').hidden=name!=='assets';
  placeLibrary(name==='assets');
@@ -3552,17 +3564,17 @@ function sessionInfo(expires){
 const currentRelease=[
  "1.0.0",
  [
-  "1.0.0 正式版正在测试和调整中，操作方式和功能布局仍可能有较大变化。本次仅同步源码，不推送应用更新。",
+  "1.0.0 正式版正在测试和调整中，操作方式和功能布局仍可能有较大变化。",
   "在主页把识别和翻译模型存为一套方案。展开列表或打开方案管理，即可分两行查看模型，支持重命名和排序。",
   "悬浮字幕预览支持滚轮等比缩放，调整字号、行距或圆角时会保留预览比例。"
  ],
  [
-  "Version 1.0.0 is in testing. Workflows and layout may change significantly before release. This is a source preview only, with no app update.",
+  "Version 1.0.0 is in testing. Workflows and layout may change significantly before release.",
   "Save speech and translation models together. See each model on its own line in the picker and the preset manager, where you can rename and reorder presets.",
   "Zoom the overlay preview with the mouse wheel. The zoom stays fixed as you adjust font size, line spacing or corners."
  ],
  [
-  "1.0.0 正式版に向けてテストと調整を進めています。操作方法や画面構成が大きく変わる場合があります。今回はソースコードのみの公開で、アプリの更新は配信しません。",
+  "1.0.0 正式版に向けてテストと調整を進めています。操作方法や画面構成が大きく変わる場合があります。",
   "音声認識と翻訳のモデルをセットで保存できます。一覧と管理画面では各モデルを別々の行に表示し、管理画面で名前や順序を変更できます。",
   "マウスホイールで字幕プレビューを拡大・縮小できます。文字サイズ、行間、角の丸みを変更しても表示倍率は変わりません。"
  ]
@@ -3838,10 +3850,9 @@ window.receive=msg=>{
    syncSchemeChange(msg.change);
    linkedSchemes=new Set(msg.linked||[]);
    asrPresetStamp='';renderAsrPresets();
-   fillMenu($('#profileSelect'),[new Option(msg.names.length?tr('套用模型方案'):tr('我的方案'),''),...msg.names.map(v=>new Option(v,v))]);
    studio.updateProfiles(msg);
    if(!['rename','move','delete'].includes(msg.change?.action)){
-    $('#profileEditor').hidden=true;$('#profileName').value=''
+    $('#profileEditor').hidden=true;$('#saveProfile').setAttribute('aria-expanded','false');$('#profileName').value=''
    }
    break;
   case 'profileLoaded':

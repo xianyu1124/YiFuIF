@@ -16,7 +16,7 @@ The first stable release is v0.1.0.
 
 ## <img src="docs/assets/readme/spark.svg" width="30" align="absmiddle" alt=""> **v1.0.0**
 
-- Version 1.0.0 is in testing. Workflows and layout may change significantly before release. This is a source preview only, with no app update.
+- Version 1.0.0 is in testing. Workflows and layout may change significantly before release.
 - Save speech and translation models together. See each model on its own line in the picker and the preset manager, where you can rename and reorder presets.
 - Zoom the overlay preview with the mouse wheel. The zoom stays fixed as you adjust font size, line spacing or corners.
 

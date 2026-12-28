@@ -1,4 +1,5 @@
 # Track source, reviewed documentation and static artwork only.
+# Keep regression scripts, benchmark fixtures and experiment reports local.
 *
 !/.gitignore
 !/.gitattributes
@@ -28,30 +29,10 @@
 !/engine/track_quality.py
 !/engine/target_speaker.py
 !/engine/tse_models.py
-!/tools/score_tse.py
-!/tools/acoustic_tse.py
 !/tools/prepare_tse.py
-!/TSE.zh.md
-!/CASCADE.zh.md
-!/REDIAR.zh.md
 !/engine/rediar.py
-!/tools/score_rediar.py
-!/tools/probe_rediar.py
 !/engine/cascade.py
-!/tools/score_cascade.py
-!/tools/score_voice.py
-!/VOICE.zh.md
 !/tools/prepare_trelis.py
-!/tools/score_overlap.py
-!/TRELIS.zh.md
-!/NEMOTRON.zh.md
-!/tools/bench_speakers.py
-!/tools/prepare_speaker_games.py
-!/tools/test_speakers.py
-!/tools/test_speakers.cjs
-!/tools/test_studio.cjs
-!/tools/panel_fixture.cjs
-!/SPEAKERS.zh.md
 !/engine/stream_tools.py
 !/engine/hardware.py
 !/engine/gpu_metrics.py

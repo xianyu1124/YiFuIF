@@ -310,6 +310,7 @@
     <h1>设置</h1>
     <label class="finder"><i data-i="searchLog"></i><input id="findSetting" type="search" autocomplete="off" placeholder="搜索设置" aria-label="搜索设置" aria-controls="foundSettings"><kbd aria-hidden="true">Ctrl K</kbd></label>
     <div id="foundSettings" hidden></div>
+    <button class="textlink" id="cookieShortcut" data-go="streams" data-target="cookieGuide"><i data-i="book"></i>Cookie 导出教程<i data-i="right"></i></button>
     <div id="sections" role="group" aria-label="设置分类">
       <div id="sectionList">
         <div class="directoryGroup"><div class="railLabel">偏好与资源</div>
@@ -350,6 +351,24 @@
     <button class="textlink" id="cancelTask">取消</button>
     <button type="button" class="iconClose" id="closeFeedback" aria-label="关闭提示" hidden><i data-i="close"></i></button>
   </div>
+  <section id="settingsProfile" aria-labelledby="settingsProfileTitle" hidden>
+    <div class="profileTop">
+      <h3 id="settingsProfileTitle">识别与翻译方案</h3>
+      <button type="button" class="helpBtn" data-help-for="profileHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
+      <small id="settingsDirty" hidden>已修改</small>
+      <button id="manageProfiles" class="textlink" aria-haspopup="dialog">方案管理</button>
+    </div>
+    <div class="presetRow">
+      <select id="profileSelect" aria-label="选择方案" aria-controls="recognition translation"><option value="">自定义</option></select>
+      <button id="updateProfile" title="保存到当前方案" hidden>保存</button>
+      <button id="saveProfile" aria-controls="profileEditor" aria-expanded="false"><i data-i="folder"></i><span>存为方案</span></button>
+    </div>
+    <div id="profileEditor" hidden>
+      <div class="modelPick"><input id="profileName" maxlength="24" aria-label="方案名" placeholder="例如：日语直播"><button id="confirmProfile">保存</button><button id="cancelProfile">取消</button></div>
+    </div>
+    <p id="profileHelp" class="helpCopy">选择方案会同时载入识别和翻译模型、语言及参数。开始翻译时使用面板上的配置。手动调整后，点击「保存」更新方案，或「另存为」新方案。翻译运行中需点击「应用切换」才会生效。切换接口地址后需重新填写密钥。</p>
+    <p id="inUse" hidden></p>
+  </section>
   <div id="assets" class="settingsPage" hidden>
     <div id="assetDeck"></div>
     <section class="group collapseGroup" id="downloadedGroup">
@@ -444,20 +463,8 @@
     </div>
     <div class="loginBlock">
       <div class="loginSubHead"><strong>Cookie 会话（支持直播链接直译）</strong></div>
-      <div class="rowActions sessionActions"><button id="importSession" class="streamPrimary">导入 Cookie 文件</button><button id="importHost">按链接域名导入</button><button id="youtube">打开 YouTube</button><button id="clearSession">清除会话</button></div>
-      <div class="displayRow account">
-        <button class="toggleBtn" data-bool="useSession">直播链接使用会话<span aria-hidden="true"></span></button>
-        <label>保留天数<input type="number" step="1" min="1" max="365" data-key="keepDays"></label>
-      </div>
-      <p id="sessionHelp" class="helpCopy">默认导入 YouTube 会话。其他站点请在首页输入 HTTPS 直播链接，选择按域名导入。仅保留对应域名的 Cookie，覆盖上次会话。</p>
-    </div>
-    <div class="loginBlock browserLoginBlock">
-      <div class="loginSubHead"><strong>沿用浏览器登录（听译电脑声音）</strong><button type="button" class="helpBtn" data-help-for="playbackHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
-      <p id="playbackHelp" class="helpCopy">在已登录的浏览器里播放有权观看的内容，再开始听译。无需导出 Cookie。会采集所选输出设备的全部声音，包括通知。</p>
-      <div class="rowActions browserActions"><button id="playMember">打开 YouTube 链接并切换电脑声音</button><button id="listenMember">网页已在播放，听译电脑声音</button></div>
-    </div>
       <details id="cookieGuide" class="cookieGuide">
-        <summary>如何手动导出 Cookie 文件（含图文与工具引导）</summary>
+        <summary><i data-i="book"></i>如何手动导出 Cookie 文件（含图文与工具引导）</summary>
         <div class="cookieGuideBody">
           <div class="cookieVisualSteps">
             <article class="cookieStepCard">
@@ -496,6 +503,18 @@
           <p class="cookieFormatNote">格式要求：Netscape 纯文本文件（首行为 # Netscape HTTP Cookie File 或 # HTTP Cookie File），不超过 2 MB。程序仅筛选并加密保留目标域名的有效 Cookie。</p>
         </div>
       </details>
+      <div class="rowActions sessionActions"><button id="importSession" class="streamPrimary">导入 Cookie 文件</button><button id="importHost">按链接域名导入</button><button id="youtube">打开 YouTube</button><button id="clearSession">清除会话</button></div>
+      <div class="displayRow account">
+        <button class="toggleBtn" data-bool="useSession">直播链接使用会话<span aria-hidden="true"></span></button>
+        <label>保留天数<input type="number" step="1" min="1" max="365" data-key="keepDays"></label>
+      </div>
+      <p id="sessionHelp" class="helpCopy">默认导入 YouTube 会话。其他站点请在首页输入 HTTPS 直播链接，选择按域名导入。仅保留对应域名的 Cookie，覆盖上次会话。</p>
+    </div>
+    <div class="loginBlock browserLoginBlock">
+      <div class="loginSubHead"><strong>沿用浏览器登录（听译电脑声音）</strong><button type="button" class="helpBtn" data-help-for="playbackHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
+      <p id="playbackHelp" class="helpCopy">在已登录的浏览器里播放有权观看的内容，再开始听译。无需导出 Cookie。会采集所选输出设备的全部声音，包括通知。</p>
+      <div class="rowActions browserActions"><button id="playMember">打开 YouTube 链接并切换电脑声音</button><button id="listenMember">网页已在播放，听译电脑声音</button></div>
+    </div>
    </section>
   </div>
   <div id="audio" class="settingsPage" hidden>
@@ -566,19 +585,6 @@
   </section>
   </div>
   <div id="models" class="settingsPage" hidden>
-  <div class="presetRow">
-    <strong class="profileHeading">识别与翻译方案</strong>
-    <select id="profileSelect" aria-label="一键套用模型方案"><option value="">我的方案</option></select>
-    <button id="updateProfile" title="保存到当前方案" hidden>保存</button>
-    <button id="saveProfile"><i data-i="folder"></i><span>存为方案</span></button>
-    <button id="manageProfiles" aria-haspopup="dialog">方案管理</button>
-    <button type="button" class="helpBtn" data-help-for="profileHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
-  </div>
-  <div id="profileEditor" hidden>
-    <div class="modelPick"><input id="profileName" maxlength="24" aria-label="方案名" placeholder="例如：日语直播"><button id="confirmProfile">保存</button><button id="cancelProfile">取消</button></div>
-  </div>
-  <p id="profileHelp" class="helpCopy">选择方案会同时载入识别和翻译模型、语言及参数。开始翻译时使用面板上的配置。手动调整后，点击「保存」更新方案，或「另存为」新方案。翻译运行中需点击「应用切换」才会生效。切换接口地址后需重新填写密钥。</p>
-  <p id="inUse" hidden></p>
 
   <section class="group" id="recognition">
   <div class="title">
@@ -628,9 +634,14 @@
     </div>
     <div id="localPath" hidden><code id="modelPath"></code><button data-folder="modelDir">选模型目录</button></div>
     <div id="speakerMode" class="modelInlineField">
-      <button type="button" class="toggleBtn" data-bool="multiSpeaker" aria-controls="speakerSetup" aria-describedby="speakerHelp"><strong>多人实时识别</strong><em>实验功能</em><span></span></button>
+      <div class="speakerHead">
+        <button type="button" class="foldButton" id="speakerFold" aria-controls="speakerSetup" aria-expanded="false">
+          <strong id="speakerTitle">多人实时识别</strong><em>实验功能</em><span>配置与下载</span><i data-i="down"></i>
+        </button>
+        <button type="button" class="toggleBtn" data-bool="multiSpeaker" aria-labelledby="speakerTitle" aria-describedby="speakerHelp"><span></span></button>
+      </div>
       <small id="speakerHelp">最多区分 8 位说话人。开启后会增加 CPU 负载，使用显卡时也会增加 GPU 和显存占用，字幕可能延迟。</small>
-      <div id="speakerSetup" hidden>
+      <div id="speakerSetup" class="foldContent" hidden>
         <div class="localModelState">
           <small id="speakerState" role="status"></small>
           <button type="button" id="prepareSpeaker"></button>
@@ -706,9 +717,11 @@
   <div id="asrAdvice" hidden></div><p id="asrNote" class="helpCopy"></p>
   <details id="asrDetails">
     <summary>识别参数与术语</summary>
+    <details id="languageRules">
+    <summary>按原文语言切换识别参数</summary>
     <div class="asrPresetBar">
       <select id="asrPresetSelect" aria-label="识别参数方案"><option value="">默认识别参数</option></select>
-      <button type="button" id="saveAsrPreset">存为方案</button>
+      <button type="button" id="saveAsrPreset">保存并关联语言</button>
       <button type="button" id="deleteAsrPreset" hidden>删除</button>
       <button type="button" class="helpBtn" data-help-for="asrPresetHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
     </div>
@@ -723,6 +736,7 @@
       </div>
     </div>
     <p id="asrPresetHelp" class="helpCopy">手动选择新保存的方案时，会同时切换识别和翻译模型。按语言自动切换时只应用识别参数和术语。</p>
+    </details>
     <div class="fields" id="compute">
       <label class="rangeField">
         <span class="rangeHead"><span>CPU 线程</span><output id="threadsValue"></output></span>
