@@ -78,16 +78,19 @@ unsafe fn pick_search_folders(owner: windows_sys::Win32::Foundation::HWND) -> wi
 }
 
 fn merge_search_folders(dirs: &[Value], selected: &[String]) -> Result<Vec<Value>, &'static str> {
-    let mut merged: Vec<Value> = Vec::new();
-    for name in selected.iter().map(String::as_str).chain(dirs.iter().filter_map(Value::as_str)) {
-        if !merged.iter().any(|v| v.as_str().is_some_and(|p| p.eq_ignore_ascii_case(name))) {
-            merged.push(json!(name));
-        }
-    }
-    if merged.len() > SEARCH_LIMIT {
+    // Search order decides which model is used. Only brand-new roots take
+    // priority. Reselecting a folder must not promote it above other roots.
+    let key = |name: &str| PathBuf::from(name.to_lowercase());
+    let mut seen: std::collections::HashSet<_> = dirs.iter().filter_map(Value::as_str).map(key).collect();
+    let mut added: Vec<_> = selected.iter()
+        .filter(|name| seen.insert(key(name)))
+        .map(|name| json!(name))
+        .collect();
+    if added.len() + dirs.len() > SEARCH_LIMIT {
         return Err("最多添加 8 个本地目录");
     }
-    Ok(merged)
+    added.extend_from_slice(dirs);
+    Ok(added)
 }
 
 fn regular(path: &Path, dir: bool) -> bool {
@@ -1042,10 +1045,20 @@ impl App {
                 self.note("请选择普通本地文件夹", true);
                 return;
             }
-            dirs = match merge_search_folders(&dirs, &paths) {
+            let next = match merge_search_folders(&dirs, &paths) {
                 Ok(next) => next,
                 Err(msg) => { self.note(msg, true); return; }
             };
+            if next == dirs {
+                if self.cfg["reuseLocal"] != false {
+                    self.note("所选目录已在列表中", false);
+                    return;
+                }
+                self.note("目录已存在，已重新启用本地查找", false);
+            } else if next.len() < dirs.len() + paths.len() {
+                self.note("已添加新目录，跳过重复项", false);
+            }
+            dirs = next;
             self.cfg["reuseLocal"] = json!(true);
         } else if target == "forgetSearch" {
             let Some(index) = msg["index"].as_u64().filter(|i| *i < dirs.len() as u64) else { return };
