@@ -1296,3 +1296,67 @@ dialog .iconClose i,dialog .iconClose svg,#closeUpdates.iconClose svg{display:bl
 @media(max-width:719px){
  #main .sessionSheet #profileBlock{padding-top:0}
 }
+
+/* Keep all suggestion lists on the same six-row rhythm. Taller names wrap. */
+#localSources #sourcePaths,#downloadedLists>div{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-gutter:stable}
+#localSources #sourcePaths{max-height:270px}
+#downloadedLists>div{max-height:272px}
+#downloadedLists h3{position:sticky;top:0;background:var(--white);min-height:20px}
+#choiceOptions{max-height:240px;overflow-y:auto;overflow-x:hidden;position:relative}
+#choiceOptions,.suggestions[role=listbox],#engine #foundSettings{scroll-snap-type:y proximity;scrollbar-color:color-mix(in srgb,var(--dim) 54%,transparent) transparent}
+:is(#choiceOptions,.suggestions[role=listbox]) [role=option],#engine #foundSettings button{scroll-snap-align:start}
+#choiceSearch #choiceOptions [role=option],.suggestions[role=listbox] [role=option],#engine #foundSettings button{box-sizing:border-box;min-height:40px}
+.suggestions[role=listbox],#engine #foundSettings,#proxyMenu{box-sizing:border-box;overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable;scrollbar-width:thin}
+#engine #foundSettings{max-height:min(254px,48vh)}
+#engine #foundSettings button{overflow-wrap:anywhere}
+#engine #foundSettings small{max-width:44%;flex-shrink:0}
+header #proxyMenu{max-height:min(252px,calc(100vh - 100px))}
+@supports (appearance:base-select) and selector(::picker(select)){
+ select::picker(select){max-height:min(257px,52vh)}
+}
+#historyNav .recordSearch{flex:1;min-width:0;position:relative;display:flex;align-items:center}
+#historyNav .recordSearch #search{width:100%;padding-right:60px}
+#engine .finder #findSetting,#logDrawer .logSearch #logQuery{padding-right:56px}
+:is(#historyNav,#logDrawer,#engine .finder) button.exactSearch{
+ position:absolute;right:5px;top:50%;transform:translateY(-50%);min-width:38px;width:auto;height:26px;min-height:26px;
+ padding:0 6px;border:0;border-radius:6px;font-size:12px;font-weight:550;color:var(--dim);background:transparent;box-shadow:none
+}
+:is(#historyNav,#logDrawer,#engine .finder) button.exactSearch:is(:hover,[aria-pressed=true]){color:var(--accent-ink);background:var(--mint)}
+#engine .finder:not(:focus-within):has(input:placeholder-shown) .exactSearch[aria-pressed=false],
+#engine .finder:has([aria-pressed=true]) kbd{display:none}
+@media(max-width:660px){#historyNav .recordSearch{grid-column:1/-1}}
+#guides #skillDrop{
+ width:100%;min-height:58px;justify-content:flex-start;gap:11px;padding:10px 15px;border:1px dashed var(--line-strong);
+ background:var(--control);color:var(--accent-ink);font-size:14px;text-align:left;white-space:normal;line-height:1.5
+}
+#skillDrop :is(i,svg){width:20px;height:20px;flex:none}
+#skillDrop small{margin-left:auto;color:var(--dim);white-space:nowrap;font-size:12px}
+#guides #skillDrop:hover,#guides #skillDrop.dropping,#guideDialog.dropping #guideBody{border-color:var(--teal);background:var(--mint)}
+#guides #skillDrop.dropping,#guideDialog.dropping #guideBody{outline:2px solid var(--teal);outline-offset:2px}
+#guides #skillRows:has(>p:only-child){display:none}
+#settingsContent #audio .settingsStack>.group{padding:16px 0}
+#settingsContent #audio #devicePanel{padding-top:0}
+#settingsContent #audio .settingsStack .title{margin:0 0 10px;min-height:26px}
+#settingsContent #audio .title h2{font-size:15px;font-weight:620}
+#settingsContent #audio .audioToggles,#settingsContent #audio #devicePanel .fields{
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 22px
+}
+#settingsContent #audio .audioToggles .toggleBtn{min-width:0;min-height:36px;gap:10px;white-space:normal;font-size:14px;line-height:1.4;font-weight:450}
+#settingsContent #audio .audioToggles .toggleBtn>span{flex:none}
+#settingsContent #audio .audioToggles .toggleBtn:hover{color:var(--accent-ink)}
+#settingsContent #audio #manualSlicing .optFields{grid-template-columns:repeat(3,minmax(0,1fr))}
+#songServices{margin-top:10px;background:var(--control);padding:14px 16px;border-radius:10px}
+#songServices [hidden]{display:none!important}
+#songServices .songSource{display:grid;grid-template-columns:minmax(196px,36%) minmax(0,1fr);align-items:center;gap:8px 22px}
+#settingsContent #musicOptions #songServices p{margin:0;font-size:13px;line-height:1.55}
+#settingsContent #musicOptions #songServices #songUnavailable{color:var(--accent-ink);margin-top:9px}
+#songServices :is(#songSync,#songToken){border-top:1px solid var(--line);padding-top:9px;margin-top:10px}
+#settingsContent #audio #streamOptionsGroup{margin-top:6px}
+@media(max-width:920px){
+ #settingsContent #audio #manualSlicing .optFields{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #songServices .songSource{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:630px){
+ #settingsContent #audio .audioToggles,#settingsContent #audio #devicePanel .fields{grid-template-columns:minmax(0,1fr);gap:4px}
+ #skillDrop small{display:none}
+}

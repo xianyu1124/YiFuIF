@@ -2120,10 +2120,11 @@ def run(cfg):
     if previews and quiet:
         previews='quiet'
     observed=frames
-    if not dual_mode and (cfg.get('musicMarker') or (cfg.get('songLookup') and cfg.get('auddKey'))):
+    if not dual_mode and (cfg.get('musicMarker') or cfg.get('songLookup')):
         try:
-            from music_caption import MusicFrames
-            observed=MusicFrames(frames,tasks,cfg,emit)
+            from music_caption import MusicFrames, song_source
+            if cfg.get('musicMarker') or song_source(cfg):
+                observed=MusicFrames(frames,tasks,cfg,emit)
         except Exception:
             emit('diagnostic',text='音乐检测模型不可用，继续语音识别')
     def start_input(speaker=None, seq_gen=None, on_eof=None):

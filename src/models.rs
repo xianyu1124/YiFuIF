@@ -33,7 +33,7 @@ pub(crate) fn folder(root: &Path, spec: &Value) -> PathBuf {
 
 const SEARCH_LIMIT: usize = 8;
 
-fn local_search_folder(path: &Path) -> bool {
+pub(crate) fn local_search_folder(path: &Path) -> bool {
     use std::path::{Component, Prefix};
     let Some(Component::Prefix(prefix)) = path.components().next() else { return false };
     let Prefix::Disk(drive) = prefix.kind() else { return false };

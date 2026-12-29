@@ -625,10 +625,59 @@ fn pcm_format(sample_rate: u32, channels: u16, bits: u16, float: bool) -> WaveFo
     }
 }
 
+// Run in a short-lived helper, never on the capture or UI thread. Read metadata
+// only for an unambiguous playing session. Do not return browser or video titles.
+fn now_playing() -> windows::core::Result<Option<serde_json::Value>> {
+    use windows::Media::Control::{
+        GlobalSystemMediaTransportControlsSessionManager as Manager,
+        GlobalSystemMediaTransportControlsSessionPlaybackStatus as Status,
+    };
+    let sessions = Manager::RequestAsync()?.join()?.GetSessions()?;
+    let mut current = None;
+    for index in 0..sessions.Size()? {
+        let session = sessions.GetAt(index)?;
+        if session.GetPlaybackInfo()?.PlaybackStatus()? != Status::Playing {
+            continue;
+        }
+        if current.is_some() {
+            return Ok(None);
+        }
+        current = Some(session);
+    }
+    let Some(session) = current else { return Ok(None) };
+    let id = session.SourceAppUserModelId()?.to_string().to_ascii_lowercase();
+    let Some(player) = ["cloudmusic", "qqmusic", "spotify", "applemusic", "foobar2000", "musicbee"]
+        .into_iter()
+        .find(|name| id.split(|ch: char| !ch.is_ascii_alphanumeric()).any(|s| s == *name)
+            || (*name == "spotify" && id.starts_with("spotifyab.spotifymusic_")))
+    else {
+        return Ok(None);
+    };
+    let media = session.TryGetMediaPropertiesAsync()?.join()?;
+    Ok(Some(serde_json::json!({
+        "player": player, "artist": media.Artist()?.to_string(), "title": media.Title()?.to_string()
+    })))
+}
+
 /// If launched with `--capture-pid <pid>`, streams raw PCM audio from that process tree to stdout.
 pub fn dispatch_cli() -> Option<i32> {
     let mut args = std::env::args().skip(1);
     let first = args.next()?;
+    if first == "--now-playing" {
+        use windows::Win32::System::WinRT::{RoInitialize, RoUninitialize, RO_INIT_MULTITHREADED};
+        if unsafe { RoInitialize(RO_INIT_MULTITHREADED) }.is_err() {
+            return Some(1);
+        }
+        let result = now_playing();
+        unsafe { RoUninitialize() };
+        return Some(match result {
+            Ok(track) => {
+                let _ = serde_json::to_writer(std::io::stdout().lock(), &track);
+                0
+            }
+            Err(_) => 1,
+        });
+    }
     if first != "--capture-pid" {
         return None;
     }

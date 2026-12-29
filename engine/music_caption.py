@@ -1,13 +1,14 @@
 """Music detection is local. Song lookup is separate, opt-in, and asynchronous."""
 from collections import deque
-import base64
 import bisect
 import hashlib
 import io
 import json
 from pathlib import Path
 import re
+import subprocess
 import threading
+import uuid
 import urllib.parse
 import urllib.request
 import wave
@@ -41,9 +42,11 @@ class Direct(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def fetch(url, body=None):
+def fetch(url, body=None, content_type=None):
     # Never follow redirects with the recognition token or audio.
     req = urllib.request.Request(url, data=body, headers={'User-Agent':'YiFuIF/1.0 (https://github.com/xianyu1124/YiFuIF)'})
+    if content_type:
+        req.add_header("Content-Type", content_type)
     with urllib.request.build_opener(Direct()).open(req, timeout=8) as response:
         return json.loads(response.read(1024*1024))
 
@@ -53,9 +56,16 @@ def recognize_song(audio, key):
     with wave.open(buf,'wb') as handle:
         handle.setparams((1,2,RATE,0,'NONE','NONE'))
         handle.writeframes((np.clip(audio,-1,1)*32767).astype('<i2').tobytes())
-    payload = urllib.parse.urlencode({'api_token':key,'audio':base64.b64encode(buf.getvalue())}).encode()
-    reply = fetch('https://api.audd.io/', payload)
+    boundary = uuid.uuid4().hex
+    token = (f'--{boundary}\r\nContent-Disposition: form-data; name="api_token"\r\n\r\n'
+             f'{key}\r\n--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="clip.wav"\r\n'
+             'Content-Type: audio/wav\r\n\r\n').encode()
+    payload = token + buf.getvalue() + f'\r\n--{boundary}--\r\n'.encode()
+    reply = fetch('https://api.audd.io/', payload, 'multipart/form-data; boundary='+boundary)
     if reply.get('status')!='success':
+        # Silence or an unsuitable clip is not a service/quota failure.
+        if str((reply.get('error') or {}).get('error_code'))=='300':
+            return None
         raise ValueError('recognition failed')
     result = reply.get('result') or {}
     artist, title = [str(result.get(k) or '').strip() for k in ('artist','title')]
@@ -67,6 +77,32 @@ def recognize_song(audio, key):
         mins,sec=timecode.split(':')
         offset = int(mins)*60+int(sec)
     return artist,title,offset
+
+
+def song_source(cfg):
+    if not cfg.get('songLookup') or cfg.get('dualChannel') or cfg.get('source') not in ('file','url','system'):
+        return None
+    source = cfg.get('songProvider', 'audd' if cfg.get('auddKey') else 'player')
+    if source == 'player' and cfg.get('source') == 'system' and cfg.get('appExe'):
+        return 'player'
+    if source == 'trial' or (source == 'audd' and (cfg.get('auddKey') or '').strip()):
+        return source
+    return None
+
+
+def player_song(exe, capture_app):
+    # Read only system media metadata. A selected capture process must match the player.
+    result = subprocess.run([exe, '--now-playing'], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                            stderr=subprocess.DEVNULL, timeout=3, creationflags=subprocess.CREATE_NO_WINDOW)
+    if result.returncode or not result.stdout:
+        return None
+    item = json.loads(result.stdout)
+    if not item or (capture_app is not None and capture_app != item['player']):
+        return None
+    artist, title = item['artist'].strip(), item['title'].strip()
+    if not all(x and len(x)<=160 and x.isprintable() for x in (artist,title)):
+        return None
+    return artist,title,None
 
 
 def lyrics(artist,title):
@@ -95,10 +131,15 @@ class MusicFrames:
         self.input=self.model.get_inputs()[0].name
         self.output=self.model.get_outputs()[0].name
         self.frames,self.tasks,self.emit=frames,tasks,emit
-        self.key=(cfg.get('auddKey') or '').strip() if (cfg.get('songLookup') and
-            cfg.get('source') in ('file','url','system') and not cfg.get('dualChannel')) else ''
+        self.provider=song_source(cfg)
+        self.exe=cfg.get('appExe')
+        self.capture_app=(Path(cfg.get('captureAppName') or '').stem.casefold()
+                          if cfg.get('captureAppPid') else None)
+        self.key='test' if self.provider=='trial' else ((cfg.get('auddKey') or '').strip()
+                                                        if self.provider=='audd' else '')
+        self.trials=0
         self.marker=cfg.get('musicMarker',False)
-        self.sync=bool(cfg.get('songLyrics'))
+        self.sync=bool(self.key and cfg.get('songLyrics'))
         self.history=deque(maxlen=250 if self.key else 30)
         self.intervals=deque(maxlen=256)
         self.clock=self.run=self.quiet=self.tick=0
@@ -138,7 +179,9 @@ class MusicFrames:
         self.run=self.quiet=0
         self.history.clear()
         self.generation+=1
-        self.result=self.seen=self.song=None
+        self.result=self.seen=self.song=self.seen_result=None
+        if self.provider=='player':
+            self.next_probe=0
         self.lines=[];self.times=[]
 
     def is_music(self, audio):
@@ -176,16 +219,22 @@ class MusicFrames:
 
     def identify(self,generation,audio,start):
         try:
-            match=recognize_song(audio,self.key)
+            match=(player_song(self.exe,self.capture_app) if self.provider=='player'
+                   else recognize_song(audio,self.key))
             if not match or generation!=self.generation:
                 return
             artist,title,offset=match
             self.result=(generation,artist,title,None,[])
             if self.sync and offset is not None:
                 lines=lyrics(artist,title)
-                self.result=(generation,artist,title,start-offset,lines)
+                if generation==self.generation:
+                    self.result=(generation,artist,title,start-offset,lines)
         except Exception:
-            self.emit('diagnostic',text='歌曲或歌词未能匹配，继续本地听译')
+            if self.provider=='trial' and not self.result and generation==self.generation:
+                self.trials=10
+                self.emit('diagnostic',text='免费识曲暂不可用，本次听译已停止在线识曲')
+            else:
+                self.emit('diagnostic',text='歌曲或歌词未能匹配，继续本地听译')
 
     def observe(self,frame,stamp):
         self.clock+=len(frame)
@@ -206,10 +255,17 @@ class MusicFrames:
                 self.intervals.append((now-1.92,now))
                 if self.marker:
                     self.enqueue(stamp,'🎵',now+1.9)
-            if self.key and self.run>=17 and now>=self.next_probe and len(self.history)==250 and (
-                    not self.job or not self.job.is_alive()):
-                self.next_probe=now+45
-                self.job=threading.Thread(target=self.identify,args=(self.generation,np.concatenate(self.history),now-8),daemon=True)
+            local=self.provider=='player'
+            ready=(local and self.run>=3) or (self.key and self.run>=17 and len(self.history)==250)
+            trial=self.provider=='trial'
+            if trial and (self.trials>=10 or self.song):
+                ready=False
+            if ready and now>=self.next_probe and (not self.job or not self.job.is_alive()):
+                if trial:
+                    self.trials+=1
+                self.next_probe=now+(8 if local else 90 if trial else 45)
+                audio=None if local else np.concatenate(self.history)
+                self.job=threading.Thread(target=self.identify,args=(self.generation,audio,now-8),daemon=True)
                 self.job.start()
         if not self.active or self.quiet:
             return

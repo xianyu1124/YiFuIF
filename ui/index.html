@@ -262,7 +262,7 @@
     <button id="latest">回到最新</button>
   </div>
   <div class="recordTools" id="historyNav">
-    <input type="search" placeholder="搜索原文或译文" id="search" aria-label="搜索历史字幕">
+    <div class="recordSearch"><input type="search" placeholder="搜索原文或译文" id="search" aria-label="搜索历史字幕"><button type="button" class="exactSearch" data-for="search" title="精确搜索" aria-pressed="false">精确</button></div>
     <button id="older" title="悬浮窗上一句">上一句</button><button id="newer" title="悬浮窗下一句">下一句</button>
   </div>
   <div class="recordActions">
@@ -311,7 +311,7 @@
 <section id="engine" class="tab" hidden>
   <div class="settingsRail">
     <h1>设置</h1>
-    <label class="finder"><i data-i="searchLog"></i><input id="findSetting" type="search" autocomplete="off" placeholder="搜索设置" aria-label="搜索设置" aria-controls="foundSettings"><kbd aria-hidden="true">Ctrl K</kbd></label>
+    <div class="finder"><i data-i="searchLog"></i><input id="findSetting" type="search" autocomplete="off" placeholder="搜索设置" aria-label="搜索设置" aria-controls="foundSettings"><kbd aria-hidden="true">Ctrl K</kbd><button type="button" class="exactSearch" aria-pressed="false" data-for="findSetting" title="精确搜索">精确</button></div>
     <div id="foundSettings" hidden></div>
     <div id="sections" role="group" aria-label="设置分类">
       <div id="sectionList">
@@ -533,26 +533,6 @@
     </div>
     <p id="deviceNote" class="helpCopy" role="status">按播放设备和输入设备分别保存。</p>
   </section>
-  <section class="group" id="audioOptions">
-    <div class="title"><h2>实时听译</h2></div>
-    <button type="button" class="toggleBtn" data-bool="fileRealtime">本地文件低延迟<span></span></button>
-    <p>边播放边显示临时原文，停顿时尽早翻译。适用于单人本地识别，保留自定义断句。</p>
-    <button type="button" class="toggleBtn" data-bool="strictSpeech">过滤低可信度语音<span></span></button>
-    <p>本地识别会略过听不清的片段，减少背景噪声、抢话和重复词引起的误识别。可能漏掉轻声或短句。</p>
-  </section>
-  <section class="group" id="musicOptions">
-    <div class="title"><h2>音乐与歌词</h2></div>
-    <button type="button" class="toggleBtn" data-bool="musicMarker">音乐片段只显示 🎵<span></span></button>
-    <p>在本机区分说话和音乐。持续音乐只标记一次，听到说话时恢复字幕。</p>
-    <button type="button" class="toggleBtn" data-bool="songLookup">在线识别歌曲名<span></span></button>
-    <p>默认关闭。开启后，检测到音乐时会将约 8 秒音频发给 AudD，可能产生费用。麦克风和双路对话禁用此功能。</p>
-    <div class="fields" id="songServices" hidden>
-     <label class="full">AudD API Token<input type="password" data-key="auddKey" autocomplete="off" placeholder="输入自己的 AudD 密钥" maxlength="512"></label>
-     <p class="full" id="songKeyHint">填写密钥后才能识别歌名。未填写时仅在本机检测音乐。</p>
-     <button type="button" class="full toggleBtn" data-bool="songLyrics">匹配同步歌词并翻译<span></span></button>
-     <p class="full">向 LRCLIB 查询歌名和歌手，按时间轴显示匹配的歌词。缺少译文时使用当前翻译服务。翻唱或改编可能无法匹配。</p>
-    </div>
-  </section>
   <section class="group" id="slicingPanel">
     <div class="title">
       <div class="titleLead"><h2><i data-i="timer"></i>字幕节奏与断句</h2><button type="button" class="helpBtn" data-help-for="paceHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
@@ -573,6 +553,42 @@
       <button id="resetSlice" class="textlink">恢复上游默认值</button>
     </div>
     <p id="paceHelp" class="helpCopy">自然断句会等待短语接续，长句停顿时更快出字幕。快速模式可能拆开一句话。</p>
+  </section>
+  <section class="group" id="audioOptions">
+    <div class="title"><div class="titleLead"><h2><i data-i="activity"></i>实时听译</h2><button type="button" class="helpBtn" data-help-for="realtimeHelp strictHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div></div>
+    <div class="audioToggles">
+      <button type="button" class="toggleBtn" data-bool="fileRealtime">本地文件低延迟<span></span></button>
+      <button type="button" class="toggleBtn" data-bool="strictSpeech">过滤低可信度语音<span></span></button>
+    </div>
+    <p id="realtimeHelp" class="helpCopy">边播放边显示临时原文，停顿时尽早翻译。适用于单人本地识别，保留自定义断句。</p>
+    <p id="strictHelp" class="helpCopy">本地识别会略过听不清的片段，减少背景噪声、抢话和重复词引起的误识别。可能漏掉轻声或短句。</p>
+  </section>
+  <section class="group" id="musicOptions">
+    <div class="title"><div class="titleLead"><h2><i data-i="music"></i>音乐与歌词</h2><button type="button" class="helpBtn" data-help-for="musicHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div></div>
+    <div class="audioToggles">
+      <button type="button" class="toggleBtn" data-bool="musicMarker">音乐片段只显示 🎵<span></span></button>
+      <button type="button" class="toggleBtn" data-bool="songLookup">识别歌曲名<span></span></button>
+    </div>
+    <p id="musicHelp" class="helpCopy">在本机区分说话和音乐。持续音乐只标记一次，听到说话时恢复字幕。</p>
+    <div id="songServices" hidden>
+      <div class="songSource">
+        <label>识曲方式<select data-key="songProvider" aria-describedby="songInfo">
+          <option value="player">本机播放器 · 免费</option>
+          <option value="trial">AudD · 免费试用</option>
+          <option value="audd">AudD · 自有密钥</option>
+        </select></label>
+        <p id="songInfo"></p>
+      </div>
+      <p id="songUnavailable" role="status" hidden></p>
+      <div id="songToken" class="fields" hidden>
+        <label class="full">AudD API Token<input type="password" data-key="auddKey" autocomplete="off" placeholder="输入自己的 AudD 密钥" maxlength="512"></label>
+        <p class="full" id="songKeyHint">填写密钥后才能识别歌名。未填写时仅在本机检测音乐。</p>
+      </div>
+      <div id="songSync" hidden>
+        <button type="button" class="toggleBtn" data-bool="songLyrics">匹配同步歌词并翻译<span></span></button>
+        <p>向 LRCLIB 查询歌名和歌手，按时间轴显示匹配的歌词。缺少译文时使用当前翻译服务。翻唱或改编可能无法匹配。</p>
+      </div>
+    </div>
   </section>
   </div>
   <section class="group" id="streamOptionsGroup">
@@ -595,7 +611,8 @@
   <div id="guides" class="settingsPage" hidden>
     <section class="group libraryBox">
       <div class="title"><h2>Skill 库</h2><button type="button" class="streamPrimary" id="newSkill">新建 Skill</button></div>
-      <p>导入 SKILL.md 或直接编写规则。仅使用文本，不会运行文件里的脚本。使用在线模型时，所选内容会随请求发送。</p>
+      <button id="skillDrop" type="button" aria-describedby="skillPrivacy"><i data-i="download"></i><span>拖入 SKILL.md 或文件夹，或点击选择文件</span><small>MD · TXT</small></button>
+      <p id="skillPrivacy">仅导入规则文本，不执行脚本。使用在线模型时，所选规则会随请求发送。</p>
       <div id="skillRows" class="guideList"></div>
     </section>
     <section class="group libraryBox">
@@ -1367,7 +1384,7 @@
    <div id="levels" role="group" aria-label="日志级别">
     <button data-level="ALL" aria-pressed="true">全部</button><button data-level="INFO">信息</button><button data-level="DEBUG">调试</button><button data-level="WARN">警告</button><button data-level="ERROR">错误</button>
    </div>
-   <label class="logSearch"><i data-i="searchLog"></i><input type="search" id="logQuery" placeholder="搜索日志" aria-label="搜索日志"></label>
+   <div class="logSearch"><i data-i="searchLog"></i><input type="search" id="logQuery" placeholder="搜索日志" aria-label="搜索日志"><button type="button" class="exactSearch" data-for="logQuery" title="精确搜索" aria-pressed="false">精确</button></div>
   </div>
   <div class="logBody"><div id="logText" tabindex="0" role="log" aria-label="运行日志内容" aria-live="off"></div><div id="noLogs" hidden>暂无日志</div></div>
 </aside>

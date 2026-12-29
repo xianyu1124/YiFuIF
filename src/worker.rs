@@ -274,7 +274,25 @@ fn worker_config(c: &Value) -> Value {
         config["geminiAsrKey"] = Value::Null;
         config["geminiAsrEndpoint"] = Value::Null;
     }
-    if c["songLookup"] != true || c["source"] == "mic" || c["dualChannel"] == true {
+    // Keep the previous AudD choice only for existing, configured installations.
+    let provider = c["songProvider"].as_str().unwrap_or_else(|| {
+        if c["songLookup"] == true && c["auddKey"].as_str().is_some_and(|k| !k.is_empty()) {
+            "audd"
+        } else {
+            "player"
+        }
+    });
+    config["songProvider"] = json!(provider);
+    // File and URL input clear the system capture's dual-channel preference above.
+    let lookup = config["songLookup"] == true
+        && matches!(config["source"].as_str(), Some("system" | "file" | "url"))
+        && config["dualChannel"] != true;
+    if lookup && provider == "player" && c["source"] == "system" {
+        if let Ok(exe) = std::env::current_exe() {
+            config["appExe"] = json!(exe);
+        }
+    }
+    if !lookup || provider != "audd" {
         config.as_object_mut().unwrap().remove("auddKey");
     }
     // Never forward an inactive service's key.

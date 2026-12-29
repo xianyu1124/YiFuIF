@@ -65,6 +65,7 @@ const IDLE_HIDE: usize = 69;
 const IDLE_DIM_MS: u32 = 10_000;
 const IDLE_HIDE_AFTER_DIM_MS: u32 = 20_000; // 10s dim + 20s = 30s total silence
 const EXPORT_ID: u64 = u64::MAX - 2;
+const SKILL_DROP_ID: u64 = u64::MAX - 6;
 const WEBVIEW_URL: &str = "https://developer.microsoft.com/en-us/microsoft-edge/webview2/";
 fn official_page(page: &str) -> Option<&'static str> {
     match page{
@@ -316,6 +317,43 @@ impl Bus {
     }
 }
 
+// An about:blank WebView cannot enumerate a dropped folder through the DOM.
+// Accept only a real OS drop, never a path supplied by the web content.
+fn read_dropped_skill(paths: &[PathBuf]) -> Option<Value> {
+    use std::io::Read;
+    use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
+    use windows_sys::Win32::Storage::FileSystem::{
+        FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_OPEN_REPARSE_POINT,
+    };
+
+    let [path] = paths else { return None };
+    let file = if models::local_search_folder(path) {
+        path.join("SKILL.md")
+    } else {
+        if !models::local_search_folder(path.parent()?) {
+            return None;
+        }
+        path.clone()
+    };
+    let name = file.file_name()?.to_str()?;
+    if name.contains(':') || !matches!(file.extension()?.to_str()?.to_ascii_lowercase().as_str(), "md" | "txt") {
+        return None;
+    }
+    let handle = std::fs::File::options()
+        .read(true)
+        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+        .open(&file).ok()?;
+    let info = handle.metadata().ok()?;
+    if !info.is_file() || info.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+        return None;
+    }
+    let mut body = String::new();
+    if info.len() > 49152 || handle.take(49153).read_to_string(&mut body).is_err() || body.len() > 49152 {
+        return Some(json!({"name": name, "body": ""}));
+    }
+    Some(json!({"name": name, "body": body}))
+}
+
 fn panel(h: HWND, bus: Bus, theme: Option<&str>) -> wry::Result<WebView> {
     use base64::{engine::general_purpose::STANDARD, Engine};
     let terms = std::cell::RefCell::new(settings::TermBuffer::default());
@@ -323,7 +361,26 @@ fn panel(h: HWND, bus: Bus, theme: Option<&str>) -> wry::Result<WebView> {
     let idx = theme_index(theme);
     let ((r, g, b), _, _, _) = theme_surface(idx);
     let html_tag = format!("<html lang=\"zh-CN\" data-theme=\"{}\">", theme_name(idx));
+    let pending = std::rc::Rc::new(std::cell::RefCell::new(None));
+    let drops = pending.clone();
+    let drop_bus = bus.clone();
+    let serial = std::cell::Cell::new(0u64);
     WebViewBuilder::new_with_web_context(&mut context)
+        .with_drag_drop_handler(move |event| {
+            let event = match event {
+                wry::DragDropEvent::Enter { .. } => json!({"kind":"skillDrag","active":true}),
+                wry::DragDropEvent::Leave => json!({"kind":"skillDrag","active":false}),
+                wry::DragDropEvent::Drop { paths, .. } => {
+                    let id = serial.get().wrapping_add(1);
+                    serial.set(id);
+                    *drops.borrow_mut() = Some((id, paths));
+                    json!({"kind":"skillDrop","id":id})
+                }
+                _ => return false,
+            };
+            drop_bus.send(SKILL_DROP_ID, event);
+            true
+        })
         .with_default_context_menus(false)
         .with_html(
             include_str!("../ui/index.html")
@@ -353,6 +410,21 @@ fn panel(h: HWND, bus: Bus, theme: Option<&str>) -> wry::Result<WebView> {
                 return;
             }
             if let Some(data) = terms.borrow_mut().decode(request.body()) {
+                if data["kind"] == "resolveSkillDrop" {
+                    // Acknowledge each drop once. Do not read files dropped on unrelated pages.
+                    let mut slot = pending.borrow_mut();
+                    if slot.as_ref().map(|(id, _)| *id) != data["id"].as_u64() {
+                        return;
+                    }
+                    if let Some((id, paths)) = slot.take().filter(|_| data["accept"] == true) {
+                        let reply = bus.clone();
+                        std::thread::spawn(move || {
+                            let file = read_dropped_skill(&paths);
+                            reply.send(SKILL_DROP_ID, json!({"kind":"skillFile","id":id,"file":file}));
+                        });
+                    }
+                    return;
+                }
                 if matches!(
                     data["kind"].as_str(),
                     Some(
@@ -898,7 +970,7 @@ impl App {
             return;
         }
         let kind = msg["kind"].as_str().unwrap_or_default();
-        if id == scenes::EVENT {
+        if id == scenes::EVENT || id == SKILL_DROP_ID {
             self.post(msg);
             return;
         }
@@ -1844,7 +1916,18 @@ fn main() {
         }
     });
     unsafe {
-        if let Err(e) = run() {
+        // Wry registers OLE drop targets while creating the WebView. Initializing
+        // COM alone is insufficient, and OLE must outlive the panel and its targets.
+        use windows::Win32::System::Ole::{OleInitialize, OleUninitialize};
+        let result = match OleInitialize(None) {
+            Ok(()) => {
+                let result = run();
+                OleUninitialize();
+                result
+            }
+            Err(error) => Err(format!("Windows OLE 初始化失败 · {error}")),
+        };
+        if let Err(e) = result {
             journal::log("ERROR", "创建窗口或初始化 WebView2 失败");
             if e.contains("WebView2") {
                 let help=format!("{e}\n\n是否打开微软官方下载页，安装或修复 WebView2 Evergreen Runtime 后重新启动？");

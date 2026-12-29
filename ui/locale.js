@@ -1,5 +1,25 @@
 'use strict';
 const labels={
+ "精确":["Exact","完全一致"],
+ "精确搜索":["Exact search","完全一致で検索"],
+ "用双引号精确搜索":["Use double quotes for exact matches","完全一致で検索するには二重引用符で囲みます"],
+ "拖入 SKILL.md 或文件夹，或点击选择文件":["Drop SKILL.md or its folder here, or click to select a file","SKILL.md またはフォルダーをドロップ、またはクリックしてファイルを選択"],
+ "仅导入规则文本，不执行脚本。使用在线模型时，所选规则会随请求发送。":["Only rules are imported. Scripts never run. Online models receive the selected rules.","ルール本文のみを読み込み、スクリプトは実行しません。オンラインモデルには選択したルールが送信されます。"],
+ "请一次拖入一个 .md、.txt 文件或含 SKILL.md 的文件夹。":["Drop one .md or .txt file, or a folder containing SKILL.md.","一度に 1 件の .md、.txt ファイルまたは SKILL.md を含むフォルダーをドロップしてください。"],
+ "替换编辑中的规则？":["Replace the current draft?","編集中のルールを置き換えますか？"],
+ "保存后才会更新 Skill 库。":["Your library will change only when you save.","保存するまでライブラリは変更されません。"],
+ "替换规则":["Replace rules","置き換える"],
+ "识别歌曲名":["Identify songs","曲名を表示"],
+ "识曲方式":["Song identification","曲名の取得方法"],
+ "本机播放器 · 免费":["Local player · Free","端末のプレーヤー · 無料"],
+ "AudD · 免费试用":["AudD · Free trial","AudD · 無料体験"],
+ "AudD · 自有密钥":["AudD · Personal token","AudD · 自分のキー"],
+ "读取 Windows 播放信息，不上传音频。请在网易云音乐、QQ 音乐或 Spotify 等播放器中开启系统媒体控件（SMTC）。":["Read Windows playback info without uploading audio. Requires system media controls in NetEase Cloud Music, QQ Music, Spotify or another supported player.","Windows の再生情報を取得します。音声は送信しません。システムのメディア機能に対応した NetEase、QQ Music、Spotify などで使えます。"],
+ "向 AudD 发送约 8 秒音乐片段，每天最多试用 10 次。额度用完即停止，不切换到付费模式。":["Sends about 8 seconds of music to AudD. Up to 10 trials per day. Never switches to paid recognition.","約 8 秒の音楽を AudD に送信します。無料体験は 1 日最大 10 回で、有料モードには切り替わりません。"],
+ "向 AudD 发送约 8 秒音乐片段，使用自己的账户额度，可能产生费用。":["Sends about 8 seconds of music to AudD using your account. Charges may apply.","約 8 秒の音楽を AudD に送信します。アカウントの利用枠を消費し、料金が発生する場合があります。"],
+ "麦克风和双路对话不启用识曲。":["Song identification is off for microphone input and two-way conversations.","マイク入力と双方向会話では曲名を取得しません。"],
+ "本机播放器仅适用于电脑声音。直播链接和本地文件可选择在线识曲。":["Local playback info requires system audio. For streams and files, choose online identification.","端末の再生情報は PC 音声でのみ使えます。配信 URL やファイルにはオンライン認識を選択してください。"],
+ "免费识曲暂不可用，本次听译已停止在线识曲":["Free recognition unavailable. Online identification has stopped for this session.","無料認識が利用できないため、今回のオンライン認識を停止しました。"],
  "Skill 与预设":["Skills & presets","Skill とプリセット"],
  "Skill 库":["Skill library","Skill ライブラリ"],
  "新建 Skill":["New Skill","Skill を作成"],
@@ -1745,7 +1765,7 @@ const labels={
 };
 
 let locale='zh';
-function localWords(key){return [key,...(labels[key]||[])].join(' ')}
+function localWords(key){return [key,...(labels[key]||[])]}
 function tr(value){
  if(locale==='zh'||typeof value!=='string')return value;
  const key=value.trim(),ja=locale==='ja';

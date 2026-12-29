@@ -343,6 +343,7 @@ pub fn accept(prev: &Value, raw: &Value) -> Option<Value> {
             "obsBg" => matches!(v.as_str(), Some("transparent" | "card" | "dark" | "light")),
             "obsPort" => v.as_u64().is_some_and(|n| (1024..=65535).contains(&n)),
             "captureAppPid" => v.as_u64().is_some_and(|n| n <= u32::MAX as u64),
+            "songProvider" => matches!(v.as_str(), Some("player" | "trial" | "audd")),
             "promptLibrary" => valid_library(v),
             "summaryChoice" | "summarySkill" | "translationSkill" => v.as_str().is_some_and(valid_reference),
             "strictSpeech" | "fileRealtime" | "musicMarker" | "songLookup" | "songLyrics" => v.is_boolean(),
