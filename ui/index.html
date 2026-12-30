@@ -138,9 +138,11 @@
     <div class="dualModeWrap">
       <button type="button" class="toggleBtn compactChipToggle" data-bool="dualChannel">双路对话<span></span></button>
       <button type="button" id="dualReverseToggle" class="toggleBtn compactChipToggle" data-bool="dualReverse" hidden>我方反向翻译<span></span></button>
-      <button type="button" class="helpBtn" data-help-for="systemAudioHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
+      <button type="button" class="helpBtn" data-help-for="systemAudioHelp" data-help-title="电脑声音" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
     </div>
-    <p id="systemAudioHelp" class="helpCopy"><span>浏览器单标签页需在开始后选择目标页，勾选共享音频并保留共享页。</span><br>单应用音频（Win10 Build 20348+ / Win11）可只采集指定软件声音，避免微信等通知音干扰断句；老系统自动回退全部电脑声音。开启「双路对话」后同时采集对方与本机麦克风并标记说话人。</p>
+    <p id="systemAudioHelp" class="helpCopy">收听单个标签页时，勾选共享音频，保持共享页打开。
+单应用收音需要 Win10 20348+ 或 Win11。旧系统会采集全部电脑声音。
+双路对话同时收录电脑和麦克风，并区分双方。</p>
   </div>
   <div id="fileRow" class="extra"><input data-key="file" aria-label="音视频路径" placeholder="选择本地音频或视频" readonly><button id="pick">浏览文件</button></div>
   <div id="urlRow" class="extra"><input maxlength="16384" data-key="url" aria-label="直播链接" type="url" placeholder="粘贴直播或视频链接"><button id="streamShortcut" title="直播组件" aria-label="直播组件"><i data-i="tune"></i></button><button id="member">网站登录</button></div>
@@ -152,7 +154,7 @@
   <section class="sessionBlock" id="profileBlock" aria-labelledby="homeProfileHeading">
     <div class="title">
       <h2 id="homeProfileHeading">识别与翻译方案</h2>
-      <button type="button" class="helpBtn" data-help-for="profileHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
+      <button type="button" class="helpBtn" data-help-for="profileHelp remoteHint" data-help-title="识别与翻译方案" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
       <button id="manageHome" class="textlink" aria-haspopup="dialog">方案管理</button>
     </div>
     <div class="profileForm">
@@ -167,7 +169,7 @@
           <select id="homeAsr" aria-label="识别方式"></select>
           <select id="homeModel" aria-label="本地识别模型"></select>
         </div>
-        <p id="remoteHint" hidden>可在识别设置中配置接口与密钥。</p>
+        <p id="remoteHint" class="helpCopy" hidden>可在识别设置中配置接口与密钥。</p>
       </div>
       <div id="translationBlock" class="profileField">
         <div class="profileLabel">
@@ -199,7 +201,7 @@
 <section id="style" class="tab" hidden>
   <section class="group styleCard" id="styleTextCard">
     <div class="title textTools">
-      <div class="titleLead"><h2>字幕样式</h2><button type="button" class="helpBtn" data-help-for="fontHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
+      <div class="titleLead"><h2>字幕样式</h2><button type="button" class="helpBtn" data-help-for="fontHelp dragHelp" data-help-title="字幕样式" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
       <div class="styleHeadActions">
         <button class="textlink" id="reset" aria-label="恢复默认" title="恢复默认"><i data-i="refresh"></i><span>恢复默认</span></button>
       </div>
@@ -214,9 +216,9 @@
       <div class="anchorHeading"><h3>字幕位置</h3><output id="anchorLabel"></output></div>
       <div id="anchorSet" role="group" aria-label="字幕位置"></div>
     </div>
-    <p class="studioHint"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12h20m-4-4 4 4-4 4M6 8l-4 4 4 4M12 2v20M8 6l4-4 4 4M8 18l4 4 4-4"/></svg>可直接拖动画面中的字幕</p>
+    <p class="helpCopy" id="dragHelp">可直接拖动画面中的字幕</p>
     <button id="saveStyle"><i data-i="check"></i><span>保存样式</span></button>
-    <p id="fontHelp" class="helpCopy">可选系统字体，或点击文件夹按钮载入本地 TTF、OTF 字体。</p>
+    <p id="fontHelp" class="helpCopy">选系统字体，或点文件夹图标导入 TTF、OTF 文件。</p>
   </section>
   <section class="group styleCard" id="styleOverlayCard">
     <div id="backgroundSettings">
@@ -227,16 +229,19 @@
     </div>
     <div id="overlayQuick">
       <div class="windowTitle">
-        <h2>悬浮窗设置</h2><button type="button" class="helpBtn" data-help-for="overlayTip" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
+        <h2>悬浮窗设置</h2><button type="button" class="helpBtn" data-help-for="overlayTip" data-help-title="悬浮窗设置" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
         <button id="center" class="textlink"><i data-i="center"></i>底部居中</button>
       </div>
-      <p id="overlayTip" class="helpCopy">滚轮回看，右键打开菜单。移到右上角可见图钉。静止无输出 10 秒后整体变淡至 60%，30 秒后自动隐藏，有新字幕时自动重新显示。</p>
+      <p id="overlayTip" class="helpCopy">滚轮回看，右键打开菜单。图钉在右上角。
+无新字幕时，10 秒后变淡，30 秒后隐藏。
+歌回反查和歌词同步期间保持显示。</p>
       <div class="windowSwitches">
         <button data-bool="pin" class="toggleBtn"><i data-i="pin"></i>保持置顶<span></span></button>
         <div id="passBar" class="toggleHelpRow">
           <button data-bool="passThrough" class="toggleBtn">点击穿透<span></span></button>
-          <button type="button" class="helpBtn" data-help-for="passHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
-          <p id="passHelp" class="helpCopy">隐藏图钉，让鼠标操作下方窗口。可在此处或托盘菜单关闭。</p>
+          <button type="button" class="helpBtn" data-help-for="passHelp" data-help-title="点击穿透" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
+          <p id="passHelp" class="helpCopy">鼠标可直接操作下方窗口，图钉会隐藏。
+可在此处或托盘菜单关闭穿透。</p>
         </div>
         <button data-bool="snap" class="toggleBtn"><i data-i="magnet"></i>边缘吸附<span></span></button>
         <button class="toggleBtn" data-bool="showLatency" id="latency" title="左侧毫秒数从本段末帧进入程序算起。原文出现时显示识别耗时，译文出现后包含翻译耗时。不含直播平台缓冲。"><i data-i="timer"></i>显示延迟<span></span></button>
@@ -274,10 +279,11 @@
     <div class="exportRow summaryControls">
       <select id="summaryStyle" aria-label="摘要风格"><option value="stream">直播亮点</option><option value="vtuber">VTuber 直播</option><option value="anime">动画同看</option><option value="game">游戏实况</option><option value="meeting">会议纪要</option><option value="study">课程笔记</option></select>
       <button type="button" id="summarizeNow" class="streamPrimary">一键生成摘要</button>
-      <button type="button" class="helpBtn" data-help-for="summaryHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
+      <button type="button" class="helpBtn" data-help-for="summaryHelp" data-help-title="重点摘要" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
     </div>
     <div class="guideLine"><span>摘要 Skill</span><select id="summarySkill" aria-label="摘要 Skill"></select><button type="button" class="textlink" data-library>管理预设</button></div>
-    <p id="summaryHelp" class="helpCopy">使用「翻译服务」中已配置的本地 Ollama 或在线大模型，为当前或选中的历史字幕提炼带时间戳的重点摘要，并支持保存为 Markdown。</p>
+    <p id="summaryHelp" class="helpCopy">先在「翻译服务」配置 Ollama 或在线大模型。
+选择字幕记录，生成带时间戳的摘要，可另存为 Markdown。</p>
     <div id="streamSummaryOptions">
       <p id="streamFocus"></p>
       <input id="summaryTopic" maxlength="100" aria-label="直播主题或专有名词（选填）" placeholder="直播主题、主播名或作品名（选填）" autocomplete="off">
@@ -301,9 +307,9 @@
       <select id="exportLines" aria-label="导出内容"><option value="both">双语字幕</option><option value="source">仅原文</option><option value="translated">仅译文</option></select>
       <select id="exportType" aria-label="导出格式"><option value="vtt">WebVTT (.vtt)</option><option value="srt">SubRip (.srt)</option><option value="txt">TXT (.txt)</option></select>
       <button id="exportNow">导出到记录目录</button>
-      <button type="button" class="helpBtn" data-help-for="exportRuleHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
+      <button type="button" class="helpBtn" data-help-for="exportRuleHelp" data-help-title="导出字幕" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
     </div>
-    <p id="exportRuleHelp" class="helpCopy">按上方选中的完整记录导出，搜索不会裁切内容。</p>
+    <p id="exportRuleHelp" class="helpCopy">导出选中的整份记录。搜索只影响当前显示。</p>
     <p id="exportHint" role="status" hidden></p>
     </div>
   </details>
@@ -366,7 +372,7 @@
   <section id="settingsProfile" aria-labelledby="settingsProfileTitle" hidden>
     <div class="profileTop">
       <h3 id="settingsProfileTitle">识别与翻译方案</h3>
-      <button type="button" class="helpBtn" data-help-for="profileHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
+      <button type="button" class="helpBtn" data-help-for="profileHelp remoteHint" data-help-title="识别与翻译方案" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
       <small id="settingsDirty" hidden>已修改</small>
       <button id="manageProfiles" class="textlink" aria-haspopup="dialog">方案管理</button>
     </div>
@@ -379,7 +385,9 @@
       <label class="sceneOption"><input type="checkbox" id="profileScene"><span>完整场景 · 同时保存音源与词典</span></label>
       <div class="modelPick"><input id="profileName" maxlength="24" aria-label="方案名" placeholder="例如：日语直播"><button id="confirmProfile">保存</button><button id="cancelProfile">取消</button></div>
     </div>
-    <p id="profileHelp" class="helpCopy">选择方案会同时载入识别和翻译模型、语言及参数。开始翻译时使用面板上的配置。手动调整后，点击「保存」更新方案，或「另存为」新方案。翻译运行中需点击「应用切换」才会生效。切换接口地址后需重新填写密钥。</p>
+    <p id="profileHelp" class="helpCopy">方案包含识别、翻译、语言和参数。
+修改后点「保存」覆盖原方案，或「另存为」新方案。
+听译中点「应用切换」生效。更换接口地址需重填密钥。</p>
     <p id="inUse" hidden></p>
   </section>
   <div id="assets" class="settingsPage" hidden>
@@ -440,7 +448,8 @@
        <small id="streamStatus" role="status">待检测</small>
      </summary>
      <div class="componentBody">
-    <p id="streamToolsHelp" class="helpCopy">已内置 yt-dlp、Deno 和 EJS。可单独更新 yt-dlp，恢复内置版时会一并还原配套组件。</p>
+    <p id="streamToolsHelp" class="helpCopy">已内置 yt-dlp、Deno 和 EJS。
+可单独更新 yt-dlp。恢复内置版会同时还原配套组件。</p>
     <div class="streamRows streamStatusGrid">
       <div class="streamRow"><strong>yt-dlp</strong><span id="ytVersion" role="status">待检测</span></div>
       <div class="streamRow"><strong>YouTube 组件</strong><span id="ytTools" role="status">待检测</span></div>
@@ -452,7 +461,7 @@
       <button data-stream="streamReset" hidden>恢复内置版</button>
       <button data-stream="streamRemove" hidden>移除独立组件</button>
       <small id="streamSize"></small>
-      <button type="button" class="helpBtn" data-help-for="streamToolsHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
+      <button type="button" class="helpBtn" data-help-for="streamToolsHelp" data-help-title="YouTube 与直播组件" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
     </div>
     <p id="streamStop" class="statusHint" hidden>停止翻译后可更改组件</p>
      </div>
@@ -460,9 +469,9 @@
     <div class="streamSubRow" id="streamBehaviorGroup">
       <div class="streamReconnectWrap">
         <button class="toggleBtn compactToggle" data-bool="streamReconnect">直播断线重连<span aria-hidden="true"></span></button>
-        <button type="button" class="helpBtn" data-help-for="reconnectHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
+        <button type="button" class="helpBtn" data-help-for="reconnectHelp" data-help-title="直播断线重连" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
       </div>
-      <p id="reconnectHelp" class="helpCopy">断流后最多重试 5 次，恢复时继续使用已加载的模型。</p>
+      <p id="reconnectHelp" class="helpCopy">断流后最多重试 5 次，重连时沿用已加载的模型。</p>
       <div class="streamQuickLinks">
        <button class="textlink" data-go="audio" data-target="streamOptions"><i data-i="audio"></i>直播格式</button>
        <button class="textlink" data-go="network"><i data-i="network"></i>网络代理</button>
@@ -471,7 +480,7 @@
    </section>
    <section class="group" id="sessionGroup">
     <div class="title">
-      <div class="titleLead"><h2><i data-i="link"></i>网站登录与会话</h2><button type="button" class="helpBtn" data-help-for="sessionHelp playbackHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
+      <div class="titleLead"><h2><i data-i="link"></i>网站登录与会话</h2><button type="button" class="helpBtn" data-help-for="sessionHelp" data-help-title="网站登录与会话" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
       <small id="membership">未导入会话</small>
     </div>
     <div class="loginBlock">
@@ -521,11 +530,13 @@
         <button class="toggleBtn" data-bool="useSession">直播链接使用会话<span aria-hidden="true"></span></button>
         <label>保留天数<input type="number" step="1" min="1" max="365" data-key="keepDays"></label>
       </div>
-      <p id="sessionHelp" class="helpCopy">默认导入 YouTube 会话。其他站点请在首页输入 HTTPS 直播链接，选择按域名导入。仅保留对应域名的 Cookie，覆盖上次会话。</p>
+      <p id="sessionHelp" class="helpCopy">默认导入 YouTube。其他站点需先在主页填写 HTTPS 链接。
+只保留目标域名的 Cookie，新会话覆盖旧会话。</p>
     </div>
     <div class="loginBlock browserLoginBlock">
-      <div class="loginSubHead"><strong>沿用浏览器登录（听译电脑声音）</strong><button type="button" class="helpBtn" data-help-for="playbackHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
-      <p id="playbackHelp" class="helpCopy">在已登录的浏览器里播放有权观看的内容，再开始听译。无需导出 Cookie。会采集所选输出设备的全部声音，包括通知。</p>
+      <div class="loginSubHead"><strong>沿用浏览器登录（听译电脑声音）</strong><button type="button" class="helpBtn" data-help-for="playbackHelp" data-help-title="浏览器收音" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
+      <p id="playbackHelp" class="helpCopy">在已登录的浏览器中播放，选择「电脑声音」即可听译。
+选择全部电脑声音时，通知声也会被采集。</p>
       <div class="rowActions browserActions"><button id="playMember">打开 YouTube 链接并切换电脑声音</button><button id="listenMember">网页已在播放，听译电脑声音</button></div>
     </div>
    </section>
@@ -534,18 +545,19 @@
   <div class="settingsStack">
   <section class="group" id="devicePanel">
     <div class="title">
-      <div class="titleLead"><h2><i data-i="audio"></i>音频设备</h2><button type="button" class="helpBtn" data-help-for="deviceNote" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
+      <div class="titleLead"><h2><i data-i="audio"></i>音频设备</h2><button type="button" class="helpBtn" data-help-for="deviceHelp deviceNote" data-help-title="音频设备" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
       <button class="textlink" id="refreshDevices">刷新设备</button>
     </div>
     <div class="fields">
       <label>电脑声音<select data-key="systemDevice"><option value="">系统默认播放设备</option></select></label>
       <label>麦克风<select data-key="micDevice"><option value="">系统默认输入设备</option></select></label>
     </div>
-    <p id="deviceNote" class="helpCopy" role="status">按播放设备和输入设备分别保存。</p>
+    <p id="deviceHelp" class="helpCopy">按播放设备和输入设备分别保存。</p>
+    <p id="deviceNote" class="helpCopy" role="status"></p>
   </section>
   <section class="group" id="slicingPanel">
     <div class="title">
-      <div class="titleLead"><h2><i data-i="timer"></i>字幕节奏与断句</h2><button type="button" class="helpBtn" data-help-for="paceHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
+      <div class="titleLead"><h2><i data-i="timer"></i>字幕节奏与断句</h2><button type="button" class="helpBtn" data-help-for="paceHelp" data-help-title="字幕节奏与断句" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
     </div>
     <div class="choices" data-choice="pace"><button data-val="fast">快速短句</button><button data-val="normal">自然断句</button><button data-val="long">完整长句</button><button data-val="manual">自定义断句</button></div>
     <div id="manualSlicing" class="optBox" hidden>
@@ -562,28 +574,28 @@
       <p id="sliceIssue" role="alert" hidden>分段长度需满足最短 ≤ 目标 ≤ 最长</p>
       <button id="resetSlice" class="textlink">恢复上游默认值</button>
     </div>
-    <p id="paceHelp" class="helpCopy">自然断句会等待短语接续，长句停顿时更快出字幕。快速模式可能拆开一句话。</p>
+    <p id="paceHelp" class="helpCopy">自然模式会等短语说完，快速模式可能拆句。</p>
   </section>
   <section class="group" id="audioOptions">
-    <div class="title"><div class="titleLead"><h2><i data-i="activity"></i>实时听译</h2><button type="button" class="helpBtn" data-help-for="realtimeHelp strictHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div></div>
+    <div class="title"><div class="titleLead"><h2><i data-i="activity"></i>实时听译</h2><button type="button" class="helpBtn" data-help-for="realtimeHelp strictHelp" data-help-title="实时听译" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div></div>
     <div class="audioToggles">
       <button type="button" class="toggleBtn" data-bool="fileRealtime">本地文件低延迟<span></span></button>
       <button type="button" class="toggleBtn" data-bool="strictSpeech">过滤低可信度语音<span></span></button>
     </div>
-    <p id="realtimeHelp" class="helpCopy">边播放边显示临时原文，停顿时尽早翻译。适用于单人本地识别，保留自定义断句。</p>
-    <p id="strictHelp" class="helpCopy">本地识别会略过听不清的片段，减少背景噪声、抢话和重复词引起的误识别。可能漏掉轻声或短句。</p>
+    <p id="realtimeHelp" class="helpCopy">单人本地识别时，先显示原文，停顿时翻译。</p>
+    <p id="strictHelp" class="helpCopy">过滤听不清的片段能减少误识别，也可能漏掉轻声短句。</p>
   </section>
   <section class="group" id="replayOptions">
     <div class="title">
-      <div class="titleLead"><h2><i data-i="history"></i>原音回放</h2><button type="button" class="helpBtn" data-help-for="replayNote takeNote" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
+      <div class="titleLead"><h2><i data-i="history"></i>原音回放</h2><button type="button" class="helpBtn" data-help-for="replaySummary replayNote takeNote" data-help-title="原音回放" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
       <button type="button" class="textlink audioLink" id="clearReplay"><i data-i="trash"></i>清空原音</button>
     </div>
     <div class="audioToggles">
       <button type="button" class="toggleBtn" data-bool="replayAudio" aria-describedby="replaySummary">保留最近 5 分钟原音<span></span></button>
-      <p id="replaySummary">在字幕记录中逐句回听。仅使用内存，无需录音。</p>
+      <p id="replaySummary" class="helpCopy">在字幕记录里逐句回听，最近 5 分钟仅保存在内存。</p>
     </div>
-    <p class="helpCopy" id="replayNote">仅在内存保留本次最近 5 分钟的字幕原音。关闭功能、开始新任务或退出时清空。全部电脑声音和麦克风请在停止听译后回放。</p>
-    <p class="helpCopy" id="takeNote">听译开始前，可在窗口底部开启本次录音。音频保存在字幕目录，每路约 29 MB/小时。清空原音仅清除内存缓存。</p>
+    <p class="helpCopy" id="replayNote">关闭回放、开始新任务或退出会清空缓存。全系统或麦克风收音请先停止听译。</p>
+    <p class="helpCopy" id="takeNote">需要存档时，开始前打开录音。每路约 29 MB/小时，存入字幕目录。</p>
   </section>
   </div>
   <section class="group" id="streamOptionsGroup">
@@ -595,51 +607,52 @@
       <label class="">音频格式代码<input data-key="streamFormat" maxlength="256" placeholder="ba/wa*"></label>
       <div class="inlineActionHelp">
         <button id="loadFormats" class="optAction">查询直播格式</button>
-        <button type="button" class="helpBtn" data-help-for="streamOptHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
+        <button type="button" class="helpBtn" data-help-for="streamOptHelp" data-help-title="直播格式与采集间隔" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
       </div>
       <select id="formatList" class="spanAll" hidden aria-label="可用音频格式"></select>
     </div>
-    <p id="streamOptHelp" class="helpCopy">先在首页填写直播链接。格式支持 yt-dlp 语法，HLS 设为 0 可关闭限频。</p>
+    <p id="streamOptHelp" class="helpCopy">先在主页填直播链接，再查询格式。支持 yt-dlp 格式代码。
+HLS 刷新间隔设为 0 可取消限频。</p>
    </details>
   </section>
   </div>
   <div id="guides" class="settingsPage" hidden>
     <section class="group libraryBox">
-      <div class="title"><h2>Skill 库</h2><button type="button" class="streamPrimary" id="newSkill">新建 Skill</button></div>
+      <div class="title"><div class="titleLead"><h2>Skill 库</h2><button type="button" class="helpBtn" data-help-for="skillPrivacy" data-help-title="Skill 库" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div><button type="button" class="streamPrimary" id="newSkill">新建 Skill</button></div>
       <button id="skillDrop" type="button" aria-describedby="skillPrivacy"><i data-i="download"></i><span>拖入 SKILL.md 或文件夹，或点击选择文件</span><small>MD · TXT</small></button>
-      <p id="skillPrivacy">仅导入规则文本，不执行脚本。使用在线模型时，所选规则会随请求发送。</p>
+      <p id="skillPrivacy" class="helpCopy">仅导入规则文本，不执行脚本。
+使用在线模型时，所选规则会随请求发送。</p>
       <div id="skillRows" class="guideList"></div>
     </section>
     <section class="group libraryBox">
-      <div class="title"><h2>摘要与纪要预设</h2><button type="button" class="streamPrimary" id="newPreset">新建预设</button></div>
-      <p>按需要定义纪要结构、关注点和引用的 Skill。在字幕记录中选择预设即可使用。</p>
+      <div class="title"><div class="titleLead"><h2>摘要与纪要预设</h2><button type="button" class="helpBtn" data-help-for="presetHelp" data-help-title="摘要与纪要预设" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div><button type="button" class="streamPrimary" id="newPreset">新建预设</button></div>
+      <p id="presetHelp" class="helpCopy">设置纪要结构、关注点和 Skill，在字幕记录中选择预设。</p>
       <div id="presetRows" class="guideList"></div>
     </section>
   </div>
   <div id="dictionary" class="settingsPage" hidden>
   <section class="group" id="learningPanel">
-    <div class="title"><h2><i data-i="editName"></i>纠错学习</h2><button type="button" class="toggleBtn" data-bool="useCorrections">应用纠错<span></span></button></div>
-    <div class="learnIntro"><span>按语言方向保存在本机。仅使用你确认过的纠错，不训练模型。</span><button type="button" class="textlink" id="openRules">管理纠错</button></div>
+    <div class="title"><div class="titleLead"><h2><i data-i="editName"></i>纠错学习</h2><button type="button" class="helpBtn" data-help-for="learnHelp" data-help-title="纠错学习" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div><div class="learnIntro"><button type="button" class="textlink" id="openRules">管理纠错</button><button type="button" class="toggleBtn" data-bool="useCorrections">应用纠错<span></span></button></div></div>
+    <span id="learnHelp" class="helpCopy">只应用你确认的纠错，按翻译方向保存在本机。不会训练模型。</span>
   </section>
   <section class="group" id="termsPanel">
    <div class="title">
-     <div class="titleLead"><h2><i data-i="book"></i><span id="bookTitle"></span></h2><button type="button" class="helpBtn" data-help-for="bookNote termHint bookRulesHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
+     <div class="titleLead"><h2><i data-i="book"></i><span id="bookTitle"></span></h2><button type="button" class="helpBtn" data-help-for="entryFormat termHint bookRulesHelp" data-help-title="术语词典" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
      <button data-bool="useTerms" class="toggleBtn">启用词典<span></span></button>
    </div>
    <div class="routeBar"><button data-route="ja-zh">日 → 中</button><button data-route="zh-ja">中 → 日</button><button data-route="ja-en">日 → 英</button><button data-route="en-ja">英 → 日</button><button id="selectDirection" class="textlink">其他方向</button></div>
-   <p id="bookNote" class="bookNote helpCopy">每个翻译方向独立保存。切换方向会同步更新首页。</p>
-   <label for="terms">每行一条，原词与译词之间用等号分隔</label>
-   <textarea id="terms" data-key="terms" aria-describedby="termStatus termHint" spellcheck="false" placeholder="YiFu=译浮if&#10;subtitle=字幕"></textarea>
+   <label for="terms" class="helpCopy" id="entryFormat">每行填写一条「原词=译词」。切换方向会同步到主页。</label>
+   <textarea id="terms" data-key="terms" aria-labelledby="bookTitle" aria-describedby="entryFormat termStatus termHint" spellcheck="false" placeholder="YiFu=译浮if&#10;subtitle=字幕"></textarea>
    <p id="termStatus" role="status"></p>
-   <p id="termHint" class="helpCopy">每条原词最多 80 字，译词最多 120 字。每个方向的词典最多 8 MiB。</p>
-   <p id="bookRulesHelp" class="helpCopy">优先匹配长词。在线翻译只附加本句命中的词条，词典不会发送到识别服务。修改后在下次任务生效。</p>
+   <p id="termHint" class="helpCopy">原词最多 80 字，译词 120 字。每个方向单独保存，限 8 MiB。</p>
+   <p id="bookRulesHelp" class="helpCopy">长词优先。在线翻译只收到本句命中的词条。修改后下次生效。</p>
   </section>
   </div>
   <div id="models" class="settingsPage" hidden>
 
   <section class="group" id="recognition">
   <div class="title">
-    <div class="titleLead"><h2><i data-i="mic"></i>语音识别</h2><button type="button" class="helpBtn" data-help-for="asrTipHelp asrNote" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button><button type="button" class="helpBtn guideBadgeBtn" data-guide="speech" aria-label="查看模型评价与推荐" title="模型评价与推荐"><i data-i="star"></i></button></div>
+    <div class="titleLead"><h2><i data-i="mic"></i>语音识别</h2><button type="button" class="helpBtn" data-help-for="asrTipHelp asrNote extHelp geminiAsrHelp" data-help-title="语音识别" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button><button type="button" class="helpBtn guideBadgeBtn" data-guide="speech" aria-label="查看模型评价与推荐" title="模型评价与推荐"><i data-i="star"></i></button></div>
     <small id="asrTag"></small>
   </div>
   <label class="providerField">识别方式
@@ -662,7 +675,7 @@
     <details id="asrComponent" class="componentDetails">
       <summary class="modelFoldSummary"><strong>识别扩展</strong><small id="asrSummary"></small></summary>
       <div class="componentBody">
-        <p id="extHelp">CPU 扩展约 233 MB，模型另计。保存到程序目录 Extensions。HF 仅加载公开的 safetensors 权重。</p>
+        <p id="extHelp" class="helpCopy">CPU 扩展约 233 MB，模型另计。保存到程序目录 Extensions。HF 仅加载公开的 safetensors 权重。</p>
         <div class="gpuStateRow">
           <button class="optAction" id="installAsr">安装扩展并试载</button>
           <button type="button" id="removeAsr" class="textlink" hidden>移除扩展</button>
@@ -671,7 +684,7 @@
     </details>
   </div>
   <div id="localModel">
-    <p id="asrTipHelp" class="modelTip helpCopy">本地实时识别会先显示草稿，再修正原文并补上翻译。仅保存定稿。</p>
+    <p id="asrTipHelp" class="modelTip helpCopy">先显示草稿，再修正原文和补译。只保存定稿。</p>
     <div class="modelInlineField" id="whisperChoice">
       <label for="localModeSelect">Faster-Whisper 模型</label>
       <div class="modelDropRow" id="installBar">
@@ -689,45 +702,50 @@
         <button type="button" class="foldButton" id="speakerFold" aria-controls="speakerSetup" aria-expanded="false">
           <strong id="speakerTitle">多人实时识别</strong><em>实验功能</em><span>配置与下载</span><i data-i="down"></i>
         </button>
+        <button type="button" class="helpBtn" data-help-for="speakerHelp mainVoiceHelp" data-help-title="多人实时识别" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
         <button type="button" class="toggleBtn" data-bool="multiSpeaker" aria-labelledby="speakerTitle" aria-describedby="speakerHelp"><span></span></button>
       </div>
-      <small id="speakerHelp">最多区分 8 位说话人。开启后会增加 CPU 负载，使用显卡时也会增加 GPU 和显存占用，字幕可能延迟。</small>
+      <small id="speakerHelp" class="helpCopy">最多区分 8 人。A–H 代表说话人，? 表示不确定，+ 表示重叠。
+会增加 CPU、GPU 和显存占用，字幕可能延迟。</small>
       <div id="speakerSetup" class="foldContent" hidden>
         <div class="localModelState">
           <small id="speakerState" role="status"></small>
           <button type="button" id="prepareSpeaker"></button>
         </div>
-        <small id="mainVoiceHelp">A–H 是本次会话的说话人。? 表示不确定，+ 表示有重叠，只显示主讲人。</small>
-        <button type="button" class="toggleBtn" data-bool="asyncSpeakers" aria-describedby="asyncSpeakerHelp">字幕优先，稍后标注说话人<span></span></button>
-        <small id="asyncSpeakerHelp">边听边出字幕，按语音停顿分句。多人抢话时可能合并，无法确认的说话人显示为 ?。</small>
-        <button type="button" class="toggleBtn" data-bool="separateOverlap" aria-controls="trelisSetup" aria-describedby="trelisHelp">抢话时分离人声（实验）<span></span></button>
-        <small id="trelisHelp">保留 Whisper。重叠时用 Trelis 分离最多 3 人，再分别识别翻译。需要 NVIDIA 显卡，显存占用和延迟会增加。</small>
+        <small id="mainVoiceHelp" class="helpCopy">多人同时说话时，默认只显示主讲人的内容。</small>
+        <div class="helpSwitch"><button type="button" class="toggleBtn" data-bool="asyncSpeakers" aria-describedby="asyncSpeakerHelp">字幕优先，稍后标注说话人<span></span></button><button type="button" class="helpBtn" data-help-for="asyncSpeakerHelp" data-help-title="字幕优先，稍后标注说话人" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
+        <small id="asyncSpeakerHelp" class="helpCopy">先出字幕，再标注说话人。抢话时可能合并。</small>
+        <div class="helpSwitch"><button type="button" class="toggleBtn" data-bool="separateOverlap" aria-controls="trelisSetup" aria-describedby="trelisHelp">抢话时分离人声（实验）<span></span></button><button type="button" class="helpBtn" data-help-for="trelisHelp" data-help-title="抢话时分离人声（实验）" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
+        <small id="trelisHelp" class="helpCopy">Trelis 最多分离 3 人，再由 Whisper 分别识别。分离不清时只显示主讲人。
+需要 NVIDIA 显卡，会增加显存占用和延迟。</small>
         <div id="trelisSetup" hidden>
           <div class="localModelState">
             <small id="trelisState" role="status"></small>
             <button type="button" id="prepareTrelis"></button>
           </div>
           <small id="trelisRuntime" hidden>请使用含 Trelis 运行库的试用版，或关闭人声分离</small>
-          <small>A–H 表示说话人，+ 表示重叠。分离不确定时可能只显示主讲人。</small>
-          <button type="button" class="toggleBtn" data-bool="voiceReference" aria-describedby="voiceHelp">临时声音参考<span></span></button>
-          <small id="voiceHelp">用每个人先前的独白辅助分离。样本不足时照常分离。参考仅保留在本次会话的内存中。</small>
-          <button type="button" class="toggleBtn" data-bool="targetSpeaker" aria-describedby="tseHelp">目标说话人提取（TSE）<span></span></button>
-          <small id="tseHelp">在本次会话中累积声音特征，抢话时用声纹复查分轨。可辅助听清小声发言，会增加 CPU 占用和延迟。</small>
-          <button type="button" class="toggleBtn" data-bool="multiStage" aria-describedby="cascadeHelp" hidden>多级人声分离（实验）<span></span></button>
-          <small id="cascadeHelp" hidden>确认主讲人后，先减去主讲声，再分离其他人的短句。可能增加延迟，也可能漏掉很轻的插话。</small>
-          <button type="button" class="toggleBtn" data-bool="secondDiarization" aria-describedby="rediarHelp" hidden>二次说话人检测（实验）<span></span></button>
-          <small id="rediarHelp" hidden>减去主讲声后，再用 Nemotron 3 检测被盖住的发言，用本次会话的声纹核对说话人。会增加 CPU 占用和延迟。</small>
-          <button type="button" class="toggleBtn" data-bool="trackQuality" aria-describedby="qualityHelp">分离后检查语音质量<span></span></button>
-          <small id="qualityHelp">跳过疑似串音或缺乏语音证据的字幕，可能漏掉轻声短答。</small>
+          <div class="helpSwitch"><button type="button" class="toggleBtn" data-bool="voiceReference" aria-describedby="voiceHelp">临时声音参考<span></span></button><button type="button" class="helpBtn" data-help-for="voiceHelp" data-help-title="临时声音参考" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
+          <small id="voiceHelp" class="helpCopy">用本次会话的单人语音辅助分离。样本不足时照常处理。
+声音参考只保留在本次会话的内存中。</small>
+          <div class="helpSwitch"><button type="button" class="toggleBtn" data-bool="targetSpeaker" aria-describedby="tseHelp">目标说话人提取（TSE）<span></span></button><button type="button" class="helpBtn" data-help-for="tseHelp" data-help-title="目标说话人提取（TSE）" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
+          <small id="tseHelp" class="helpCopy">用本次会话的声纹复查分轨，帮助辨认小声发言。
+会增加 CPU 占用和延迟。</small>
+          <div class="helpSwitch"><button type="button" class="toggleBtn" data-bool="multiStage" aria-describedby="cascadeHelp" hidden>多级人声分离（实验）<span></span></button><button type="button" class="helpBtn" data-help-for="cascadeHelp" data-help-title="多级人声分离（实验）" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
+          <small id="cascadeHelp" hidden class="helpCopy">先减去主讲声，再分离其他人的短句。会增加延迟，仍可能漏掉轻声插话。</small>
+          <div class="helpSwitch"><button type="button" class="toggleBtn" data-bool="secondDiarization" aria-describedby="rediarHelp" hidden>二次说话人检测（实验）<span></span></button><button type="button" class="helpBtn" data-help-for="rediarHelp" data-help-title="二次说话人检测（实验）" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
+          <small id="rediarHelp" hidden class="helpCopy">减去主讲声后，用 Nemotron 3 检测插话，再用本次声纹核对。
+会增加 CPU 占用和延迟。</small>
+          <div class="helpSwitch"><button type="button" class="toggleBtn" data-bool="trackQuality" aria-describedby="qualityHelp">分离后检查语音质量<span></span></button><button type="button" class="helpBtn" data-help-for="qualityHelp" data-help-title="分离后检查语音质量" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
+          <small id="qualityHelp" class="helpCopy">跳过疑似串音或缺乏语音证据的字幕，可能漏掉轻声短答。</small>
         </div>
-        <button type="button" class="toggleBtn" data-bool="maskedAsr" aria-controls="maskedSetup" aria-describedby="maskedHelp">重叠发言识别（实验）<span></span></button>
-        <small id="maskedHelp">用 Nemotron 3.5 替换 Whisper，尝试分别识别同时说话的人。仅支持指定日语或英语。</small>
+        <div class="helpSwitch"><button type="button" class="toggleBtn" data-bool="maskedAsr" aria-controls="maskedSetup" aria-describedby="maskedHelp">重叠发言识别（实验）<span></span></button><button type="button" class="helpBtn" data-help-for="maskedHelp" data-help-title="重叠发言识别（实验）" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
+        <small id="maskedHelp" class="helpCopy">使用 Nemotron 3.5 识别同时发言的多人。原文须指定日语或英语。
+可能漏字或重复。关闭后恢复 Whisper。</small>
         <div id="maskedSetup" hidden>
           <div class="localModelState">
             <small id="maskedState" role="status"></small>
             <button type="button" id="prepareMasked"></button>
           </div>
-          <small>A–H 表示说话人，+ 表示重叠。仍可能漏字或重复。关闭此项可恢复 Whisper。</small>
         </div>
       </div>
     </div>
@@ -735,9 +753,9 @@
   <div class="fields" id="api">
     <div class="toggleHelpRow full">
       <button class="toggleBtn" data-bool="inheritKey">留空时使用 OpenAI 翻译密钥<span></span></button>
-      <button type="button" class="helpBtn" data-help-for="apiKeyMultiHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
+      <button type="button" class="helpBtn" data-help-for="apiKeyMultiHelp" data-help-title="识别密钥" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
     </div>
-    <p id="apiKeyMultiHelp" class="helpCopy">多个密钥用英文逗号分隔，每次请求依次切换。</p>
+    <p id="apiKeyMultiHelp" class="helpCopy">多个密钥用英文逗号分隔，按请求轮换。</p>
     <label>识别密钥<input type="password" maxlength="4096" autocomplete="off" data-key="asrKey" placeholder="OpenAI API Key"></label>
     <label>识别模型<input data-key="asrModel" maxlength="256" placeholder="输入模型 ID 或获取列表" list="asrModels"><datalist id="asrModels"><option>gpt-transcribe</option><option>whisper-1</option><option>gpt-4o-mini-transcribe</option><option>gpt-4o-transcribe</option></datalist></label>
     <div class="modelPick full"><button data-fetch="asr">获取模型列表</button></div>
@@ -748,7 +766,7 @@
     <label>识别密钥<input type="password" maxlength="4096" autocomplete="off" data-key="geminiAsrKey" placeholder="Google API Key"></label>
     <label>识别模型<input data-key="geminiAsrModel" maxlength="256" list="geminiAsrModels" placeholder="输入模型 ID 或获取列表"><datalist id="geminiAsrModels"><option>gemini-transcribe-1</option><option>gemini-3.5-transcribe</option></datalist></label>
     <div class="modelPick full"><button data-fetch="geminiAsr">获取模型列表</button></div>
-    <p class="helpCopy full">自定义地址须单独填写密钥。识别术语作为自定义词表发送，不传上一句。</p>
+    <p id="geminiAsrHelp" class="helpCopy full">自定义地址须单独填写密钥。识别术语作为自定义词表发送，不传上一句。</p>
   </div>
   <div class="fields" id="speech">
     <div class="endpointHeader full">
@@ -762,10 +780,10 @@
     <div class="modelPick full"><button data-fetch="speech">获取模型列表</button></div>
   </div>
   <div class="fields" id="remoteRequests" hidden>
-    <label>识别并发数<input data-key="asrParallel" type="number" min="1" max="10" step="1" required></label>
+    <div class="requestHint"><div class="titleLead"><label for="asrParallel">识别并发数</label><button type="button" class="helpBtn" data-help-for="requestsHelp serialAsr" data-help-title="识别请求" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div><input id="asrParallel" data-key="asrParallel" type="number" min="1" max="10" step="1" required></div>
     <label>识别超时（秒）<input data-key="asrTimeout" type="number" min="0" max="300" step="1" required></label>
     <p class="helpCopy full" id="serialAsr">参考上一句时，识别请求按顺序发送。</p>
-    <p class="helpCopy full">超时设为 0 表示不限时。并发越高，越容易触发服务限流。</p>
+    <p id="requestsHelp" class="helpCopy full">超时设为 0 表示不限时。并发越高，越容易触发限流。</p>
   </div>
   <div id="asrAdvice" hidden></div><p id="asrNote" class="helpCopy"></p>
   <details id="asrDetails">
@@ -776,7 +794,7 @@
       <select id="asrPresetSelect" aria-label="识别参数方案"><option value="">默认识别参数</option></select>
       <button type="button" id="saveAsrPreset">保存并关联语言</button>
       <button type="button" id="deleteAsrPreset" hidden>删除</button>
-      <button type="button" class="helpBtn" data-help-for="asrPresetHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
+      <button type="button" class="helpBtn" data-help-for="asrPresetHelp" data-help-title="按原文语言切换识别参数" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
     </div>
     <div id="asrPresetEditor" class="optBox" hidden>
       <div class="asrPresetFields">
@@ -788,7 +806,8 @@
         </div>
       </div>
     </div>
-    <p id="asrPresetHelp" class="helpCopy">手动选择新保存的方案时，会同时切换识别和翻译模型。按语言自动切换时只应用识别参数和术语。</p>
+    <p id="asrPresetHelp" class="helpCopy">手动选方案会同时切换识别和翻译模型。
+按语言自动切换时，只应用识别参数和术语。</p>
     </details>
     <div class="fields" id="compute">
       <label class="rangeField">
@@ -811,25 +830,28 @@
     <label class="chainLabel">转写过滤器顺序（可选）<input data-key="filterChain" maxlength="240" placeholder="emoji_filter,repetition_filter"></label>
     <div class="detailsFooter">
       <button class="textlink restore" id="resetAsr">恢复识别参数</button>
-      <button type="button" class="helpBtn" data-help-for="asrParamHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
+      <button type="button" class="helpBtn" data-help-for="asrLocalHelp asrParamHelp asrRemoteHelp" data-help-title="识别参数与术语" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
     </div>
-    <p id="asrParamHelp" class="helpCopy">填写过滤器顺序后替代上方三个过滤开关，按逗号分隔。增加线程或搜索宽度会提高负载。接口识别会将术语和开启的上下文随语音发送。</p>
+    <p id="asrLocalHelp" class="helpCopy">线程越多、搜索越宽，电脑负载越高。</p>
+    <p id="asrParamHelp" class="helpCopy">用英文逗号指定过滤顺序，会替代三个过滤开关。</p>
+    <p id="asrRemoteHelp" class="helpCopy">接口识别会随语音发送术语和已启用的上下文。</p>
   </details>
   </section>
   <section class="group" id="musicOptions">
     <div class="title">
-      <div class="titleLead"><h2><i data-i="music"></i>音乐与歌词</h2><button type="button" class="helpBtn" data-help-for="musicHelp lyricHint" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
+      <div class="titleLead"><h2><i data-i="music"></i>音乐与歌词</h2><button type="button" class="helpBtn" data-help-for="musicHelp lyricHint" data-help-title="音乐与歌词" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
       <button type="button" id="openLyrics" class="textlink audioLink" hidden><i data-i="folder"></i>打开歌词目录</button>
     </div>
     <div class="audioToggles">
       <button type="button" class="toggleBtn" data-bool="songLookup" aria-controls="songServices">识别歌曲名<span></span></button>
       <button type="button" class="toggleBtn" data-bool="musicMarker">音乐片段只显示 🎵<span></span></button>
     </div>
-    <p id="musicHelp" class="helpCopy">在本机区分说话和音乐。持续音乐只标记一次，听到说话时恢复字幕。</p>
-    <p id="lyricHint" class="helpCopy">将「歌手 - 歌名.lrc」放入歌词目录。可在同一时间戳下写入译文，或另放同名 .en.lrc、.zh.lrc。</p>
+    <p id="musicHelp" class="helpCopy">连续音乐只标记一次，恢复说话后继续显示字幕。</p>
+    <p id="lyricHint" class="helpCopy">把「歌手 - 歌名.lrc」放入歌词目录。
+译文可用相同时间戳，或另存同名 .en.lrc、.zh.lrc。</p>
     <div id="songServices" hidden>
       <div class="songSource">
-        <label for="songMethod">识曲方式</label>
+        <div class="titleLead"><label for="songMethod">识曲方式</label><button type="button" class="helpBtn" data-help-for="songInfo" data-help-title="识曲方式" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
         <select id="songMethod" data-key="songProvider" aria-describedby="songInfo">
           <option value="player">本机播放器 · 免费</option>
           <option value="cover">歌回 · 唱词反查</option>
@@ -837,7 +859,7 @@
           <option value="trial">AudD · 免费试用</option>
           <option value="audd">AudD · 自有密钥</option>
         </select>
-        <p id="songInfo" aria-live="polite"></p>
+        <p id="songInfo" class="helpCopy"></p>
       </div>
       <p id="songUnavailable" role="status" hidden></p>
       <div id="songToken" class="fields" hidden>
@@ -845,31 +867,34 @@
         <p class="full" id="songKeyHint">填写密钥后才能识别歌名。未填写时仅在本机检测音乐。</p>
       </div>
       <div id="songSync" hidden>
-        <button type="button" class="toggleBtn" data-bool="songLyrics" aria-controls="lyricTools">悬浮窗同步歌词<span></span></button>
+        <div class="helpSwitch"><button type="button" class="toggleBtn" data-bool="songLyrics" aria-controls="lyricTools">悬浮窗同步歌词<span></span></button><button type="button" class="helpBtn" data-help-for="syncHelp" data-help-title="悬浮窗同步歌词" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
         <div id="lyricTools" hidden>
           <div class="songGrid">
             <div id="coverLookup" hidden>
-              <button type="button" id="coverOptions" class="toggleBtn" data-bool="coverOnline" aria-describedby="coverPrivacy">联网反查<span></span></button>
-              <p id="coverPrivacy">本地未命中时，仅向网易云音乐发送短句，必要时向 LRCLIB 查询歌名和歌手。短句可能含谈话。</p>
+              <div class="helpSwitch"><button type="button" id="coverOptions" class="toggleBtn" data-bool="coverOnline" aria-describedby="coverPrivacy">联网反查<span></span></button><button type="button" class="helpBtn" data-help-for="coverPrivacy" data-help-title="联网反查" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
+              <p id="coverPrivacy" class="helpCopy"></p>
             </div>
             <div id="songTranslation">
-              <button type="button" class="toggleBtn" data-bool="lyricTranslate" aria-describedby="translationHint">缺少译文时机器翻译<span></span></button>
-              <p id="translationHint"></p>
+              <div class="helpSwitch"><button type="button" class="toggleBtn" data-bool="lyricTranslate" aria-describedby="translationHint">缺少译文时机器翻译<span></span></button><button type="button" class="helpBtn" data-help-for="translationHint" data-help-title="歌词翻译" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
+              <p id="translationHint" class="helpCopy"></p>
             </div>
             <div id="songAlign">
-              <button type="button" class="toggleBtn" data-bool="lyricAlign" aria-describedby="lyricCost">跟随歌声校准<span></span></button>
-              <p id="lyricCost">用本机 Tiny 核对唱词，会增加少量 CPU 占用。翻唱改词或跳段时可能无法同步。</p>
+              <div class="helpSwitch"><button type="button" class="toggleBtn" data-bool="lyricAlign" aria-describedby="lyricCost">跟随歌声校准<span></span></button><button type="button" class="helpBtn" data-help-for="lyricCost" data-help-title="跟随歌声校准" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
+              <p id="lyricCost" class="helpCopy">本机 Tiny 会核对唱词，略增 CPU 占用。改词或跳段可能影响同步。</p>
             </div>
             <div id="songFetch">
-              <button type="button" class="toggleBtn" data-bool="lyricOnline" id="lyricFetch" aria-describedby="lyricPrivacy">在线补找歌词 · LRCLIB<span></span></button>
-              <p id="lyricPrivacy">本地未匹配时发送歌名和歌手。仅采用唯一匹配的时间轴。</p>
+              <div class="helpSwitch"><button type="button" class="toggleBtn" data-bool="lyricOnline" id="lyricFetch" aria-describedby="lyricPrivacy">在线补找歌词 · LRCLIB<span></span></button><button type="button" class="helpBtn" data-help-for="lyricPrivacy" data-help-title="在线补找歌词 · LRCLIB" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
+              <p id="lyricPrivacy" class="helpCopy">本地找不到歌词时，向 LRCLIB 发送歌名和歌手。
+只使用唯一匹配的时间轴。</p>
             </div>
           </div>
-          <label class="lyricRow">
-            <span>下一句提前显示</span>
+          <div class="lyricRow">
+            <div class="titleLead"><label for="lyricLead">下一句提前显示</label><button type="button" class="helpBtn" data-help-for="leadHelp" data-help-title="下一句提前显示" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
             <input id="lyricLead" type="range" min="0" max="1500" step="50" data-key="lyricLeadMs" aria-label="下一句提前显示">
             <output id="lyricLeadValue" for="lyricLead"></output>
-          </label>
+          </div>
+          <p id="leadHelp" class="helpCopy">设为 0 时按时间轴显示。设为 0.5 秒时，下一句会提前半秒出现。</p>
+          <p id="syncHelp" class="helpCopy">先识别歌名，再匹配带时间戳的歌词。找不到可靠时间轴时只显示歌名。</p>
         </div>
       </div>
     </div>
@@ -883,7 +908,7 @@
       <div class="modelFoldBody">
         <div class="modelDropHead">
           <label for="speechManageSelect">选择模型下载或管理</label>
-          <button type="button" class="helpBtn" id="speechGuideBtn" data-guide="speech" aria-label="查看模型评价与推荐" title="模型评价与推荐"><i data-i="help"></i></button>
+          <button type="button" class="helpBtn guideBadgeBtn" id="speechGuideBtn" data-guide="speech" aria-label="查看模型评价与推荐" title="模型评价与推荐"><i data-i="star"></i></button>
         </div>
         <div class="modelDropRow">
           <select id="speechManageSelect" aria-label="本地识别模型"></select>
@@ -893,11 +918,10 @@
         <div id="speechInstalled" class="installedList" hidden></div>
         <small id="storageSummary"></small>
         <p id="speechNote" class="helpCopy">下载完成后可在本页直接点击「使用」切换识别模型。</p>
-        <p id="speechRatingTip" class="modelTip helpCopy">星级综合考虑实时性、资源占用和适用场景。内存为单模型规划估算，非实测下限。识别与翻译同时运行需相加。</p>
-        <p id="speechCleanHelp" class="helpCopy">仅可清理译浮if管理的可选识别模型和未完成下载。内置与外部模型受保护。</p>
+        <p id="speechCleanHelp" class="helpCopy">只能清理程序管理的可选模型和未完成下载。内置和外部模型会保留。</p>
         <div class="sectionFooterRow">
           <button class="textlink" data-go="storage" data-target="modelLocation">模型下载位置与本地复用<i data-i="right"></i></button>
-          <button type="button" class="helpBtn" data-help-for="speechNote speechCleanHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
+          <button type="button" class="helpBtn" data-help-for="speechNote speechCleanHelp" data-help-title="本地识别模型" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
         </div>
       </div>
     </details>
@@ -906,12 +930,12 @@
   <div id="performance" class="settingsPage" hidden>
   <section class="group" id="localCompute">
    <div class="title">
-     <div class="titleLead"><h2><i data-i="activity"></i>速度测试</h2><button type="button" class="helpBtn" data-help-for="perfIntroHelp machineHelp acceleratorSupport gpuQuantHelp cudaEdition" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
+     <div class="titleLead"><h2><i data-i="activity"></i>速度测试</h2><button type="button" class="helpBtn" data-help-for="machineHelp benchCompareHelp" data-help-title="速度测试" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
      <button id="refreshMachine" class="textlink">重新检测</button>
    </div>
-   <p id="perfIntroHelp" class="helpCopy">检测硬件、选择语音识别加速方式并测速。AMD ROCm 和 Vulkan 组件可按需安装。</p>
-   <p id="machineHelp" class="helpCopy">根据处理器、内存和显卡推荐识别模型与加速方式。点击「应用推荐」启用。</p>
-   <p id="acceleratorSupport" class="helpCopy">本地识别支持 CPU、NVIDIA CUDA、AMD ROCm 和 Vulkan。ROCm 和 Vulkan 按需安装，仅加速语音识别。不兼容时自动使用 CPU。</p>
+   <p id="machineHelp" class="helpCopy">检测硬件后，点「应用推荐」选择模型和加速方式。</p>
+   <p id="acceleratorSupport" class="helpCopy">支持 CPU、CUDA、AMD ROCm 和 Vulkan。不兼容时回退到 CPU。
+ROCm 和 Vulkan 需另行安装，仅加速语音识别。</p>
    <div id="machine" class="perfRecommendBox">
      <div class="machineRow"><div><strong id="suggestion">检测处理器、内存与显卡…</strong><small id="hardwareDetail" role="status"></small></div>
      <button id="recommend" disabled>应用推荐</button></div>
@@ -926,7 +950,7 @@
          <button id="cudaFolder">选择组件目录</button>
          <button id="cudaZip">导入 ZIP</button>
          <button class="textlink" data-help="cublas">从 NVIDIA 下载 ZIP</button>
-         <button type="button" class="helpBtn" data-help-for="cudaSourceHint" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
+         <button type="button" class="helpBtn" data-help-for="cudaSourceHint" data-help-title="导入 cuBLAS" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
        </div>
      </div>
    </div>
@@ -940,7 +964,7 @@
    </div>
    <div id="powerSettings">
     <div class="title">
-     <div class="titleLead"><h3 id="powerLabel">实时负载</h3><button type="button" class="helpBtn" data-help-for="powerHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
+     <div class="titleLead"><h3 id="powerLabel">实时负载</h3><button type="button" class="helpBtn" data-help-for="powerHelp powerNote" data-help-title="实时负载" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
     </div>
     <div class="choices" role="group" data-choice="powerMode" aria-labelledby="powerLabel" aria-describedby="powerNote">
      <button type="button" data-val="auto">自动</button>
@@ -948,18 +972,19 @@
      <button type="button" data-val="standard">标准</button>
     </div>
     <p id="powerNote" role="status"></p>
-    <p id="powerHelp" class="helpCopy">安静模式减少临时识别，自动线程数上限为 2。保留最终识别与翻译，不改变手动线程数、系统电源或风扇设置。下次开始实时翻译时生效。</p>
+    <p id="powerHelp" class="helpCopy">安静模式减少草稿刷新，自动线程最多 2 个。定稿照常输出。
+下次听译生效，手动线程数、电源和风扇设置保持原样。</p>
    </div>
    <div id="benchPanel">
-    <h3 id="accelerationLabel">识别加速方式</h3>
+    <div class="titleLead"><h3 id="accelerationLabel">识别加速方式</h3><button type="button" class="helpBtn" data-help-for="acceleratorSupport" data-help-title="识别加速方式" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
     <div class="choices" data-choice="accelerator" aria-label="识别加速方式"><button data-val="auto">自动</button><button data-val="cpu">CPU</button><button data-val="cuda" aria-describedby="acceleratorSupport">NVIDIA 显卡</button><button data-val="amd" aria-describedby="amdSupportNote" disabled>AMD ROCm</button><button data-val="vulkan" aria-describedby="vkState">Vulkan</button></div>
     <p id="amdSupportNote" role="status"></p>
     <div id="gpuSettings" class="perfSubBox">
       <div class="toggleHelpRow">
         <button class="toggleBtn" data-bool="gpuInt8" id="gpuQuant">节省显存 · INT8<span></span></button>
-        <button type="button" class="helpBtn" data-help-for="gpuQuantHelp cudaEdition" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
+        <button type="button" class="helpBtn" data-help-for="gpuQuantHelp cudaEdition" data-help-title="节省显存 · INT8" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
       </div>
-      <p id="gpuQuantHelp" class="helpCopy">默认 FP16。量化可能影响识别结果，不支持时沿用 FP16。</p>
+      <p id="gpuQuantHelp" class="helpCopy">INT8 可节省显存，可能影响识别准确度。不支持时使用 FP16。</p>
       <div class="gpuStateRow">
         <p id="gpuHint"></p>
         <button class="textlink" id="checkGPU">检查依赖</button>
@@ -1004,16 +1029,17 @@
         <button class="textlink" data-help="cuda">CUDA 12 官网</button>
         <button class="textlink" data-help="vc">微软 C++ 运行库</button>
         <button class="textlink" data-help="app">程序目录</button>
-        <button type="button" class="helpBtn" data-help-for="readinessHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
+        <button type="button" class="helpBtn" data-help-for="readinessHelp" data-help-title="运行环境检查" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
       </div>
-      <p id="readinessHelp" class="helpCopy">用于排查显卡驱动、CUDA 运行库、语音组件与 FFmpeg 是否齐全。通常只需显卡驱动和程序内的运行库，完整 CUDA Toolkit 为可选项。</p>
+      <p id="readinessHelp" class="helpCopy">检查驱动、CUDA 运行库、语音组件和 FFmpeg。
+通常只需显卡驱动和程序运行库，完整 CUDA Toolkit 可选。</p>
     </details>
   </section>
   </div>
   <div id="services" class="settingsPage" hidden>
   <section class="group" id="translation">
   <div class="title">
-    <div class="titleLead"><h2><i data-i="swap"></i>翻译服务</h2><button type="button" class="helpBtn" data-help-for="serviceNote keyHelpText securityNote" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button><button type="button" class="helpBtn guideBadgeBtn" data-guide="translation" aria-label="查看模型评价与推荐" title="模型评价与推荐"><i data-i="star"></i></button></div>
+    <div class="titleLead"><h2><i data-i="swap"></i>翻译服务</h2><button type="button" class="helpBtn" data-help-for="serviceNote offlineText ollamaHint keyHelpText securityNote" data-help-title="翻译服务" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button><button type="button" class="helpBtn guideBadgeBtn" data-guide="translation" aria-label="查看模型评价与推荐" title="模型评价与推荐"><i data-i="star"></i></button></div>
     <small id="route"></small>
   </div>
   <label class="providerField">翻译方式
@@ -1026,10 +1052,10 @@
       <option value="off">仅转写</option>
     </select>
   </label>
-  <div id="offlineModel"><strong id="offlineName"></strong><p id="offlineText"></p></div>
+  <div id="offlineModel"><strong id="offlineName"></strong><p id="offlineText" class="helpCopy"></p></div>
   <div id="directSettings" hidden>
     <div class="title">
-      <div class="titleLead"><h2>日中直译模型</h2><button type="button" class="helpBtn" data-help-for="directDetail" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
+      <div class="titleLead"><h2>日中直译模型</h2><button type="button" class="helpBtn" data-help-for="directDetail" data-help-title="日中直译模型" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
       <small id="directDirection"></small>
     </div>
     <div class="modelDropRow">
@@ -1039,7 +1065,7 @@
     <p id="directDetail" class="helpCopy"></p>
     <div id="textBackend" hidden>
       <button data-bool="textCpu" aria-pressed="false">翻译只用 CPU</button>
-      <button type="button" class="helpBtn" data-help-for="textBackendHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
+      <button type="button" class="helpBtn" data-help-for="textBackendHelp" data-help-title="翻译只用 CPU" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
       <p id="textBackendHelp" class="helpCopy">默认跟随识别加速。节省显存时用 CPU。</p>
     </div>
   </div>
@@ -1053,7 +1079,7 @@
       <button type="button" class="textlink" data-help="ollama">安装 Ollama</button>
       <button type="button" class="textlink" id="openOllamaContext">调整上下文</button>
     </div>
-    <p id="ollamaHint" class="ollamaNote full"></p>
+    <p id="ollamaHint" class="helpCopy ollamaNote full"></p>
   </div>
   <div class="fields" id="gpt">
     <label>翻译密钥<input type="password" maxlength="4096" autocomplete="off" data-key="gptKey" placeholder="OpenAI API Key"></label>
@@ -1081,15 +1107,15 @@
     <div class="modelPick full"><button data-fetch="custom">获取模型列表</button></div>
   </div>
   <div id="translationGuide">
-    <div class="guideLine"><span>翻译 Skill</span><select data-key="translationSkill" aria-label="翻译 Skill"></select><button type="button" class="textlink" data-library>管理 Skill</button></div>
-    <p id="skillUsage"></p>
+    <div class="guideLine"><span class="titleLead">翻译 Skill<button type="button" class="helpBtn" data-help-for="skillUsage" data-help-title="翻译 Skill" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></span><select data-key="translationSkill" aria-label="翻译 Skill"></select><button type="button" class="textlink" data-library>管理 Skill</button></div>
+    <p id="skillUsage" class="helpCopy"></p>
   </div>
   <p id="serviceNote" class="helpCopy"></p>
-  <div id="keyHelp" class="helpCopy"><p id="keyHelpText">多个密钥用英文逗号分隔，最多 32 个。按顺序轮换，密钥失效、无权限或限流时自动切换。</p></div>
+  <p class="helpCopy" id="keyHelpText">最多 32 个密钥，用英文逗号分隔。按顺序轮换，失效或限流时自动切换。</p>
   <details id="advancedTranslation">
     <summary>翻译指令与高级参数</summary>
     <div class="fields advParamFields">
-      <label class="full" id="translationConcurrency">翻译并发数<input data-key="translationParallel" type="number" min="1" max="10" step="1" required></label>
+      <div class="requestHint full" id="translationConcurrency"><div class="titleLead"><label for="translationParallel">翻译并发数</label><button type="button" class="helpBtn" data-help-for="translationConcurrencyHelp" data-help-title="翻译请求" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div><input id="translationParallel" data-key="translationParallel" type="number" min="1" max="10" step="1" required></div>
       <p class="helpCopy full" id="translationConcurrencyHelp">超时设为 0 表示不限时。并发越高，越容易触发服务限流。</p>
       <label class="full">补充翻译指令<input data-key="instruction" maxlength="1000" placeholder="例如：保留人名，使用口语表达"></label>
       <label class="rangeField">
@@ -1115,16 +1141,16 @@
     </div>
     <div class="modelToggles compactToggles advToggles">
       <button class="toggleBtn" data-bool="jsonResult">JSON 输出<span></span></button>
-      <button class="toggleBtn" data-bool="retry">临时失败时重试<span></span></button>
+      <span class="toggleInlineHelp"><button class="toggleBtn" data-bool="retry">临时失败时重试<span></span></button><button type="button" class="helpBtn" data-help-for="retryHelp" data-help-title="临时失败时重试" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></span>
       <span class="toggleInlineHelp">
         <button class="toggleBtn" data-bool="debugMode">调试请求与用量<span></span></button>
-        <button type="button" class="helpBtn" data-help-for="debugModeHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
+        <button type="button" class="helpBtn" data-help-for="debugModeHelp" data-help-title="调试请求与用量" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
       </span>
     </div>
-    <p id="debugModeHelp" class="helpCopy">调试时，提示词和字幕仅在当前日志窗口显示，令牌用量写入日志。</p>
+    <p id="debugModeHelp" class="helpCopy">提示词和字幕仅在当前日志窗口显示。日志文件会记录令牌用量。</p>
     <div id="retryOptions" class="fields" hidden>
       <label>最多重试次数<input data-key="retryLimit" type="number" min="1" max="5" step="1" required></label>
-      <p class="helpCopy full">仅重试临时错误，逐次延长等待时间。重试计入单句超时，可能产生额外费用。</p>
+      <p id="retryHelp" class="helpCopy full">仅重试临时错误，逐次延长等待时间。重试计入单句超时，可能产生额外费用。</p>
     </div>
     <details id="precisionSettings"><summary>手动填写采样与超时</summary>
      <div class="optFields precisionFields">
@@ -1134,7 +1160,6 @@
       <label>Top P<input data-exact="topP" type="number" min="0.0001" max="1" step="any"></label>
       <label>Top K<input data-exact="topK" type="number" min="1" max="1000" step="1"></label>
      </div>
-     <p class="helpCopy" id="precisionHelp">采样值留空时沿用模型默认值。</p>
     </details>
     <div id="openAiParams" class="optBox">
       <div class="optFields">
@@ -1147,9 +1172,10 @@
     </div>
     <div class="detailsFooter">
       <button class="textlink restore" id="resetOnline">恢复翻译参数</button>
-      <button type="button" class="helpBtn" data-help-for="onlineParamHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
+      <button type="button" class="helpBtn" data-help-for="onlineParamHelp" data-help-title="翻译参数" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
     </div>
-    <p id="onlineParamHelp" class="helpCopy">默认沿用模型的采样设置。遇到模型不支持部分高级参数时，程序会自动降级为默认参数重试。请勿在扩展 JSON 中填写密钥。</p>
+    <p id="onlineParamHelp" class="helpCopy">留空时使用模型默认值。不支持的参数会自动回退。
+请勿把密钥写进扩展 JSON。</p>
   </details>
   </section>
 
@@ -1162,7 +1188,7 @@
      <div class="modelFoldBody">
        <div class="modelDropHead">
          <label for="pairManageSelect">选择模型下载或管理</label>
-         <button type="button" class="helpBtn" id="packGuideBtn" data-guide="translation" aria-label="查看模型评价与推荐" title="模型评价与推荐"><i data-i="help"></i></button>
+         <button type="button" class="helpBtn guideBadgeBtn" id="packGuideBtn" data-guide="translation" aria-label="查看模型评价与推荐" title="模型评价与推荐"><i data-i="star"></i></button>
        </div>
        <div class="modelDropRow">
          <select id="pairManageSelect" aria-label="离线翻译模型"></select>
@@ -1173,24 +1199,24 @@
         <small id="pairTotal"></small>
        <div class="sectionFooterRow">
          <button class="textlink" data-go="storage" data-target="modelLocation">模型下载位置与本地复用<i data-i="right"></i></button>
-         <button type="button" class="helpBtn" data-help-for="pairNote" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
+         <button type="button" class="helpBtn" data-help-for="pairNote" data-help-title="翻译模型" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
        </div>
        <p id="pairNote" class="helpCopy"></p>
      </div>
    </details>
   </section>
-  <p id="securityNote" class="security helpCopy">密钥由当前 Windows 账户加密保存。运行中更改模型后，点击「应用切换」。</p>
+  <p id="securityNote" class="security helpCopy">当前 Windows 账户加密保存密钥。听译中可点「应用切换」。</p>
   </div>
   <div id="network" class="settingsPage" hidden>
     <div class="settingsStack">
   <section class="group" id="proxyPanel">
       <div class="title">
-        <div class="titleLead"><h2><i data-i="network"></i>连接方式</h2><button type="button" class="helpBtn" data-help-for="proxyScope proxyHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
+        <div class="titleLead"><h2><i data-i="network"></i>连接方式</h2><button type="button" class="helpBtn" data-help-for="proxyScope proxyHelp" data-help-title="网络代理" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
       </div>
       <div class="choices" data-choice="proxyMode"><button data-val="system">跟随系统</button><button data-val="direct">直连</button><button data-val="manual">手动代理</button></div>
-      <p id="proxyScope" class="helpCopy">直播、模型下载、识别与翻译接口、聊天推送和软件更新共用此设置。</p>
+      <p id="proxyScope" class="helpCopy">直播、下载、识别、翻译、推送和更新共用此代理。</p>
       <label id="proxyRow" hidden>手动代理地址<input type="url" data-key="proxy" maxlength="256" placeholder="http://127.0.0.1:7890" spellcheck="false" autocomplete="off" aria-describedby="proxyHelp proxyError"></label>
-      <p id="proxyHelp" class="helpCopy">支持 HTTP、HTTPS、SOCKS4 和 SOCKS5。请填写端口，勿包含账号或密码。切换模式会保留地址。</p>
+      <p id="proxyHelp" class="helpCopy">支持 HTTP、HTTPS、SOCKS4 和 SOCKS5。填写地址和端口，省略账号密码。</p>
       <p id="proxyError" role="alert" hidden>请填写有效的代理地址和端口</p>
       <p id="proxyPending" hidden>点击「应用切换」后，当前翻译才会使用新的代理设置。</p>
     </section>
@@ -1198,16 +1224,17 @@
       <details id="tlsOptions"><summary>证书与兼容性</summary>
       <div class="toggleHelpRow">
         <button class="toggleBtn" data-bool="insecureTls">跳过模型接口和固定版本模型的证书校验<span></span></button>
-        <button type="button" class="helpBtn" data-help-for="tlsHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
+        <button type="button" class="helpBtn" data-help-for="tlsHelp" data-help-title="证书校验" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
       </div>
-      <p id="tlsHelp" class="helpCopy">仅限可信测试环境，会有内容和密钥泄露风险。重启后恢复校验。</p></details>
+      <p id="tlsHelp" class="helpCopy">跳过校验可能泄露内容和密钥，仅限可信测试环境。
+重启后自动恢复校验。</p></details>
     </section>
 </div>
     </div>
   <div id="push" class="settingsPage" hidden>
    <section class="group" id="obsPanel">
     <div class="title">
-      <div class="titleLead"><h2><i data-i="window"></i>OBS 透明浏览器源</h2><button type="button" class="helpBtn" data-help-for="obsHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
+      <div class="titleLead"><h2><i data-i="window"></i>OBS 透明浏览器源</h2><button type="button" class="helpBtn" data-help-for="obsHelp" data-help-title="OBS 透明浏览器源" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
       <div class="obsControls">
        <small id="obsStatus" role="status">未启用</small>
        <button type="button" class="foldButton" aria-controls="obsFields" aria-expanded="false" aria-label="OBS 配置" title="OBS 配置"><i data-i="right"></i></button>
@@ -1244,12 +1271,14 @@
       </div>
      </div>
     </details>
-    <p id="obsHelp" class="helpCopy">在 OBS 中添加「浏览器」源。同一台电脑用上方本机地址，另一台电脑请展开「局域网共享」并复制专用链接。链接末尾可加 ?mode=translated、?lines=2 或 ?fade=10，支持 CSS 类名 .yifu-source 和 .yifu-translation。</p>
+    <p id="obsHelp" class="helpCopy">在 OBS 添加「浏览器」源。同机用本机地址，跨电脑用局域网共享链接。
+链接参数示例　?mode=translated、?lines=2、?fade=10
+CSS 类名　.yifu-source 和 .yifu-translation</p>
     </div>
    </section>
    <section class="group" id="sendSettings">
     <div class="title">
-      <div class="titleLead"><h2><i data-i="send"></i>推送到聊天工具</h2><button type="button" class="helpBtn" data-help-for="pushIntroHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
+      <div class="titleLead"><h2><i data-i="send"></i>推送到聊天工具</h2><button type="button" class="helpBtn" data-help-for="pushIntroHelp" data-help-title="推送到聊天工具" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
       <small id="pushCount" role="status"></small>
     </div>
     <p id="pushIntroHelp" class="helpCopy">默认关闭。开启后会将字幕发给所选接收方，启动前需确认。</p>
@@ -1276,7 +1305,7 @@
    </section>
    <section class="group" id="pushFormat">
     <div class="title">
-      <div class="titleLead"><h2><i data-i="type"></i>推送格式</h2><button type="button" class="helpBtn" data-help-for="pushFormatHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
+      <div class="titleLead"><h2><i data-i="type"></i>推送格式</h2><button type="button" class="helpBtn" data-help-for="pushFormatHelp" data-help-title="推送格式" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
       <button class="textlink" data-go="network" data-target="proxyPanel">网络代理<i data-i="right"></i></button>
     </div>
     <div class="optFields">
@@ -1291,50 +1320,53 @@
     <div class="settingsStack">
   <section class="group" id="liveOutput">
       <div class="title">
-        <div class="titleLead"><h2>实时输出</h2><button type="button" class="helpBtn" data-help-for="liveTxtHelp srtInfo" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
+        <div class="titleLead"><h2>实时输出</h2><button type="button" class="helpBtn" data-help-for="liveTxtHelp srtInfo" data-help-title="实时输出" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
       </div>
       <div class="optFields">
         <button class="toggleBtn" data-bool="liveTxt">写入 TXT<span></span></button>
         <button class="toggleBtn" data-bool="outputTime">附加时间戳<span></span></button>
         <label class="spanAll">文件名（可选）<input data-key="outputName" maxlength="70" placeholder="captions.txt"></label>
       </div>
-      <p id="liveTxtHelp" class="helpCopy">TXT 写入记录目录，重名时自动另存。时间戳与仅译文选项同时作用于 TXT 和推送，历史仍保留双语时间轴。</p>
+      <p id="liveTxtHelp" class="helpCopy">TXT 存在记录目录，重名自动另存。时间戳和仅译文设置与推送共用。</p>
       <div class="optFields srtOutput">
        <button class="toggleBtn" data-bool="saveTranslatedSrt">自动保存译文 SRT<span></span></button>
        <label>译文文件名（可选）<input data-key="translatedName" maxlength="70" placeholder="result.srt"></label>
       </div>
-      <p id="srtInfo" class="helpCopy">额外保存带时间轴的纯译文字幕。跳过无译文的句子，保留双语记录。重名时另存。</p>
+      <p id="srtInfo" class="helpCopy">译文 SRT 会跳过缺译的句子，双语记录完整保留。</p>
     </section>
     <section class="group">
       <div class="title">
-        <div class="titleLead"><h2><i data-i="folder"></i>翻译记录</h2><button type="button" class="helpBtn" data-help-for="recordsDirHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
+        <div class="titleLead"><h2><i data-i="folder"></i>翻译记录</h2><button type="button" class="helpBtn" data-help-for="recordsDirHelp" data-help-title="翻译记录" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
         <small>Markdown + SRT</small>
       </div>
       <div class="folderRow"><code id="recordPath">程序目录 / Data / Records</code><button data-folder="records">更改</button><button data-open="records">打开</button></div>
       <div class="moveStatus" data-move="recordDir" role="status" hidden><span></span><progress max="100" aria-label="正在迁移并校验文件"></progress></div>
-      <p id="recordsDirHelp" class="helpCopy">更改目录会迁移历史字幕和导出文件。原文、译文和毫秒时间轴以明文保存，请妥善保管。</p>
+      <p id="recordsDirHelp" class="helpCopy">换目录时会迁移字幕和导出文件。
+原文、译文和时间轴以明文保存，请妥善保管。</p>
     </section>
     <section class="group">
       <div class="title">
-        <div class="titleLead"><h2><i data-i="history"></i>字幕备份</h2><button type="button" class="helpBtn" data-help-for="backupDirHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
+        <div class="titleLead"><h2><i data-i="history"></i>字幕备份</h2><button type="button" class="helpBtn" data-help-for="backupDirHelp" data-help-title="字幕备份" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
         <small>独立目录</small>
       </div>
       <div class="folderRow"><code id="backupPath">本地应用数据 / YiFuIF / Backups</code><button data-folder="backup">更改</button><button data-open="backup">打开</button></div>
       <div class="moveStatus" data-move="backupDir" role="status" hidden><span></span><progress max="100" aria-label="正在迁移并校验文件"></progress></div>
       <div class="rowActions backup"><button class="toggleBtn" data-bool="autoBackup">新字幕同步备份<span aria-hidden="true"></span></button><button id="backup">立即备份全部记录</button></div>
-      <p id="backupDirHelp" class="helpCopy">备份目录独立保存在程序目录外，避免程序目录被删除时丢失数据。更改目录会迁移已有备份，且每次软件更新前都会自动先备份一次。</p>
+      <p id="backupDirHelp" class="helpCopy">备份放在程序目录外。每次更新前自动备份。
+换目录时会迁移已有备份。</p>
     </section>
     <section id="modelLocation" class="group">
       <div class="title">
-        <div class="titleLead"><h2><i data-i="folder"></i>模型下载位置</h2><button type="button" class="helpBtn" data-help-for="modelLocationHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
+        <div class="titleLead"><h2><i data-i="folder"></i>模型下载位置</h2><button type="button" class="helpBtn" data-help-for="modelLocationHelp" data-help-title="模型下载位置" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
       </div>
       <div class="folderRow"><code id="cachePath">程序目录 / Data / models</code><button data-folder="modelCache">更改</button><button data-open="modelCache">打开</button></div>
       <div class="moveStatus" data-move="modelCache" role="status" hidden><span></span><progress max="100" aria-label="正在迁移并校验文件"></progress></div>
-      <p id="modelLocationHelp" class="helpCopy">更改位置时，会迁移已下载的识别和翻译模型及未完成的下载。内置和外部模型保留原位。</p>
+      <p id="modelLocationHelp" class="helpCopy">更换位置会迁移已下载的识别和翻译模型，以及未完成的下载。
+内置模型和外部模型保留原位。</p>
     </section>
     <section class="group" id="localSources">
       <div class="title">
-        <div class="titleLead"><h2><i data-i="folder"></i>本地模型与组件</h2><button type="button" class="helpBtn" data-help-for="localSourcesHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
+        <div class="titleLead"><h2><i data-i="folder"></i>本地模型与组件</h2><button type="button" class="helpBtn" data-help-for="localSourcesHelp" data-help-title="本地模型与组件" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
         <button id="rescanLocal" class="textlink">重新查找</button>
       </div>
       <p id="localStatus" role="status"></p>
@@ -1348,14 +1380,16 @@
           <button type="button" data-folder="searchDirs" aria-describedby="sourceAdvice"><i data-i="folder" aria-hidden="true"></i>添加搜索目录</button>
         </div>
       </details>
-      <p id="localSourcesHelp" class="helpCopy">只读查找常用缓存和指定目录，使用前校验文件。可选择模型目录或扩展安装包目录。移除路径不会删除文件。</p>
+      <p id="localSourcesHelp" class="helpCopy">先检查常用缓存，再查指定的模型或组件目录。使用前会校验文件。
+移除路径只会停止查找，文件仍保留。</p>
     </section>
     <section class="group">
       <div class="title">
-        <div class="titleLead"><h2><i data-i="monitor"></i>程序数据</h2><button type="button" class="helpBtn" data-help-for="dataDirHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
+        <div class="titleLead"><h2><i data-i="monitor"></i>程序数据</h2><button type="button" class="helpBtn" data-help-for="dataDirHelp" data-help-title="程序数据" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
       </div>
       <code id="dataPath">程序目录 / Data</code>
-      <p id="dataDirHelp" class="helpCopy">设置、会话和日志保存在这里。可选模型的下载目录可在上方「模型下载位置」中更改。安装目录不可写时使用当前用户的本地目录。</p>
+      <p id="dataDirHelp" class="helpCopy">这里保存设置、会话和日志。安装目录不可写时改用用户本地目录。
+模型请在「模型下载位置」中管理。</p>
     </section>
 </div>
     </div>
@@ -1365,7 +1399,7 @@
    <div class="versionRow">
      <div class="titleLead">
        <b id="installed">译浮if</b>
-       <button type="button" class="helpBtn" data-help-for="updateAutoHelp installNote" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
+       <button type="button" class="helpBtn" data-help-for="updateAutoHelp installNote" data-help-title="软件更新" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
      </div>
      <div class="versionActions">
        <button id="checkRelease">检查更新</button>
@@ -1391,8 +1425,9 @@
      <label class="updateAuto"><input id="autoUpdates" type="checkbox" checked>自动检查更新</label>
      <label class="updateAuto"><input id="autoInstallUpdates" type="checkbox">自动备份并更新</label>
    </div>
-   <p id="installNote" class="helpCopy" hidden>更新前会自动备份设置与字幕到外部备份目录，校验通过后重启。启动失败时自动恢复旧版。</p>
-   <p id="updateAutoHelp" class="helpCopy">启动时及每 6 小时检查 GitHub。开启自动更新后，检测到新版且未在翻译时会先自动备份再升级。</p>
+   <p id="installNote" class="helpCopy" hidden>校验后重启，启动失败时自动恢复旧版。</p>
+   <p id="updateAutoHelp" class="helpCopy">启动时检查 GitHub，之后每 6 小时检查一次。
+自动更新会等听译结束，先备份设置和字幕再升级。</p>
   </div>
   <div class="updateExtras">
    <details class="restorePanel" id="restoreDetails">
@@ -1400,9 +1435,9 @@
     <div class="restoreBody">
      <div class="versionRow">
      <div class="daysRow"><label for="retentionDays">保留天数</label><input id="retentionDays" type="number" min="1" max="365" step="1" value="7" required aria-describedby="historyInfo"><button id="saveRetention" hidden>保存天数</button></div>
-     <button type="button" class="helpBtn" data-help-for="historyInfo" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
+     <button type="button" class="helpBtn" data-help-for="historyInfo" data-help-title="旧版保留时间" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
    </div>
-   <p id="historyInfo" class="helpCopy">仅保留上一次切换前的程序文件，可设置 1 至 365 天。到期后自动清理。</p>
+   <p id="historyInfo" class="helpCopy">只保留上一个版本的程序文件。可设 1～365 天，到期自动清理。</p>
    <div id="noSnapshot" class="mutedRow">暂无可回滚的历史版本</div>
    <div id="snapshotRow" hidden>
     <div><strong id="previousVersion"></strong><small id="previousExpiry"></small></div>
@@ -1471,18 +1506,18 @@
 <aside id="updateToast" hidden aria-live="polite">
  <strong id="releaseLabel"></strong><button id="seeUpdate">查看更新</button><button id="laterUpdate">忽略此版本</button>
 </aside>
-<div id="helpPopover" class="helpPopover" popover="manual" role="dialog" aria-labelledby="helpPopTitle">
+<div id="helpPopover" class="helpPopover" popover="manual" role="dialog" aria-labelledby="helpPopTitle" aria-describedby="helpPopBody" hidden>
  <div class="helpPopHead"><strong id="helpPopTitle">说明</strong><button type="button" class="iconClose" id="closeHelpPop" aria-label="关闭说明"><i data-i="close"></i></button></div>
- <div id="helpPopBody"></div>
+ <ul id="helpPopBody"></ul>
 </div>
 <dialog id="modelGuideDialog" aria-labelledby="modelGuideTitle">
- <div class="dialogTop"><i data-i="star"></i><h2 id="modelGuideTitle">模型评价与推荐</h2><button type="button" class="iconClose" id="closeModelGuide" aria-label="关闭窗口"><i data-i="close"></i></button></div>
+ <div class="dialogTop"><i data-i="star"></i><h2 id="modelGuideTitle">模型评价与推荐</h2><button type="button" class="helpBtn" data-help-for="guideIntro" data-help-title="模型评价与推荐" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button><button type="button" class="iconClose" id="closeModelGuide" aria-label="关闭窗口"><i data-i="close"></i></button></div>
  <div class="dialogBody">
   <div class="guideTabs" role="group" aria-label="模型分类">
    <button type="button" data-guide-tab="speech" aria-pressed="true">识别模型</button>
    <button type="button" data-guide-tab="translation" aria-pressed="false">翻译模型</button>
   </div>
-  <p id="guideIntro"></p>
+  <p id="guideIntro" class="helpCopy"></p>
   <div id="guideList"></div>
  </div>
 </dialog>
@@ -1591,7 +1626,8 @@
       <div id="revisionOffer" hidden><p id="revisionText" dir="auto"></p><button type="button" id="takeRevision">采用译文</button></div>
     </section>
     <div id="cueLearnBox">
-      <label><input id="cueLearn" type="checkbox"><span>记住这次纠错</span><small id="cueDirection"></small></label>
+      <div class="cueLearnRow"><label><input id="cueLearn" type="checkbox"><span>记住这次纠错</span><small id="cueDirection"></small></label><button type="button" class="helpBtn" data-help-for="cueLearnHelp" data-help-title="记住这次纠错" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
+      <p id="cueLearnHelp" class="helpCopy"></p>
       <p id="cueLearnNote" aria-live="polite"></p>
     </div>
   </div>
@@ -1599,20 +1635,21 @@
   <div class="workActions"><button id="removeRecord" class="workDanger">删除记录</button><button data-dismiss>取消</button><button class="streamPrimary" id="storeRecord">保存</button></div>
 </dialog>
 <dialog id="ruleListDialog" class="workDialog" aria-labelledby="ruleListTitle">
-  <div class="dialogTop"><h2 id="ruleListTitle">纠错学习</h2><button data-dismiss class="iconClose" aria-label="关闭"><i data-i="close"></i></button></div>
-  <p>整句精确匹配优先。词语规则只改原文，可用于人名和术语。在线翻译会收到校正后的原文。</p>
+  <div class="dialogTop"><h2 id="ruleListTitle">纠错学习</h2><button type="button" class="helpBtn" data-help-for="ruleListHelp" data-help-title="纠错学习" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button><button data-dismiss class="iconClose" aria-label="关闭"><i data-i="close"></i></button></div>
+  <p id="ruleListHelp" class="helpCopy">优先匹配整句。词语规则只改原文，适合人名和术语。
+使用在线翻译时，会发送校正后的原文。</p>
   <div class="ruleTools"><input type="search" id="ruleSearch" placeholder="搜索纠错" aria-label="搜索纠错"><button id="ruleNew" class="streamPrimary"><i data-i="plus"></i>新增纠错</button></div>
   <div id="ruleRows"></div>
   <p id="ruleStatus" role="status"></p>
 </dialog>
 <dialog id="ruleDialog" class="workDialog" aria-labelledby="ruleTitle">
-  <div class="dialogTop"><h2 id="ruleTitle">新增纠错</h2><button data-dismiss class="iconClose" aria-label="关闭"><i data-i="close"></i></button></div>
+  <div class="dialogTop"><h2 id="ruleTitle">新增纠错</h2><button type="button" class="helpBtn" data-help-for="ruleHint" data-help-title="纠错学习" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button><button data-dismiss class="iconClose" aria-label="关闭"><i data-i="close"></i></button></div>
   <p id="ruleDirection"></p>
   <div id="ruleTypes"><button type="button" id="ruleExact">整句匹配</button><button type="button" id="ruleWord">词语替换</button></div>
   <label>识别结果<input id="ruleHeard" maxlength="2048" autocomplete="off"></label>
   <label>校正原文<input id="ruleSource" maxlength="2048" autocomplete="off"></label>
   <label id="ruleTargetBox">固定译文（可选）<textarea id="ruleTarget" rows="2" maxlength="2048"></textarea></label>
-  <p id="ruleHint"></p><p id="ruleError" role="alert"></p>
+  <p id="ruleHint" class="helpCopy"></p><p id="ruleError" role="alert"></p>
   <div class="workActions"><button class="workDanger" id="ruleRemove">删除纠错</button><button data-dismiss>取消</button><button class="streamPrimary" id="ruleSave">保存</button></div>
 </dialog>
 <dialog id="workConfirm" class="workDialog" aria-labelledby="workQuestion">
@@ -1620,8 +1657,8 @@
   <div class="workActions"><button type="button" data-dismiss autofocus>取消</button><button id="workYes" class="workDanger">确认删除</button></div>
 </dialog>
 <dialog id="profileManager" aria-labelledby="managerTitle" aria-describedby="managerHint">
-  <div class="dialogTop"><h2 id="managerTitle">方案管理</h2><button class="iconClose" id="managerClose" aria-label="关闭窗口" autofocus><i data-i="close"></i></button></div>
-  <p id="managerHint">拖动方案或使用上下箭头调整顺序。</p>
+  <div class="dialogTop"><h2 id="managerTitle">方案管理</h2><button type="button" class="helpBtn" data-help-for="managerHint" data-help-title="方案管理" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button><button class="iconClose" id="managerClose" aria-label="关闭窗口" autofocus><i data-i="close"></i></button></div>
+  <p id="managerHint" class="helpCopy">拖动方案或使用上下箭头调整顺序。</p>
   <div id="schemeRows" role="list"></div>
   <div class="managerFoot"><small role="status" id="managerStatus"></small><button id="managerDone" class="accept">完成</button></div>
 </dialog>

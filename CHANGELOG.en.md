@@ -17,6 +17,7 @@ The first stable release is v0.1.0.
 ## <img src="docs/assets/readme/spark.svg" width="30" align="absmiddle" alt=""> **v1.0.0**
 
 - 1.0.0 Beta 3 is a public test. Workflows, settings and layout may change significantly.
+- Use the question marks beside settings for short, mode-specific help. Popovers fit narrow windows and stay open after scrolling to a control.
 - Music and lyrics moved to Settings → Speech recognition. Japanese to English uses existing translations or matching .en.lrc files first. English lines appear once.
 - Select a browser tab under computer audio. Share its audio and keep the sharing page open. Scenes can store the input, glossary, models, Skill and segmentation settings together.
 - Match covers by sung phrases and follow bilingual lyrics with automatic timing adjustments. The default lead is 0.5 seconds. Online lookup sends short text excerpts. Covers and mixed languages may take several lines to confirm.

@@ -168,6 +168,7 @@ function inspectMachine(quick=false){
  probing=true;
  sourceStatus();
  $('#hardwareDetail').textContent=tr('正在检测本机硬件…');
+ $('#deviceNote').classList.add('helpCopy');
  $('#deviceNote').textContent=tr('正在枚举音频设备…');
  $('#refreshDevices').disabled=$('#refreshMachine').disabled=true;
  $('#checkAll').disabled=true;
@@ -192,6 +193,7 @@ function hardwareResult(msg){
  if(!machine){
   $('#upgradeModel').hidden=true;
   describeModel();
+  $('#deviceNote').classList.remove('helpCopy');
   $('#hardwareDetail').textContent=$('#deviceNote').textContent=tr('检测未完成，请刷新重试。');
   $('#suggestion').textContent=tr('可手动选择识别方式');
   $('#recommend').disabled=true;
@@ -208,6 +210,7 @@ function hardwareResult(msg){
   if(prev&&!items.some(x=>x.id===prev))options.push(new Option(tr('原设备不可用，请重新选择'),prev));
   fillMenu(input,options);input.value=prev;
  }
+ $('#deviceNote').classList.toggle('helpCopy',!machine.deviceError);
  $('#deviceNote').textContent=machine.deviceError?tr('设备枚举失败，请刷新或使用系统默认设备。'):
  tr('检测到 ')+machine.devices.system.length+tr(' 个播放设备和 ')+machine.devices.mic.length+tr(' 个输入设备。切换不更改 Windows 设置。');
  describeModel();updateControls()
@@ -230,6 +233,7 @@ function recommendation(){
 function renderPowerMode(){
  const note=cfg.powerMode==='quiet'?'减少临时识别，保留最终字幕':cfg.powerMode==='standard'?'优先实时预览的刷新频率':
   !machine||typeof machine.laptopPower!=='boolean'?'笔记本自动使用安静模式':(machine.laptopPower?'已检测到笔记本，自动使用安静模式':'当前设备自动使用标准模式');
+ $('#powerNote').classList.toggle('helpCopy',cfg.powerMode==='quiet'||cfg.powerMode==='standard');
  $('#powerNote').textContent=tr(note)
 }
 function describeHardware(){
@@ -410,12 +414,11 @@ function gpuStatus(){
  const amdChoice=$('[data-choice=accelerator] [data-val=amd]');
  $('#amdPanel').hidden=!showAmd;
  const amdNote=$('#amdSupportNote');
- const support=tr('部分 AMD 显卡可通过 ROCm 或 Vulkan 加速本地语音识别，不加速翻译。');
  const amdVulkan=selected?.vendor===0x1002;
  const detected=amd?.name?[amd.name,'ROCm '+componentState(amd.state),
   amdVulkan?'Vulkan '+componentState(vk.state):''].filter(Boolean).join(' · '):
   gpu&&amd?.state==='none'?tr('未检测到 AMD 显卡。'):'';
- amdNote.textContent=[support,detected].filter(Boolean).join('\n');
+ amdNote.textContent=detected;
  amdChoice.title=amd?amdSummary(amd):tr('正在检测本机硬件…');
  amdChoice.disabled=!['installed','repair','missing'].includes(amd?.state);
  $('#amdCard').textContent=[amd?.name,amd?.driver&&tr('驱动版本')+' '+amd.driver].filter(Boolean).join(' · ');
@@ -435,7 +438,7 @@ function gpuStatus(){
  const needCuda=!!(!chosenVk&&cfg.accelerator!=='amd'&&gpu?.driverOK&&gpu?.cudaMissing?.length);
  $('#cudaSource').hidden=!needCuda;
  $('#cudaFolder').disabled=$('#cudaZip').disabled=!!(probing||busy||running||gpu?.coreMissing?.length);
- $('#cudaSourceHint').textContent=tr('支持 cuBLAS 12.8.4.1 官方 ZIP、解压目录或 bin 文件夹。导入需约 830 MB 可用空间，联网安装请预留 1.5 GB。');
+ $('#cudaSourceHint').textContent=tr("选择官方 cuBLAS 12.8.4.1 ZIP、解压目录或 bin 文件夹。\n本地导入需约 830 MB，在线安装需 1.5 GB。");
  const cpuOnly=gpu?.state==='cpu'&&['amd','intel'].includes(gpu.vendor);
  $('#cudaEdition').hidden=!gpu||cpuOnly;
  $('[data-choice=accelerator] [data-val=cuda]').disabled=!!cpuOnly;
@@ -645,7 +648,7 @@ function storage(){
    }else detail.textContent+=' · '+tr('受保护')
   }
  }
- $('#speechNote').textContent=tr(running?'停止翻译后可下载、校验或删除模型；已下载模型可直接点击「使用」切换。':'下载完成后可在本页直接点击「使用」切换识别模型。');
+ $('#speechNote').textContent=tr(running?"点「使用」切换已下载的模型。\n下载、校验或移除模型前请先停止翻译。":'下载完成后可在本页直接点击「使用」切换识别模型。');
  installedChoices('speech');
  $('#storageSummary').textContent=tr('已占用')+' '+sizeText(total)+(freeSpace?tr(' · 可用 ')+sizeText(freeSpace):'');
 }
@@ -790,6 +793,11 @@ function describeModel(){
  const asr=asrLabel(cfg);
  const ext=extensionAsr(cfg.asr);
  $('#extension').hidden=!ext;
+ $('#extHelp').hidden=!ext;
+ $('#asrLocalHelp').hidden=!local||maskedMode(cfg);
+ $('#asrRemoteHelp').hidden=local||ext;
+ $('#asrTipHelp').hidden=!local||maskedMode(cfg);
+ $('#geminiAsrHelp').hidden=cfg.asr!=='geminiAsr';
  $('#asrAdvice').hidden=true;
  $('#textAdvice').hidden=true;
  modelInput('hfModel').parentElement.hidden=cfg.asr!=='hf';
@@ -800,7 +808,10 @@ function describeModel(){
  context.setAttribute('aria-pressed',!context.disabled&&cfg.asrContext);
  updateGeminiInheritance();
  modelInput('keywords').disabled=maskedMode(cfg)||cfg.asr==='hf';
- $('#keyHelp').hidden=!['gpt','gemini','custom'].includes(cfg.service);
+ const withKey=['gpt','gemini','custom'].includes(cfg.service);
+ $('#keyHelpText').hidden=$('#securityNote').hidden=!withKey;
+ $('#offlineText').hidden=!offline;
+ $('#ollamaHint').hidden=cfg.service!=='ollama';
  $('#retryOptions').hidden=!cfg.retry;
  $('#openAiParams').hidden=!['gpt','custom','ollama'].includes(cfg.service);
  const svc=serviceNames[cfg.service];
@@ -832,14 +843,14 @@ function describeModel(){
  $('#translationConcurrency').hidden=cfg.service==='ollama';
  $('#translationConcurrencyHelp').hidden=cfg.service==='ollama';
  $('#speech').hidden=cfg.asr!=='speech';
- $('#asrNote').textContent=ext?tr('语音在本机处理，首次使用请安装扩展。'):local?(folder?tr('只支持 Faster-Whisper 的 CTranslate2 格式。'):cfg.mode.endsWith('.en')?tr('英语专用。原文请选择英语或自动检测。'):cfg.mode==='turbo'&&!directPair()?tr('适合多语转写。非英语原文请搭配其他翻译服务。'):cfg.mode==='tiny'?tr('在本机处理语音，适合低负载运行。'):(spec?.size>1e9?tr('模型较大，CPU 实时识别可能较慢。'):'')+(spec?.ready?tr('校验失败时会从 Hugging Face 重新下载文件。'):tr('从 Hugging Face 下载，安装后可离线识别。'))):tr('语音片段会发送到所选转写接口。获取列表只请求模型名称。');
+ $('#asrNote').textContent=ext?tr('语音在本机处理，首次使用请安装扩展。'):local?(folder?tr('只支持 Faster-Whisper 的 CTranslate2 格式。'):cfg.mode.endsWith('.en')?tr('英语专用。原文请选择英语或自动检测。'):cfg.mode==='turbo'&&!directPair()?tr('适合多语转写。非英语原文请搭配其他翻译服务。'):cfg.mode==='tiny'?tr('在本机处理语音，适合低负载运行。'):(spec?.size>1e9?tr('模型较大，CPU 实时识别可能较慢。'):'')+(spec?.size>1e9?'\n':'')+(spec?.ready?tr('校验失败时会从 Hugging Face 重新下载文件。'):tr("从 Hugging Face 下载，安装后可离线识别。"))):tr('语音片段会发送到所选转写接口。获取列表只请求模型名称。');
  if(maskedMode(cfg))$('#asrNote').textContent=tr('重叠发言识别使用 CPU（INT8）。Whisper 的加速与测速设置暂不生效。');
  for(const id of ['ollama','gpt','gemini','custom'])$('#'+id).hidden=cfg.service!==id;
  $('#localServers').hidden=cfg.service!=='custom';
  if(cfg.service==='ollama'){
   $('#ollamaHint').textContent=cfg.historySize>0
-   ?tr('完全离线免 API 密钥 · 自动清理思考标签 · 上下文记忆前 {n} 句').replace('{n}',cfg.historySize)
-   :tr('完全离线免 API 密钥 · 自动清理思考标签 · 上下文记忆已关闭')
+   ?tr('自动清除思考标签，参考前 {n} 句。').replace('{n}',cfg.historySize)
+   :tr('自动清除思考标签，不引用上文。')
  }
  $('#offlineName').textContent=directPair()?tr('离线直译')+' · '+translationName(direction()):cfg.from==='auto'?tr('自动检测'):cfg.to==='en'?tr('Whisper → 英语'):'Whisper → OPUS-MT';
  $('#offlineText').textContent=directPair()?tr('本地直译，使用当前方向的词典。'):cfg.from==='auto'?tr('按识别语言选用对应模型，日中互译不经英语。'):cfg.to==='zh'?tr('此方向使用英语中转。'):tr('由多语种 Whisper 在本机翻译。');
@@ -848,7 +859,7 @@ function describeModel(){
  $('#geminiK').hidden=cfg.service!=='gemini';
  $('#legacyGemini').hidden=!legacyGemini();
  modelInput('geminiKey').disabled=legacyGemini();
- $('#serviceNote').textContent=offline?(!local?tr('请为接口识别选择支持离线直译的语言对。'):''):cfg.service==='ollama'?tr('连接本机 Ollama 服务（默认 127.0.0.1:11434），无需 API 密钥，数据全程留在本机。'):cfg.service==='off'?tr('只显示识别原文，不调用翻译服务。'):tr('文本和所选上下文会发往翻译服务，可能计费。列表仅供选择，可手动填写模型 ID。');
+ $('#serviceNote').textContent=offline?(!local?tr('请为接口识别选择支持离线直译的语言对。'):''):cfg.service==='ollama'?tr("本机 Ollama 默认地址为 127.0.0.1:11434，无需密钥。"):cfg.service==='off'?tr('只显示识别原文，不调用翻译服务。'):tr("文本和所选上下文会发送至翻译服务，可能计费。可手动填写模型 ID。");
  $('#serviceNote').hidden=!$('#serviceNote').textContent;
  updateControls();
 }
@@ -2450,6 +2461,7 @@ function translationLibrary(){
  pairStamp=stamp;
  const sel=$('#pairManageSelect'),actions=$('#pairManageActions'),detail=$('#pairManageDetail');
  actions.replaceChildren();detail.textContent='';detail.title='';
+ $('#pairNote').textContent=tr(running?"点「使用」切换已下载的模型。\n下载、校验或移除模型前请先停止翻译。":"下载后点「使用」切换模型。\n移除日中双向模型会影响两个方向，词典和字幕仍保留。");
  $('#pairTotal').textContent='';
  sel.disabled=!translationModels||!avail.length;
  if(sel.disabled){fillMenu(sel,[new Option(tr('待检测'),'')]);installedChoices('pair');return}
@@ -2493,7 +2505,6 @@ function translationLibrary(){
   if(m.managed&&m.bytes)action(m.ready?'删除':'清理','remove',()=>manageTranslation(id,true));
   if(!m.managed&&m.bytes)detail.textContent+=' · '+tr('受保护');
  }
- $('#pairNote').textContent=tr(running?'停止翻译后可下载、校验或删除模型；已下载模型可直接点击「使用」切换。':'删除双向模型会影响日中两个方向，词典和字幕会保留。已下载模型可直接点击「使用」切换。');
 }
 function leaveScene(){
  if(!cfg.sceneBook)return;
@@ -2612,7 +2623,7 @@ const settingIndex=[
  ['performance','#machine','本机硬件与一键推荐','gpu hardware 硬件 检测 推荐 性能 加速'],
  ['style','#passBar','点击穿透','沉浸 点击穿透 click through mouse passthrough 透過'],
  ['models','#recognition','语音识别','whisper small tiny model asr 模型 语音 转写 下载'],
- ['performance','#amdSupportNote','AMD ROCm','显卡 加速 Radeon'],
+ ['performance','#accelerationLabel','AMD ROCm','显卡 加速 Radeon'],
  ['performance','#vkPanel','Vulkan 识别组件','Vulkan AMD Radeon Intel 显卡 识别 组件 下载 加速'],
  ['performance','#gpuSettings','GPU 与运行库','accelerator cuda cublas amd rocm 显卡 加速 安装 修复 依赖 int8 显存'],
  ['performance','#benchPanel','开始测速','benchmark testing 测速 性能测试 显存'],
@@ -2700,6 +2711,7 @@ found.addEventListener('keydown',e=>{
 });
 function updateLanguage(){
  if(!setLocale(cfg.uiLanguage))return;
+ labelHelpButtons();
  if(moveStatus)renderMove();
  setExpanded(drawer.classList.contains('expanded'));
  renderUpdates();
@@ -3221,44 +3233,91 @@ shotZoomDialog.addEventListener('click',e=>{if(e.target===shotZoomDialog)shotZoo
 $('#closeFeedback').onclick=hideModelFeedback;
 $('#closeErrorToast').onclick=$('#dismissStatus').onclick=()=>clearErrorToast(true);
 
-// Unified `?` help popover
+// The same help text serves the visible popover and control descriptions.
 const helpPopover=$('#helpPopover'),helpPopBody=$('#helpPopBody'),helpPopTitle=$('#helpPopTitle');
-let helpTrigger=null;
+const helpClose=$('#closeHelpPop');
+let helpTrigger=null,helpAnchor=null;
+function labelHelpButtons(){
+ for(const btn of all('[data-help-for]')){
+  btn.setAttribute('aria-label',tr('查看说明')+' · '+tr(btn.dataset.helpTitle));
+  btn.setAttribute('aria-controls','helpPopover');
+  btn.setAttribute('aria-haspopup','dialog')
+ }
+}
 function closeHelpPopover(focus=false){
  if(!helpTrigger)return;
- const prev=helpTrigger;helpTrigger=null;
+ const prev=helpTrigger;helpTrigger=null;helpAnchor=null;
  prev.setAttribute('aria-expanded','false');
  if('hidePopover' in helpPopover&&helpPopover.matches(':popover-open'))helpPopover.hidePopover();
- else helpPopover.hidden=true;
+ helpPopover.hidden=true;
+ if(helpPopover.parentElement!==document.body)document.body.append(helpPopover);
  if(focus)prev.focus({preventScroll:true})
 }
-function openHelpPopover(btn){
+function openHelpPopover(btn,keyboard=false){
  if(helpTrigger===btn){closeHelpPopover(true);return}
  closeHelpPopover();
- const ids=(btn.dataset.helpFor||'').trim().split(/\s+/).filter(Boolean);
- const paragraphs=ids.map(id=>document.getElementById(id)?.textContent?.trim()).filter(Boolean);
- if(!paragraphs.length)return;
- const heading=btn.closest('.title,.versionRow,.toggleHelpRow,.group')?.querySelector('h2,b,.toggleBtn')?.textContent?.trim();
- helpPopTitle.textContent=heading||tr('说明');
- helpPopBody.replaceChildren(...paragraphs.map(text=>{const p=document.createElement('p');p.textContent=text;return p}));
- helpTrigger=btn;btn.setAttribute('aria-expanded','true');
- if('showPopover' in helpPopover){helpPopover.hidden=false;helpPopover.showPopover()}
- else helpPopover.hidden=false;
- const r=btn.getBoundingClientRect(),w=helpPopover.offsetWidth||300,h=helpPopover.offsetHeight||120;
- const below=innerHeight-r.bottom-12,above=r.top-12,up=below<h&&above>below;
+ const lines=new Set();
+ for(const id of btn.dataset.helpFor.split(/\s+/)){
+  const node=document.getElementById(id);
+  if(!node||node.hidden)continue;
+  for(const text of node.textContent.trim().split(/\n+/))if(text.trim())lines.add(text.trim())
+ }
+ if(!lines.size)return;
+ helpPopTitle.textContent=tr(btn.dataset.helpTitle);
+ helpPopBody.replaceChildren(...Array.from(lines,text=>{
+  const item=document.createElement('li');
+  item.textContent=text;
+  return item
+ }));
+ // A modal makes its siblings inert, including controls in a body-level popover.
+ const owner=btn.closest('dialog')||document.body;
+ if(helpPopover.parentElement!==owner)owner.append(helpPopover);
+ helpTrigger=btn;
+ btn.setAttribute('aria-expanded','true');
+ helpPopover.hidden=false;
+ if('showPopover' in helpPopover)helpPopover.showPopover();
+ // Limit the list to the available side of the trigger. Keep its heading in view.
+ const pad=12,gap=7,r=btn.getBoundingClientRect();
+ helpAnchor=r;
+ const top=Math.min(innerHeight-pad,r.top-gap);
+ const bottom=Math.max(pad,r.bottom+gap);
+ const above=top-pad,below=innerHeight-bottom-pad;
+ helpPopover.style.maxHeight='';
+ const {width,height}=helpPopover.getBoundingClientRect();
+ const up=below<height&&above>below;
+ const limit=Math.min(330,Math.max(0,up?above:below));
  Object.assign(helpPopover.style,{
-  left:Math.max(12,Math.min(r.left-w/2+r.width/2,innerWidth-w-12))+'px',
-  top:up?'auto':Math.max(12,r.bottom+8)+'px',
-  bottom:up?Math.max(12,innerHeight-r.top+8)+'px':'auto'
+  maxHeight:limit+'px',
+  left:Math.max(pad,Math.min(r.left+(r.width-width)/2,innerWidth-width-pad))+'px',
+  top:up?'auto':bottom+'px',
+  bottom:up?innerHeight-top+'px':'auto'
  });
+ helpPopBody.scrollTop=0;
+ if(keyboard)helpClose.focus({preventScroll:true})
 }
-for(const btn of all('[data-help-for]'))btn.onclick=e=>{e.stopPropagation();openHelpPopover(btn)};
-$('#closeHelpPop').onclick=()=>closeHelpPopover(true);
+labelHelpButtons();
+for(const btn of all('[data-help-for]'))btn.onclick=e=>{
+ e.stopPropagation();
+ openHelpPopover(btn,e.detail===0)
+};
+helpClose.onclick=()=>closeHelpPopover(true);
 document.addEventListener('pointerdown',e=>{
  if(helpTrigger&&!helpPopover.contains(e.target)&&!e.target.closest('[data-help-for]'))closeHelpPopover()
 },true);
+document.addEventListener('focusin',e=>{
+ if(helpTrigger&&e.target!==helpTrigger&&!helpPopover.contains(e.target))closeHelpPopover()
+});
 window.addEventListener('resize',()=>closeHelpPopover());
-scrollView.addEventListener('scroll',()=>closeHelpPopover(),{passive:true});
+document.addEventListener('scroll',e=>{
+ // An earlier scroll into view may be delivered after the click.
+ if(!helpAnchor||!e.target.contains(helpTrigger))return;
+ const rect=helpTrigger.getBoundingClientRect();
+ if(Math.abs(rect.top-helpAnchor.top)>1||Math.abs(rect.left-helpAnchor.left)>1)closeHelpPopover()
+},{passive:true,capture:true});
+document.addEventListener('close',e=>{
+ if(helpTrigger&&e.target.contains(helpTrigger))closeHelpPopover()
+},true);
+
 
 // Model ratings & recommendations dialog
 const modelGuideDialog=$('#modelGuideDialog');
@@ -3266,7 +3325,7 @@ let activeGuideTab='speech';
 function renderModelGuide(kind){
  activeGuideTab=kind==='translation'?'translation':'speech';
  for(const b of all('[data-guide-tab]'))b.setAttribute('aria-pressed',String(b.dataset.guideTab===activeGuideTab));
- $('#guideIntro').textContent=tr('星级综合考虑实时性、资源占用和适用场景。内存为单模型规划估算，非实测下限。识别与翻译同时运行需相加。');
+ $('#guideIntro').textContent=tr("星级参考速度、负载和用途。\n内存为单个模型的估算值，同时识别和翻译时需相加。");
  const rows=activeGuideTab==='speech'
   ?Object.entries(modelNames).filter(([id])=>id!=='folder').map(([id,label])=>({id,label,size:inventory[id]?.size}))
   :[
@@ -4665,7 +4724,7 @@ const library=(()=>{
   $('#songServices').hidden=!cfg.songLookup;
   $('#songToken').hidden=player||trial||sidecar||cover;
   $('#coverLookup').hidden=!cover;
-  $('#coverPrivacy').textContent=tr(cfg.coverOnline?'本地未命中时，仅向网易云音乐发送短句，必要时向 LRCLIB 查询歌名和歌手。短句可能含谈话。':'仅匹配本地歌词。开启后会向网易云音乐发送短句，可能含谈话。');
+  $('#coverPrivacy').textContent=tr(cfg.coverOnline?"本地未匹配时，发给网易云的短句可能含对话。\n必要时向 LRCLIB 发送歌名和歌手。":"当前仅匹配本地歌词。\n开启后，网易云音乐可能收到含谈话的短句，LRCLIB 可能收到歌名和歌手。");
   $('#clearReplay').disabled=cfg.replayAudio===false;
   $('[data-bool=musicMarker]').firstChild.nodeValue=tr(cfg.songLookup&&cover?'识曲前先显示 🎵':'音乐片段只显示 🎵');
   $('#songSync').hidden=false;
@@ -4675,14 +4734,12 @@ const library=(()=>{
   const lookup=$('#lyricFetch');
   lookup.dataset.bool=player?'playerLyricOnline':'lyricOnline';
   $('#songAlign').hidden=$('#songFetch').hidden=sidecar||cover;
-  $('#lyricCost').hidden=sidecar||cover||!cfg.lyricAlign;
-  $('#lyricPrivacy').hidden=sidecar||cover||!cfg[lookup.dataset.bool];
   $('#songTranslation').hidden=cfg.service==='off'||cfg.sourceOnly;
-  $('#translationHint').textContent=tr(cfg.to==='en'?'优先匹配英文译文，英文唱词只显示一行。':'优先使用已有译文，关闭后缺译的行只显示原文。');
-  $('#songInfo').textContent=tr(cover?'根据唱词查歌，跟随翻唱节奏同步双语字幕。无需录音。':
+  $('#translationHint').textContent=tr(cfg.to==='en'?"优先使用现有英译。开启后只补译缺失的句子。\n英文唱词只显示一行。":'优先使用已有译文，关闭后缺译的行只显示原文。');
+  $('#songInfo').textContent=tr(cover?'无需录音。按唱词查歌，双语歌词跟随歌声同步。':
    sidecar?'读取音频旁的同名 .lrc，可搭配 .en.lrc 或 .zh.lrc。匹配后只显示歌词。':
-   player?'读取 Windows 播放信息，不上传音频。请在网易云音乐、QQ 音乐或 Spotify 等播放器中开启系统媒体控件（SMTC）。':
-   trial?'向 AudD 发送约 8 秒音乐片段，每天最多试用 10 次。额度用完即停止，不切换到付费模式。':
+   player?"读取 Windows 播放信息，音频留在本机。\n请在播放器中开启系统媒体控件（SMTC）。":
+   trial?"向 AudD 发送约 8 秒的音乐片段。\n每天最多试用 10 次，用完即停。":
    '向 AudD 发送约 8 秒音乐片段，使用自己的账户额度，可能产生费用。');
   const blocked=cfg.source==='mic'||(cfg.source==='system'&&cfg.dualChannel);
   $('#songUnavailable').hidden=!blocked&&(!player||cfg.source==='system')&&(!sidecar||cfg.source==='file');
@@ -5143,7 +5200,7 @@ const corrections=(()=>{
   phrase=word;
   $('#ruleExact').setAttribute('aria-pressed',!word);$('#ruleWord').setAttribute('aria-pressed',word);
   $('#ruleTargetBox').hidden=word;
-  $('#ruleHint').textContent=tr(word?'只替换完全相同的词语，区分大小写。原词最多 80 字，校正后最多 120 字。':'优先匹配整条字幕。多人对白合在一条时，也会匹配首尾有明确分隔的完整句。固定译文留空则重新翻译。')
+  $('#ruleHint').textContent=tr(word?'只替换完全相同的词语，区分大小写。\n原词最多 80 字，校正后最多 120 字。':'优先匹配整条字幕。多人对白中也会匹配分隔清晰的完整句。\n固定译文留空时，命中后重新翻译。')
  }
  function edit(row){
   previous=row||null;route=row?.route||direction();
@@ -5269,14 +5326,15 @@ const recordManager=(()=>{
   $('#cueDirection').textContent=corrections.name(entry.route);
   const notes=[];
   if(learningOnly)notes.push(tr('听译中仅学习纠错，不改写正在保存的记录。'));
-  if(!remember.checked)notes.push(tr('仅修改这句字幕。'));
-  else{
-   notes.push(tr(entry.target?'整句再次命中时，直接使用校正后的原文和译文。':'整句再次命中时校正原文，未修改的译文会重新翻译。'));
+  $('#cueLearnHelp').textContent=tr(!remember.checked?'仅修改这句字幕。':
+   entry.target?'整句再次命中时，直接使用校正后的原文和译文。':'整句再次命中时校正原文，未修改的译文会重新翻译。');
+  if(remember.checked){
    if(before)notes.push(tr('将更新已有纠错。'));
    if(!cfg.useCorrections)notes.push(tr('纠错已暂停，可在术语词典中开启。'));
    if(!draft.item.route)notes.push(tr('历史记录使用当前语言方向。'))
   }
-  $('#cueLearnNote').textContent=notes.join(' ')
+  $('#cueLearnNote').textContent=notes.join('\n');
+  $('#cueLearnNote').hidden=!notes.length
  }
  remember.onchange=explain;$('#cueB').oninput=explain;
  function show(item){

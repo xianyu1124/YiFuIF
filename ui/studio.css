@@ -232,8 +232,6 @@ footer .actions{gap:13px}
 #styleTextCard .positionLine{border-top:1px solid var(--hair);padding-top:15px;margin-top:2px}
 .positionLine,.studioRange{display:flex;align-items:center;justify-content:space-between;gap:14px;font-size:14px;font-weight:500}
 .positionLine h3{font-size:15px;font-weight:650;margin:0}
-.studioHint{display:flex;align-items:center;gap:6px;margin:9px 0 16px;color:var(--dim);font-size:13px}
-.studioHint svg{flex:none}
 #saveStyle{margin-top:auto;width:100%;min-height:44px}
 #styleOverlayCard{container:overlay / inline-size;grid-area:overlay;min-height:0;margin:0;border:none;background:transparent;padding:0 var(--gutter) 18px;overflow:auto}
 #backgroundSettings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:center;column-gap:clamp(22px,3vw,52px);row-gap:5px;padding:14px 0}
@@ -362,7 +360,6 @@ body[data-workspace=engine] main .wrap,body[data-workspace=records] main .wrap{h
  #styleTextCard{padding-block:clamp(14px,2.65vh,22px)}
  #styleTextCard>.title{margin-bottom:12px}
  #types .type{padding-block:clamp(10px,2vh,16px);row-gap:10px}
- #styleTextCard .studioHint{margin:6px 0 12px}
 }
 @media(max-height:765px){
  #styleTextCard .positionLine{padding-top:9px}
@@ -370,7 +367,6 @@ body[data-workspace=engine] main .wrap,body[data-workspace=records] main .wrap{h
  #types .type{padding-block:10px;row-gap:6px}
  #styleTextCard .toggleBtn{min-height:43px}
  #styleTextCard{padding-block:14px}
- #styleTextCard .studioHint{margin-bottom:8px}
  #main .transcriptDesk{min-height:96px}
  #main .deskHead{padding-block:10px}
  #stageActions{padding-block:9px}
@@ -617,7 +613,6 @@ input[type=range]:disabled{cursor:default}
 #anchorSet button:hover:before{background:var(--teal);transform:scale(1.38)}
 #anchorSet button[aria-pressed=true]{background:var(--white);box-shadow:0 1px 4px #14346818,0 0 0 1px var(--hair)}
 #anchorSet button[aria-pressed=true]:before{background:var(--teal);transform:scaleX(2.9);border-radius:2px}
-#styleTextCard .studioHint{margin:6px 0 12px}
 #types .type:has(.inkHistory:not([hidden])){grid-template-areas:"font font file" "size step step" "colors colors colors" "recent recent recent";grid-template-rows:auto auto auto auto;row-gap:7px;padding-block:11px}
 .inkHistory{grid-area:recent;display:flex;align-items:center;gap:8px;min-height:26px}
 .inkHistory small{font-size:12px;color:var(--dim);margin-right:3px}
@@ -628,7 +623,6 @@ input[type=range]:disabled{cursor:default}
 @media(max-height:850px){
  #types .type{padding-block:12px;row-gap:8px}
  #types .type:has(.inkHistory:not([hidden])){padding-block:9px;row-gap:5px}
- #styleTextCard:has(.inkHistory:not([hidden])) .studioHint{display:none}
  #styleTextCard .positionLine{margin-bottom:6px}
  #styleTextCard:has(.inkHistory:not([hidden])) .positionLine{margin-bottom:13px}
  #styleTextCard:has(.inkHistory:not([hidden])){padding-block:15px}
@@ -765,7 +759,6 @@ input[type=range]:disabled{cursor:default}
  #overlayQuick{padding-block:7px}
  #overlayQuick .windowTitle{margin-bottom:1px}
  #overlayQuick .windowSwitches .toggleBtn{min-height:37px}
- #styleTextCard .studioHint{display:none}
  #style #styleTextCard .positionLine{padding-top:6px;margin-bottom:9px}
  #style #types .type{row-gap:5px;padding-block:8px}
  #styleTextCard .title h2{font-size:18px}
@@ -809,7 +802,7 @@ input[type=range]:disabled{cursor:default}
   gap:6px 10px;padding-block:13px
  }
  #style #styleTextCard>.title{grid-area:actions;flex-wrap:nowrap;justify-content:flex-end;gap:14px;margin:0}
- #style #styleTextCard>.title h2,#styleTextCard #reset span,#styleTextCard .studioHint{display:none}
+ #style #styleTextCard>.title h2,#styleTextCard #reset span{display:none}
  #styleTextCard #reset{padding:0;min-width:32px;min-height:32px;justify-content:center}
  #style #captionDisplayMode{grid-area:mode}
  #style #styleTextCard .readingChoice{grid-area:reading}
@@ -1122,8 +1115,8 @@ body>main:has(#engine:not([hidden])),body>main:has(#records:not([hidden])),
 #profileManager{color:var(--ink);width:min(576px,calc(100vw - 32px));max-height:calc(100vh - 40px);padding:0;border:1px solid var(--line);border-radius:16px;background:var(--white);box-shadow:0 18px 64px #10213b30}
 #profileManager[open]{display:flex;flex-direction:column}
 #profileManager::backdrop{background:#0e1c344d}
-#profileManager .dialogTop{display:flex;align-items:center;padding:16px 16px 0 22px;background:none;border:0;gap:12px}
-#profileManager h2{font-size:18px;margin:0;line-height:1.5;flex:1}
+#profileManager .dialogTop{display:flex;align-items:center;padding:16px 16px 12px 22px;background:none;border:0;gap:12px}
+#profileManager h2{font-size:18px;margin:0;line-height:1.5}
 #profileManager p{font-size:13px;color:var(--dim);line-height:1.6;margin:4px 22px 15px}
 #schemeRows{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:0 6px 0 14px;max-height:min(56vh,420px);min-height:82px;scrollbar-color:var(--line-strong) transparent}
 #schemeRows p{margin:14px 8px}
@@ -1216,7 +1209,7 @@ body>main:has(#engine:not([hidden])),body>main:has(#records:not([hidden])),
 #speakerMode .speakerHead [data-bool=multiSpeaker] span{margin:0}
 #speakerSetup{margin-top:10px;padding:8px 14px;border:1px solid var(--hair);border-radius:10px;background:var(--bg)}
 @media(max-width:860px){#speakerFold span{display:none}#speakerFold i{margin-left:auto}}
-#speakerMode #speakerHelp,#benchPanel #amdSupportNote{color:var(--dim);font-size:13px;line-height:1.65;display:block;margin:6px 0 0}
+#benchPanel #amdSupportNote{color:var(--dim);font-size:13px;line-height:1.65;display:block;margin:6px 0 0}
 #benchPanel [data-choice=accelerator]{display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
 #benchPanel [data-choice=accelerator] button{padding-inline:4px;font-size:13px;white-space:normal}
 @media(max-width:720px){#benchPanel [data-choice=accelerator]{grid-template-columns:repeat(3,minmax(0,1fr))}}
@@ -1224,8 +1217,8 @@ body>main:has(#engine:not([hidden])),body>main:has(#records:not([hidden])),
 dialog .iconClose,#closeUpdates.iconClose,.motionHead .iconClose,.helpPopHead .iconClose{
  display:inline-grid;place-items:center;flex:0 0 32px;width:32px;min-width:32px;height:32px;min-height:32px;padding:0;border:none;border-radius:8px;box-shadow:none;background:none;color:var(--dim)
 }
-dialog .iconClose:hover,#closeUpdates.iconClose:hover{background:var(--control);color:var(--ink)}
-dialog .iconClose i,dialog .iconClose svg,#closeUpdates.iconClose svg{display:block;width:18px;height:18px}
+dialog .iconClose:hover,#closeUpdates.iconClose:hover,.helpPopHead .iconClose:hover{background:var(--control);color:var(--ink)}
+dialog .iconClose i,dialog .iconClose svg,#closeUpdates.iconClose svg,.helpPopHead .iconClose svg{display:block;width:18px;height:18px}
 #closeApp .decisionBody,#confirmAction .decisionBody{grid-template-columns:42px minmax(0,1fr) 32px;align-items:start;gap:13px;padding:20px 18px 20px 22px}
 .decision .decisionBody .iconClose{width:32px;height:32px;min-height:32px;margin:0;align-self:start;border-radius:8px;display:grid;place-items:center;padding:0}
 .decision .decisionBody .decisionIcon{margin-top:0;align-items:center;display:grid;place-items:center}
@@ -1353,29 +1346,53 @@ footer .status:has(#coverStatus:not([hidden])) #message{white-space:nowrap;overf
 #settingsContent :is(#audio,#musicOptions) .audioLink:not([hidden]){display:inline-flex;align-items:center;gap:6px;padding:4px 0;min-height:30px;font-size:13px;white-space:normal}
 #settingsContent :is(#audio,#musicOptions) .audioLink i,#settingsContent :is(#audio,#musicOptions) .audioLink svg{width:16px;height:16px;flex:none}
 #settingsContent :is(#audio,#musicOptions) .audioLink[hidden]{display:none}
-#settingsContent #audio #replayOptions .audioToggles{align-items:center}
-#settingsContent #audio #replaySummary{margin:0;font:400 13px/1.55 var(--ui);color:var(--dim);overflow-wrap:anywhere}
+#settingsContent #audio #replayOptions .audioToggles{grid-template-columns:minmax(0,1fr)}
+#settingsContent .requestHint{display:flex;flex-direction:column;min-width:0;justify-content:flex-end}
+#settingsContent .requestHint[hidden],#settingsContent .helpSwitch:has(>.toggleBtn[hidden]){display:none}
+#settingsContent .requestHint .titleLead{gap:4px;margin-bottom:4px}
+#settingsContent .requestHint .titleLead label{margin:0}
+#settingsContent .requestHint input{width:100%;margin-top:0}
+#settingsContent .helpSwitch{display:grid;grid-template-columns:minmax(0,1fr) 26px 50px;align-items:center;min-width:0}
+#settingsContent .helpSwitch>.toggleBtn,#settingsContent #musicOptions #songServices .helpSwitch>.toggleBtn{
+ grid-area:1/1/2/-1;gap:42px;min-height:38px;margin:0;text-align:start;padding:3px 0;
+ white-space:normal;line-height:1.45;min-width:0;justify-content:space-between
+}
+#settingsContent .helpSwitch>.toggleBtn span{flex:none}
+#settingsContent .helpSwitch>.helpBtn{grid-area:1/2;position:relative;justify-self:center}
+#settingsContent #musicOptions .titleLead{gap:5px;flex-wrap:nowrap}
+#settingsContent #musicOptions .titleLead label{display:inline;margin:0;font:inherit;color:inherit}
+#settingsContent #speakerSetup .helpSwitch>.toggleBtn{
+ background:transparent;box-shadow:none;border:0;padding:5px 0;min-height:42px;font-weight:450
+}
+#settingsContent #speakerSetup .helpSwitch+.helpSwitch{border-top:1px solid var(--hair)}
+#settingsContent #speakerSetup .helpSwitch:has(>.toggleBtn[hidden])+.helpSwitch{border:0}
+#settingsContent .guideLine .titleLead{gap:4px}
+.dialogTop>.helpBtn i{color:inherit}
+#cueLearnBox .cueLearnRow{display:flex;align-items:center;gap:6px;margin:10px 0 4px}
+#cueLearnBox .cueLearnRow label{margin:0}
+#cueLearnNote{white-space:pre-line}
+#settingsContent #learningPanel .learnIntro{margin:0}
+#settingsContent #learningPanel .title{margin:0}
+#settingsContent #learningPanel .learnIntro .textlink{padding-inline:0}
+#settingsContent #termsPanel .routeBar{margin-bottom:12px}
 #songServices{margin-top:10px;background:var(--control);padding:13px 16px;border-radius:12px}
 #songServices [hidden]{display:none!important}
 #musicOptions .title{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px}
 #songServices .songSource{display:grid;grid-template-columns:minmax(88px,auto) minmax(0,1fr);align-items:center;gap:6px 20px}
-#songServices .songSource label{font:550 14px/1.45 var(--ui);color:var(--ink);margin:0}
+#songServices .songSource .titleLead{font:550 14px/1.45 var(--ui);color:var(--ink)}
 #songServices .songSource select{width:100%;min-width:0;max-width:360px;height:36px;margin:0;background-color:var(--white);font-size:14px}
-#songInfo{grid-column:2}
 #songServices .songGrid>div{min-width:0}
 #settingsContent #musicOptions #songServices .toggleBtn{font-size:14px;line-height:1.4;white-space:normal;min-width:0;gap:10px}
 #settingsContent #musicOptions #songServices .toggleBtn:hover{color:var(--accent-ink)}
 #songServices .toggleBtn>span{flex:none}
-#songServices #songSync{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 28px}
+#songServices #songSync{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 28px;align-items:center}
 #songSync #lyricTools:not([hidden]),#songSync .songGrid{display:contents}
-#songSync>[data-bool=songLyrics]{align-self:start}
-#songSync .lyricRow{grid-column:1/-1;margin-top:0}
+#songSync .lyricRow{grid-column:1/-1;margin-top:5px}
 #songServices #songSync:has(>#lyricTools[hidden]),#songServices #songSync:has(#songAlign[hidden]):has(#coverLookup[hidden]){grid-template-columns:minmax(0,1fr)}
 #lyricTools:not(:has(.songGrid>div:not([hidden]))) .lyricRow{margin-top:0;padding-top:4px;border:0}
 #settingsContent #musicOptions #songServices p{margin:0;font-size:13px;line-height:1.55}
 #settingsContent #musicOptions #songServices #songUnavailable{color:var(--accent-ink);margin-top:9px}
 #songServices :is(#songSync,#songToken){border-top:1px solid var(--line);padding-top:8px;margin-top:12px}
-#settingsContent #musicOptions #songServices .songGrid p{margin-top:2px;overflow-wrap:anywhere}
 #lyricTools .lyricRow{display:grid;grid-template-columns:auto minmax(90px,1fr) auto;gap:8px 20px;align-items:center;border-top:1px solid var(--line);padding:12px 0 0;margin:10px 0 0;color:var(--ink);font:500 14px/1.45 var(--ui)}
 #lyricTools .lyricRow input{width:100%;min-width:0;margin:0}
 #lyricTools .lyricRow output{font-variant-numeric:tabular-nums;white-space:nowrap;text-align:center;padding:4px 9px;font-size:13px;font-weight:600;border-radius:7px;background:var(--white);color:var(--accent-ink);min-width:64px}
@@ -1385,12 +1402,12 @@ footer .status:has(#coverStatus:not([hidden])) #message{white-space:nowrap;overf
  #lyricTools .lyricRow{grid-template-columns:minmax(0,1fr) auto;gap:6px}
  #lyricTools .lyricRow input{grid-column:1/-1;grid-row:2}
  #songServices{padding:12px}
+ #songServices .songSource{grid-template-columns:minmax(0,1fr);gap:3px}
 }
 #settingsContent #audio #streamOptionsGroup{margin-top:6px}
 @media(max-width:920px){
  #settingsContent #audio #manualSlicing .optFields{grid-template-columns:repeat(2,minmax(0,1fr))}
- #songServices .songSource,#songServices #songSync{grid-template-columns:minmax(0,1fr)}
- #songInfo{grid-column:1}
+ #songServices #songSync{grid-template-columns:minmax(0,1fr)}
  #songServices .songSource select{max-width:none}
 }
 @media(max-width:630px){
@@ -1453,7 +1470,7 @@ footer .status:has(#coverStatus:not([hidden])) #message{white-space:nowrap;overf
  #records .recordsHeading #recordHint{order:3;width:100%}
  #records #transcript article{padding-right:76px}
  #cuePlayer:not([hidden]){gap:7px}
- #learningPanel .learnIntro{align-items:start;flex-direction:column;gap:5px}
+ #learningPanel .learnIntro{flex-wrap:wrap;gap:5px 14px}
 }
 
 /* The red indicator only appears while a session is being recorded. */
@@ -1511,7 +1528,6 @@ footer #recordAudio.live:not([hidden]){
 #reviseCue{display:grid;gap:8px;margin-top:8px}
 #recordDialog :is(#cueA,#cueB){min-height:62px;height:4.8em}
 @media(min-height:765px) and (max-height:835px){
- #style #styleTextCard .studioHint{display:none}
 }
 #reviseCue>div{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 #reviseCue button{color:var(--accent-ink);background:var(--control);border:1px solid var(--line);font-size:13px;padding:5px 11px;min-height:32px;border-radius:8px}

@@ -586,7 +586,6 @@ nav button[aria-pressed=true]{border-radius:12px}
 .routeBar button{font-size:12px;min-height:32px;padding-inline:12px;border-radius:20px;color:var(--dim)}
 .routeBar button[aria-pressed=true]{color:#164e9b;background:#dcecff;border-color:#94bdec;font-weight:650}
 .routeBar .textlink{margin-left:auto;padding-inline:4px;color:var(--teal);font-size:13px}
-#termsPanel .bookNote{margin:12px 0 16px}
 .shortcuts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 #settingsContent .shortcuts button{display:flex;align-items:center;justify-content:flex-start;gap:10px;text-align:left;white-space:normal;min-height:84px;padding:14px}
 .shortcuts span{flex:1;font-weight:600;font-size:14px;min-width:0}
@@ -1541,17 +1540,27 @@ select.choice-filtering selectedcontent{opacity:0!important}
 #passBar .toggleBtn{flex:0 1 auto;min-width:140px}
 
 /* Help popover */
+/* Shared contextual help. Only the short list scrolls on small windows. */
 .helpPopover{
- inset:auto;position:fixed;margin:0;padding:12px 14px;width:min(340px,calc(100vw - 24px));
- max-height:min(280px,calc(100vh - 24px));overflow:auto;scrollbar-width:thin;
- background:#fff;color:var(--ink);border:1px solid #c5daf4;border-radius:14px;
- box-shadow:0 14px 36px -6px #1236642e,0 3px 10px #15396612;z-index:80
+ inset:auto;position:fixed;margin:0;padding:0;width:min(354px,calc(100vw - 24px));box-sizing:border-box;
+ max-height:min(330px,calc(100vh - 24px));overflow:hidden;color:var(--ink);
+ border:1px solid var(--line-strong);background:var(--white);z-index:80
 }
-.helpPopHead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;color:#164c8f}
-.helpPopHead strong{font-size:13.5px}
-#helpPopBody{font-size:13px;line-height:1.65;color:#3d5674;overflow-wrap:anywhere}
-#helpPopBody p{margin:0;color:inherit;font-size:inherit;line-height:inherit}
-#helpPopBody p+p{margin-top:8px}
+.helpPopover:not([hidden]){display:flex;flex-direction:column}
+.helpPopHead{display:flex;align-items:center;justify-content:space-between;flex:none;gap:10px;padding:8px 9px 8px 16px;border-bottom:1px solid var(--hair)}
+.helpPopHead strong{font-size:14px;line-height:1.45;font-weight:630;overflow-wrap:anywhere;text-wrap:balance}
+#helpPopBody{
+ list-style:none;margin:0;padding:12px 16px 14px;min-height:0;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain;
+ font:400 13.5px/1.6 var(--ui);color:var(--ink);text-align:start;overflow-wrap:anywhere;user-select:text
+}
+#helpPopBody li{position:relative;text-wrap:pretty}
+#helpPopBody li:only-child{width:fit-content;text-wrap:balance}
+#helpPopBody li+li{margin-top:7px}
+#helpPopBody li:not(:only-child){padding-inline-start:14px}
+#helpPopBody li:not(:only-child)::before{
+ content:"";position:absolute;inset-inline-start:0;top:calc(.8em - 2.5px);
+ width:5px;height:5px;border-radius:50%;background:var(--accent-ink)
+}
 
 /* Error toast (dismissible + 10s auto-dismiss) */
 #errorToast{
@@ -1674,7 +1683,6 @@ select.choice-filtering selectedcontent{opacity:0!important}
 .guideTabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;background:#e4effd;border-radius:12px}
 .guideTabs button{min-height:36px;border:0;background:transparent;color:#3d5c80;font-size:13px;font-weight:600;border-radius:9px}
 .guideTabs button[aria-pressed=true]{background:#fff;color:var(--teal);box-shadow:0 1px 4px #18447a1a}
-#guideIntro{margin:0;font-size:12.5px;line-height:1.6;color:var(--dim)}
 #guideList{display:grid;gap:10px}
 .guideCard{padding:12px 14px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface-sub);display:grid;gap:5px}
 .guideCardHead{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
@@ -2116,7 +2124,10 @@ button.helpBtn:has([data-i=help]):focus-visible{outline:2px solid var(--primary)
 .helpBtn:hover:not(:disabled),.helpBtn.guideBadgeBtn:hover:not(:disabled){
  background:var(--surface-hover);border-color:var(--teal);color:var(--accent-ink);box-shadow:none;transform:none
 }
-.helpBtn[aria-expanded=true]{background:var(--primary);border-color:var(--primary);color:#fff;box-shadow:none;transform:none}
+button.helpBtn[data-help-for][aria-expanded=true],
+:is(#settingsContent,#updateDialog,#main,#style,#records) button.helpBtn[data-help-for][aria-expanded=true]{
+ background:var(--soft);color:var(--accent-ink);box-shadow:none;transform:none
+}
 #proxyQuick{background:var(--white);border-color:var(--line-strong);color:var(--ink);border-radius:var(--r-md);height:34px;min-height:34px}
 #proxyQuick:is(:hover,[aria-expanded=true]){background:var(--surface-hover);border-color:var(--teal);color:var(--accent-ink)}
 #proxyStatus{border-left-color:var(--line)}
@@ -2192,8 +2203,6 @@ button.helpBtn:has([data-i=help]):focus-visible{outline:2px solid var(--primary)
 .suggestions [role=option]{border-radius:var(--r-sm)}
 .suggestions [role=option]:hover,#foundSettings button:hover,#proxyMenu button:hover{background:var(--surface-hover);color:var(--ink)}
 .suggestions [aria-selected=true],#proxyMenu button[aria-pressed=true]{background:var(--mint);color:var(--accent-ink)}
-.helpPopHead{color:var(--ink)}
-#helpPopBody,#helpPopBody p{color:var(--dim)}
 #updateDialog,#modelGuideDialog,#endpointDialog,#shotZoomDialog,#closeApp{
  background:var(--white);border-color:var(--line-strong);color:var(--ink);border-radius:var(--r-lg);box-shadow:var(--pop-shadow)
 }
