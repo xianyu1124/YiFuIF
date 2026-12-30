@@ -11,7 +11,7 @@ from urllib.parse import urlencode
 
 from cover_match import Song, evidence, norm
 from cover_reference import ReferenceBank
-from lyric_sync import combine, from_file, parse_lrc
+from lyric_sync import combine, from_file, local_lines, parse_lrc
 
 
 def local_songs(target):
@@ -19,7 +19,7 @@ def local_songs(target):
     total = 0
     try:
         for path in islice(root.iterdir(), 2000):
-            if path.suffix.lower() not in ('.lrc', '.json') or path.name.lower().endswith('.zh.lrc'):
+            if path.suffix.lower() not in ('.lrc', '.json') or path.name.lower().endswith(('.zh.lrc', '.en.lrc')):
                 continue
             artist, _, title = path.stem.rpartition(' - ')
             if not norm(title):
@@ -65,10 +65,13 @@ def search_text(query, target, fetch, fallback, active, cache=None):
         if not active():
             return None
         data = fetch(url)
-        rows = parse_lrc((data.get('lrc') or {}).get('lyric'))
+        rows = parse_lrc((data.get('lrc') or {}).get('lyric'), target)
         if 2 <= len(rows) <= 1000:
             translated = (data.get('tlyric') or {}).get('lyric')
-            return Song(artist, title, combine(rows, translated, target))
+            paired = combine(rows, translated, target)
+            if target == 'en' and any(not row[2] for row in paired):
+                paired = local_lines(artist, title, target, synced=paired)
+            return Song(artist, title, paired)
 
     # Only the coordinator writes to this session's cache. Publish each useful
     # reply immediately, independently of the slowest candidate.
@@ -107,7 +110,7 @@ def search_text(query, target, fetch, fallback, active, cache=None):
         artist, title = candidates[next(i for i in candidates if i in missing)]
         rows = fallback(artist, title)
         if rows and 2 <= len(rows) <= 1000:
-            yield Song(artist, title, combine(rows, None, target))
+            yield Song(artist, title, local_lines(artist, title, target, synced=rows))
             return
     if not found and failure is not None:
         raise failure

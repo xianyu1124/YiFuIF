@@ -147,6 +147,8 @@ class CoverSession:
         self.cache = {j:f for j,f in self.cache.items() if i-1 <= j <= i+1}
         for j in range(i, min(i+2, len(clock.lines))):
             t, text, dst = clock.lines[j]
+            if self.owner.in_target(clock, j):
+                continue
             if not dst and j not in self.cache and t-clock.position(now) < 12:
                 try:
                     self.cache[j] = self.prefetch(text)
@@ -175,10 +177,7 @@ class CoverSession:
                     # Only bias alignment for predominantly Latin lyrics
                     # with common English words. Keep checking for medleys.
                     self.follow_probes = 0
-                    english_words = {'the','you','your','are','with','this','that','and','my','me','to','of'}
-                    terms = {w.strip(',.!?').casefold() for _,line,_ in song.lines for w in line.split()}
-                    self.english_sheet = (len(terms & english_words)>=3 and bool(song.body)
-                                          and sum(c.isascii() for c in song.body)>.95*len(song.body))
+                    self.english_sheet = owner.timeline.english_sheet
                     paired = sum(bool(line[2]) for line in song.lines)
                     self.trace(f'确认歌名 · 时间轴 {len(song.lines)} 句 · 已有对译 {paired} 句')
                     self.cache = {}

@@ -142,13 +142,13 @@ def player_song(exe, capture_app):
     return artist,title,item.get("position"),item.get("rate",1.)
 
 
-def lyrics(artist,title):
+def lyrics(artist,title,target='zh'):
     query = urllib.parse.urlencode({'track_name':title,'artist_name':artist})
     rows = fetch('https://lrclib.net/api/search?'+query)
     exact = {r['syncedLyrics'] for r in rows if r.get('syncedLyrics')
              and (r.get('artistName') or '').casefold()==artist.casefold()
              and (r.get('trackName') or '').casefold()==title.casefold()}
-    return parse_lrc(exact.pop()) if len(exact)==1 else []
+    return parse_lrc(exact.pop(),target) if len(exact)==1 else []
 
 
 class MusicFrames:
@@ -205,7 +205,7 @@ class MusicFrames:
         self.stay_visible=False
         if cover:
             from cover_session import CoverSession
-            self.cover=CoverSession(self,cfg,fetch,lyrics)
+            self.cover=CoverSession(self,cfg,fetch,lambda a,t: lyrics(a,t,self.target))
             self.keep_visible(True)
         if self.sidecar:
             rows=from_file(self.sidecar_file,self.target)
@@ -300,7 +300,10 @@ class MusicFrames:
             self.emit('diagnostic',text='音乐检测已暂停，继续语音识别')
             return False
 
-    def enqueue(self, stamp, text, end, kind='tag', translated='', start=None):
+    def in_target(self, timeline, index):
+        return self.target == 'en' and index in timeline.english_lines
+
+    def enqueue(self, stamp, text, end, kind='tag', translated='', start=None, same_language=False):
         self.serial+=1
         now=self.clock/RATE
         begin=now if start is None else max(0., start)
@@ -319,8 +322,9 @@ class MusicFrames:
             if self.cover:
                 self.cover_cues.append((begin,end))
             # The overlay must not wait behind model inference or a network request.
-            task.pretranslated=bool(translated) or not self.auto_translate
-            self.emit('partial',seq=task.seq,a=text,b=translated,draft=False,lyric=True)
+            task.pretranslated=same_language or bool(translated) or not self.auto_translate
+            self.emit('partial',seq=task.seq,a=text,b=translated,draft=False,lyric=True,
+                      singleLyric=task.pretranslated and not translated)
         self.tasks.put(task)
 
     def identify(self,generation,audio,start,current):
@@ -353,7 +357,7 @@ class MusicFrames:
         try:
             lines=local_lines(artist,title,self.target)
             if not lines and self.online:
-                lines=local_lines(artist,title,self.target,synced=lyrics(artist,title))
+                lines=local_lines(artist,title,self.target,synced=lyrics(artist,title,self.target))
             if generation==self.generation:
                 if lines:
                     self.emit('diagnostic',text='已匹配同步歌词' if position is not None else '已匹配歌词，等待定位')
@@ -366,7 +370,7 @@ class MusicFrames:
 
     def vocal_probe(self,probe,timeline,audio,point):
         try:
-            words=probe.words(audio,point,self.language)
+            words=probe.words(audio,point,'en' if timeline.english_sheet else self.language)
             if timeline is self.timeline:
                 self.voice_result=(timeline,words)
         except Exception:
@@ -392,14 +396,19 @@ class MusicFrames:
         cue=timeline.next_line(now)
         if cue:
             begin,end,text,translated=cue
+            same_language = self.in_target(timeline, timeline.last)
+            if same_language:
+                translated = ''
             if self.cover:
                 original_pair=bool(translated)
-                translated=translated or self.cover.translation(timeline.last)
+                if not same_language:
+                    translated=translated or self.cover.translation(timeline.last)
                 self.cover.sent+=1
                 if self.cover.sent<=3 or self.cover.sent%5==0:
-                    source='已有对译' if original_pair else '本地预译' if translated else '待翻译' if self.auto_translate else '仅原文'
+                    source=('英语原文' if same_language else '已有对译' if original_pair else
+                            '本地预译' if translated else '待翻译' if self.auto_translate else '仅原文')
                     self.cover.trace(f'悬浮窗送显 {self.cover.sent} · {source} · 提前 {round((begin-now)*1000)} ms')
-            self.enqueue(stamp,text,end,'lyric',translated,begin)
+            self.enqueue(stamp,text,end,'lyric',translated,begin,same_language)
 
     def observe(self,frame,stamp):
         self.clock+=len(frame)

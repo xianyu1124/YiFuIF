@@ -13,7 +13,7 @@ WORD = re.compile(r'<\d{1,3}:[0-5]\d(?:[.:]\d{1,3})?>')
 LIMIT = 1024 * 1024
 
 
-def parse_lrc(text):
+def parse_lrc(text, target="zh"):
     """Preserve repeated lines, paired translations and millisecond offsets."""
     if not isinstance(text, str) or len(text) > LIMIT:
         return []
@@ -33,7 +33,7 @@ def parse_lrc(text):
             group = lines.setdefault(max(0, ms), [])
             if content not in group and len(group) < 3:
                 group.append(content)
-    return [(ms/1000, group[0], next((x for x in group[1:] if chinese(x)),
+    return [(ms/1000, group[0], next((x for x in group[1:] if matches_target(x, target)),
                                    group[1] if len(group)>1 else ''))
             for ms, group in sorted(lines.items())]
 
@@ -42,24 +42,60 @@ def chinese(text):
     return bool(re.search(r'[\u3400-\u9fff]', text)) and not re.search(r'[\u3040-\u30ff\uac00-\ud7af]', text)
 
 
-def combine(lines, translation='', target='zh'):
+# A Latin script alone can mean romaji or another language. Use common
+# English words on the original sheet, never on the paired translation.
+_EN_WORDS = frozenset("""
+the you your yours you're you've you'll my me we our us i i'm i've i'll i'd he she his her they their them
+it's this that these those with for from of and but or to on in is are am was were be been have has had do
+don't doesn't didn't will would could should can can't not never when what where who why how there here then
+that's let's we're all just still through under out into if now want make know love heart time light
+night day world sky rain stars dreams forever away again feel see find stay come tonight home hello goodbye
+sunshine before morning after waiting walk running every little thing believe always because please take
+""".split())
+
+
+def _latin_words(text):
+    text = unicodedata.normalize('NFKC', text).casefold().replace('’', "'")
+    if any(c.isalpha() and not c.isascii() for c in text):
+        return set()
+    return set(re.findall(r"[a-z]+(?:'[a-z]+)?", text))
+
+
+def _english(words):
+    hits = words & _EN_WORDS
+    # Short words such as "to" and "me" are also common in romanized Japanese.
+    return len(hits) >= 2 or any(len(word) >= 3 for word in hits)
+
+
+def matches_target(text, target, explicit=False):
+    if target == 'zh':
+        return chinese(text)
+    if target == 'en':
+        words = _latin_words(text)
+        return bool(words) and (explicit or _english(words))
+    return False
+
+
+def combine(lines, translation='', target='zh', explicit=False):
     """A separate translation must have a unique nearby timestamp, never just a matching index."""
-    zh = parse_lrc(translation) if target == 'zh' else []
-    times = [row[0] for row in zh]
+    pairs = parse_lrc(translation, target) if target in ('zh','en') else []
+    times = [row[0] for row in pairs]
     out = []
     for i, (t, original, paired) in enumerate(lines):
-        dst = paired if target == 'zh' and chinese(paired) else ''
+        dst = paired if matches_target(paired, target) else ''
         if times:
             ix = bisect.bisect_left(times, t)
-            matches = [j for j in (ix-1, ix) if 0 <= j < len(times) and abs(t-times[j]) <= .32]
-            if ix < len(times) and times[ix] == t:
-                matches = [ix]
-            if len(matches) == 1:
-                j = matches[0]
+            # Two candidates can both sit on the same side of the cue.
+            # Accept an exact timestamp or a single unambiguous neighbour.
+            left = bisect.bisect_left(times, t-.32)
+            right = bisect.bisect_right(times, t+.32)
+            exact = ix < len(times) and times[ix] == t
+            if exact or right-left == 1:
+                j = ix if exact else left
                 distance = abs(times[j]-t)
                 if all(abs(times[j]-lines[k][0]) > distance for k in (i-1, i+1) if 0 <= k < len(lines)):
-                    if chinese(zh[j][1]):
-                        dst = zh[j][1]
+                    if matches_target(pairs[j][1], target, explicit):
+                        dst = pairs[j][1]
         out.append((t, original, dst if dst != original else ''))
     return out
 
@@ -97,9 +133,14 @@ def from_file(path, target):
             translation = value('tlyric') or value('trans')
         except (ValueError, AttributeError, RecursionError):
             return []
-    if target == 'zh' and not translation:
-        translation = _read(path.with_suffix('.zh.lrc'))
-    return combine(parse_lrc(raw), translation, target)
+    rows = combine(parse_lrc(raw, target), translation, target)
+    if target in ('zh', 'en') and (not translation or target == 'en'):
+        companion = _read(path.with_suffix('.'+target+'.lrc'))
+        if companion:
+            # A language-labelled local file can also fill holes in a JSON export.
+            extra = combine(rows, companion, target, explicit=True)
+            rows = [(t, text, dst or extra[i][2]) for i,(t,text,dst) in enumerate(rows)]
+    return rows
 
 
 def duration(path):
@@ -119,9 +160,9 @@ def local_lines(artist, title, target, synced=None):
     folder = Path(os.environ.get('LUMA_HOME') or Path(__file__).resolve().parents[1]/'Data')/'Lyrics'
     names = {_name(artist+' - '+title), _name(title+' - '+artist)}
     if synced is not None:
-        if not synced or target != 'zh':
+        if not synced or target not in ('zh','en'):
             return combine(synced, target=target)
-        names = {name+'.zh' for name in names}
+        names = {name+'.'+target for name in names}
     try:
         options = []
         for index, path in enumerate(folder.iterdir()):
@@ -131,7 +172,7 @@ def local_lines(artist, title, target, synced=None):
                 options.append(path)
         if synced is not None:
             matches = [path for path in options if path.suffix.lower() == '.lrc']
-            return combine(synced, _read(matches[0]) if len(matches) == 1 else '', target)
+            return combine(synced, _read(matches[0]) if len(matches) == 1 else '', target, explicit=True)
         for path in sorted(options, key=lambda p: p.suffix.lower() != '.lrc'):
             lines = from_file(path, target)
             if lines:
@@ -150,6 +191,17 @@ class Timeline:
     def __init__(self, lines, lead):
         self.lines = lines
         self.times = [row[0] for row in lines]
+        words = [_latin_words(text) for _,text,_ in lines]
+        latin = sum(bool(row) for row in words)
+        evidence = set().union(*(row & _EN_WORDS for row in words))
+        self.english_sheet = (len(evidence) >= 3 and latin >= .85 * len(lines)
+                              and sum(_english(row) for row in words) >= .4 * len(lines))
+        # A short line may contain no language markers at all. Only extend
+        # a run to adjacent Latin lines, never across a different script.
+        strong = {i for i,row in enumerate(words) if _english(row)}
+        self.english_lines = strong | {i for i,row in enumerate(words) if row and (
+            self.english_sheet or (i-1 in strong and i+1 in strong)
+            or (i-2 in strong and i-1 in strong) or (i+1 in strong and i+2 in strong))}
         self.lead = lead
         self.at = self.ref = 0.
         self.rate = 1.

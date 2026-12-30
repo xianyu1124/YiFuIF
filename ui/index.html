@@ -585,54 +585,6 @@
     <p class="helpCopy" id="replayNote">仅在内存保留本次最近 5 分钟的字幕原音。关闭功能、开始新任务或退出时清空。全部电脑声音和麦克风请在停止听译后回放。</p>
     <p class="helpCopy" id="takeNote">听译开始前，可在窗口底部开启本次录音。音频保存在字幕目录，每路约 29 MB/小时。清空原音仅清除内存缓存。</p>
   </section>
-  <section class="group" id="musicOptions">
-    <div class="title">
-      <div class="titleLead"><h2><i data-i="music"></i>音乐与歌词</h2><button type="button" class="helpBtn" data-help-for="musicHelp lyricHint" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
-      <button type="button" id="openLyrics" class="textlink audioLink" hidden><i data-i="folder"></i>打开歌词目录</button>
-    </div>
-    <div class="audioToggles">
-      <button type="button" class="toggleBtn" data-bool="songLookup" aria-controls="songServices">识别歌曲名<span></span></button>
-      <button type="button" class="toggleBtn" data-bool="musicMarker">音乐片段只显示 🎵<span></span></button>
-    </div>
-    <p id="musicHelp" class="helpCopy">在本机区分说话和音乐。持续音乐只标记一次，听到说话时恢复字幕。</p>
-    <p id="lyricHint" class="helpCopy">优先读取「歌手 - 歌名.lrc」的中文译文，也可搭配同名 .zh.lrc。没有可靠时间点时等待定位。</p>
-    <div id="songServices" hidden>
-      <div class="songSource">
-        <label>识曲方式<select data-key="songProvider" aria-describedby="songInfo">
-          <option value="player">本机播放器 · 免费</option>
-          <option value="cover">歌回 · 唱词反查</option>
-          <option value="sidecar">本地文件 · 同名 LRC</option>
-          <option value="trial">AudD · 免费试用</option>
-          <option value="audd">AudD · 自有密钥</option>
-        </select></label>
-        <p id="songInfo"></p>
-      </div>
-      <p id="songUnavailable" role="status" hidden></p>
-      <div id="songToken" class="fields" hidden>
-        <label class="full">AudD API Token<input type="password" data-key="auddKey" autocomplete="off" placeholder="输入自己的 AudD 密钥" maxlength="512"></label>
-        <p class="full" id="songKeyHint">填写密钥后才能识别歌名。未填写时仅在本机检测音乐。</p>
-      </div>
-      <div id="songSync" hidden>
-        <button type="button" class="toggleBtn" data-bool="songLyrics" aria-controls="lyricTools">悬浮窗同步歌词<span></span></button>
-        <div id="lyricTools" hidden>
-          <div class="audioToggles">
-            <button type="button" id="coverOptions" class="toggleBtn" data-bool="coverOnline" aria-describedby="coverPrivacy" hidden>联网反查歌名与双语歌词<span></span></button>
-            <button type="button" class="toggleBtn" data-bool="lyricAlign" aria-describedby="lyricCost">跟随歌声校准<span></span></button>
-            <button type="button" class="toggleBtn" data-bool="lyricTranslate">缺少译文时机器翻译<span></span></button>
-          </div>
-          <p id="coverPrivacy" hidden>本地未命中时，仅向网易云音乐发送短句，必要时向 LRCLIB 查询歌名和歌手。短句可能含谈话。</p>
-          <p id="lyricCost">用本机 Tiny 核对唱词，会增加少量 CPU 占用。翻唱改词或跳段时可能无法同步。</p>
-          <button type="button" class="toggleBtn" data-bool="lyricOnline" id="lyricFetch" aria-describedby="lyricPrivacy">在线补找歌词 · LRCLIB<span></span></button>
-          <p id="lyricPrivacy">本地未匹配时发送歌名和歌手。仅采用唯一匹配的时间轴。</p>
-          <label class="lyricRow">
-            <span>下一句提前显示</span>
-            <input id="lyricLead" type="range" min="0" max="1500" step="50" data-key="lyricLeadMs" aria-label="下一句提前显示">
-            <output id="lyricLeadValue" for="lyricLead"></output>
-          </label>
-        </div>
-      </div>
-    </div>
-  </section>
   </div>
   <section class="group" id="streamOptionsGroup">
    <details id="streamOptions">
@@ -863,6 +815,64 @@
     </div>
     <p id="asrParamHelp" class="helpCopy">填写过滤器顺序后替代上方三个过滤开关，按逗号分隔。增加线程或搜索宽度会提高负载。接口识别会将术语和开启的上下文随语音发送。</p>
   </details>
+  </section>
+  <section class="group" id="musicOptions">
+    <div class="title">
+      <div class="titleLead"><h2><i data-i="music"></i>音乐与歌词</h2><button type="button" class="helpBtn" data-help-for="musicHelp lyricHint" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
+      <button type="button" id="openLyrics" class="textlink audioLink" hidden><i data-i="folder"></i>打开歌词目录</button>
+    </div>
+    <div class="audioToggles">
+      <button type="button" class="toggleBtn" data-bool="songLookup" aria-controls="songServices">识别歌曲名<span></span></button>
+      <button type="button" class="toggleBtn" data-bool="musicMarker">音乐片段只显示 🎵<span></span></button>
+    </div>
+    <p id="musicHelp" class="helpCopy">在本机区分说话和音乐。持续音乐只标记一次，听到说话时恢复字幕。</p>
+    <p id="lyricHint" class="helpCopy">将「歌手 - 歌名.lrc」放入歌词目录。可在同一时间戳下写入译文，或另放同名 .en.lrc、.zh.lrc。</p>
+    <div id="songServices" hidden>
+      <div class="songSource">
+        <label for="songMethod">识曲方式</label>
+        <select id="songMethod" data-key="songProvider" aria-describedby="songInfo">
+          <option value="player">本机播放器 · 免费</option>
+          <option value="cover">歌回 · 唱词反查</option>
+          <option value="sidecar">本地文件 · 同名 LRC</option>
+          <option value="trial">AudD · 免费试用</option>
+          <option value="audd">AudD · 自有密钥</option>
+        </select>
+        <p id="songInfo" aria-live="polite"></p>
+      </div>
+      <p id="songUnavailable" role="status" hidden></p>
+      <div id="songToken" class="fields" hidden>
+        <label class="full">AudD API Token<input type="password" data-key="auddKey" autocomplete="off" placeholder="输入自己的 AudD 密钥" maxlength="512"></label>
+        <p class="full" id="songKeyHint">填写密钥后才能识别歌名。未填写时仅在本机检测音乐。</p>
+      </div>
+      <div id="songSync" hidden>
+        <button type="button" class="toggleBtn" data-bool="songLyrics" aria-controls="lyricTools">悬浮窗同步歌词<span></span></button>
+        <div id="lyricTools" hidden>
+          <div class="songGrid">
+            <div id="coverLookup" hidden>
+              <button type="button" id="coverOptions" class="toggleBtn" data-bool="coverOnline" aria-describedby="coverPrivacy">联网反查<span></span></button>
+              <p id="coverPrivacy">本地未命中时，仅向网易云音乐发送短句，必要时向 LRCLIB 查询歌名和歌手。短句可能含谈话。</p>
+            </div>
+            <div id="songTranslation">
+              <button type="button" class="toggleBtn" data-bool="lyricTranslate" aria-describedby="translationHint">缺少译文时机器翻译<span></span></button>
+              <p id="translationHint"></p>
+            </div>
+            <div id="songAlign">
+              <button type="button" class="toggleBtn" data-bool="lyricAlign" aria-describedby="lyricCost">跟随歌声校准<span></span></button>
+              <p id="lyricCost">用本机 Tiny 核对唱词，会增加少量 CPU 占用。翻唱改词或跳段时可能无法同步。</p>
+            </div>
+            <div id="songFetch">
+              <button type="button" class="toggleBtn" data-bool="lyricOnline" id="lyricFetch" aria-describedby="lyricPrivacy">在线补找歌词 · LRCLIB<span></span></button>
+              <p id="lyricPrivacy">本地未匹配时发送歌名和歌手。仅采用唯一匹配的时间轴。</p>
+            </div>
+          </div>
+          <label class="lyricRow">
+            <span>下一句提前显示</span>
+            <input id="lyricLead" type="range" min="0" max="1500" step="50" data-key="lyricLeadMs" aria-label="下一句提前显示">
+            <output id="lyricLeadValue" for="lyricLead"></output>
+          </label>
+        </div>
+      </div>
+    </div>
   </section>
   <section class="group collapseGroup" id="modelFiles">
     <details id="speechFilesDetails">

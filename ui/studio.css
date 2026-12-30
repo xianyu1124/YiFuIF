@@ -1339,31 +1339,43 @@ header #proxyMenu{max-height:min(252px,calc(100vh - 100px))}
 #settingsContent #audio #devicePanel{padding-top:0}
 #settingsContent #audio .settingsStack .title{margin:0 0 10px;min-height:26px}
 #settingsContent #audio .title h2{font-size:15px;font-weight:620}
-#settingsContent #audio .audioToggles,#settingsContent #audio #devicePanel .fields{
+#settingsContent :is(#audio,#musicOptions) .audioToggles,#settingsContent #audio #devicePanel .fields{
  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 22px
 }
-#settingsContent #audio .audioToggles .toggleBtn{min-width:0;min-height:36px;gap:10px;white-space:normal;font-size:14px;line-height:1.4;font-weight:450}
-#settingsContent #audio .audioToggles .toggleBtn>span{flex:none}
-#settingsContent #audio .audioToggles .toggleBtn:hover{color:var(--accent-ink)}
+#settingsContent :is(#audio,#musicOptions) .audioToggles .toggleBtn{min-width:0;min-height:36px;gap:10px;white-space:normal;font-size:14px;line-height:1.4;font-weight:450}
+#settingsContent :is(#audio,#musicOptions) .audioToggles .toggleBtn>span{flex:none}
+#settingsContent :is(#audio,#musicOptions) .audioToggles .toggleBtn:hover{color:var(--accent-ink)}
 #settingsContent #audio #manualSlicing .optFields{grid-template-columns:repeat(3,minmax(0,1fr))}
 /* A long track name must never change the main pane's available height. */
 footer .status:has(#coverStatus:not([hidden])){min-width:0;overflow:hidden}
 footer .status:has(#coverStatus:not([hidden])) #message{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex-shrink:0;max-width:48%}
 #coverStatus{min-width:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;color:var(--accent-ink);font-weight:550}
-#settingsContent #audio .audioLink:not([hidden]){display:inline-flex;align-items:center;gap:6px;padding:4px 0;min-height:30px;font-size:13px;white-space:normal}
-#settingsContent #audio .audioLink i,#settingsContent #audio .audioLink svg{width:16px;height:16px;flex:none}
-#settingsContent #audio .audioLink[hidden]{display:none}
+#settingsContent :is(#audio,#musicOptions) .audioLink:not([hidden]){display:inline-flex;align-items:center;gap:6px;padding:4px 0;min-height:30px;font-size:13px;white-space:normal}
+#settingsContent :is(#audio,#musicOptions) .audioLink i,#settingsContent :is(#audio,#musicOptions) .audioLink svg{width:16px;height:16px;flex:none}
+#settingsContent :is(#audio,#musicOptions) .audioLink[hidden]{display:none}
 #settingsContent #audio #replayOptions .audioToggles{align-items:center}
 #settingsContent #audio #replaySummary{margin:0;font:400 13px/1.55 var(--ui);color:var(--dim);overflow-wrap:anywhere}
 #songServices{margin-top:10px;background:var(--control);padding:13px 16px;border-radius:12px}
 #songServices [hidden]{display:none!important}
-#songServices .songSource{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:center;gap:8px 22px}
-#songServices .songSource label{display:flex;flex-wrap:wrap;align-items:center;gap:5px 14px;font-weight:550;min-width:0}
-#songServices .songSource select{width:auto;min-width:min(194px,100%);flex:1;height:36px;background-color:var(--white);font-size:14px}
+#musicOptions .title{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+#songServices .songSource{display:grid;grid-template-columns:minmax(88px,auto) minmax(0,1fr);align-items:center;gap:6px 20px}
+#songServices .songSource label{font:550 14px/1.45 var(--ui);color:var(--ink);margin:0}
+#songServices .songSource select{width:100%;min-width:0;max-width:360px;height:36px;margin:0;background-color:var(--white);font-size:14px}
+#songInfo{grid-column:2}
+#songServices .songGrid>div{min-width:0}
+#settingsContent #musicOptions #songServices .toggleBtn{font-size:14px;line-height:1.4;white-space:normal;min-width:0;gap:10px}
+#settingsContent #musicOptions #songServices .toggleBtn:hover{color:var(--accent-ink)}
+#songServices .toggleBtn>span{flex:none}
+#songServices #songSync{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 28px}
+#songSync #lyricTools:not([hidden]),#songSync .songGrid{display:contents}
+#songSync>[data-bool=songLyrics]{align-self:start}
+#songSync .lyricRow{grid-column:1/-1;margin-top:0}
+#songServices #songSync:has(>#lyricTools[hidden]),#songServices #songSync:has(#songAlign[hidden]):has(#coverLookup[hidden]){grid-template-columns:minmax(0,1fr)}
+#lyricTools:not(:has(.songGrid>div:not([hidden]))) .lyricRow{margin-top:0;padding-top:4px;border:0}
 #settingsContent #musicOptions #songServices p{margin:0;font-size:13px;line-height:1.55}
 #settingsContent #musicOptions #songServices #songUnavailable{color:var(--accent-ink);margin-top:9px}
 #songServices :is(#songSync,#songToken){border-top:1px solid var(--line);padding-top:8px;margin-top:12px}
-#settingsContent #musicOptions #songServices :is(#coverPrivacy,#lyricPrivacy,#lyricCost){margin:2px 0 7px;overflow-wrap:anywhere}
+#settingsContent #musicOptions #songServices .songGrid p{margin-top:2px;overflow-wrap:anywhere}
 #lyricTools .lyricRow{display:grid;grid-template-columns:auto minmax(90px,1fr) auto;gap:8px 20px;align-items:center;border-top:1px solid var(--line);padding:12px 0 0;margin:10px 0 0;color:var(--ink);font:500 14px/1.45 var(--ui)}
 #lyricTools .lyricRow input{width:100%;min-width:0;margin:0}
 #lyricTools .lyricRow output{font-variant-numeric:tabular-nums;white-space:nowrap;text-align:center;padding:4px 9px;font-size:13px;font-weight:600;border-radius:7px;background:var(--white);color:var(--accent-ink);min-width:64px}
@@ -1377,10 +1389,12 @@ footer .status:has(#coverStatus:not([hidden])) #message{white-space:nowrap;overf
 #settingsContent #audio #streamOptionsGroup{margin-top:6px}
 @media(max-width:920px){
  #settingsContent #audio #manualSlicing .optFields{grid-template-columns:repeat(2,minmax(0,1fr))}
- #songServices .songSource{grid-template-columns:minmax(0,1fr)}
+ #songServices .songSource,#songServices #songSync{grid-template-columns:minmax(0,1fr)}
+ #songInfo{grid-column:1}
+ #songServices .songSource select{max-width:none}
 }
 @media(max-width:630px){
- #settingsContent #audio .audioToggles,#settingsContent #audio #devicePanel .fields{grid-template-columns:minmax(0,1fr);gap:4px}
+ #settingsContent :is(#audio,#musicOptions) .audioToggles,#settingsContent #audio #devicePanel .fields{grid-template-columns:minmax(0,1fr);gap:4px}
  #skillDrop small{display:none}
 }
 /* Per-cue listening and private correction memory. */

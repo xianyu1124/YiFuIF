@@ -852,11 +852,11 @@ impl App {
         };
         if !demo && self.book.offset == 0 {
             for msg in &self.pending_lines {
-                if only_b && !msg["b"].as_str().is_some_and(|b| !b.is_empty()) {
+                if only_b && msg["singleLyric"] != true && !msg["b"].as_str().is_some_and(|b| !b.is_empty()) {
                     continue;
                 }
                 let mut line = journal::display_localized(msg, latency, only_b, only_a, ui_lang);
-                if line[1].is_empty() && !only_a && self.active["service"] != "off" {
+                if line[1].is_empty() && msg["singleLyric"] != true && !only_a && self.active["service"] != "off" {
                     line[1] = "\u{200b}".into();
                 }
                 let tail = if !only_b && msg["draft"] == true {
@@ -1084,9 +1084,10 @@ impl App {
                 "partial" if msg["seq"].is_u64() => {
                     KillTimer(self.h, STARTUP);
                     let previous = self.pending_lines.iter().position(|row| row["seq"] == msg["seq"]);
-                    let translated = msg["b"].as_str().is_some_and(|s| !s.is_empty());
+                    let translated = msg["singleLyric"] == true || msg["b"].as_str().is_some_and(|s| !s.is_empty());
                     let had_translation = previous.is_some_and(|i| {
-                        self.pending_lines[i]["b"].as_str().is_some_and(|s| !s.is_empty())
+                        self.pending_lines[i]["singleLyric"] == true
+                            || self.pending_lines[i]["b"].as_str().is_some_and(|s| !s.is_empty())
                     });
                     let only_b = self.cfg["translationOnly"] == true && self.cfg["service"] != "off";
                     let fresh = msg["discard"] != true && (previous.is_none() || (only_b && !had_translation));
@@ -1124,7 +1125,8 @@ impl App {
                         self.status("正在识别", false);
                     }
                     let shown = self.pending_lines.iter().any(|row| {
-                        row["seq"] == msg["seq"] && row["b"].as_str().is_some_and(|s| !s.is_empty())
+                        row["seq"] == msg["seq"] && (row["singleLyric"] == true
+                            || row["b"].as_str().is_some_and(|s| !s.is_empty()))
                     });
                     let before = self.pending_lines.len();
                     self.pending_lines.retain(|row| row["seq"] != msg["seq"]);

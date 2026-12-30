@@ -2106,7 +2106,7 @@ function putLiveText(el,text,fixed){
  }
 }
 function visibleDrafts(){
- return [...drafts.values()].filter(row=>!cfg.translationOnly||cfg.service==='off'||row.b)
+ return [...drafts.values()].filter(row=>!cfg.translationOnly||cfg.service==='off'||row.b||row.singleLyric)
 }
 function deskLine(item){
  if(deskRows.has(item))return deskRows.get(item);
@@ -2131,7 +2131,7 @@ function deskLine(item){
  row.append(meta);
  const onlyB=cfg.translationOnly&&cfg.service!=='off';
  const onlyA=!onlyB&&(cfg.sourceOnly||cfg.service==='off');
- for(const [key,text] of [['a',!onlyB&&item.a],['b',!onlyA&&(item.b||(item.a?.startsWith('🎵')?(onlyB?item.a:''):!partial&&tr('译文暂不可用')))]]){
+ for(const [key,text] of [['a',!onlyB&&item.a],['b',!onlyA&&(item.b||(item.singleLyric||item.a?.startsWith('🎵')?(onlyB?item.a:''):!partial&&tr('译文暂不可用')))]]){
   if(!text)continue;
   const line=document.createElement('p');
   line.className=key==='b'?'translated':'original';
@@ -2235,7 +2235,7 @@ function preview(animate=false,roll=false,replay=false){
    ms.title=$('#latency').title;pair.append(ms)
   }
   for(const k of ['A','B']){
-   const value=onlyB?(k==='A'?'':row.b||(row.a?.startsWith('🎵')?row.a:tr('译文暂不可用'))):onlyA?(k==='A'?row.a:''):k==='A'?row.a:demo&&cfg.service==='off'?'':row.b||(row.kind==='partial'&&cfg.service!=='off'?'\u200b':'');
+   const value=onlyB?(k==='A'?'':row.b||(row.singleLyric||row.a?.startsWith('🎵')?row.a:tr('译文暂不可用'))):onlyA?(k==='A'?row.a:''):k==='A'?row.a:demo&&cfg.service==='off'?'':row.b||(row.kind==='partial'&&!row.singleLyric&&cfg.service!=='off'?'\u200b':'');
    if(!value)continue;
    const blankSlot=value==='\u200b';
    const el=document.createElement('div');
@@ -2558,8 +2558,8 @@ const settingIndex=[
  ['audio','[data-bool=fileRealtime]','本地文件低延迟','快速 本地视频 低延迟 latency'],
  ['models','[data-bool=asyncSpeakers]','字幕优先，稍后标注说话人','多人 低延迟 异步 标签 delayed speaker labels 話者 字幕'],
  ['audio','[data-bool=strictSpeech]','过滤低可信度语音','听不清 噪声 幻觉 strict'],
- ['audio','[data-bool=songLookup]','识别歌曲名','听歌识曲 歌回 唱词反查 反向搜索 翻唱 歌曲识别 音乐识别 识曲方式 网易云 QQ音乐 cloudmusic qqmusic spotify audd music recognition'],
- ['audio','#musicOptions','音乐与歌词','歌曲 唱歌 歌词 同步 提前 歌声 校准 翻唱 译文 song lyrics audd music LRCLIB LRC'],
+ ['models','[data-bool=songLookup]','识别歌曲名','听歌识曲 歌回 唱词反查 反向搜索 翻唱 歌曲识别 音乐识别 识曲方式 网易云 QQ音乐 cloudmusic qqmusic spotify audd music recognition'],
+ ['models','#musicOptions','音乐与歌词','歌曲 唱歌 歌词 同步 提前 歌声 校准 翻唱 译文 song lyrics audd music LRCLIB LRC'],
  ['style','#windowSettings','字幕动效','motion duration transition 动效延迟 动效时长 上浮 展开 渐显'],
  ['general','[data-bool=lessMotion]','减少动态效果','motion reduce 动画 动效'],
  ['assets','#downloadedModels','已下载的模型','本地模型 已下载 识别 翻译 installed models'],
@@ -3849,6 +3849,7 @@ const currentRelease=[
  "1.0.0",
  [
   "1.0.0 Beta 3 仍在测试和调整阶段，后续使用方式和设置可能会有较大变化。",
+  "「音乐与歌词」移至「设置 → 语音识别」。日译英优先匹配英文对译和同名 .en.lrc，英文唱词只显示一行。",
   "在「电脑声音」中选择浏览器单标签页，开始后共享目标标签页的音频，并保留共享页。完整场景可一起保存音源、词典、模型、Skill 和断句设置。",
   "歌回支持唱词反查、双语时间轴与动态校准，默认提前 0.5 秒显示歌词。开启联网反查会发送短句。翻唱、混合语言或伴奏较强时，可能需要多句确认。",
   "改善英文歌的语种复核，减少过期语音覆盖歌词。Gemini 实时双语模式可先预览流式译文，在日志中查看请求、排队和识别耗时。",
@@ -3856,6 +3857,7 @@ const currentRelease=[
  ],
  [
   "1.0.0 Beta 3 is a public test. Workflows, settings and layout may change significantly.",
+  "Music and lyrics moved to Settings → Speech recognition. Japanese to English uses existing translations or matching .en.lrc files first. English lines appear once.",
   "Select a browser tab under computer audio. Share its audio and keep the sharing page open. Scenes can store the input, glossary, models, Skill and segmentation settings together.",
   "Match covers by sung phrases and follow bilingual lyrics with automatic timing adjustments. The default lead is 0.5 seconds. Online lookup sends short text excerpts. Covers and mixed languages may take several lines to confirm.",
   "English detection gets a second check when uncertain. Late speech results are less likely to interrupt synced lyrics. Live Gemini captions can preview streamed text. Open Logs for recognition, queue and request times.",
@@ -3863,6 +3865,7 @@ const currentRelease=[
  ],
  [
   "1.0.0 Beta 3 は公開テスト中です。今後、操作方法や設定が大きく変わる可能性があります。",
+  "「音楽と歌詞」を「設定 → 音声認識」に移動しました。日英翻訳では既存の英訳や同名の .en.lrc を優先し、英語の歌詞は1行だけ表示します。",
   "PC 音声でブラウザーのタブを選び、対象タブの音声を共有してください。共有ページは開いたままにします。入力、辞書、モデル、Skill、区切り設定をシーンにまとめて保存できます。",
   "歌枠では歌詞の一部から曲を検索し、対訳のタイミングを自動補正します。初期設定では 0.5 秒早く表示します。オンライン検索は短いテキストを送信します。判定に数行かかる場合があります。",
   "英語の歌の言語判定を改善し、遅れて届く音声認識結果が歌詞を遮る現象を軽減しました。Gemini のリアルタイム翻訳では訳文を順次表示し、ログで処理時間を確認できます。",
@@ -4258,7 +4261,7 @@ window.receive=msg=>{
   }
   case 'caption':{
    if(!msg.lyric)updateMetrics(msg);
-   const shown=!!drafts.get(msg.seq)?.b;
+   const shown=!!drafts.get(msg.seq)?.b||!!drafts.get(msg.seq)?.singleLyric;
    const fresh=!drafts.delete(msg.seq);
    addCaption(msg);latest=msg;if(tab==='main'||!offset)preview(!drafts.size&&!shown,fresh);
   }
@@ -4661,7 +4664,8 @@ const library=(()=>{
   const player=cfg.songProvider==='player',trial=cfg.songProvider==='trial',sidecar=cfg.songProvider==='sidecar',cover=cfg.songProvider==='cover';
   $('#songServices').hidden=!cfg.songLookup;
   $('#songToken').hidden=player||trial||sidecar||cover;
-  $('#coverOptions').hidden=$('#coverPrivacy').hidden=!cover;
+  $('#coverLookup').hidden=!cover;
+  $('#coverPrivacy').textContent=tr(cfg.coverOnline?'本地未命中时，仅向网易云音乐发送短句，必要时向 LRCLIB 查询歌名和歌手。短句可能含谈话。':'仅匹配本地歌词。开启后会向网易云音乐发送短句，可能含谈话。');
   $('#clearReplay').disabled=cfg.replayAudio===false;
   $('[data-bool=musicMarker]').firstChild.nodeValue=tr(cfg.songLookup&&cover?'识曲前先显示 🎵':'音乐片段只显示 🎵');
   $('#songSync').hidden=false;
@@ -4670,12 +4674,13 @@ const library=(()=>{
   $('#openLyrics').hidden=!cfg.songLookup||sidecar||(!cover&&!cfg.songLyrics);
   const lookup=$('#lyricFetch');
   lookup.dataset.bool=player?'playerLyricOnline':'lyricOnline';
-  $('[data-bool=lyricAlign]').hidden=lookup.hidden=sidecar||cover;
+  $('#songAlign').hidden=$('#songFetch').hidden=sidecar||cover;
   $('#lyricCost').hidden=sidecar||cover||!cfg.lyricAlign;
   $('#lyricPrivacy').hidden=sidecar||cover||!cfg[lookup.dataset.bool];
-  $('[data-bool=lyricTranslate]').hidden=cfg.service==='off'||cfg.sourceOnly;
+  $('#songTranslation').hidden=cfg.service==='off'||cfg.sourceOnly;
+  $('#translationHint').textContent=tr(cfg.to==='en'?'优先匹配英文译文，英文唱词只显示一行。':'优先使用已有译文，关闭后缺译的行只显示原文。');
   $('#songInfo').textContent=tr(cover?'根据唱词查歌，跟随翻唱节奏同步双语字幕。无需录音。':
-   sidecar?'仅用于本地歌曲文件。读取同目录的同名 LRC 和 .zh.lrc，匹配后只显示歌词。':
+   sidecar?'读取音频旁的同名 .lrc，可搭配 .en.lrc 或 .zh.lrc。匹配后只显示歌词。':
    player?'读取 Windows 播放信息，不上传音频。请在网易云音乐、QQ 音乐或 Spotify 等播放器中开启系统媒体控件（SMTC）。':
    trial?'向 AudD 发送约 8 秒音乐片段，每天最多试用 10 次。额度用完即停止，不切换到付费模式。':
    '向 AudD 发送约 8 秒音乐片段，使用自己的账户额度，可能产生费用。');

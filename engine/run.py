@@ -2588,6 +2588,12 @@ def run(cfg, changes=None):
     from collections import deque
     commits = deque()
     label_pool = ThreadPoolExecutor(1) if labels else None
+    def repeated_lyric(task, text):
+        if not text or getattr(task,'music',None) != 'lyric' or cfg['to'] != 'en':
+            return False
+        from lyric_sync import normalize
+        return normalize(text) == normalize(task.transcript)
+
     def show_ready(task, result):
         reverse = bool(dual_reverse and getattr(task,'speaker',None)=='local')
         terms = reverse_glossary if reverse else glossary
@@ -2597,7 +2603,7 @@ def run(cfg, changes=None):
         frame = getattr(task,'review_frame',None)
         if frame:
             text = frame.complete(text)
-        if text and len(text)<=8192:
+        if text and len(text)<=8192 and not repeated_lyric(task, text):
             emit('partial', seq=task.seq, draft=False,
                  a=getattr(task,'full_source',task.transcript), b=single_line(text),
                  speaker=speaker_tag(task), latencyMs=latency_ms(task.final_frame_ns),
@@ -2657,6 +2663,9 @@ def run(cfg, changes=None):
         if len(task.translation or '')>8192:
             task.translation=''
             warning='译文过长，请检查术语词典和模型输出'
+        if repeated_lyric(task, task.translation):
+            task.translation = ''
+            fixed = True
         if not fixed and cfg['service']!='off' and not task.translation and not warning:
             warning = '未返回译文，请检查翻译模型'
         elapsed = latency_ms(task.final_frame_ns)
@@ -2670,7 +2679,8 @@ def run(cfg, changes=None):
             if pending_label or commits:
                 emit('partial', seq=task.seq, draft=False, a=task.transcript,
                      b=single_line(task.translation), speaker=speaker_tag(task),
-                     latencyMs=elapsed, waitingLabel=True)
+                     latencyMs=elapsed, waitingLabel=True, lyric=getattr(task,'music',None)=='lyric',
+                     singleLyric=getattr(task,'music',None)=='lyric' and not task.translation)
             deadline = time.monotonic() + (0 if len(commits)>=3 else 1.25)
             commits.append(label_pool.submit(commit,task,warning,elapsed,deadline))
             if len(commits) >= 8:
@@ -2687,6 +2697,7 @@ def run(cfg, changes=None):
         extra = cue_review.metadata(task,review,dual_reverse and getattr(task,'speaker',None)=='local')
         if getattr(task, 'music', None) == 'lyric':
             extra['lyric'] = True
+            extra['singleLyric'] = not task.translation
         if tag:
             extra['speaker'] = tag
         if getattr(task,'separated',False):

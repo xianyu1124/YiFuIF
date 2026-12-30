@@ -259,6 +259,8 @@ impl ObsServer {
                 "seq": msg["seq"],
                 "a": msg["a"].as_str().unwrap_or(""),
                 "b": msg["b"].as_str().unwrap_or(""),
+                "singleLyric": msg["singleLyric"] == true,
+                "lyric": msg["lyric"] == true,
                 "stableChars": msg["stableChars"],
                 "speaker": msg["speaker"],
                 "latencyMs": msg["latencyMs"],
@@ -283,6 +285,8 @@ impl ObsServer {
                 "seq": msg["seq"],
                 "a": msg["a"].as_str().unwrap_or(""),
                 "b": msg["b"].as_str().unwrap_or(""),
+                "singleLyric": msg["singleLyric"] == true,
+                "lyric": msg["lyric"] == true,
                 "speaker": msg["speaker"],
                 "latencyMs": msg["latencyMs"],
                 "start": msg["start"],
@@ -614,7 +618,7 @@ function render(){
   box.style.background="";
  }
  const list=lines.slice(-maxPairs);
- list.push(...pending.filter(row=>!onlyB||row.b));
+ list.push(...pending.filter(row=>!onlyB||row.b||row.singleLyric));
  const visible=list.slice(-maxPairs);
  const lang=speakerNames[style.uiLanguage]||speakerNames.zh;
  const next=[];
@@ -626,7 +630,7 @@ function render(){
   pair.className="yifu-pair yifu-align-"+alignB+(row.draft?" is-draft":"")+(animate?" is-new":"");
   const voice=/^[A-H?]\+?$/.test(row.speaker||"");
   const hasSpk=showSpeaker&&(voice||row.speaker==="remote"||row.speaker==="local");
-  const hasMs=showMs&&!row.a?.startsWith("🎵")&&Number.isFinite(row.latencyMs);
+  const hasMs=showMs&&!row.lyric&&!row.a?.startsWith("🎵")&&Number.isFinite(row.latencyMs);
   if(hasSpk||hasMs){
    pair.classList.add("has-meta");
    const meta=document.createElement("div");meta.className="yifu-meta";
@@ -646,7 +650,7 @@ function render(){
   }
   const transparent=bgMode==="transparent";
   const a=onlyB?"":(row.a||"");
-  const b=onlyA?"":(row.b||(onlyB&&row.a?.startsWith("🎵")?row.a:""));
+  const b=onlyA?"":(row.b||(onlyB&&(row.singleLyric||row.a?.startsWith("🎵"))?row.a:""));
   if(a){
    const el=document.createElement("div");el.className="yifu-source";
    if(row.draft&&Number.isInteger(row.stableChars)){
@@ -715,7 +719,7 @@ function connect(){
    const hadTranslation=i>=0&&pending[i].b;
    if(i>=0)pending[i]=row;
    else{pending.push(row);if(pending.length>10)pending.shift()}
-   if(!style.translationOnly||row.b||hadTranslation||q.has("mode")){render();resetIdle()}
+   if(!style.translationOnly||row.b||row.singleLyric||hadTranslation||q.has("mode")){render();resetIdle()}
   }catch{}
  });
  es.addEventListener("discard",e=>{

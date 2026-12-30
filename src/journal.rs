@@ -495,7 +495,9 @@ impl Journal {
             let only_a = cfg["sourceOnly"] == true && !only_b;
             let mut lines = Vec::new();
             let original = row["a"].as_str().unwrap_or("");
-            if !only_b || (original.starts_with('🎵') && row["b"].as_str().unwrap_or("").is_empty()) {
+            if !only_b || row["singleLyric"] == true
+                || (original.starts_with('🎵') && row["b"].as_str().unwrap_or("").is_empty())
+            {
                 lines.push(original.to_string());
             }
             if !only_a {
@@ -642,7 +644,7 @@ pub fn display_localized(
     };
     let line_b = if only_a {
         String::new()
-    } else if only_b && b.is_empty() && a.starts_with('🎵') {
+    } else if only_b && b.is_empty() && (a.starts_with('🎵') || row["singleLyric"] == true) {
         a.to_owned()
     } else if only_b && b.is_empty() {
         "译文暂不可用".to_owned()
