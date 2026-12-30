@@ -290,22 +290,122 @@ struct Roll {
     pad: usize,
     distance: usize,
 }
+#[derive(Clone, Copy)]
 enum Effect {
     Fade,
     Wipe,
     Center,
-    Rise { travel: usize, previous: usize },
+    Rise,
 }
+
+// The upper neighbour lets a moving edge share its coverage between
+// adjacent scanlines. Store an extra background pixel below each stroke.
+struct Pixel {
+    index: usize,
+    color: u32,
+    above: u32,
+}
+struct Layer {
+    pixels: Vec<Pixel>,
+    left: usize,
+    span: usize,
+    travel: usize,
+    previous: usize,
+}
+
+impl Layer {
+    fn capture(
+        data: &[u32],
+        width: usize,
+        rows: std::ops::Range<usize>,
+        area: std::ops::Range<usize>,
+        bg: u32,
+        effect: Effect,
+    ) -> Self {
+        let mut pixels = Vec::new();
+        let mut left = width;
+        let mut right = 0;
+        let mut last = rows.start;
+        for y in rows.clone() {
+            for x in area.clone() {
+                let index = y * width + x;
+                let color = data[index];
+                let above = if matches!(effect, Effect::Rise) && y > rows.start {
+                    data[index - width]
+                } else {
+                    bg
+                };
+                if color != bg || above != bg {
+                    pixels.push(Pixel {
+                        index,
+                        color,
+                        above,
+                    });
+                    left = left.min(x);
+                    right = right.max(x);
+                    last = y;
+                }
+            }
+        }
+        let travel = if matches!(effect, Effect::Rise) {
+            rows.end.saturating_sub(last + 1).min(9)
+        } else {
+            0
+        };
+        Self {
+            pixels,
+            left,
+            span: right.saturating_sub(left).max(1),
+            travel,
+            previous: 0,
+        }
+    }
+
+    fn paint(&mut self, data: &mut [u32], width: usize, bg: u32, effect: Effect, t: u32) {
+        let fade = 256 - (256 - t) * (256 - t) / 256;
+        let distance = self.travel * (256 - fade as usize);
+        let offset = distance / 256 * width;
+        let fraction = (distance % 256) as u32;
+        if offset != self.previous {
+            for pixel in &self.pixels {
+                data[pixel.index + self.previous] = bg;
+            }
+            self.previous = offset;
+        }
+        for p in &self.pixels {
+            let alpha = match effect {
+                Effect::Wipe | Effect::Center => {
+                    let x = ((p.index % width - self.left) * 256 / self.span) as u32;
+                    let (progress, distance) = match effect {
+                        Effect::Center => (fade, x.abs_diff(128) * 2),
+                        _ => (t, x),
+                    };
+                    (progress * 320).saturating_sub(distance * 256).min(16384) / 64
+                }
+                _ => fade,
+            };
+            let color = if fraction == 0 {
+                p.color
+            } else {
+                mix(p.color, p.above, fraction)
+            };
+            data[p.index + offset] = mix(bg, color, alpha);
+        }
+    }
+}
+
 pub(super) struct Transition {
     roll: Option<Roll>,
     pub surface: Surface,
     pub start: Instant,
     bg: u32,
-    pixels: Vec<(usize, u32)>,
+    incoming: Layer,
+    source: Option<Layer>,
+    head_start: u32,
+    joined: bool,
+    top: usize,
     effect: Effect,
     duration: u32,
-    left: usize,
-    span: usize,
 }
 
 impl Transition {
@@ -319,45 +419,68 @@ impl Transition {
         duration: u32,
     ) -> Self {
         let width = surface.size.cx as usize;
+        let height = surface.size.cy as usize;
+        let top = top.clamp(0, surface.size.cy) as usize;
         let x0 = (left_inset.max(0) as usize).min(width);
         let x1 = width.saturating_sub(right_inset.max(0) as usize).max(x0);
-        let mut pixels = Vec::new();
-        let mut left = width;
-        let mut right = 0;
-        for y in top..surface.size.cy {
-            for x in x0..x1 {
-                let i = y as usize * width + x;
-                let color = *surface.data.add(i);
-                if color != bg {
-                    pixels.push((i, color));
-                    left = left.min(x);
-                    right = right.max(x);
-                }
-            }
-        }
         let effect = match motion {
             "wipe" => Effect::Wipe,
             "center" => Effect::Center,
-            "rise" => {
-                // Move whole pixels within the existing bottom padding. The bitmap
-                // and the previous subtitle rows stay fixed during the transition.
-                let height = surface.size.cy as usize;
-                let free = pixels.last().map_or(0, |(i, _)| height - 1 - i / width);
-                Effect::Rise { travel: free.min(9), previous: 0 }
-            }
+            "rise" => Effect::Rise,
             _ => Effect::Fade,
         };
+        let data = std::slice::from_raw_parts(surface.data, width * height);
+        let incoming = Layer::capture(data, width, top..height, x0..x1, bg, effect);
         Self {
             surface,
             roll: None,
             start: Instant::now(),
-            pixels,
+            incoming,
+            source: None,
+            head_start: 0,
+            joined: false,
+            top,
             bg,
             effect,
             duration: duration.clamp(120, 1200),
-            left,
-            span: right.saturating_sub(left).max(1),
         }
+    }
+    // The final layout may have grown or reflowed. Rebuild the source from
+    // the new glyph mask but keep the elapsed time of the partial result.
+    pub unsafe fn continue_source(
+        &mut self,
+        old: Self,
+        newest: i32,
+        left: i32,
+        right: i32,
+        pad: i32,
+        gap: i32,
+    ) {
+        self.head_start = self
+            .start
+            .saturating_duration_since(old.start)
+            .as_millis()
+            .min(self.duration as u128) as u32;
+        if self.head_start >= self.duration || newest < 0 || newest as usize >= self.top {
+            return;
+        }
+        if let Some(roll) = old.roll {
+            if newest > pad {
+                self.joined = true;
+                self.roll(roll.old, pad, newest - gap);
+            }
+            return;
+        }
+        let w = self.surface.size.cx as usize;
+        let data = std::slice::from_raw_parts(self.surface.data, w * self.surface.size.cy as usize);
+        self.source = Some(Layer::capture(
+            data,
+            w,
+            newest as usize..self.top,
+            left.max(0) as usize..w.saturating_sub(right.max(0) as usize),
+            self.bg,
+            self.effect,
+        ));
     }
     pub unsafe fn roll(&mut self, old: Leading, pad: i32, newest: i32) {
         let h = self.surface.size.cy;
@@ -375,14 +498,24 @@ impl Transition {
         });
     }
     pub unsafe fn frame(&mut self, elapsed: u32) -> bool {
-        if let Some(r) = &self.roll {
-            let w = self.surface.size.cx as usize;
-            let dst = std::slice::from_raw_parts_mut(self.surface.data, r.target.len());
-            let h = dst.len() / w;
-            let remaining = 1. - elapsed.min(self.duration) as f32 / self.duration as f32;
-            let shift = (r.distance as f32 * remaining * remaining).round() as usize;
+        let w = self.surface.size.cx as usize;
+        let h = self.surface.size.cy as usize;
+        let dst = std::slice::from_raw_parts_mut(self.surface.data, w * h);
+        let t = elapsed.min(self.duration) * 256 / self.duration;
+        let age = elapsed.saturating_add(self.head_start).min(self.duration);
+        if let Some(r) = &mut self.roll {
+            // A translated line can join before the history has settled.
+            // Reveal it inside the moving target, never restart the scroll.
+            if self.joined {
+                self.incoming
+                    .paint(&mut r.target, w, self.bg, self.effect, t);
+            }
+            let remaining = 1. - age as f32 / self.duration as f32;
+            let fixed = (r.distance as f32 * 256. * remaining * remaining).round() as usize;
+            let shift = fixed / 256;
+            let frac = (fixed % 256) as u32;
+            let x = r.pad.min(6);
             for y in r.pad..h - r.pad {
-                let x = r.pad.min(6);
                 let line = &mut dst[y * w + x..(y + 1) * w - x];
                 if y >= shift + r.pad {
                     line.copy_from_slice(&r.target[(y - shift) * w + x..(y + 1 - shift) * w - x]);
@@ -390,49 +523,33 @@ impl Transition {
                     line.fill(self.bg);
                     let ow = r.old.width;
                     let old_h = r.old.data.len() / ow;
-                    let from = (old_h as isize + (y - r.pad) as isize - shift as isize) as usize;
-                    if from < old_h {
-                        let len = w.min(ow) - 2 * x;
+                    let from = (old_h + y - r.pad).checked_sub(shift);
+                    if let Some(from) = from.filter(|&f| f < old_h) {
+                        let len = w.min(ow).saturating_sub(2 * x);
                         let left = (line.len() - len) / 2;
                         let start = from * ow + (ow - len) / 2;
                         line[left..left + len].copy_from_slice(&r.old.data[start..start + len]);
                     }
                 }
             }
-            return shift == 0;
-        }
-        let duration = self.duration;
-        let t = elapsed.min(duration) * 256 / duration;
-        // Smooth ease-out starting from 0 so fade blooms cleanly on every replay.
-        let fade = 256 - (256 - t) * (256 - t) / 256;
-        let width = self.surface.size.cx as usize;
-        let offset = if let Effect::Rise { travel, previous } = &mut self.effect {
-            let next = (*travel * (256 - fade as usize) + 128) / 256 * width;
-            if *previous != next {
-                for &(i, _) in &self.pixels {
-                    *self.surface.data.add(i + *previous) = self.bg;
+            if frac != 0 {
+                for y in (r.pad..h - r.pad).rev() {
+                    let (top, bottom) = dst.split_at_mut(y * w);
+                    let above = &top[top.len() - w + x..top.len() - x];
+                    for (pixel, &other) in bottom[x..w - x].iter_mut().zip(above) {
+                        if *pixel != other {
+                            *pixel = mix(*pixel, other, frac);
+                        }
+                    }
                 }
-                *previous = next;
             }
-            next
         } else {
-            0
-        };
-        for &(i, target) in &self.pixels {
-            let alpha = match self.effect {
-                Effect::Wipe | Effect::Center => {
-                    let x = ((i % width - self.left) * 256 / self.span) as u32;
-                    let (progress, distance) = match self.effect {
-                        Effect::Center => (fade, x.abs_diff(128) * 2),
-                        _ => (t, x),
-                    };
-                    (progress * 320).saturating_sub(distance * 256).min(16384) / 64
-                }
-                _ => fade,
-            };
-            *self.surface.data.add(i + offset) = mix(self.bg, target, alpha);
+            if let Some(layer) = &mut self.source {
+                layer.paint(dst, w, self.bg, self.effect, age * 256 / self.duration);
+            }
+            self.incoming.paint(dst, w, self.bg, self.effect, t);
         }
-        elapsed >= duration
+        elapsed >= self.duration
     }
 }
 

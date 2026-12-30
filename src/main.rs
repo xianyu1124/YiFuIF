@@ -1707,7 +1707,7 @@ unsafe fn run() -> Result<(), String> {
     UpdateWindow(h);
     PostMessageW(h, WAKE, VIEW, 0);
     let mut msg = MSG::default();
-    while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {
+    while app.overlay.next_message(&mut msg) {
         if msg.hwnd == h && msg.message == WAKE {
             match msg.wParam {
                 SCROLL => app.scroll(msg.lParam as i32),

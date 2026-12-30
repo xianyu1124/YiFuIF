@@ -2,6 +2,12 @@ use crate::{wide, MOVED, PIN, WAKE};
 #[path = "caption.rs"]
 mod caption;
 pub const FRAME: usize = 71;
+use std::time::Instant;
+use windows_sys::Win32::System::Threading::{
+    CreateWaitableTimerExW, SetWaitableTimer, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,
+    TIMER_ALL_ACCESS, INFINITE,
+};
+
 pub const IDLE_DIM_ALPHA: u8 = 153; // 60% overall opacity when idle >= 10s
 use serde_json::Value;
 use std::{cell::Cell, mem::size_of, ptr::null_mut};
@@ -17,6 +23,57 @@ use windows_sys::Win32::{
         WindowsAndMessaging::*,
     },
 };
+
+// One short-lived, auto-reset timer. Schedule against a fixed epoch so a
+// delayed paint skips missed deadlines instead of queuing stale frames.
+struct FrameClock {
+    timer: HANDLE,
+    epoch: Instant,
+    period: u64,
+}
+impl FrameClock {
+    unsafe fn new() -> Option<Self> {
+        let timer = CreateWaitableTimerExW(
+            std::ptr::null(),
+            std::ptr::null(),
+            CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,
+            TIMER_ALL_ACCESS,
+        );
+        if timer.is_null() {
+            return None;
+        }
+        let mut info = DWM_TIMING_INFO {
+            cbSize: size_of::<DWM_TIMING_INFO>() as u32,
+            ..Default::default()
+        };
+        let hz = if DwmGetCompositionTimingInfo(null_mut(), &mut info) == 0
+            && info.rateRefresh.uiDenominator != 0
+            && info.rateRefresh.uiNumerator != 0
+        {
+            info.rateRefresh.uiNumerator as f64 / info.rateRefresh.uiDenominator as f64
+        } else {
+            60.
+        };
+        let clock = Self {
+            timer,
+            epoch: Instant::now(),
+            period: (10_000_000. / hz.clamp(30., 120.)).round() as u64,
+        };
+        clock.arm().then_some(clock)
+    }
+    unsafe fn arm(&self) -> bool {
+        let ticks = (self.epoch.elapsed().as_nanos() / 100) as u64;
+        let due = -((self.period - ticks % self.period) as i64);
+        SetWaitableTimer(self.timer, &due, 0, None, std::ptr::null(), 0) != 0
+    }
+}
+impl Drop for FrameClock {
+    fn drop(&mut self) {
+        unsafe {
+            CloseHandle(self.timer);
+        }
+    }
+}
 
 thread_local! {
     static DRAG: Cell<Option<Drag>> = const { Cell::new(None) };
@@ -407,6 +464,7 @@ pub struct Overlay {
     pub complete: bool,
     leading: Option<caption::Leading>,
     effect: Option<caption::Transition>,
+    clock: Option<FrameClock>,
     pub anchor_size: Option<(i32, i32)>,
     pub lines: [String; 3],
     pub history: Vec<[String; 3]>,
@@ -722,6 +780,7 @@ impl Overlay {
             complete: false,
             leading: None,
             effect: None,
+            clock: None,
             anchor_size: None,
             lines: Default::default(),
             history: Vec::new(),
@@ -733,6 +792,51 @@ impl Overlay {
     }
     pub fn clear_leading(&mut self) {
         self.leading = None;
+    }
+    // While animating, wait for either user input or a frame. During idle
+    // periods the normal blocking message pump has no animation wakeups.
+    pub unsafe fn next_message(&mut self, msg: &mut MSG) -> bool {
+        while let Some(clock) = &self.clock {
+            match MsgWaitForMultipleObjectsEx(
+                1,
+                &clock.timer,
+                INFINITE,
+                QS_ALLINPUT,
+                MWMO_INPUTAVAILABLE,
+            ) {
+                WAIT_OBJECT_0 => {
+                    self.frame();
+                    if self.clock.as_ref().is_some_and(|c| !c.arm()) {
+                        self.finish_animation();
+                    }
+                }
+                x if x == WAIT_OBJECT_0 + 1 => {
+                    if PeekMessageW(msg, null_mut(), 0, 0, PM_REMOVE) != 0 {
+                        return msg.message != WM_QUIT;
+                    }
+                }
+                _ => self.finish_animation(),
+            }
+        }
+        GetMessageW(msg, null_mut(), 0, 0) > 0
+    }
+    unsafe fn finish_animation(&mut self) {
+        self.clock = None;
+        if let Some(mut effect) = self.effect.take() {
+            effect.frame(1200);
+            let alpha = if self.idle_dimmed {
+                IDLE_DIM_ALPHA
+            } else {
+                255
+            };
+            caption::present(
+                self.hwnd,
+                effect.surface.dc,
+                effect.surface.size,
+                std::ptr::null(),
+                alpha,
+            );
+        }
     }
     pub unsafe fn frame(&mut self) {
         if let Some(effect) = self.effect.as_mut() {
@@ -747,12 +851,15 @@ impl Overlay {
             );
             if done {
                 self.effect = None;
+                self.clock = None;
                 KillTimer(OWNER.get(), FRAME);
             }
         }
     }
     pub unsafe fn render(&mut self, c: &Value) {
-        if self.effect.take().is_some() {
+        let previous = self.effect.take();
+        let clock = self.clock.take();
+        if previous.is_some() && clock.is_none() {
             KillTimer(OWNER.get(), FRAME);
         }
         let motion = c["motion"] != "off" && c["lessMotion"] != true && caption::motion_enabled();
@@ -1089,7 +1196,12 @@ impl Overlay {
         } else {
             255
         };
-        if (animate || complete) && SetTimer(OWNER.get(), FRAME, 16, None) != 0 {
+        if animate || complete {
+            self.clock = clock.or_else(|| FrameClock::new());
+        }
+        if (animate || complete)
+            && (self.clock.is_some() || SetTimer(OWNER.get(), FRAME, 16, None) != 0)
+        {
             let mut fx = caption::Transition::new(
                 surface,
                 bg,
@@ -1104,7 +1216,12 @@ impl Overlay {
                 val("motionMs", 500, 120, 1200) as u32,
             );
             if let Some(old) = outgoing {
-                fx.roll(old, px(14), newest);
+                fx.roll(old, px(14), newest - gap);
+            }
+            // The translation can arrive a few milliseconds after the source.
+            // Keep both the reveal and the scrolling history on their old clock.
+            if let Some(old) = previous.filter(|_| complete && !dragging) {
+                fx.continue_source(old, newest, inset, right, px(14), gap);
             }
             fx.frame(0);
             self.effect = Some(fx);
