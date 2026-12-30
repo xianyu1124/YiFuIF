@@ -78,7 +78,7 @@ fn prepare(mut config: Value, bus: &Bus) -> Value {
     }
     let preparing = match installer::begin(config["snapshot"].is_string()) {
         Ok(guard) => guard,
-        Err(e) if e.kind() == io::ErrorKind::InvalidData => return json!({"state":"noBackup"}),
+        Err(e) if e.kind() == io::ErrorKind::InvalidData => return json!({"state":"localConflict"}),
         Err(_) => return json!({"state":"storage"}),
     };
     let tag = config["tag"].as_str().unwrap_or_default().to_string();
@@ -110,13 +110,20 @@ fn prepare(mut config: Value, bus: &Bus) -> Value {
                 return answer;
             }
         }
-        answer = json!({"state":"invalid"});
+        answer = json!({"state":"inspectFailed"});
     }
     drop(preparing);
     installer::discard();
     answer
 }
 
+fn channel(prefs: &Value) -> &'static str {
+    if prefs["channel"] == "beta" {
+        "beta"
+    } else {
+        "stable"
+    }
+}
 fn retention(prefs: &Value) -> u64 {
     prefs["retentionDays"]
         .as_u64()
@@ -155,7 +162,7 @@ impl State {
     }
     fn view(&self) -> Value {
         json!({"kind":"updates","current":VERSION,"auto":self.prefs["auto"]!=false,
-            "autoInstall":self.prefs["autoInstall"]==true,
+            "autoInstall":self.prefs["autoInstall"]==true,"channel":channel(&self.prefs),
             "result":self.result,"previous":self.previous,"retentionDays":retention(&self.prefs),
             "dismissed":self.prefs["seen"],"busy":self.busy,"progress":self.phase})
     }
@@ -217,6 +224,8 @@ impl App {
             result["state"].as_str(),
             Some(
                 "invalid"
+                    | "localConflict"
+                    | "inspectFailed"
                     | "signature"
                     | "noBackup"
                     | "backupFailed"
@@ -329,13 +338,41 @@ impl App {
             return;
         }
         if self.updates.busy {
+            if action == "channel" {
+                self.post(self.updates.view());
+            }
             return;
         }
         let mut prefs = self.updates.prefs.clone();
-        let mut config = json!({"current":VERSION,"proxyMode":self.cfg["proxyMode"],
+        let mut config = json!({"current":VERSION,"channel":channel(&prefs),"proxyMode":self.cfg["proxyMode"],
             "proxy":self.cfg["proxy"],"folder":data_dir().join("Updates")});
         match action {
             "check" => {}
+            "channel" => {
+                let Some(next @ ("stable" | "beta")) = msg["channel"].as_str() else {
+                    self.post(self.updates.view());
+                    return;
+                };
+                if next == channel(&prefs) {
+                    self.post(self.updates.view());
+                    return;
+                }
+                prefs["channel"] = json!(next);
+                prefs["seen"] = Value::Null;
+                if self.updates.save(prefs).is_err() {
+                    self.update_result(json!({"state":"storage"}));
+                    return;
+                }
+                self.updates.auto_check = false;
+                self.updates.result = Value::Null;
+                self.updates.checked = None;
+                if self.updates.prefs["auto"] == false {
+                    self.post(self.updates.view());
+                    return;
+                }
+                // Refresh the selection without treating this as a scheduled install.
+                config["channel"] = json!(next);
+            }
             "retention" => {
                 let Some(days) = msg["days"].as_u64().filter(|v| (1..=365).contains(v)) else {
                     self.post(self.updates.view());
@@ -362,6 +399,15 @@ impl App {
             "rollback" | "install" | "download"
                 if action == "rollback" || self.updates.result["state"] == "available" =>
             {
+                if action != "rollback"
+                    && channel(&prefs) != "beta"
+                    && self.updates.result["tag"]
+                        .as_str()
+                        .is_some_and(|s| s.contains('-'))
+                {
+                    self.update_result(json!({"state":"changed"}));
+                    return;
+                }
                 if action != "download" {
                     if self.updates.pruning {
                         self.post(json!({"kind":"updateBlocked","reason":"noBackup"}));

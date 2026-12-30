@@ -84,6 +84,11 @@ def models():
     for name,digest in WEIGHTS.items():
         fetch(WHISPER+name,MODEL/'whisper-tiny'/name,digest)
     copy(MODEL/'whisper-tiny',OUT/'models'/'whisper-tiny')
+
+
+def bundled_classifier():
+    # Legacy updaters only accept the original Tiny files under models/.
+    # Ship the fixed classifier as part of the replaceable engine instead.
     yamnet='https://huggingface.co/mydubber-org/yamnet-onnx/resolve/fc1697c7001385c7aead5a7411cf0474a4812a5d/'
     for file,digest in {
         'yamnet.onnx':'844ee869ca5426d12c6aa1876280c40099487bda74827da1ccbeeaffbe7143dd',
@@ -92,7 +97,7 @@ def models():
         'yamnet_class_map.csv':'cdf24d193e196d9e95912a2667051ae203e92a2ba09449218ccb40ef787c6df2',
     }.items():
         fetch(yamnet+file,MODEL/'yamnet'/file,digest)
-        dest=OUT/'models'/'yamnet'/file
+        dest=OUT/'engine'/'yamnet'/file
         dest.parent.mkdir(exist_ok=True,parents=True)
         shutil.copyfile(MODEL/'yamnet'/file,dest)
 
@@ -179,7 +184,7 @@ def document_bytes(path):
         return path.read_bytes()
     end=text.rindex('<p align="center">')
     head,first,*_=text[:end].split('## <img ')
-    if not first.splitlines()[0].endswith(f'**v{APP_VERSION}**'):
+    if not first.splitlines()[0].endswith(f'**v{APP_VERSION.partition("-")[0]}**'):
         raise ValueError('Check the installed changelog version')
     nav=head.rindex('</p>')+4
     return (head[:nav]+'\n\n## <img '+first+text[end:]).encode('utf8')
@@ -201,7 +206,7 @@ def archive(lite=False):
                 continue
             include_engine=rel.parts[0]=="engine" and (p.suffix==".py" or p.name in ("LICENSE","requirements.txt","models.json","translations.json","benchmark.wav","asr_wheels.json","LICENCE.txt","mel_filters.npz","multilingual.tiktoken","gpt2.tiktoken"))
             include=(include_engine or rel==icon or rel.parts[0]=='runtime' or
-                     (rel.parts[:2]==('models','yamnet') and p.name in ('yamnet.onnx','LICENSE','README.md','yamnet_class_map.csv')) or
+                     (rel.parts[:-1]==('engine','yamnet') and p.name in ('yamnet.onnx','LICENSE','README.md','yamnet_class_map.csv')) or
                      (rel.parts[:2]==('models','whisper-tiny') and p.name in WEIGHTS) or
                      rel.as_posix() in SITE_FILES or rel.as_posix() in DOCUMENTS or str(rel)==PROGRAM)
             if p.is_file() and include and '__pycache__' not in rel.parts:
@@ -226,6 +231,7 @@ if __name__=='__main__':
     if flag.is_symlink():
         raise RuntimeError('Invalid Lite marker')
     copy(ROOT/'engine',OUT/'engine')
+    bundled_classifier()
     if lite:
         flag.write_text('Lite\n',encoding='ascii',newline='\n')
         loader=OUT/'runtime/Lib/site-packages/ctranslate2/cudnn64_9.dll'

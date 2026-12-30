@@ -2509,6 +2509,7 @@ const settingIndex=[
  ['general','#uiThemePanel','界面主题','theme color dark light forest sky amber orange 主题 配色 橙色 暖阳橙 深色 暗夜 浅色 护眼 晴空蓝 晨雾翠 暗夜墨 テーマ オレンジ'],
  ['updates','#checkRelease','检查更新','软件更新 检查版本 升级 github update version アップデート バージョン'],
  ['updates','#autoUpdates','自动检查更新','自动更新 automatic check 自動更新'],
+ ['updates','#stableChannel','更新通道','正式版 公测版 测试版 stable beta update channel ベータ版 更新チャンネル'],
  ['updates','#retentionDays','版本回滚','恢复 历史版本 旧版 保留天数 rollback restore retention ロールバック 復元'],
  ['updates','#releaseDetails','更新日志','版本记录 更新记录 changelog release notes 更新履歴'],
  ['general','[data-key=panelFade]','面板透明度','window opacity 窗口'],
@@ -3696,6 +3697,13 @@ const updateCommand=(action,extra={})=>moving?notice('请等待目录迁移完�
 let updates={auto:true,autoInstall:false},downloadRequested=false,renderedLanguage;
 const updatePhases={backup:'正在更新前备份数据…',rollback:'正在校验本地备份…',install:'正在准备更新…',download:'正在下载更新…',verify:'正在校验更新包…',extract:'正在解压更新…',inspect:'正在核对程序文件…',restart:'已校验，即将自动重启…',startup:'正在检查程序能否正常启动…'};
 const updateMessages={signature:'发布者数字签名缺失或无效，已停止更新。',noBackup:'备份已过期、损坏或不可用，当前版本未更改。',backupFailed:'更新前自动备份失败，请检查外部备份目录权限和空间，已取消更新。',recoveryPending:'请退出并重新打开程序，以完成上次更新的恢复。',reverted:'回滚完成，已自动重启。',installed:'更新成功，已自动重启。',rollback:'更新未完成，已恢复旧版。请检查运行日志。',inUse:'请先结束翻译或等待模型、备份和导出任务完成，再点击更新。',overlap:'保存路径与程序文件夹重叠，请先将数据移到独立目录。',current:'你正在使用最新版本。',empty:'暂无正式发布的版本。',access:'暂时无法读取 GitHub 发布信息，请稍后重试。',offline:'请检查网络和代理，稍后重试。',invalid:'更新信息或文件校验失败，未安装。',changed:'发布内容已变化，请重新检查。',saved:'已校验。请退出程序，将压缩包解压到新目录。保留旧版，确认运行正常后再迁移数据。',storage:'请检查保存目录权限和剩余空间。',runtime:'更新组件不可用，请检查便携包是否完整。'};
+Object.assign(updateMessages,{
+ awaitingStable:'当前安装的是公测版。有可升级的正式版时会在这里显示。',
+ manualBeta:'Beta 1 仅供在 GitHub 手动下载，不支持自动安装。',
+ localConflict:'无法安全使用当前安装目录。请检查程序目录和残留的更新文件，或将便携包解压到新目录。',
+ inspectFailed:'未能核对待安装的程序文件。请关闭其他译浮窗口，检查目录权限后重试。'
+});
+const channelInputs=document.querySelectorAll('input[name="updateChannel"]');
 function renderUpdates(){
  const {result,busy,auto,autoInstall=false,dismissed,current}=updates;
  const {tag,state,notes,size}=result||{};
@@ -3716,8 +3724,15 @@ function renderUpdates(){
  progress.hidden=!busy||!updatePhases[phase];
  if(measured)progress.value=percent;else progress.removeAttribute('value');
  const pendingText=tr(updatePhases[phase]||(downloadRequested?'正在下载并校验…':'正在检查 GitHub…'));
- $('#updateState').textContent=busy?pendingText+(measured?' '+percent+'%':''):available?label+' · '+sizeText(size):tr(updateMessages[state]||'');
- $('#updateState').classList.toggle('updateFailure',!busy&&['signature','noBackup','backupFailed','recoveryPending','invalid','rollback','storage','inUse','offline','overlap','runtime','access'].includes(state));
+ const beta=updates.channel==='beta';
+ const waiting=!beta&&state==='current'&&installed.includes('-beta.');
+ $('#updateState').textContent=busy?pendingText+(measured?' '+percent+'%':''):available?label+' · '+sizeText(size):tr(updateMessages[waiting?'awaitingStable':state]||'');
+ $('#updateState').classList.toggle('updateFailure',!busy&&['signature','noBackup','backupFailed','recoveryPending','invalid','localConflict','inspectFailed','rollback','storage','inUse','offline','overlap','runtime','access'].includes(state));
+ for(const input of channelInputs){
+  input.checked=input.value===(beta?'beta':'stable');
+  input.disabled=!!busy;
+ }
+ $('#channelHint').textContent=tr(beta?'同时接收正式版和公测版。公测功能可能有较大变化。':'只接收正式版更新。');
  renderRestore();
  $('#autoUpdates').checked=auto;
  $('#autoInstallUpdates').checked=auto&&autoInstall===true;
@@ -3840,6 +3855,13 @@ updateDialog.onclose=()=>{
  if(updates.result?.state==='available'&&!updates.busy)updateCommand('dismiss');
 };
 $('#laterUpdate').onclick=()=>updateCommand('dismiss');
+for(const input of channelInputs)input.onchange=()=>{
+ if(!input.checked)return;
+ if(updates.busy||moving){renderUpdates();return}
+ updates={...updates,busy:true,result:null,channel:input.value};
+ renderUpdates();
+ updateCommand('channel',{channel:input.value});
+};
 $('#autoUpdates').onchange=e=>updateCommand('auto',{enabled:e.target.checked});
 $('#autoInstallUpdates').onchange=e=>updateCommand('autoInstall',{enabled:e.target.checked});
 $('#checkRelease').onclick=checkForUpdates;

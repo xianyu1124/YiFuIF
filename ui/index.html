@@ -1320,6 +1320,14 @@
    <div id="updateState" role="status"></div>
    <p id="remoteNotes" hidden></p>
    <progress id="updateProgress" hidden max="100" aria-label="更新进度"></progress>
+   <div class="channelRow">
+     <strong id="channelTitle">更新通道</strong>
+     <div class="channelOptions" role="radiogroup" aria-labelledby="channelTitle" aria-describedby="channelHint">
+       <label><input type="radio" name="updateChannel" id="stableChannel" value="stable" checked><span>正式版</span></label>
+       <label><input type="radio" name="updateChannel" id="betaChannel" value="beta"><span>公测版</span></label>
+     </div>
+     <small id="channelHint">只接收正式版更新。</small>
+   </div>
    <div class="updateSwitches">
      <label class="updateAuto"><input id="autoUpdates" type="checkbox" checked>自动检查更新</label>
      <label class="updateAuto"><input id="autoInstallUpdates" type="checkbox">自动备份并更新</label>

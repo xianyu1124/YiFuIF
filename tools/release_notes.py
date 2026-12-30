@@ -24,7 +24,8 @@ def history():
     app = (ROOT/"ui/app.js").read_text("utf8")
     version,*translations = json.loads(app.split("const currentRelease=",1)[1].split(";\n",1)[0])
     current = tomllib.loads((ROOT/"Cargo.toml").read_text("utf8"))["package"]["version"]
-    if version!=current or not re.fullmatch(r"\d+\.\d+\.\d+",version) or len(translations)!=len(LOGS):
+    if (version!=current.partition("-")[0] or not re.fullmatch(r"\d+\.\d+\.\d+(?:-beta\.[1-9]\d*)?",current)
+            or len(translations)!=len(LOGS)):
         raise ValueError("Check Cargo version and release languages")
     notes=[]
     for lines in translations:
@@ -67,7 +68,8 @@ def sync(rows, write):
 
 
 def prepare(rows):
-    version,notes=rows[0]
+    _,notes=rows[0]
+    version=package.APP_VERSION
     directory=ROOT/"dist"
     build=directory/(package.PRODUCT+".zip")
     target=directory/package.portable_name(version)

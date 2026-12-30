@@ -885,6 +885,15 @@ const labels={
   "Check for updates",
   "更新を確認"
  ],
+ "更新通道": ["Update channel","更新チャンネル"],
+ "当前安装的是公测版。有可升级的正式版时会在这里显示。": ["A beta is installed. A newer stable release will appear here when available.","現在はベータ版です。更新可能な正式版が公開されると、ここに表示されます。"],
+ "正式版": ["Stable","正式版"],
+ "公测版": ["Beta","ベータ版"],
+ "只接收正式版更新。": ["Only stable releases are offered.","正式版のみ受け取ります。"],
+ "同时接收正式版和公测版。公测功能可能有较大变化。": ["Includes stable and beta releases. Beta features may change substantially.","正式版とベータ版を受け取ります。ベータ版の機能は大きく変わる場合があります。"],
+ "Beta 1 仅供在 GitHub 手动下载，不支持自动安装。": ["Beta 1 is available only as a manual download on GitHub.","Beta 1 は GitHub からの手動ダウンロードのみです。"],
+ "无法安全使用当前安装目录。请检查程序目录和残留的更新文件，或将便携包解压到新目录。": ["Check the installation folder for leftover update files or extract the portable ZIP to a new folder.","インストール先と残った更新ファイルを確認するか、新しいフォルダーに展開してください。"],
+ "未能核对待安装的程序文件。请关闭其他译浮窗口，检查目录权限后重试。": ["Could not verify the staged files. Close other YiFuIF windows and check folder permissions before retrying.","更新ファイルを確認できません。他のウィンドウを閉じ、フォルダーの権限を確認して再試行してください。"],
  "自动检查更新": [
   "Check automatically",
   "自動で更新を確認"

@@ -118,7 +118,10 @@ class MusicFrames:
     """Observe the capture queue without pausing the file clock or waiting for network I/O."""
     def __init__(self, frames, tasks, cfg, emit):
         import onnxruntime as ort
-        path = Path(__file__).resolve().parents[1]/'models'/'yamnet'/'yamnet.onnx'
+        engine = Path(__file__).resolve().parent
+        path = engine/'yamnet'/'yamnet.onnx'
+        if not path.is_file():
+            path = engine.parent/'models'/'yamnet'/'yamnet.onnx'
         if not path.is_file() or path.stat().st_size!=16093406:
             raise ValueError('missing classifier')
         data=path.read_bytes()

@@ -175,7 +175,13 @@ fn receipt(folder: &Path) -> Result<Receipt> {
     let path = folder.join("snapshot");
     plain(&path, false)?;
     ensure(path.metadata()?.len() < 4096)?;
-    let record: Receipt = serde_json::from_slice(&worker::protect(&fs::read(path)?, false)?)?;
+    // DPAPI returns ERROR_INVALID_PARAMETER for a truncated blob on some
+    // Windows builds and ERROR_INVALID_DATA for a malformed one on others.
+    let bytes = worker::protect(&fs::read(path)?, false).map_err(|e| match e.raw_os_error() {
+        Some(13 | 87) => io::ErrorKind::InvalidData.into(),
+        _ => e,
+    })?;
+    let record: Receipt = serde_json::from_slice(&bytes)?;
     ensure(record.tag.starts_with('v') && record.tag.len() < 32 && record.digest.len() == 64)?;
     Ok(record)
 }
@@ -488,17 +494,41 @@ fn clean(w: &Path) -> Result<()> {
     fs::remove_file(w.join("owner"))?;
     fs::remove_dir(w)
 }
+// A previous rollback copy is not an input to a forward update. Keep a
+// damaged, app-owned copy outside the tree that finalize() can retire.
+// Never replay it, expire it, or move an unowned directory or junction.
+fn preserve_invalid_previous(root: &Path) -> Result<()> {
+    let previous = root.join(PREVIOUS);
+    if !previous.try_exists()? {
+        return Ok(());
+    }
+    owned(&previous)?;
+    let Err(e) = receipt(&previous).and_then(|record| checked_manifest(&previous, &record)) else {
+        return Ok(());
+    };
+    if !matches!(
+        e.kind(),
+        io::ErrorKind::InvalidData | io::ErrorKind::NotFound | io::ErrorKind::UnexpectedEof
+    ) {
+        return Err(e);
+    }
+    owned(&previous)?;
+    let saved = root.join(format!(".yifu-preserved-{}-{}", now(), process::id()));
+    fs::create_dir(&saved)?;
+    retry_move(&previous, &saved.join("backup"))?;
+    crate::journal::log(
+        "WARN",
+        "旧回滚备份未通过校验，已单独保留在 .yifu-preserved-* 目录",
+    );
+    Ok(())
+}
 pub fn begin(manual: bool) -> Result<File> {
     let root = packaged()?;
     let work = root.join(WORK);
     let _guard = maintenance_wait(&root, Duration::from_secs(10))?;
     clean(&work)?;
-    let previous = root.join(PREVIOUS);
-    if !manual && previous.try_exists()? {
-        // A later installation will retire this tree. Never discard a modified
-        // backup or extra user files inside the reserved directory.
-        let record = receipt(&previous)?;
-        checked_manifest(&previous, &record)?;
+    if !manual {
+        preserve_invalid_previous(&root)?;
     }
     create_work(&work)?;
     lock_file(&work.join("preparing"))

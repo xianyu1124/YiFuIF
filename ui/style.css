@@ -1614,7 +1614,18 @@ select.choice-editing selectedcontent{opacity:0!important}
 .versionActions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 :is(#updateDialog,#updates) .versionActions #installActions{margin-top:0}
 :is(#updateDialog,#updates) .versionActions button{min-height:36px;padding:6px 12px;font-size:13px}
-.updateSwitches{display:flex;align-items:center;flex-wrap:wrap;gap:6px 20px;margin-top:10px;padding-top:10px;border-top:1px solid #e1ecf9}
+.channelRow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-top:12px;font-size:13px;color:var(--ink)}
+.channelRow small{flex:1 1 180px;color:var(--dim);font-size:12px;line-height:1.55}
+.channelOptions{display:inline-flex;gap:2px;padding:3px;border-radius:9px;background:var(--surface-sub);border:1px solid var(--line)}
+.channelOptions label{position:relative;flex:1 0 auto;cursor:pointer}
+.channelOptions input[type=radio]{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:inherit}
+.channelOptions span{display:block;padding:6px 15px;text-align:center;white-space:nowrap;color:var(--dim);border-radius:6px;font-weight:600;transition:background .16s,color .16s}
+.channelOptions label:hover span{color:var(--ink)}
+.channelOptions input:checked+span{color:var(--accent-ink);background:var(--white);box-shadow:0 1px 4px #1021451f}
+.channelOptions input:focus-visible+span{outline:2px solid var(--teal);outline-offset:1px}
+.channelOptions input:disabled{cursor:wait}
+.channelOptions input:disabled+span{opacity:.65}
+.updateSwitches{display:flex;align-items:center;flex-wrap:wrap;gap:6px 20px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
 .updateSwitches .updateAuto{margin-top:0;font-size:13px;min-height:30px;gap:7px}
 #autoInstallUpdates{appearance:auto;width:17px;height:17px;accent-color:var(--teal)}
 .restorePanel{margin-top:0;padding:13px 16px;border-radius:15px}

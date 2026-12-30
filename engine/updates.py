@@ -68,21 +68,42 @@ def authenticate(item):
 
 
 def version(tag):
-    if isinstance(tag, str) and re.fullmatch(r"v(?:0|[1-9]\d{0,7})(?:\.(?:0|[1-9]\d{0,7})){2}", tag, re.ASCII):
-        return tuple(map(int, tag[1:].split(".")))
-    return ()
+    # The final release sorts after every numbered beta of the same version.
+    number = r"(0|[1-9]\d{0,7})"
+    match = isinstance(tag, str) and re.fullmatch(
+        rf"v{number}\.{number}\.{number}(?:-beta\.([1-9]\d{{0,7}}))?", tag, re.ASCII)
+    if not match or len(tag) >= 32:
+        return ()
+    major, minor, patch, beta = match.groups()
+    return int(major), int(minor), int(patch), beta is None, int(beta or 0)
 
 
-def candidate(release, current):
+def eligible(release, current, channel="stable"):
     # Ignore the pre-launch build during renumbering, including stale API caches.
-    if release.get("id") == 489741714:
+    if (not isinstance(release, dict) or release.get("id") == 489741714
+            or release.get("draft") is not False):
+        return False
+    key, installed = version(release.get("tag_name")), version(current)
+    if not installed or key <= installed:
+        return False
+    # The flag AND the tag must agree. An unlabeled beta cannot enter stable.
+    if key[3]:
+        return release.get("prerelease") is False
+    return channel == "beta" and release.get("prerelease") is True
+
+
+def candidate(release, current, channel="stable"):
+    if not eligible(release, current, channel):
         return None
-    tag = release.get("tag_name")
-    if (release.get("draft") is not False or release.get("prerelease") is not False
-            or version(tag) <= version(current)):
-        return None
+    tag = release["tag_name"]
     # Display release notes as plain text only. Never accept URLs or commands from them.
     body = (release.get("body") or "").replace("\r\n", "\n").rstrip()
+    if release["prerelease"] and body.startswith("<!-- yifu-full-v1:"):
+        # Beta builds have no legacy clients or legacy ZIPs. Verify both
+        # edition signatures with the same signed payload as a stable build.
+        if (len(body) > 6000 or "yifu-signature-v1:" in body or "yifu-portable-v1:" in body):
+            raise SignatureError
+        return signed_editions(release, tag, body)
     notes, marker, footer = body.rpartition("\n<!-- yifu-signature-v1:")
     if not marker or len(notes) > 6000 or "yifu-signature-v1:" in notes or not footer.endswith(" -->"):
         raise SignatureError
@@ -116,12 +137,21 @@ def candidate(release, current):
         if LITE or lite_marker in text:
             raise SignatureError
         return compact
+    return signed_editions(release, tag, text)
+
+
+def signed_editions(release, tag, text):
+    full = f"YiFuIF-{tag[1:]}-full-portable-windows-x64.zip"
+    lite = f"YiFuIF-{tag[1:]}-lite-portable-windows-x64.zip"
+    marker = "<!-- yifu-full-v1:"
+    lite_marker = "<!-- yifu-lite-v1:"
     full_sig, sep, body = text[len(marker):].partition(" -->\n\n")
     if not sep or not body.strip() or marker in body:
         raise SignatureError
     complete = signed_asset(release, tag, full, body.rstrip(), full_sig)
     if not body.startswith(lite_marker):
-        if LITE or lite_present or lite_marker in body:
+        if (release["prerelease"] or LITE or lite_marker in body
+                or any(a.get("name") == lite for a in release["assets"])):
             raise SignatureError
         return complete
     lite_sig, sep, content = body[len(lite_marker):].partition(" -->\n\n")
@@ -316,7 +346,9 @@ def save_archive(stream, item, directory, report=None):
             temp = Path(dest.name)
             while chunk := stream.read(256*1024):
                 received += len(chunk)
-                if received > item["size"] or time.monotonic() > deadline:
+                if time.monotonic() > deadline:
+                    raise TimeoutError
+                if received > item["size"]:
                     raise Invalid
                 checksum.update(chunk)
                 dest.write(chunk)
@@ -324,6 +356,8 @@ def save_archive(stream, item, directory, report=None):
                 if report and percent!=last:
                     report("download",percent)
                     last=percent
+        if received < item["size"]:
+            raise ConnectionError("incomplete update download")
         if received != item["size"] or checksum.hexdigest() != item["digest"]:
             raise Invalid
         with zipfile.ZipFile(temp) as bundle:
@@ -346,12 +380,21 @@ def check(cfg):
         releases = json.loads(data)
     if not isinstance(releases, list):
         raise Invalid
-    choices = [rel for rel in releases if isinstance(rel, dict) and rel.get("id") != 489741714
-               and rel.get("draft") is False and rel.get("prerelease") is False
-               and version(rel.get("tag_name")) > version(current)]
+    channel = cfg.get("channel", "stable")
+    choices = [rel for rel in releases if eligible(rel, current, channel)]
+    # Beta 1 was explicitly published for manual download only. It must
+    # neither enter the installer nor hide a signed stable update.
+    manual = [rel for rel in choices if rel.get("id") == 502029104
+              and rel["tag_name"] == "v1.0.0-beta.1"]
+    if manual:
+        choices = [rel for rel in choices if rel not in manual]
     if not choices:
+        if cfg.get("wanted"):
+            return {"state":"changed"}
+        if manual:
+            return {"state":"manualBeta"}
         return {"state":"current" if releases else "empty"}
-    item = candidate(max(choices, key=lambda rel: version(rel["tag_name"])), current)
+    item = candidate(max(choices, key=lambda rel: version(rel["tag_name"])), current, channel)
     if wanted := cfg.get("wanted"):
         if wanted != item["digest"] or cfg.get("tag") != item["tag"]:
             return {"state":"changed"}
