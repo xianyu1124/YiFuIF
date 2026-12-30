@@ -18,6 +18,10 @@
 
 [完整许可原文 · Full text · 原文](LICENSE)
 
+Janome 0.5.0 · 日本語の読み方 / 日语注音 / Japanese readings
+
+[Janome](https://github.com/mocobeta/janome) uses Apache License 2.0. The Windows packages include the license and the MeCab IPA dictionary notices under `runtime/Lib/site-packages/Janome-0.5.0.dist-info/` in `LICENSE.txt` and `NOTICE.txt`.
+
 <a id="mit"></a>
 
 ## <img src="docs/assets/readme/agreement.svg" width="30" align="absmiddle" alt=""> **MIT License**

@@ -8,6 +8,8 @@ mod migration;
 mod models;
 mod obs;
 mod overlay;
+mod review;
+mod recording;
 mod session;
 mod settings;
 mod tray;
@@ -58,6 +60,7 @@ fn examples() -> &'static [[String; 3]] {
 }
 const STARTUP: usize = 63;
 const FIRST_CAPTION: usize = 83;
+const RECORD_STOP: usize = 84;
 const EXPIRY: usize = 64;
 const GUARD: usize = 65;
 const IDLE_DIM: usize = 68;
@@ -382,16 +385,23 @@ fn panel(h: HWND, bus: Bus, theme: Option<&str>) -> wry::Result<WebView> {
             true
         })
         .with_default_context_menus(false)
+        // Keep the large offline wallpaper out of WebView2's size-limited
+        // NavigateToString payload. Install it before the first panel refresh.
+        .with_initialization_script(format!(
+            "document.addEventListener('DOMContentLoaded',()=>document.documentElement.style.setProperty('--coast','url(data:image/webp;base64,{})'),{{once:true}})",
+            STANDARD.encode(include_bytes!("../ui/coast.webp"))
+        ))
         .with_html(
             include_str!("../ui/index.html")
                 .replacen("<html lang=\"zh-CN\">", &html_tag, 1)
                 .replace("/*STYLE*/", include_str!("../ui/style.css"))
                 .replace("/*SURFACE*/", include_str!("../ui/studio.css"))
-                .replace("__COAST__", &STANDARD.encode(include_bytes!("../ui/coast.webp")))
+                .replace("url(data:image/webp;base64,__COAST__)", "none")
                 .replace("/*STUDIO*/", include_str!("../ui/studio.js"))
                 .replace("<!--ICON-->", include_str!("../ui/icon.svg"))
                 .replace("/*LANGUAGE*/", include_str!("../ui/locale.js"))
                 .replace("/*EXAMPLES*/", include_str!("../ui/examples.json"))
+                .replace("/*READINGS*/", include_str!("../ui/readings.json"))
                 .replace("/*APP*/", include_str!("../ui/app.js")),
         )
         .with_background_color((r, g, b, 255))
@@ -467,8 +477,10 @@ fn panel(h: HWND, bus: Bus, theme: Option<&str>) -> wry::Result<WebView> {
                             | "modelScan"
                             | "profile"
                             | "audioApps"
+                            | "openLyrics"
                             | "obsPreview"
                             | "obsLan"
+                            | "reviewEdit" | "reviewClip" | "clearReplay" | "endRecording"
                             | "editRecord"
                             | "saveSummary"
                     )
@@ -654,9 +666,11 @@ struct App {
     pending_lines: Vec<Value>,
     dirty: bool,
     active: Value,
+    song_activity: bool,
     tray: tray::Tray,
     tab: String,
     book: journal::Journal,
+    review: review::Review,
     migration: Option<migration::Change>,
     backing_up: bool,
     exporting: bool,
@@ -716,7 +730,8 @@ impl App {
         let items = journal::catalog(&self.cfg);
         let titles = journal::titles(&self.cfg, &items);
         self.post(
-            json!({"kind":"catalog","items":items,"titles":titles,"current":self.book.name}),
+            json!({"kind":"catalog","items":items,"titles":titles,"current":self.book.name,
+                "audio":recording::info(&self.cfg, &self.book.name)}),
         );
     }
     unsafe fn disarm_overlay_idle(&mut self) {
@@ -725,10 +740,14 @@ impl App {
         self.overlay.idle_dimmed = false;
         self.overlay.idle_hidden = false;
     }
+    fn overlay_can_idle(&self) -> bool {
+        self.overlay.visible && !self.overlay.idle_hidden
+            && self.book.offset == 0 && !self.song_activity
+    }
     unsafe fn arm_overlay_idle(&mut self) {
         KillTimer(self.h, IDLE_DIM);
         KillTimer(self.h, IDLE_HIDE);
-        if self.overlay.visible && !self.overlay.idle_hidden && self.book.offset == 0 {
+        if self.overlay_can_idle() {
             SetTimer(self.h, IDLE_DIM, IDLE_DIM_MS, None);
         }
     }
@@ -886,6 +905,17 @@ impl App {
                 .map(|n| pair(&samples[(last + samples.len() - n) % samples.len()]))
                 .collect();
             self.overlay.lines = pair(&samples[last]);
+            self.overlay.readings.clear();
+            if from == 2 {
+                static MARKS: std::sync::OnceLock<Value> = std::sync::OnceLock::new();
+                let marks = MARKS.get_or_init(|| serde_json::from_str(include_str!("../ui/readings.json")).unwrap());
+                let mode = self.cfg["readingMode"].as_str().unwrap_or("off");
+                for (i,sample) in samples.iter().enumerate() {
+                    if let Some(row) = marks[mode][i].as_array() {
+                        self.overlay.readings.push_back((sample[2].clone(), row.clone()));
+                    }
+                }
+            }
         }
         if (demo || self.latest.is_none()) && (self.cfg["service"] == "off" || only_a) {
             self.overlay.lines[1].clear();
@@ -922,21 +952,37 @@ impl App {
         self.draw();
         self.post(json!({"kind":"visible","show":self.overlay.visible}));
     }
+    unsafe fn stop_listening(&mut self) {
+        // Give the writers time to commit the last partial block. Never wait
+        // for disk I/O on the UI thread, even if a device has disappeared.
+        if self.active["recording"] == true && self.active["stopping"] != true
+            && self.job.as_ref().is_some_and(|j| j.review(json!({"endRecording":true})))
+            && SetTimer(self.h, RECORD_STOP, 450, None) != 0
+        {
+            self.active["stopping"] = json!(true);
+            return;
+        }
+        self.finish("已停止", false)
+    }
     unsafe fn finish(&mut self, text: &str, error: bool) {
+        self.overlay.readings.clear();
+        KillTimer(self.h, RECORD_STOP);
         KillTimer(self.h, STARTUP);
         KillTimer(self.h, FIRST_CAPTION);
         self.first_caption = None;
+        self.song_activity = false;
         self.disarm_overlay_idle();
         self.book.close();
         self.pending_lines.clear();
         self.id += 1;
         self.job = None;
         self.overlay.temporary = false;
+        let recorded = self.active["recording"] == true;
         self.active = Value::Null;
         self.tray.update(false);
         self.show(false);
         self.status(text, error);
-        if self.tab == "records" {
+        if self.tab == "records" || recorded {
             self.catalog();
         }
     }
@@ -977,12 +1023,22 @@ impl App {
         }
         Ok(())
     }
-    unsafe fn receive(&mut self, id: u64, msg: Value) {
+    fn sync_review(&self) {
+        if let Some(job) = &self.job {
+            if !job.review(self.review.payload(&self.cfg, &self.active)) {
+                self.post(json!({"kind":"notice","error":false,"text":"设置已保存，下次听译生效。"}));
+            }
+        }
+    }
+    unsafe fn receive(&mut self, id: u64, mut msg: Value) {
+        if id != 0 && id == self.id && msg["kind"] == "caption" {
+            self.review.receive(&mut msg, self.cfg["replayAudio"] != false);
+        }
         if self.updates.restarting {
             return;
         }
         let kind = msg["kind"].as_str().unwrap_or_default();
-        if id == scenes::EVENT || id == SKILL_DROP_ID {
+        if id == scenes::EVENT || id == SKILL_DROP_ID || id == recording::EVENT {
             self.post(msg);
             return;
         }
@@ -1017,6 +1073,13 @@ impl App {
                 return;
             }
             let text = msg["text"].as_str().unwrap_or("");
+            if matches!(kind, "partial" | "caption") {
+                if let (Some(a),Some(marks)) = (msg["a"].as_str(),msg["reading"].as_array()) {
+                    let cache = &mut self.overlay.readings;
+                    if cache.len() >= 128 { cache.pop_front(); }
+                    cache.push_back((a.to_owned(),marks.clone()));
+                }
+            }
             match kind {
                 "partial" if msg["seq"].is_u64() => {
                     KillTimer(self.h, STARTUP);
@@ -1098,7 +1161,37 @@ impl App {
                     self.post(json!({"kind":"offset","value":self.book.offset}));
                     self.post(msg)
                 }
+                "recordStatus" if self.active["recording"] == true => {
+                    msg["session"] = json!(self.book.name);
+                    if msg["finished"] == true {
+                        if self.active["stopping"] == true {
+                            self.finish("已停止", false);
+                            return;
+                        }
+                        self.active["recording"] = json!(false);
+                        self.catalog();
+                    }
+                    self.post(msg);
+                }
+                "songActivity" => {
+                    let on = msg["active"] == true;
+                    if self.song_activity != on {
+                        self.song_activity = on;
+                        // Clear auto-hide only. A manually hidden overlay stays hidden.
+                        let repaint = self.overlay.visible
+                            && (self.overlay.idle_dimmed || self.overlay.idle_hidden);
+                        self.wake_overlay();
+                        if repaint {
+                            self.paint();
+                        }
+                    }
+                }
+                "performance" | "songStatus" => self.post(msg),
                 "inputReady" => {
+                    if let Some(isolated) = msg["processOnly"].as_bool() {
+                        self.active["isolatedReplay"] = json!(isolated);
+                        self.post(json!({"kind":"reviewInput","isolated":isolated}));
+                    }
                     KillTimer(self.h, STARTUP);
                     if msg["frames"] == true {
                         self.advance_start(2, "已收到音频，等待语音…");
@@ -1158,6 +1251,7 @@ impl App {
             }
             let changed = [
                 "cornerRadius",
+                "readingMode",
                 "motionMs",
                 "lineShadow",
                 "lessMotion",
@@ -1213,7 +1307,14 @@ impl App {
             }
             let font_changed =
                 next["fontA"] != self.cfg["fontA"] || next["fontB"] != self.cfg["fontB"];
+            let review_changed = next["useCorrections"] != self.cfg["useCorrections"]
+                || next["replayAudio"] != self.cfg["replayAudio"];
+            if next["replayAudio"] == false && self.cfg["replayAudio"] != false {
+                let cleared = self.review.clear();
+                self.post(cleared);
+            }
             self.cfg = next;
+            if review_changed { self.sync_review(); }
             if font_changed {
                 self.sync_fonts(false)
             }
@@ -1231,6 +1332,7 @@ impl App {
                 PANEL_READY.store(true, std::sync::atomic::Ordering::Release);
                 KillTimer(self.h, GUARD);
                 self.post(json!({"kind":"init","nativeLayout":true,"config":settings::public(&self.cfg),"books":settings::dictionaries(&self.cfg),"show":self.overlay.visible && !self.overlay.idle_hidden,"state":self.status,"latest":self.latest,"active":self.active,"tab":self.tab,"recent":self.book.recent,"offset":self.book.offset}));
+                self.post(self.review.list());
                 self.sync_fonts(true);
                 if let Some(change) = &self.migration {
                     self.post(change.progress.clone());
@@ -1343,7 +1445,39 @@ impl App {
             "modelCancel" => self.cancel_model("操作已取消"),
             "profile" => self.profile(&msg),
             "paths" => self.post(journal::paths(&self.cfg)),
+            "openLyrics" => {
+                let dir = data_dir().join("Lyrics");
+                if std::fs::create_dir_all(&dir).is_err() || !journal::open(self.h, &dir.to_string_lossy()) {
+                    self.note("无法打开歌词目录", true);
+                }
+            }
             "logs" => self.post(json!({"kind":"logs","lines":journal::tail()})),
+            "reviewEdit" => {
+                let result = self.review.edit(&msg);
+                if result.is_ok() {
+                    self.sync_review();
+                    self.post(self.review.list());
+                }
+                self.post(json!({"kind":"reviewResult","error":result.err()}));
+            }
+            "clearReplay" if msg["confirmed"] == true => {
+                let cleared = self.review.clear();
+                self.post(cleared);
+            }
+            "endRecording" if self.active["recording"] == true => {
+                if !self.job.as_ref().is_some_and(|j| j.review(json!({"endRecording":true}))) {
+                    self.note("录音未停止，请重试或停止听译。", true);
+                }
+            }
+            "reviewClip" => {
+                let blocked = self.job.is_some() && (self.active["source"] == "mic"
+                    || (self.active["source"] == "system" && self.active["isolatedReplay"] != true));
+                if msg.get("session").is_some() {
+                    recording::request(&self.cfg, &msg, blocked, self.bus.clone());
+                } else {
+                    self.post(self.review.replay(&msg,blocked));
+                }
+            }
             "editRecord" => {
                 let name = msg["name"].as_str().unwrap_or("");
                 let current = self.book.name == name;
@@ -1354,6 +1488,7 @@ impl App {
                 } else {
                     self.catalog();
                     if current {
+                        self.review.prune(&self.book.recent);
                         self.latest = self.book.recent.back().cloned();
                         self.draw();
                     }
@@ -1366,7 +1501,8 @@ impl App {
                 if name.is_empty() {
                     self.catalog()
                 } else if let Ok(body) = journal::read(&self.cfg, name) {
-                    self.post(json!({"kind":"archive","name":name,"body":body}));
+                    self.post(json!({"kind":"archive","name":name,"body":body,
+                        "audio":recording::info(&self.cfg, name)}));
                 } else {
                     self.note("无法读取该记录，或文件超过 8 MiB，请在保存目录查看", true)
                 }
@@ -1589,24 +1725,42 @@ impl App {
                         return;
                     }
                 }
+                KillTimer(self.h, RECORD_STOP);
                 self.job = None;
                 self.id += 1;
                 self.latest = None;
+                self.overlay.readings.clear();
                 self.pending_lines.clear();
                 self.overlay.temporary = false;
                 self.book.start();
+                let cleared = self.review.clear();
+                self.post(cleared);
                 if let Some(obs) = &self.obs {
                     obs.clear();
                 }
-                self.post(json!({"kind":"newSession"}));
+                let mut review = self.review.payload(&self.cfg, &self.cfg);
+                let record = msg["record"] == true &&
+                    matches!(self.cfg["source"].as_str(), Some("mic" | "system" | "url"));
+                if record {
+                    if let Err(warning) = self.book.prepare(&self.cfg) {
+                        if self.book.name.is_empty() {
+                            self.finish(&warning, true);
+                            return;
+                        }
+                        self.note(&warning, true);
+                    }
+                    review["recordBase"] = json!(journal::dir(&self.cfg, false).join(&self.book.name));
+                }
+                self.post(json!({"kind":"newSession","record":record,"name":self.book.name}));
                 self.first_caption = Some(std::time::Instant::now());
                 self.first_stage = 0;
                 self.log("INFO", "创建隔离引擎并初始化音频输入");
-                match worker::start(&self.cfg, self.id, self.bus.clone()) {
+                match worker::start(&self.cfg, self.id, self.bus.clone(), review) {
                     Ok(job) => {
                         self.job = Some(job);
                         let timeout =
-                            if matches!(self.cfg["asr"].as_str(), Some("native" | "simul" | "hf"))
+                            if (self.cfg["source"] == "system" && self.cfg["tabAudio"] == true)
+                                || matches!(self.cfg["asr"].as_str(), Some("native" | "simul" | "hf"))
                                 || (self.cfg["asr"] == "local" && self.cfg["mode"] != "tiny")
                             {
                                 600_000
@@ -1622,6 +1776,8 @@ impl App {
                         SetTimer(self.h, FIRST_CAPTION, 4000, None);
                         self.tray.update(true);
                         self.active = settings::public(&self.cfg);
+                        self.active["recording"] = json!(record);
+                        if record { self.active["recordSession"] = json!(self.book.name); }
                         self.post(json!({"kind":"active","config":self.active}));
                         self.status("正在加载引擎…", false);
                         self.show(true);
@@ -1635,7 +1791,7 @@ impl App {
             "quit" => {
                 PostMessageW(self.h, WAKE, QUIT, 0);
             }
-            "stop" => self.finish("已停止", false),
+            "stop" => self.stop_listening(),
             "minimize" => {
                 ShowWindow(self.h, SW_MINIMIZE);
             }
@@ -1711,9 +1867,11 @@ unsafe fn run() -> Result<(), String> {
         latest: None,
         pending_lines: Vec::new(),
         active: Value::Null,
+        song_activity: false,
         tray: tray::Tray::new(h),
         tab: "main".to_owned(),
         book: Default::default(),
+        review: review::Review::load(),
         migration: None,
         backing_up: false,
         exporting: false,
@@ -1813,7 +1971,7 @@ unsafe fn run() -> Result<(), String> {
                     app.save_later();
                     app.post(json!({"kind":"passThrough","enabled":enabled}));
                 }
-                tray::STOP if app.job.is_some() => app.finish("已停止", false),
+                tray::STOP if app.job.is_some() => app.stop_listening(),
                 tray::SHOW => {
                     app.overlay.temporary = false;
                     let next = !app.overlay.visible || app.overlay.idle_hidden;
@@ -1850,6 +2008,9 @@ unsafe fn run() -> Result<(), String> {
             app.cancel_model("模型操作超时，请检查网络与代理")
         } else if msg.hwnd == h && msg.message == WM_TIMER && msg.wParam == FIRST_CAPTION {
             app.report_wait();
+        } else if msg.hwnd == h && msg.message == WM_TIMER && msg.wParam == RECORD_STOP {
+            KillTimer(h, RECORD_STOP);
+            if app.active["stopping"] == true { app.finish("已停止", false); }
         } else if msg.hwnd == h && msg.message == WM_TIMER && msg.wParam == STARTUP {
             KillTimer(h, STARTUP);
             if app.job.is_some() {
@@ -1877,7 +2038,8 @@ unsafe fn run() -> Result<(), String> {
             }
         } else if msg.hwnd == h && msg.message == WM_TIMER && msg.wParam == IDLE_DIM {
             KillTimer(h, IDLE_DIM);
-            if app.overlay.visible && !app.overlay.idle_hidden && app.book.offset == 0 {
+            // KillTimer does not remove a WM_TIMER already in the message queue.
+            if app.overlay_can_idle() {
                 if overlay::is_hovered() || app.tray.menu_open() {
                     SetTimer(h, IDLE_DIM, 2_000, None);
                 } else {
@@ -1888,11 +2050,7 @@ unsafe fn run() -> Result<(), String> {
             }
         } else if msg.hwnd == h && msg.message == WM_TIMER && msg.wParam == IDLE_HIDE {
             KillTimer(h, IDLE_HIDE);
-            if app.overlay.visible
-                && app.overlay.idle_dimmed
-                && !app.overlay.idle_hidden
-                && app.book.offset == 0
-            {
+            if app.overlay_can_idle() && app.overlay.idle_dimmed {
                 if overlay::is_hovered() || app.tray.menu_open() {
                     SetTimer(h, IDLE_HIDE, 2_000, None);
                 } else {

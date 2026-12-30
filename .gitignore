@@ -23,6 +23,8 @@
 !/engine/
 !/engine/run.py
 !/engine/live_caption.py
+!/engine/review.py
+!/engine/recording.py
 !/engine/speakers.py
 !/engine/nemotron_asr.py
 !/engine/trelis.py
@@ -59,6 +61,7 @@
 !/ui/*.html
 !/ui/*.js
 !/ui/examples.json
+!/ui/readings.json
 !/ui/*.css
 !/ui/icon.svg
 !/ui/coast.webp
@@ -88,6 +91,14 @@
 !/engine/advanced.py
 !/engine/live_summary.py
 !/engine/music_caption.py
+!/engine/lyric_sync.py
+!/engine/cover_match.py
+!/engine/cover_reference.py
+!/engine/cover_search.py
+!/engine/cover_session.py
+!/engine/japanese_reading.py
+!/engine/tab_capture.py
+!/engine/tab_capture.html
 !/engine/asr_extra.py
 !/engine/asr_wheels.json
 !/engine/proxy_bridge.py

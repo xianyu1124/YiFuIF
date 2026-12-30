@@ -140,7 +140,7 @@
       <button type="button" id="dualReverseToggle" class="toggleBtn compactChipToggle" data-bool="dualReverse" hidden>我方反向翻译<span></span></button>
       <button type="button" class="helpBtn" data-help-for="systemAudioHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
     </div>
-    <p id="systemAudioHelp" class="helpCopy">单应用音频（Win10 Build 20348+ / Win11）可只采集指定软件声音，避免微信等通知音干扰断句；老系统自动回退全部电脑声音。开启「双路对话」后同时采集对方与本机麦克风并标记说话人。</p>
+    <p id="systemAudioHelp" class="helpCopy"><span>浏览器单标签页需在开始后选择目标页，勾选共享音频并保留共享页。</span><br>单应用音频（Win10 Build 20348+ / Win11）可只采集指定软件声音，避免微信等通知音干扰断句；老系统自动回退全部电脑声音。开启「双路对话」后同时采集对方与本机麦克风并标记说话人。</p>
   </div>
   <div id="fileRow" class="extra"><input data-key="file" aria-label="音视频路径" placeholder="选择本地音频或视频" readonly><button id="pick">浏览文件</button></div>
   <div id="urlRow" class="extra"><input maxlength="16384" data-key="url" aria-label="直播链接" type="url" placeholder="粘贴直播或视频链接"><button id="streamShortcut" title="直播组件" aria-label="直播组件"><i data-i="tune"></i></button><button id="member">网站登录</button></div>
@@ -190,6 +190,7 @@
       <div id="homeEditor" hidden>
         <input id="homeName" maxlength="24" aria-label="方案名" placeholder="例如：日语直播">
         <button id="homeConfirm">保存</button><button id="homeCancel">取消</button>
+        <label class="sceneOption"><input type="checkbox" id="homeScene"><span>完整场景 · 同时保存音源与词典</span></label>
       </div>
     </div>
   </section>
@@ -206,6 +207,7 @@
     <div id="captionDisplayMode" class="studioSeg" role="group" aria-label="显示内容">
       <button data-display="both">双语</button><button data-display="source">仅原文</button><button data-display="translation">仅译文</button>
     </div>
+    <label class="readingChoice"><span>日语注音</span><select data-key="readingMode"><option value="off">关闭</option><option value="kana">振假名</option><option value="romaji">罗马音</option></select></label>
     <div id="types"></div>
     <button class="toggleBtn" data-bool="lineShadow">文字阴影<span></span></button>
     <div class="positionLine">
@@ -254,7 +256,7 @@
   </section>
 </section>
 <section id="records" class="tab" hidden>
-  <div class="recordsHeading"><h2>字幕记录</h2><p id="recordHint"></p></div>
+  <div class="recordsHeading"><h2>字幕记录</h2><p id="recordHint"></p><button type="button" class="textlink" id="recordLearn"><i data-i="book"></i>纠错学习</button></div>
   <div class="recordTools">
     <select id="sessions" aria-label="选择字幕记录"><option value="">本次字幕</option></select>
     <button id="manageRecord" type="button" disabled>管理记录</button>
@@ -305,6 +307,13 @@
     <p id="exportHint" role="status" hidden></p>
     </div>
   </details>
+  </div>
+  <div id="takeBar" hidden>
+    <button type="button" id="takePlay" aria-label="播放录音" aria-pressed="false"><i data-i="play"></i></button>
+    <span id="takeLabel">本地录音</span>
+    <button type="button" id="takeLane" hidden></button>
+    <input type="range" id="takeSeek" min="0" max="1" step="1" value="0" aria-label="录音进度">
+    <time id="takeTime"></time>
   </div>
   <div id="transcript" tabindex="0" aria-label="字幕历史"></div>
 </section>
@@ -367,6 +376,7 @@
       <button id="saveProfile" aria-controls="profileEditor" aria-expanded="false"><i data-i="folder"></i><span>存为方案</span></button>
     </div>
     <div id="profileEditor" hidden>
+      <label class="sceneOption"><input type="checkbox" id="profileScene"><span>完整场景 · 同时保存音源与词典</span></label>
       <div class="modelPick"><input id="profileName" maxlength="24" aria-label="方案名" placeholder="例如：日语直播"><button id="confirmProfile">保存</button><button id="cancelProfile">取消</button></div>
     </div>
     <p id="profileHelp" class="helpCopy">选择方案会同时载入识别和翻译模型、语言及参数。开始翻译时使用面板上的配置。手动调整后，点击「保存」更新方案，或「另存为」新方案。翻译运行中需点击「应用切换」才会生效。切换接口地址后需重新填写密钥。</p>
@@ -563,17 +573,35 @@
     <p id="realtimeHelp" class="helpCopy">边播放边显示临时原文，停顿时尽早翻译。适用于单人本地识别，保留自定义断句。</p>
     <p id="strictHelp" class="helpCopy">本地识别会略过听不清的片段，减少背景噪声、抢话和重复词引起的误识别。可能漏掉轻声或短句。</p>
   </section>
-  <section class="group" id="musicOptions">
-    <div class="title"><div class="titleLead"><h2><i data-i="music"></i>音乐与歌词</h2><button type="button" class="helpBtn" data-help-for="musicHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div></div>
+  <section class="group" id="replayOptions">
+    <div class="title">
+      <div class="titleLead"><h2><i data-i="history"></i>原音回放</h2><button type="button" class="helpBtn" data-help-for="replayNote takeNote" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
+      <button type="button" class="textlink audioLink" id="clearReplay"><i data-i="trash"></i>清空原音</button>
+    </div>
     <div class="audioToggles">
+      <button type="button" class="toggleBtn" data-bool="replayAudio" aria-describedby="replaySummary">保留最近 5 分钟原音<span></span></button>
+      <p id="replaySummary">在字幕记录中逐句回听。仅使用内存，无需录音。</p>
+    </div>
+    <p class="helpCopy" id="replayNote">仅在内存保留本次最近 5 分钟的字幕原音。关闭功能、开始新任务或退出时清空。全部电脑声音和麦克风请在停止听译后回放。</p>
+    <p class="helpCopy" id="takeNote">听译开始前，可在窗口底部开启本次录音。音频保存在字幕目录，每路约 29 MB/小时。清空原音仅清除内存缓存。</p>
+  </section>
+  <section class="group" id="musicOptions">
+    <div class="title">
+      <div class="titleLead"><h2><i data-i="music"></i>音乐与歌词</h2><button type="button" class="helpBtn" data-help-for="musicHelp lyricHint" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
+      <button type="button" id="openLyrics" class="textlink audioLink" hidden><i data-i="folder"></i>打开歌词目录</button>
+    </div>
+    <div class="audioToggles">
+      <button type="button" class="toggleBtn" data-bool="songLookup" aria-controls="songServices">识别歌曲名<span></span></button>
       <button type="button" class="toggleBtn" data-bool="musicMarker">音乐片段只显示 🎵<span></span></button>
-      <button type="button" class="toggleBtn" data-bool="songLookup">识别歌曲名<span></span></button>
     </div>
     <p id="musicHelp" class="helpCopy">在本机区分说话和音乐。持续音乐只标记一次，听到说话时恢复字幕。</p>
+    <p id="lyricHint" class="helpCopy">优先读取「歌手 - 歌名.lrc」的中文译文，也可搭配同名 .zh.lrc。没有可靠时间点时等待定位。</p>
     <div id="songServices" hidden>
       <div class="songSource">
         <label>识曲方式<select data-key="songProvider" aria-describedby="songInfo">
           <option value="player">本机播放器 · 免费</option>
+          <option value="cover">歌回 · 唱词反查</option>
+          <option value="sidecar">本地文件 · 同名 LRC</option>
           <option value="trial">AudD · 免费试用</option>
           <option value="audd">AudD · 自有密钥</option>
         </select></label>
@@ -585,8 +613,23 @@
         <p class="full" id="songKeyHint">填写密钥后才能识别歌名。未填写时仅在本机检测音乐。</p>
       </div>
       <div id="songSync" hidden>
-        <button type="button" class="toggleBtn" data-bool="songLyrics">匹配同步歌词并翻译<span></span></button>
-        <p>向 LRCLIB 查询歌名和歌手，按时间轴显示匹配的歌词。缺少译文时使用当前翻译服务。翻唱或改编可能无法匹配。</p>
+        <button type="button" class="toggleBtn" data-bool="songLyrics" aria-controls="lyricTools">悬浮窗同步歌词<span></span></button>
+        <div id="lyricTools" hidden>
+          <div class="audioToggles">
+            <button type="button" id="coverOptions" class="toggleBtn" data-bool="coverOnline" aria-describedby="coverPrivacy" hidden>联网反查歌名与双语歌词<span></span></button>
+            <button type="button" class="toggleBtn" data-bool="lyricAlign" aria-describedby="lyricCost">跟随歌声校准<span></span></button>
+            <button type="button" class="toggleBtn" data-bool="lyricTranslate">缺少译文时机器翻译<span></span></button>
+          </div>
+          <p id="coverPrivacy" hidden>本地未命中时，仅向网易云音乐发送短句，必要时向 LRCLIB 查询歌名和歌手。短句可能含谈话。</p>
+          <p id="lyricCost">用本机 Tiny 核对唱词，会增加少量 CPU 占用。翻唱改词或跳段时可能无法同步。</p>
+          <button type="button" class="toggleBtn" data-bool="lyricOnline" id="lyricFetch" aria-describedby="lyricPrivacy">在线补找歌词 · LRCLIB<span></span></button>
+          <p id="lyricPrivacy">本地未匹配时发送歌名和歌手。仅采用唯一匹配的时间轴。</p>
+          <label class="lyricRow">
+            <span>下一句提前显示</span>
+            <input id="lyricLead" type="range" min="0" max="1500" step="50" data-key="lyricLeadMs" aria-label="下一句提前显示">
+            <output id="lyricLeadValue" for="lyricLead"></output>
+          </label>
+        </div>
       </div>
     </div>
   </section>
@@ -622,6 +665,10 @@
     </section>
   </div>
   <div id="dictionary" class="settingsPage" hidden>
+  <section class="group" id="learningPanel">
+    <div class="title"><h2><i data-i="editName"></i>纠错学习</h2><button type="button" class="toggleBtn" data-bool="useCorrections">应用纠错<span></span></button></div>
+    <div class="learnIntro"><span>按语言方向保存在本机。仅使用你确认过的纠错，不训练模型。</span><button type="button" class="textlink" id="openRules">管理纠错</button></div>
+  </section>
   <section class="group" id="termsPanel">
    <div class="title">
      <div class="titleLead"><h2><i data-i="book"></i><span id="bookTitle"></span></h2><button type="button" class="helpBtn" data-help-for="bookNote termHint bookRulesHelp" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
@@ -1390,6 +1437,13 @@
    <button id="expandLog" aria-label="展开日志" title="展开日志" aria-pressed="false"><i data-i="expand"></i></button>
    <button id="closeLog" aria-label="关闭日志" title="关闭日志"><i data-i="close"></i></button>
   </div>
+  <section id="sessionMetrics" aria-label="实时性能" hidden>
+    <span>识别耗时<b data-stat="asrMs">—</b></span><span>端到端<b data-stat="latencyMs">—</b></span>
+    <span data-cloud>Gemini 请求<b data-stat="requestMs">—</b></span><span data-cloud>云端排队<b data-stat="queueMs">—</b></span>
+    <span data-lookup hidden>歌词查询<b data-stat="sheetMs">—</b></span>
+    <span>待识别<b data-stat="backlog">—</b></span><span>引擎 CPU<b data-stat="cpu">—</b></span>
+    <span>引擎内存<b data-stat="memoryMB">—</b></span>
+  </section>
   <div class="logFilters">
    <div id="levels" role="group" aria-label="日志级别">
     <button data-level="ALL" aria-pressed="true">全部</button><button data-level="INFO">信息</button><button data-level="DEBUG">调试</button><button data-level="WARN">警告</button><button data-level="ERROR">错误</button>
@@ -1398,8 +1452,8 @@
   </div>
   <div class="logBody"><div id="logText" tabindex="0" role="log" aria-label="运行日志内容" aria-live="off"></div><div id="noLogs" hidden>暂无日志</div></div>
 </aside>
-<footer><div class="status" role="status"><span id="dot"></span><span id="activity" aria-hidden="true" hidden><b></b><b></b><b></b><b></b><b></b><b></b><b></b></span><span id="message">就绪</span><button type="button" class="iconClose" id="dismissStatus" aria-label="关闭提示" hidden><i data-i="close"></i></button></div>
-<div class="actions"><button id="logs" aria-controls="logDrawer" aria-expanded="false" title="查看调试日志"><i data-i="terminal"></i>日志</button><button id="apply" hidden>应用切换</button><button id="start" aria-keyshortcuts="Control+Enter"><i data-i="play"></i><span>开始翻译</span></button></div></footer>
+<footer><div class="status" role="status"><span id="dot"></span><span id="activity" aria-hidden="true" hidden><b></b><b></b><b></b><b></b><b></b><b></b><b></b></span><span id="message">就绪</span><span id="coverStatus" role="status" aria-atomic="true" hidden></span><button type="button" class="iconClose" id="dismissStatus" aria-label="关闭提示" hidden><i data-i="close"></i></button></div>
+<div class="actions"><button type="button" id="recordAudio" aria-pressed="false"><i aria-hidden="true"></i><span>录音</span><time hidden></time></button><button id="logs" aria-controls="logDrawer" aria-expanded="false" title="查看调试日志"><i data-i="terminal"></i>日志</button><button id="apply" hidden>应用切换</button><button id="start" aria-keyshortcuts="Control+Enter"><i data-i="play"></i><span>开始翻译</span></button></div></footer>
 <aside id="errorToast" role="alert" hidden>
  <span id="errorToastText"></span>
  <button type="button" class="iconClose" id="closeErrorToast" aria-label="关闭提示"><i data-i="close"></i></button>
@@ -1511,9 +1565,45 @@
 <dialog id="recordDialog" class="workDialog" aria-labelledby="recordDialogTitle">
   <div class="dialogTop"><h2 id="recordDialogTitle"></h2><button type="button" data-dismiss class="iconClose" aria-label="关闭"><i data-i="close"></i></button></div>
   <label id="recordNameLabel">记录标题<input id="recordTitle" maxlength="80" placeholder="留空使用记录时间"></label>
-  <div id="cueFields"><p id="cueTime"></p><label>原文<textarea id="cueA" rows="3" maxlength="8192"></textarea></label><label>译文<textarea id="cueB" rows="3" maxlength="8192"></textarea></label></div>
+  <div id="cueFields">
+    <p id="cueTime"></p>
+    <div id="cuePlayer" hidden>
+      <button type="button" id="cuePlay" aria-label="回放原音"></button>
+      <input type="range" id="cueSeek" min="0" max="1000" step="1" value="0" aria-label="原音进度">
+      <output id="cueElapsed"></output>
+      <button type="button" id="cueSpeed" aria-label="回放速度">1×</button>
+    </div>
+    <p id="cueReplayNote" hidden></p>
+    <label>原文<textarea id="cueA" rows="3" maxlength="8192"></textarea></label>
+    <label>译文<textarea id="cueB" rows="3" maxlength="8192"></textarea></label>
+    <section id="reviseCue" hidden>
+      <div><button type="button" id="translateCue">重新翻译</button><button type="button" id="polishCue">润色译文</button><small id="revisionState" role="status"></small></div>
+      <div id="revisionOffer" hidden><p id="revisionText" dir="auto"></p><button type="button" id="takeRevision">采用译文</button></div>
+    </section>
+    <div id="cueLearnBox">
+      <label><input id="cueLearn" type="checkbox"><span>记住这次纠错</span><small id="cueDirection"></small></label>
+      <p id="cueLearnNote" aria-live="polite"></p>
+    </div>
+  </div>
   <p id="recordIssue" role="alert"></p>
   <div class="workActions"><button id="removeRecord" class="workDanger">删除记录</button><button data-dismiss>取消</button><button class="streamPrimary" id="storeRecord">保存</button></div>
+</dialog>
+<dialog id="ruleListDialog" class="workDialog" aria-labelledby="ruleListTitle">
+  <div class="dialogTop"><h2 id="ruleListTitle">纠错学习</h2><button data-dismiss class="iconClose" aria-label="关闭"><i data-i="close"></i></button></div>
+  <p>整句精确匹配优先。词语规则只改原文，可用于人名和术语。在线翻译会收到校正后的原文。</p>
+  <div class="ruleTools"><input type="search" id="ruleSearch" placeholder="搜索纠错" aria-label="搜索纠错"><button id="ruleNew" class="streamPrimary"><i data-i="plus"></i>新增纠错</button></div>
+  <div id="ruleRows"></div>
+  <p id="ruleStatus" role="status"></p>
+</dialog>
+<dialog id="ruleDialog" class="workDialog" aria-labelledby="ruleTitle">
+  <div class="dialogTop"><h2 id="ruleTitle">新增纠错</h2><button data-dismiss class="iconClose" aria-label="关闭"><i data-i="close"></i></button></div>
+  <p id="ruleDirection"></p>
+  <div id="ruleTypes"><button type="button" id="ruleExact">整句匹配</button><button type="button" id="ruleWord">词语替换</button></div>
+  <label>识别结果<input id="ruleHeard" maxlength="2048" autocomplete="off"></label>
+  <label>校正原文<input id="ruleSource" maxlength="2048" autocomplete="off"></label>
+  <label id="ruleTargetBox">固定译文（可选）<textarea id="ruleTarget" rows="2" maxlength="2048"></textarea></label>
+  <p id="ruleHint"></p><p id="ruleError" role="alert"></p>
+  <div class="workActions"><button class="workDanger" id="ruleRemove">删除纠错</button><button data-dismiss>取消</button><button class="streamPrimary" id="ruleSave">保存</button></div>
 </dialog>
 <dialog id="workConfirm" class="workDialog" aria-labelledby="workQuestion">
   <h2 id="workQuestion"></h2><p id="workDetail"></p>
@@ -1574,6 +1664,7 @@
   <button id="photoChoice"><i data-i="folder"></i>选择本地图片</button>
   <input id="localPhoto" type="file" accept="image/png,image/jpeg,image/webp,image/avif" hidden>
 </dialog>
+<script id="exampleReadings" type="application/json">[/*READINGS*/]</script>
 <script id="examples" type="application/json">/*EXAMPLES*/</script>
 <script>/*LANGUAGE*/
 /*STUDIO*/

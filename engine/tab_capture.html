@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>译浮if · 标签页音频</title>
+<style>
+:root{color-scheme:light dark;font:16px/1.7 "Segoe UI","Microsoft YaHei UI",sans-serif;color:#1c2942;background:#f4f6fa}
+*{box-sizing:border-box}body{min-height:96vh;display:grid;place-items:center;margin:0;padding:24px}
+main{width:min(100%,520px);padding:36px 40px;border:1px solid #8196bc33;border-radius:22px;background:#fff;box-shadow:0 20px 60px #1930600a}
+strong{font-size:17px;color:#365ee9}h1{font-size:26px;margin:16px 0 6px}p{margin:0 0 22px;color:#586882}button{border:0;border-radius:11px;background:#335beb;color:white;font-weight:600;line-height:28px;font-family:inherit;font-size:16px;padding:12px 24px;cursor:pointer}
+button:hover{filter:brightness(1.1)}button:disabled{opacity:.6;cursor:default}button:focus-visible{outline:3px solid #93aafb;outline-offset:4px}small{display:block;margin-top:25px;border-top:1px solid #8196bc33;padding-top:18px;color:#64738d}
+@media(prefers-color-scheme:dark){:root{color:#eff5ff;background:#101524}main{background:#1c2435}strong{color:#9bb3ff}p,small{color:#bdc9e0}}
+</style>
+<main><strong>译浮if</strong><h1 id="title">只听一个标签页</h1>
+<p id="note" role="status">选择正在播放的标签页，勾选「共享标签页音频」。听译时请保留本页。</p>
+<button id="choose">选择标签页</button>
+<small>浏览器会请求屏幕共享权限。此页仅将所选标签页的音频送至本机译浮，不读取画面。后续识别、翻译与录音沿用软件设置。</small>
+</main>
+<script nonce="NONCE_VALUE">
+const token=location.hash.slice(1),choose=document.querySelector('#choose'),title=document.querySelector('#title'),note=document.querySelector('#note');
+history.replaceState(null,'','/');
+let stream,context,worker,source,stopped=false,sequence=0,queue=[],sending=false;
+const headers={'X-Tab':token};
+function closeAudio(){
+ if(stream)for(const track of stream.getTracks())track.stop();
+ stream=null;
+ if(worker)worker.port.onmessage=null;
+ if(context)context.close().catch(()=>{});
+ context=worker=source=null;queue=[];
+}
+function stop(message){
+ if(stopped)return;
+ stopped=true;closeAudio();choose.hidden=true;title.textContent='共享已结束';note.textContent=message;
+ fetch('/end',{method:'POST',headers,keepalive:true}).catch(()=>{});
+}
+async function send(data){
+ if(stopped)return;
+ queue.push(data);
+ if(queue.length>12){stop('传输积压，请重新开始听译。');return}
+ if(sending)return;
+ sending=true;
+ try{
+  while(queue.length&&!stopped){
+   const r=await fetch('/pcm',{method:'POST',headers:{...headers,'X-Frame':String(sequence++)},body:queue.shift(),signal:AbortSignal.timeout(4000)});
+   if(!r.ok)throw Error();
+  }
+ }catch{stop('译浮已停止接收音频，可以关闭本页。')}
+ finally{sending=false}
+}
+const code=`class Tap extends AudioWorkletProcessor {
+ constructor(){super();this.data=new Int16Array(2048);this.n=0}
+ process(inputs){
+  const ch=inputs[0];
+  if(ch.length)for(let i=0;i<ch[0].length;i++){
+   let v=0;for(const row of ch)v+=row[i]/ch.length;
+   this.data[this.n++]=Math.round(Math.max(-1,Math.min(1,v))*32767);
+   if(this.n===2048){this.port.postMessage(this.data.buffer,[this.data.buffer]);this.data=new Int16Array(2048);this.n=0}
+  }
+  return true
+ }
+}registerProcessor('tab-tap',Tap)`;
+choose.onclick=async()=>{
+ if(worker){stop('已停止向译浮发送音频，可以关闭本页。');return}
+ choose.disabled=true;
+ try{
+  stream=await navigator.mediaDevices.getDisplayMedia({
+   video:{displaySurface:'browser',frameRate:{ideal:1}},audio:{suppressLocalAudioPlayback:false,echoCancellation:false,noiseSuppression:false,autoGainControl:false},
+   selfBrowserSurface:'exclude',monitorTypeSurfaces:'exclude',surfaceSwitching:'exclude',systemAudio:'exclude'
+  });
+  const video=stream.getVideoTracks()[0],audio=stream.getAudioTracks()[0];
+  if(video?.getSettings().displaySurface!=='browser'||!audio){closeAudio();note.textContent='请选择浏览器标签页，并打开“共享标签页音频”。不会改用电脑声音。';return}
+  video.enabled=false;
+  for(const track of [video,audio])track.onended=()=>stop('浏览器已结束共享，可以关闭本页。');
+  context=new AudioContext({sampleRate:16000});
+  await context.resume();
+  const blob=URL.createObjectURL(new Blob([code],{type:'text/javascript'}));
+  try{await context.audioWorklet.addModule(blob)}finally{URL.revokeObjectURL(blob)}
+  source=context.createMediaStreamSource(new MediaStream([audio]));
+  worker=new AudioWorkletNode(context,'tab-tap',{numberOfOutputs:0});
+  worker.port.onmessage=e=>send(e.data);source.connect(worker);
+  title.textContent='正在共享标签页音频';note.textContent='可以切回正在播放的标签页。关闭本页会结束本次收音。';
+  choose.textContent='停止共享';
+ }catch(e){closeAudio();note.textContent=e.name==='NotAllowedError'?'未开始共享，可重新选择。':'无法共享。请使用支持标签页音频的 Edge 或 Chrome。'}
+ finally{choose.disabled=false}
+};
+window.addEventListener('pagehide',()=>stop('已结束'));
+if(!token){choose.disabled=true;note.textContent='本次连接已失效，请在译浮重新开始。'}
+</script></html>

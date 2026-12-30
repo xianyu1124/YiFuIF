@@ -145,6 +145,7 @@ pub fn migrate(cfg: &mut Value) {
 // releases saved one global glossary, which we keep under its last direction.
 pub fn dictionaries(cfg: &Value) -> Value {
     let mut books = cfg["_books"].as_object().cloned().unwrap_or_default();
+    if cfg["sceneBook"] == true { return Value::Object(books); }
     let from = cfg["from"].as_str().unwrap_or("en");
     let to = cfg["to"].as_str().unwrap_or("zh");
     let language =
@@ -342,11 +343,16 @@ pub fn accept(prev: &Value, raw: &Value) -> Option<Value> {
             ),
             "obsBg" => matches!(v.as_str(), Some("transparent" | "card" | "dark" | "light")),
             "obsPort" => v.as_u64().is_some_and(|n| (1024..=65535).contains(&n)),
+            "readingMode" => matches!(v.as_str(),Some("off"|"kana"|"romaji")),
+            "sceneBook" | "tabAudio" => v.is_boolean(),
             "captureAppPid" => v.as_u64().is_some_and(|n| n <= u32::MAX as u64),
-            "songProvider" => matches!(v.as_str(), Some("player" | "trial" | "audd")),
+            "songProvider" => matches!(v.as_str(), Some("player" | "trial" | "audd" | "sidecar" | "cover")),
+            "coverOnline" => v.is_boolean(),
+            "lyricLeadMs" => v.as_u64().is_some_and(|ms| ms <= 1500),
+            "lyricAlign" | "lyricTranslate" | "lyricOnline" | "playerLyricOnline" => v.is_boolean(),
             "promptLibrary" => valid_library(v),
             "summaryChoice" | "summarySkill" | "translationSkill" => v.as_str().is_some_and(valid_reference),
-            "strictSpeech" | "fileRealtime" | "musicMarker" | "songLookup" | "songLyrics" => v.is_boolean(),
+            "useCorrections" | "replayAudio" | "strictSpeech" | "fileRealtime" | "musicMarker" | "songLookup" | "songLyrics" => v.is_boolean(),
             "onboarded" | "obsEnabled" | "dualChannel" | "dualReverse" | "multiSpeaker" | "asyncSpeakers"
             | "maskedAsr" | "separateOverlap" | "voiceReference" | "trackQuality" | "targetSpeaker" | "multiStage"
             | "secondDiarization" => v.is_boolean(),
@@ -443,6 +449,9 @@ pub fn accept(prev: &Value, raw: &Value) -> Option<Value> {
     }
     // The selected book is already held in terms. Keep only other directions
     // in the archive so a large book is never saved twice.
+    // A scene temporarily replaces the active dictionary. Keep its normal
+    // counterpart across config writes and application restarts.
+    if cfg["sceneBook"] == true { return Some(cfg); }
     if let (Some(from), Some(to)) = (cfg["from"].as_str(), cfg["to"].as_str()) {
         let pair = format!("{from}-{to}");
         if let Some(books) = cfg["_books"].as_object_mut() {

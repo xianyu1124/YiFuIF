@@ -14,7 +14,7 @@ use windows_sys::Win32::{
     System::{JobObjects::*, Threading::CREATE_NO_WINDOW},
 };
 
-pub struct Job(HANDLE);
+pub struct Job(HANDLE, Option<std::sync::mpsc::SyncSender<Value>>);
 impl Drop for Job {
     fn drop(&mut self) {
         unsafe {
@@ -23,12 +23,15 @@ impl Drop for Job {
     }
 }
 impl Job {
+    pub fn review(&self, changes: Value) -> bool {
+        self.1.as_ref().is_some_and(|tx| tx.try_send(changes).is_ok())
+    }
     unsafe fn create() -> io::Result<Self> {
         let handle = CreateJobObjectW(null(), null());
         if handle.is_null() {
             return Err(io::Error::last_os_error());
         }
-        let job = Job(handle);
+        let job = Job(handle, None);
         let mut info = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
         info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
         if SetInformationJobObject(
@@ -70,8 +73,9 @@ pub fn paths() -> (PathBuf, PathBuf) {
     (py, dir.to_owned())
 }
 
-pub fn start(c: &Value, id: u64, bus: Bus) -> io::Result<Job> {
+pub fn start(c: &Value, id: u64, bus: Bus, review: Value) -> io::Result<Job> {
     let mut config = worker_config(c);
+    config["_review"] = review;
     crate::session::attach(&mut config);
     launch(config, id, bus)
 }
@@ -127,10 +131,12 @@ pub fn launch(config: Value, id: u64, bus: Bus) -> io::Result<Job> {
     std::fs::create_dir_all(home.join("Temp"))?;
     std::fs::create_dir_all(home.join("Cache"))?;
     std::fs::create_dir_all(home.join("Cache/cuda"))?;
-    let job = unsafe { Job::create()? };
+    let mut job = unsafe { Job::create()? };
+    let interactive = config["_review"].is_object();
     let mut child = Command::new(py)
         .current_dir(&dir)
         .args(["-E", "-s", "-B", "-u", "-X", "utf8", "engine/run.py"])
+        .args(interactive.then_some("--review-pipe"))
         .env("LUMA_HOME", &home)
         .env("YIFUIF_VERSION", env!("CARGO_PKG_VERSION"))
         .env("CUDA_CACHE_PATH", home.join("Cache/cuda"))
@@ -169,9 +175,19 @@ pub fn launch(config: Value, id: u64, bus: Bus) -> io::Result<Job> {
     }
     let mut pipe = child.stdin.take().unwrap();
     let out = child.stdout.take().unwrap();
+    let (tx, changes) = std::sync::mpsc::sync_channel::<Value>(4);
+    if interactive {
+        job.1 = Some(tx);
+    }
+    // Write in a separate thread so a busy decoder cannot block the desktop or stdout.
     thread::spawn(move || {
-        let _ = writeln!(pipe, "{config}");
-        drop(pipe);
+        if writeln!(pipe, "{config}").is_err() || !interactive { return; }
+        drop(config);
+        for change in changes {
+            if writeln!(pipe, "{change}").is_err() { break; }
+        }
+    });
+    thread::spawn(move || {
         let mut done = false;
         for line in BufReader::new(out).lines().map_while(Result::ok) {
             if let Ok(msg) = serde_json::from_str::<Value>(&line) {
@@ -226,15 +242,17 @@ fn worker_config(c: &Value) -> Value {
             map.remove(k);
         }
     }
-    if c["source"] == "system" && c["captureAppPid"].as_u64().unwrap_or(0) > 0 {
+    if c["source"] == "system" && c["tabAudio"] != true && c["captureAppPid"].as_u64().unwrap_or(0) > 0 {
         if let Ok(exe) = std::env::current_exe() {
             config["appExe"] = json!(exe.to_string_lossy());
         }
     } else if let Some(map) = config.as_object_mut() {
         map.remove("captureAppPid");
-        map.remove("captureAppName");
+        if c["sceneBook"] != true || c["source"] != "system" || c["tabAudio"] == true {
+            map.remove("captureAppName");
+        }
     }
-    if c["source"] != "system" {
+    if c["source"] != "system" || c["tabAudio"] == true {
         config["dualChannel"] = json!(false);
     } else if c["dualChannel"] == true && c["dualReverse"] != false {
         if let (Some(from), Some(to)) = (c["from"].as_str(), c["to"].as_str()) {

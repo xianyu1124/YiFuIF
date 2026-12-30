@@ -654,8 +654,23 @@ fn now_playing() -> windows::core::Result<Option<serde_json::Value>> {
         return Ok(None);
     };
     let media = session.TryGetMediaPropertiesAsync()?.join()?;
+    // SMTC reports a position as of LastUpdatedTime, not the instant we read it.
+    // Invalid clocks must not start a lyric timeline at a guessed position.
+    let rate = session.GetPlaybackInfo()?.PlaybackRate().and_then(|r| r.Value())
+        .ok().filter(|r| (0.25..=4.0).contains(r)).unwrap_or(1.0);
+    let position = session.GetTimelineProperties().ok().and_then(|timeline| {
+        let end = timeline.EndTime().ok()?.Duration as f64 / 1e7;
+        let pos = timeline.Position().ok()?.Duration as f64 / 1e7;
+        let updated = timeline.LastUpdatedTime().ok()?.UniversalTime as f64 / 1e7;
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok()?
+            .as_secs_f64() + 11_644_473_600.0;
+        let age = now - updated;
+        let at = pos + age.max(0.0) * rate;
+        (end > 0.0 && pos >= 0.0 && (-1.0..=3600.0).contains(&age) && at < end).then_some(at)
+    });
     Ok(Some(serde_json::json!({
-        "player": player, "artist": media.Artist()?.to_string(), "title": media.Title()?.to_string()
+        "player": player, "artist": media.Artist()?.to_string(), "title": media.Title()?.to_string(),
+        "position": position, "rate": rate
     })))
 }
 

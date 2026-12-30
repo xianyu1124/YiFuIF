@@ -155,8 +155,9 @@ class StreamAudioGetter(LoopWorkerBase):
 
 class LocalFileAudioGetter(LoopWorkerBase):
 
-    def __init__(self, file_path: str) -> None:
+    def __init__(self, file_path: str, *, timed_lyrics=False) -> None:
         self.file_path = file_path
+        self.timed_lyrics = timed_lyrics
         self.ffmpeg_process = None
         self.byte_size = round(SAMPLES_PER_FRAME * 4)  # Factor 4 comes from float32 (4 bytes per sample)
 
@@ -172,7 +173,21 @@ class LocalFileAudioGetter(LoopWorkerBase):
              "-protocol_whitelist", "file,crypto", "-i", self.file_path, "-vn", "-f", "f32le", "-ac", "1", "-ar", str(SAMPLE_RATE), "pipe:1"],
             stdout=subprocess.PIPE, creationflags=subprocess.CREATE_NO_WINDOW)
 
-        _read_ffmpeg_loop(self.ffmpeg_process, self.byte_size, output_queue.put)
+        # Even with -re, FFmpeg can burst the first half-second. Pace lyric
+        # sessions by decoded samples, without accumulating per-frame jitter.
+        origin = None
+        samples = 0
+        def paced(audio):
+            nonlocal origin, samples
+            if origin is None:
+                origin = time.monotonic()
+            samples += len(audio)
+            remaining = origin + samples/SAMPLE_RATE - time.monotonic()
+            if remaining > 0:
+                time.sleep(remaining)
+            output_queue.put(audio)
+
+        _read_ffmpeg_loop(self.ffmpeg_process, self.byte_size, paced if self.timed_lyrics else output_queue.put)
 
         self.ffmpeg_process.wait()
         _log_abnormal_process_exit('ffmpeg', self.ffmpeg_process)

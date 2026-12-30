@@ -1,13 +1,15 @@
 """Music detection is local. Song lookup is separate, opt-in, and asynchronous."""
 from collections import deque
-import bisect
 import hashlib
+import http.client
 import io
 import json
 from pathlib import Path
+from queue import Empty, Full, LifoQueue
 import re
 import subprocess
 import threading
+import time
 import uuid
 import urllib.parse
 import urllib.request
@@ -15,26 +17,11 @@ import wave
 
 import numpy as np
 
+from lyric_sync import Timeline, VocalProbe, duration, from_file, local_lines, parse_lrc
 from stream_translator_gpt.common import StreamGap, TranslationTask
 
 MODEL_HASH = '844ee869ca5426d12c6aa1876280c40099487bda74827da1ccbeeaffbe7143dd'
 RATE = 16000
-
-
-def parse_lrc(text):
-    # Keep multiple timestamps on a line and paired translations at equal times.
-    stamps = re.compile(r'\[(\d{1,3}):([0-5]\d)(?:[.:](\d{1,3}))?\]')
-    lines = {}
-    for raw in text.splitlines()[:3000]:
-        content = stamps.sub('', raw).strip()
-        if not content or len(content) > 500:
-            continue
-        for mins, seconds, fraction in stamps.findall(raw)[:10]:
-            start = int(mins)*60 + int(seconds) + int((fraction or '0').ljust(3, '0'))/1000
-            group = lines.setdefault(start, [])
-            if content not in group and len(group) < 2:
-                group.append(content)
-    return sorted((t, *pair, *([''] if len(pair)==1 else [])) for t,pair in lines.items())
 
 
 class Direct(urllib.request.HTTPRedirectHandler):
@@ -42,12 +29,58 @@ class Direct(urllib.request.HTTPRedirectHandler):
         return None
 
 
+_text_connections = LifoQueue(maxsize=3)
+
+
+def _catalogue(path, headers):
+    """Pool direct connections to the fixed catalogue host only. No redirects."""
+    try:
+        used, conn = _text_connections.get_nowait()
+        if time.monotonic()-used > 24:
+            conn.close()
+            conn = None
+    except Empty:
+        conn = None
+    for attempt in range(2):
+        reused = conn is not None
+        if not reused:
+            conn = http.client.HTTPSConnection('music.163.com', timeout=4)
+        try:
+            conn.request('GET', path, headers=headers)
+            with conn.getresponse() as response:
+                if response.status != 200:
+                    raise ValueError('catalogue unavailable')
+                data = response.read(1024*1024+1)
+                if len(data) > 1024*1024:
+                    raise ValueError('oversized catalogue entry')
+                if not response.will_close:
+                    try:
+                        _text_connections.put_nowait((time.monotonic(),conn))
+                        conn = None
+                    except Full:
+                        pass
+            return json.loads(data)
+        except (http.client.RemoteDisconnected, ConnectionResetError, BrokenPipeError):
+            if not reused or attempt:
+                raise
+        finally:
+            if conn is not None:
+                conn.close()
+                conn = None
+
+
 def fetch(url, body=None, content_type=None):
     # Never follow redirects with the recognition token or audio.
     req = urllib.request.Request(url, data=body, headers={'User-Agent':'YiFuIF/1.0 (https://github.com/xianyu1124/YiFuIF)'})
     if content_type:
         req.add_header("Content-Type", content_type)
-    with urllib.request.build_opener(Direct()).open(req, timeout=8) as response:
+    catalogue = url.startswith('https://music.163.com/api/') and body is None
+    if catalogue:
+        req.add_header('Referer','https://music.163.com/')
+        if not urllib.request.getproxies().get('https') or urllib.request.proxy_bypass(req.host):
+            return _catalogue(req.selector, dict(req.header_items()))
+    timeout = 4 if catalogue or url.startswith('https://lrclib.net/api/') else 8
+    with urllib.request.build_opener(Direct()).open(req, timeout=timeout) as response:
         return json.loads(response.read(1024*1024))
 
 
@@ -83,6 +116,10 @@ def song_source(cfg):
     if not cfg.get('songLookup') or cfg.get('dualChannel') or cfg.get('source') not in ('file','url','system'):
         return None
     source = cfg.get('songProvider', 'audd' if cfg.get('auddKey') else 'player')
+    if source == 'cover':
+        return source
+    if source == 'sidecar' and cfg.get('source') == 'file' and cfg.get('file'):
+        return 'sidecar'
     if source == 'player' and cfg.get('source') == 'system' and cfg.get('appExe'):
         return 'player'
     if source == 'trial' or (source == 'audd' and (cfg.get('auddKey') or '').strip()):
@@ -102,7 +139,7 @@ def player_song(exe, capture_app):
     artist, title = item['artist'].strip(), item['title'].strip()
     if not all(x and len(x)<=160 and x.isprintable() for x in (artist,title)):
         return None
-    return artist,title,None
+    return artist,title,item.get("position"),item.get("rate",1.)
 
 
 def lyrics(artist,title):
@@ -142,18 +179,48 @@ class MusicFrames:
                                                         if self.provider=='audd' else '')
         self.trials=0
         self.marker=cfg.get('musicMarker',False)
-        self.sync=bool(self.key and cfg.get('songLyrics'))
-        self.history=deque(maxlen=250 if self.key else 30)
+        self.sidecar=self.provider=='sidecar'
+        cover=self.provider=='cover'
+        self.sync=bool(self.provider and (cover or self.sidecar or cfg.get('songLyrics')))
+        self.online=(cfg.get('playerLyricOnline',False) if self.provider=='player' else
+                     bool(self.key) and cfg.get('lyricOnline',True))
+        self.target=cfg['to'] if cfg.get('service')!='off' and 'to' in cfg else ''
+        self.auto_translate=cfg.get('lyricTranslate',True) and bool(self.target) and not cfg.get('sourceOnly')
+        self.lead=max(0,min(1500,cfg.get('lyricLeadMs',500)))/1000
+        self.language=cfg.get('from') or 'auto'
+        self.listen=VocalProbe() if self.sync and not (cover or self.sidecar) and cfg.get('lyricAlign',True) else None
+        self.voice_job=self.voice_result=self.timeline=None
+        self.next_voice=0
+        self.sidecar_file=Path(cfg['file']).with_suffix('.lrc') if self.sidecar else None
+        self.duration=duration(cfg['file']) if self.sync and cfg.get('source')=='file' and cfg.get('file') else None
+        self.history=deque(maxlen=250 if self.key or self.listen or cover else 30)
         self.intervals=deque(maxlen=256)
+        self.cover_cues=deque(maxlen=8)
         self.clock=self.run=self.quiet=self.tick=0
         self.generation=self.serial=0
         self.active=self.failed=False
         self.result=self.job=self.song=self.seen_result=None
         self.next_probe=0
-        self.seen=None
-        self.lines=[]
-        self.times=[]
-        self.epoch=0
+        self.cover=None
+        self.stay_visible=False
+        if cover:
+            from cover_session import CoverSession
+            self.cover=CoverSession(self,cfg,fetch,lyrics)
+            self.keep_visible(True)
+        if self.sidecar:
+            rows=from_file(self.sidecar_file,self.target)
+            if rows:
+                self.timeline=Timeline(rows,self.lead)
+                self.timeline.set_time(0,0)
+                self.keep_visible(True)
+                self.emit('diagnostic',text='已读取同名 LRC 歌词')
+            else:
+                self.emit('diagnostic',text='未找到有效的同名 LRC，继续语音识别')
+
+    def keep_visible(self, active):
+        if self.stay_visible != active:
+            self.stay_visible=active
+            self.emit('songActivity',active=active)
 
     def qsize(self):
         return self.frames.qsize()
@@ -174,6 +241,7 @@ class MusicFrames:
             self.observe(frame,stamp)
         except Exception:
             self.failed=True
+            self.keep_visible(False)
             self.emit('diagnostic',text='音乐检测已暂停，继续语音识别')
         return item
 
@@ -182,10 +250,16 @@ class MusicFrames:
         self.run=self.quiet=0
         self.history.clear()
         self.generation+=1
-        self.result=self.seen=self.song=self.seen_result=None
+        self.cover_cues.clear()
+        self.result=self.song=self.seen_result=self.voice_result=None
         if self.provider=='player':
             self.next_probe=0
-        self.lines=[];self.times=[]
+        if not self.sidecar:
+            self.timeline=None
+        if self.cover:
+            self.cover.reset()
+        elif not self.sidecar:
+            self.keep_visible(False)
 
     def is_music(self, audio):
         if len(audio)<6400 or np.max(np.abs(audio))<.002:
@@ -195,9 +269,25 @@ class MusicFrames:
         song=np.maximum(scores[:,132],np.max(scores[:,24:33],axis=1))
         return bool(np.mean(song)>.52 and np.mean(speech)<.21 and np.max(speech)<.65)
 
+    def stale_vocal(self, task):
+        # A VAD segment may finish after the next synchronized cue is
+        # already on screen. Do not send it to ASR/translation again.
+        if not self.cover or not self.active or getattr(task,'music',None):
+            return False
+        spans = self.cover_cues.copy()
+        if not spans:
+            return False
+        start, end = task.time_range
+        if start >= spans[-1][0] or end > spans[-1][1]+.25:
+            return False
+        overlap = sum(max(0.,min(b,end)-max(a,start)) for a,b in spans)
+        return overlap >= max(.12,(end-start)*.6)
+
     def suppress(self, task):
         if self.failed or getattr(task,'music',None):
             return False
+        if (self.sidecar and self.timeline) or self.stale_vocal(task):
+            return True
         if task.audio is None:
             # Streaming ASR can emit a transcript without retaining raw audio.
             start,end=task.time_range
@@ -206,55 +296,139 @@ class MusicFrames:
             return self.is_music(task.audio)
         except Exception:
             self.failed=True
+            self.keep_visible(False)
             self.emit('diagnostic',text='音乐检测已暂停，继续语音识别')
             return False
 
-    def enqueue(self, stamp, text, end, kind='tag', translated=''):
+    def enqueue(self, stamp, text, end, kind='tag', translated='', start=None):
         self.serial+=1
         now=self.clock/RATE
-        task=TranslationTask(None,(now,max(now+.1,end)))
+        begin=now if start is None else max(0., start)
+        end=max(begin+.1,end)
+        if self.duration is not None:
+            if begin>=self.duration:
+                return
+            end=min(self.duration,end)
+        task=TranslationTask(None,(begin,end))
         task.final_frame_ns=stamp
         task.seq=1000000000+self.serial
         task.music=kind
         task.transcript=text
         task.translation=translated
+        if kind=='lyric':
+            if self.cover:
+                self.cover_cues.append((begin,end))
+            # The overlay must not wait behind model inference or a network request.
+            task.pretranslated=bool(translated) or not self.auto_translate
+            self.emit('partial',seq=task.seq,a=text,b=translated,draft=False,lyric=True)
         self.tasks.put(task)
 
-    def identify(self,generation,audio,start):
+    def identify(self,generation,audio,start,current):
+        local=self.provider=='player'
         try:
-            match=(player_song(self.exe,self.capture_app) if self.provider=='player'
-                   else recognize_song(audio,self.key))
-            if not match or generation!=self.generation:
-                return
-            artist,title,offset=match
-            self.result=(generation,artist,title,None,[])
-            if self.sync and offset is not None:
-                lines=lyrics(artist,title)
-                if generation==self.generation:
-                    self.result=(generation,artist,title,start-offset,lines)
+            match=(player_song(self.exe,self.capture_app) if local else recognize_song(audio,self.key))
         except Exception:
-            if self.provider=='trial' and not self.result and generation==self.generation:
-                self.trials=10
-                self.emit('diagnostic',text='免费识曲暂不可用，本次听译已停止在线识曲')
-            else:
+            if generation==self.generation:
+                if self.provider=='trial':
+                    self.trials=10
+                    self.emit('diagnostic',text='免费识曲暂不可用，本次听译已停止在线识曲')
+                else:
+                    self.emit('diagnostic',text='歌曲或歌词未能匹配，继续本地听译')
+            return
+        if generation!=self.generation:
+            return
+        if not match:
+            if local and current:
+                self.result=(generation,None,None,None,None,1.,[])
+            return
+        artist,title,position,*speed=match
+        rate=speed[0] if speed else 1.
+        # AudD timecode belongs to the captured fragment, not the HTTP response.
+        point=self.clock/RATE if local else start
+        header=(generation,artist,title,point,position,rate)
+        self.result=(*header,None)
+        if not self.sync or current==(artist,title):
+            return
+        lines=[]
+        try:
+            lines=local_lines(artist,title,self.target)
+            if not lines and self.online:
+                lines=local_lines(artist,title,self.target,synced=lyrics(artist,title))
+            if generation==self.generation:
+                if lines:
+                    self.emit('diagnostic',text='已匹配同步歌词' if position is not None else '已匹配歌词，等待定位')
+                    self.result=(*header,lines)
+                else:
+                    self.emit('diagnostic',text='未匹配到唯一的同步歌词，仅显示歌名')
+        except Exception:
+            if generation==self.generation:
                 self.emit('diagnostic',text='歌曲或歌词未能匹配，继续本地听译')
+
+    def vocal_probe(self,probe,timeline,audio,point):
+        try:
+            words=probe.words(audio,point,self.language)
+            if timeline is self.timeline:
+                self.voice_result=(timeline,words)
+        except Exception:
+            self.listen=None
+            self.emit('diagnostic',text='本机歌词校准不可用，保留已有时间轴')
+
+    def schedule(self,stamp,now):
+        timeline=self.timeline
+        if not timeline:
+            return
+        result=self.voice_result
+        if result is not None:
+            self.voice_result=None
+            if result[0] is timeline:
+                timeline.follow(result[1])
+        if (self.listen and now>=self.next_voice and len(self.history)>=180
+                and (not self.voice_job or not self.voice_job.is_alive())):
+            self.next_voice=now+3.6
+            audio=np.concatenate(list(self.history)[-200:])
+            self.voice_job=threading.Thread(target=self.vocal_probe,
+                args=(self.listen,timeline,audio,now-len(audio)/RATE),daemon=True)
+            self.voice_job.start()
+        cue=timeline.next_line(now)
+        if cue:
+            begin,end,text,translated=cue
+            if self.cover:
+                original_pair=bool(translated)
+                translated=translated or self.cover.translation(timeline.last)
+                self.cover.sent+=1
+                if self.cover.sent<=3 or self.cover.sent%5==0:
+                    source='已有对译' if original_pair else '本地预译' if translated else '待翻译' if self.auto_translate else '仅原文'
+                    self.cover.trace(f'悬浮窗送显 {self.cover.sent} · {source} · 提前 {round((begin-now)*1000)} ms')
+            self.enqueue(stamp,text,end,'lyric',translated,begin)
 
     def observe(self,frame,stamp):
         self.clock+=len(frame)
         self.history.append(frame)
         self.tick+=1
         now=self.clock/RATE
+        if self.sidecar and self.timeline:
+            if self.tick==1:
+                self.enqueue(stamp,'🎵 '+self.sidecar_file.stem[:320],now+2.5)
+            self.schedule(stamp,now)
+            return
         if self.tick%15==0 and len(self.history)>=30:
             detected=self.is_music(np.concatenate(list(self.history)[-30:]))
             self.run=self.run+1 if detected else 0
             self.quiet=0 if detected else self.quiet+1
-            if self.active and self.quiet>=3:
+            # A change in the speech/music classifier is not a seek. Preserve
+            # in-flight replies and the position through a short spoken break.
+            limit = 30 if self.cover and self.timeline else 16 if self.cover else 7 if self.timeline else 3
+            if self.active and self.quiet>=limit:
+                if self.cover:
+                    self.cover.trace('音乐中断 · 结束本段跟随')
                 self.reset()
                 return
             if self.active and detected:
                 self.intervals[-1]=(self.intervals[-1][0],now)
             if not self.active and self.run>=3:
                 self.active=True
+                if self.sync:
+                    self.keep_visible(True)
                 self.intervals.append((now-1.92,now))
                 if self.marker:
                     self.enqueue(stamp,'🎵',now+1.9)
@@ -266,31 +440,32 @@ class MusicFrames:
             if ready and now>=self.next_probe and (not self.job or not self.job.is_alive()):
                 if trial:
                     self.trials+=1
-                self.next_probe=now+(8 if local else 90 if trial else 45)
+                self.next_probe=now+((4 if self.sync else 8) if local else 90 if trial else 45)
                 audio=None if local else np.concatenate(self.history)
-                self.job=threading.Thread(target=self.identify,args=(self.generation,audio,now-8),daemon=True)
+                self.job=threading.Thread(target=self.identify,args=(self.generation,audio,now-8,self.song if self.timeline else None),daemon=True)
                 self.job.start()
-        if not self.active or self.quiet:
+        if not self.active:
+            return
+        if self.cover:
+            # A brief low score between sung phrases must not pause cue delivery.
+            if self.quiet <= 5:
+                self.cover.tick(stamp,now)
+            return
+        if self.quiet:
             return
         result=self.result
         if result is not None and result[0]==self.generation and result is not self.seen_result:
             self.seen_result=result
-            _,artist,title,epoch,lines=result
+            _,artist,title,point,position,rate,lines=result
+            if not artist:
+                self.song=self.timeline=None
+                return
             if (artist,title)!=self.song:
                 self.song=(artist,title)
+                self.timeline=None
                 self.enqueue(stamp,'🎵 '+title+' · '+artist,now+2.5)
-                self.lines=[];self.times=[]
-                self.seen=None
             if lines:
-                self.lines=lines
-                self.times=[row[0] for row in lines]
-                self.epoch=epoch
-        if self.times:
-            t=now-self.epoch
-            i=bisect.bisect_right(self.times,t)-1
-            if i>=0 and self.seen!=i:
-                self.seen=i
-                start,line,translated=self.lines[i]
-                end=min(start+8,self.times[i+1] if i+1<len(self.times) else start+5)
-                if t<end-.12:
-                    self.enqueue(stamp,line,self.epoch+end,'lyric',translated)
+                self.timeline=Timeline(lines,self.lead)
+            if self.timeline:
+                self.timeline.set_time(point,position,rate,self.provider=='player')
+        self.schedule(stamp,now)

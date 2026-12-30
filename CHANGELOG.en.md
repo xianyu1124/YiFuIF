@@ -16,12 +16,11 @@ The first stable release is v0.1.0.
 
 ## <img src="docs/assets/readme/spark.svg" width="30" align="absmiddle" alt=""> **v1.0.0**
 
-- 1.0.0 Beta 2 is in public testing. Workflows and layout may change significantly.
-- Only the tentative end of a draft is dimmed. Supported local CPU translation models can show complete, stable sentences early.
-- Long speech is split at pauses when possible. Under load, fewer drafts are processed to give final captions priority.
-- Multi-speaker mode can now show captions before speaker labels. This is off by default. Overlapping speech may be merged and uncertain speakers appear as ?.
-- Save speech and translation models together. See each model on its own line in the picker and the preset manager, where you can rename and reorder presets.
-- Zoom the overlay preview with the mouse wheel. The zoom stays fixed as you adjust font size, line spacing or corners.
+- 1.0.0 Beta 3 is a public test. Workflows, settings and layout may change significantly.
+- Select a browser tab under computer audio. Share its audio and keep the sharing page open. Scenes can store the input, glossary, models, Skill and segmentation settings together.
+- Match covers by sung phrases and follow bilingual lyrics with automatic timing adjustments. The default lead is 0.5 seconds. Online lookup sends short text excerpts. Covers and mixed languages may take several lines to confirm.
+- English detection gets a second check when uncertain. Late speech results are less likely to interrupt synced lyrics. Live Gemini captions can preview streamed text. Open Logs for recognition, queue and request times.
+- Show offline Japanese furigana or romaji. Replay audio, save corrections, retranslate or refine one caption at a time. Recording is optional. Offline refinement requires local Ollama.
 
 ## <img src="docs/assets/readme/spark.svg" width="30" align="absmiddle" alt=""> **v0.5.1**
 

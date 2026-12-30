@@ -456,6 +456,9 @@ pub(super) fn config(c: &Value, task: &str) -> Option<Value> {
         "gpt" if c["service"] == "gpt" => &["gptKey"],
         "gemini" if c["service"] == "gemini" => &["geminiKey", "geminiEndpoint"],
         "summarize" => &["service", "uiLanguage", "timeout"],
+        "revise" => &["service", "from", "to", "timeout", "instruction", "strictSpeech",
+            "useTerms", "terms", "jaZhModel", "zhJaModel", "modelCache", "searchDirs",
+            "reuseLocal", "packDir", "packFrom", "packTo", "temperature", "topP", "topK"],
         _ => return None,
     };
     let mut cfg = json!({"_task":task});
@@ -518,12 +521,28 @@ pub(super) fn config(c: &Value, task: &str) -> Option<Value> {
             | "ollama"
             | "gemini"
             | "summarize"
+            | "revise"
             | "prepare"
             | "downloadModel"
             | "prepareTranslation"
     ) && c["insecureTls"] == true
     {
         cfg["insecureTls"] = json!(true);
+    }
+    if task == "revise" {
+        let fields: &[&str] = match c["service"].as_str()? {
+            "local" | "pack" | "ollama" => &["ollamaEndpoint", "ollamaModel"],
+            "gemini" => &["geminiKey", "geminiEndpoint", "geminiModel"],
+            "gpt" => &["gptKey", "gptModel"],
+            "custom" => &["customKey", "endpoint", "customModel"],
+            _ => return None,
+        };
+        for &key in fields {
+            if let Some(value) = c.get(key) { cfg[key] = value.clone(); }
+        }
+        if let Some(guide) = crate::settings::guide(c, "translationSkill", "skill") {
+            cfg["translationGuide"] = guide;
+        }
     }
     if task == "summarize" {
         let non_empty = |k: &str| c[k].as_str().is_some_and(|s| !s.trim().is_empty());
@@ -757,6 +776,9 @@ impl App {
         if let Some(items) = msg.get("models") {
             status["models"] = items.clone()
         }
+        if let Some(text) = msg["revision"].as_str().filter(|s| s.chars().count() <= 8192) {
+            status["revision"] = json!(text);
+        }
         if let Some(summary) = msg.get("summary") {
             status["summary"] = summary.clone()
         }
@@ -850,6 +872,10 @@ impl App {
             return;
         }
         let Some(mut input) = config(&self.cfg, task) else {
+            if task == "revise" {
+                self.post(json!({"kind":"modelStatus","task":task,"busy":false,"error":true,
+                    "token":msg["token"],"text":"请先选择翻译服务"}));
+            }
             if task == "summarize" {
                 self.post(json!({
                     "kind": "modelStatus",
@@ -862,6 +888,20 @@ impl App {
             }
             return;
         };
+        if task == "revise" {
+            let source = msg["sourceText"].as_str().unwrap_or("").trim();
+            let draft = msg["draftText"].as_str().unwrap_or("").trim();
+            let polish = msg["polish"] == true;
+            if source.is_empty() || (polish && draft.is_empty())
+                || source.chars().count() > 8192 || draft.chars().count() > 8192
+            {
+                self.post(json!({"kind":"modelStatus","task":task,"busy":false,"error":true,
+                    "token":msg["token"],"text":"请检查原文和译文"}));
+                return;
+            }
+            input["sourceText"] = json!(source);
+            if polish { input["draftText"] = json!(draft); }
+        }
         if task == "summarize" {
             let selected = msg["name"].as_str().unwrap_or("");
             let transcript = if selected.is_empty() {
@@ -1001,7 +1041,7 @@ impl App {
                         } else {
                             600_000
                         }
-                    } else if task == "summarize" {
+                    } else if matches!(task,"summarize"|"revise") {
                         190_000
                     } else {
                         45_000
@@ -1211,9 +1251,22 @@ const ASR_PRESET_FIELDS: &[&str] = &[
 
 // A manually saved recognition preset also appears in the joint scheme
 // picker. Existing language-only parameter sets stay independent.
+const SCENE_FIELDS: &[&str] = &[
+    "source", "systemDevice", "micDevice", "tabAudio", "captureAppName",
+    "useTerms", "terms", "readingMode", "musicMarker", "useCorrections",
+];
+
+fn scene_snapshot(c: &Value) -> Value {
+    let mut data = snapshot(c);
+    for &k in SCENE_FIELDS {
+        if let Some(value) = c.get(k) { data[k] = value.clone(); }
+    }
+    data
+}
+
 fn profile_config(cfg: &Value, name: &str) -> Option<Value> {
     let profile = cfg["_profiles"].get(name)?;
-    let mut values = snapshot(profile);
+    let mut values = if profile["_scene"] == true { scene_snapshot(profile) } else { snapshot(profile) };
     // Older schemes predate Skills and the two new listening options.
     // Never carry a different scheme's instructions into them.
     for (key, default) in [
@@ -1299,14 +1352,22 @@ fn profile_list(cfg: &Value, preferred: Option<&str>) -> Value {
     let names = ordered_profiles(cfg);
     let linked: Vec<_> = names.iter()
         .filter(|name| cfg["_profiles"][*name]["_asrPreset"] == true).collect();
+    let scenes: Vec<_> = names.iter().filter(|name| cfg["_profiles"][*name]["_scene"] == true).collect();
     let current = snapshot(cfg);
+    let scene = scene_snapshot(cfg);
     let matched = preferred.into_iter().chain(names.iter().map(String::as_str))
-        .find(|name| profile_config(cfg, name).as_ref() == Some(&current));
+        .find(|name| {
+            let is_scene = cfg["_profiles"][*name]["_scene"] == true;
+            (is_scene == (cfg["sceneBook"] == true) || preferred == Some(*name))
+                && profile_config(cfg, name).as_ref() == Some(if is_scene { &scene } else { &current })
+        });
+    let selected = preferred.or(matched).unwrap_or_default();
+    let fields = if cfg["_profiles"][selected]["_scene"] == true { &scene } else { &current };
     let models: serde_json::Map<String, Value> = names.iter()
         .map(|name| (name.clone(), profile_models(&cfg["_profiles"][name])))
         .collect();
     json!({"kind":"profileNames","names":names,"models":models,"linked":linked,"matched":matched,
-        "fields":current.as_object().unwrap().keys().collect::<Vec<_>>()})
+        "scenes":scenes,"fields":fields.as_object().unwrap().keys().collect::<Vec<_>>()})
 }
 
 fn valid_profile_name(name: &str, linked: bool) -> bool {
@@ -1348,7 +1409,16 @@ fn edit_profile(cfg: &mut Value, msg: &Value) -> Result<Value, &'static str> {
                 }
                 names.push(name.to_owned());
             }
-            let mut data = snapshot(cfg);
+            let scene = (action == "save" && msg["scene"] == true)
+                || (action == "update" && cfg["_profiles"][name]["_scene"] == true);
+            let mut data = if scene {
+                if cfg["terms"].as_str().is_some_and(|t| t.len() > 512 * 1024) {
+                    return Err("场景词典超过 512 KiB，可改存普通方案");
+                }
+                let mut data = scene_snapshot(cfg);
+                data["_scene"] = json!(true);
+                data
+            } else { snapshot(cfg) };
             if parameter_save || linked {
                 data["_asrPreset"] = json!(true);
                 if action == "update" {
@@ -1423,7 +1493,7 @@ impl App {
                         self.cfg[field] = v.clone()
                     }
                 }
-                self.post(json!({"kind":"profileLoaded","config":config,"name":name,"linked":linked}));
+                self.post(json!({"kind":"profileLoaded","scene":self.cfg["_profiles"][name]["_scene"]==true,"config":config,"name":name,"linked":linked}));
             }
             return;
         }

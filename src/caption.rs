@@ -163,6 +163,76 @@ impl Pair<'_> {
     }
 }
 
+// Wrapped slices borrow full. Python sends Unicode scalar offsets, not UTF-16
+// indices. Measure with the exact source font before switching to the ruby font.
+pub(super) unsafe fn ruby(
+    dc: HDC, factor: i32, lines: &[&str], (face,size,weight): (&str,i32,i32),
+    area: RECT, step: i32, align: u32, full: &str, original: &str, marks: &[serde_json::Value],
+) {
+    let extra = step - size*3/2;
+    let offsets: Vec<_> = original.char_indices().map(|(pos,_)| full.len()-original.len()+pos).collect();
+    let spans: Vec<_> = marks.iter().filter_map(|mark| {
+        let pos = *offsets.get(mark[0].as_u64()? as usize)?;
+        let base = mark[1].as_str()?;
+        let sound = mark[2].as_str()?;
+        (!base.is_empty() && full[pos..].starts_with(base)).then_some((pos,base,sound))
+    }).collect();
+    let f = font(face,size*factor,weight);
+    let old = SelectObject(dc,f);
+    let width = |s: &str| {
+        let mut bounds = SIZE::default();
+        let units = wide(s);
+        GetTextExtentPoint32W(dc,units.as_ptr(),units.len() as i32-1,&mut bounds);
+        bounds.cx
+    };
+    let mut labels = Vec::new();
+    for (i, &line) in lines.iter().enumerate() {
+        let start = (line.as_ptr() as usize).saturating_sub(full.as_ptr() as usize);
+        if start > full.len() { continue; }
+        let spare = ((area.right-area.left)*factor-width(line)).max(0);
+        let x = area.left*factor + match align { DT_CENTER => spare/2, DT_RIGHT => spare, _=>0 };
+        let top = (area.top + i as i32*step)*factor;
+        let mut last = area.left*factor;
+        for &(pos, base, sound) in &spans {
+            if pos < start || pos >= start+line.len() { continue; }
+            let left = x+width(&line[..pos-start]);
+            let right = left+width(&base[..base.len().min(line.len()-(pos-start))]);
+            let pad = size*factor/3;
+            let rect = RECT{left:(left-pad).max(last), right:(right+pad).min(area.right*factor),
+                top, bottom:top+extra*factor};
+            if rect.right > rect.left {
+                labels.push((rect,sound));
+                last = right;
+            }
+        }
+    }
+    SelectObject(dc,old);
+    DeleteObject(f);
+    let mut limit = 0;
+    let mut y = -1;
+    for (mut rect,sound) in labels {
+        if y != rect.top { y=rect.top; limit=0; }
+        rect.left = rect.left.max(limit);
+        if rect.right <= rect.left { continue; }
+        let mut height = (size*factor/2).max(1);
+        let mut f = font(face,height,500);
+        let old = SelectObject(dc,f);
+        let w = width(sound);
+        let space = rect.right-rect.left;
+        if w > space {
+            SelectObject(dc,old);
+            DeleteObject(f);
+            height = (height*space/w).max(1);
+            f = font(face,height,500);
+            SelectObject(dc,f);
+        }
+        limit = rect.left+(space+width(sound))/2;
+        DrawTextW(dc,wide(sound).as_ptr(),-1,&mut rect,DT_CENTER|DT_SINGLELINE|DT_NOPREFIX|DT_VCENTER);
+        SelectObject(dc,old);
+        DeleteObject(f);
+    }
+}
+
 pub(super) unsafe fn draw(
     dc: HDC,
     factor: i32,

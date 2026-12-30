@@ -100,6 +100,7 @@ class Utterance:
         self.mels = np.full((STEP,128), SILENCE, np.float32)
         self.offset = self.quiet = self.voiced = self.overlap = 0
         self.words = []
+        self.replay = []
 
     def feed(self, mels, end, stamp, shared):
         if mels is not None:
@@ -132,10 +133,13 @@ class Utterance:
         task.speaker = chr(65+self.speaker)
         task.overlap = self.overlap >= 2
         task.transcript = text
+        if self.replay:
+            import review as cue_review
+            cue_review.capture(task, np.concatenate(self.replay)[:round((self.end-self.start)*16000)])
         return task
 
 
-def turns(frames, timeout, diarizer, network, cfg, on_speech, emit):
+def turns(frames, timeout, diarizer, network, cfg, on_speech, emit, review=None):
     """Mask 80 ms feature groups independently. Two or more masks can be on.
 
     This is a local adaptation of the NeMo masked ASR method, not source
@@ -176,6 +180,7 @@ def turns(frames, timeout, diarizer, network, cfg, on_speech, emit):
             emit('inputReady', frames=True)
             first = False
         duration = len(batch)*FRAME_DURATION
+        raw = np.concatenate([pcm for _,pcm in batch]) if review and review.audio else None
         count = min(len(diarizer.features), int(round(duration*100, 5)))
         for a in range(0, count, 8):
             b = min(a+8,count)
@@ -196,6 +201,10 @@ def turns(frames, timeout, diarizer, network, cfg, on_speech, emit):
                         caches[i] = Track(network, cfg['from'])
                     tracks[i] = Utterance(caches[i], clock+a*.01, i)
                 track = tracks[i]
+                if raw is not None and track.replay is not None:
+                    track.replay.append(raw[a*160:b*160])
+                else:
+                    track.replay = None
                 end = clock+b*.01
                 track.feed(diarizer.features[a:b] if speaking else None, end, stamp, shared)
                 if track.quiet*.08 >= pause or end-track.start >= limit:
@@ -205,9 +214,9 @@ def turns(frames, timeout, diarizer, network, cfg, on_speech, emit):
         yield from finish(k)
 
 
-def split(frames, tasks, timeout, diarizer, network, cfg, on_speech, emit):
+def split(frames, tasks, timeout, diarizer, network, cfg, on_speech, emit, review=None):
     try:
-        for seq, task in enumerate(turns(frames, timeout, diarizer, network, cfg, on_speech, emit)):
+        for seq, task in enumerate(turns(frames, timeout, diarizer, network, cfg, on_speech, emit, review)):
             task.seq = seq
             tasks.put(task)
         tasks.put(None)

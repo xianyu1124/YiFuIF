@@ -204,7 +204,7 @@ def archive(lite=False):
                 continue
             if rel.parts[:2]==('runtime','bundled') and rel.as_posix() not in bundled:
                 continue
-            include_engine=rel.parts[0]=="engine" and (p.suffix==".py" or p.name in ("LICENSE","requirements.txt","models.json","translations.json","benchmark.wav","asr_wheels.json","LICENCE.txt","mel_filters.npz","multilingual.tiktoken","gpt2.tiktoken"))
+            include_engine=rel.parts[0]=="engine" and (p.suffix==".py" or p.name in ("LICENSE","requirements.txt","models.json","translations.json","benchmark.wav","asr_wheels.json","LICENCE.txt","mel_filters.npz","multilingual.tiktoken","gpt2.tiktoken","tab_capture.html"))
             include=(include_engine or rel==icon or rel.parts[0]=='runtime' or
                      (rel.parts[:-1]==('engine','yamnet') and p.name in ('yamnet.onnx','LICENSE','README.md','yamnet_class_map.csv')) or
                      (rel.parts[:2]==('models','whisper-tiny') and p.name in WEIGHTS) or

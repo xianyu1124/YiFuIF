@@ -468,6 +468,7 @@ pub struct Overlay {
     pub anchor_size: Option<(i32, i32)>,
     pub lines: [String; 3],
     pub draft_tails: Vec<usize>,
+    pub readings: std::collections::VecDeque<(String, Vec<Value>)>,
     pub history: Vec<[String; 3]>,
     pub review_width: Option<i32>,
     pub page: usize,
@@ -663,7 +664,10 @@ unsafe fn measure<'a>(
     let available = w - inset - right - px(3);
     // Bound the scratch allocation by the caption area, not the screen height.
     let resolution = 2;
-    let (sa, sb, between) = (a * 3 / 2, b * 3 / 2, px(3));
+    let annotate = matches!(c["readingMode"].as_str(), Some("kana" | "romaji"))
+        && matches!(c["from"].as_str(), Some("ja" | "auto"))
+        && pairs().any(|p| p[0].chars().any(|ch| matches!(ch,'ぁ'..='ヿ'|'一'..='鿿')));
+    let (sa, sb, between) = (a * 3 / 2 + if annotate { (a*3+4)/5 } else { 0 }, b * 3 / 2, px(3));
     let cap = m.bottom - m.top - px(48);
     let mut rows = Vec::new();
     let mut h = px(28);
@@ -785,6 +789,7 @@ impl Overlay {
             anchor_size: None,
             lines: Default::default(),
             draft_tails: Vec::new(),
+            readings: Default::default(),
             history: Vec::new(),
             pos: None,
             review_width: None,
@@ -1021,12 +1026,24 @@ impl Overlay {
                 let text = &source?[0];
                 (tail > 0 && tail <= text.len()).then(|| text.as_ptr() as usize + text.len() - tail)
             });
+            let extra = sa - a * 3 / 2;
+            if extra > 0 {
+                if let Some(text) = source.map(|s| s[0].as_str()) {
+                    if let Some((original, marks)) = self.readings.iter().rev().find(|(s,_)| {
+                        !s.is_empty() && (text == s || (text.starts_with('[') && text.ends_with(s.as_str())
+                            && text[..text.len()-s.len()].ends_with("] ")))
+                    }) {
+                        caption::ruby(dc, factor, &row.0, (face("fontA"), a, weight_a),
+                            rect(top, mid), sa, alignment(&c["alignA"]), text, original, marks);
+                    }
+                }
+            }
             caption::draw(
                 dc,
                 factor,
                 &row.0,
                 (face("fontA"), a, weight_a),
-                rect(top, mid),
+                rect(top + extra / 2, mid),
                 sa,
                 alignment(&c["alignA"]),
                 boundary,

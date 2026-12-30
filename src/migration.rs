@@ -208,7 +208,9 @@ impl Plan {
             let Ok(name) = entry.file_name().into_string() else {
                 continue;
             };
-            if record_name(&name) {
+            let audio = !backup && [".audio.wav", ".mic.wav"].iter()
+                .any(|ext| name.strip_suffix(ext).is_some_and(journal::valid));
+            if audio || record_name(&name) {
                 self.add(&entry.path(), &to.join(&name))?;
                 if track {
                     if let Some(session) = name.strip_suffix(".md").filter(|s| journal::valid(s)) {

@@ -1252,22 +1252,11 @@ header nav button[aria-pressed=true]{background:#fff;color:#1250a3;font-weight:7
 #engine details>summary:hover,#records details>summary:hover{background:#e4f0ff}
 #engine details[open]>summary,#records details[open]>summary{margin-bottom:10px;color:#174e93}
 #choiceSearch:popover-open{display:flex;flex-direction:column;overflow:hidden;padding:5px;gap:0}
-@keyframes menu-drop-down{
- from{opacity:0;transform:translateY(-6px) scale(.985)}
- to{opacity:1;transform:translateY(0) scale(1)}
-}
-@keyframes menu-drop-up{
- from{opacity:0;transform:translateY(6px) scale(.985)}
- to{opacity:1;transform:translateY(0) scale(1)}
-}
+/* The anchor and the menu rows stay on the same pixel grid throughout. */
+@keyframes menuAppear{from{opacity:0}to{opacity:1}}
 @media(prefers-reduced-motion:no-preference){
  #choiceSearch:popover-open,.suggestions:popover-open{
-  will-change:transform,opacity;transform-origin:top center;
-  animation:menu-drop-down .15s cubic-bezier(.16,1,.3,1) both
- }
- #choiceSearch[data-dir=up]:popover-open,.suggestions[data-dir=up]:popover-open{
-  transform-origin:bottom center;
-  animation:menu-drop-up .15s cubic-bezier(.16,1,.3,1) both
+  animation:menuAppear .12s ease-out
  }
 }
 #choiceInline{
@@ -1278,10 +1267,10 @@ header nav button[aria-pressed=true]{background:#fff;color:#1250a3;font-weight:7
 #choiceInline:focus{outline:none!important;box-shadow:none!important;border:0!important;background:transparent!important}
 #choiceInline::placeholder{color:var(--dim);opacity:.82}
 select.choice-editing,select.choice-editing:hover:not(:disabled){
- background-color:var(--white);color:transparent!important;border-color:var(--teal);
+ background-color:var(--white);border-color:var(--teal);
  box-shadow:0 0 0 3px color-mix(in srgb,var(--teal) 20%,transparent)
 }
-select.choice-editing selectedcontent{opacity:0!important}
+select.choice-filtering selectedcontent{opacity:0!important}
 @supports (appearance:base-select) and selector(::picker(select)){
  select.choice-editing::picker-icon{transform:translateY(3px) rotate(225deg);border-color:var(--teal)}
 }
@@ -2030,9 +2019,12 @@ html[data-theme=dark] input.hasSuggestions:not([type=range],[type=color]){
  select:is(:open,.choice-editing),select:is(:open,.choice-editing):hover:not(:disabled){background-color:var(--white);color:var(--ink);border-color:var(--teal)}
 }
 select.choice-editing,select.choice-editing:hover:not(:disabled){
- background-color:var(--white);color:transparent!important;border-color:var(--teal);box-shadow:0 0 0 2px color-mix(in srgb,var(--teal) 18%,transparent)
+ background-color:var(--white);border-color:var(--teal);box-shadow:0 0 0 2px color-mix(in srgb,var(--teal) 18%,transparent)
 }
+select.choice-filtering,select.choice-filtering:hover:not(:disabled){color:transparent!important}
 #choiceInline{background:transparent!important;color:var(--ink)}
+#choiceInline.choiceHasValue:placeholder-shown{caret-color:transparent}
+#choiceInline.choiceHasValue::placeholder{opacity:0}
 #choiceInline::placeholder{color:var(--dim);opacity:.82}
 #choiceSearch[data-dir=up]{box-shadow:0 -10px 26px -6px rgba(15,23,42,.18),0 -2px 6px rgba(15,23,42,.08)}
 html[data-theme=dark] #choiceSearch[data-dir=up]{box-shadow:0 -12px 32px -6px rgba(0,0,0,.62),0 -2px 8px rgba(0,0,0,.38)}

@@ -235,7 +235,8 @@ impl Pair {
             } else {
                 format!("{:.28}-{serial:03}", stamp)
             };
-            if path.join(format!("{name}.srt")).symlink_metadata().is_ok() {
+            if ["srt", "audio.wav", "mic.wav"].iter().any(|ext|
+                path.join(format!("{name}.{ext}")).symlink_metadata().is_ok()) {
                 continue;
             }
             match Self::new(path, &name, cfg) {
@@ -399,18 +400,8 @@ impl Journal {
         self.translated_srt = None;
         self.mirror = None
     }
-    pub fn push(&mut self, item: Value, cfg: &Value) -> Result<(), String> {
-        self.seq += 1;
-        if self.recent.len() >= 2000 {
-            self.recent.pop_front();
-        }
-        self.recent.push_back(item);
-        if self.offset > 0 {
-            self.offset = (self.offset + 1).min(self.recent.len() - 1)
-        }
-        if self.failed {
-            return Ok(());
-        }
+    // Reserve a stable session name even if the first sound is silence.
+    pub fn prepare(&mut self, cfg: &Value) -> Result<(), String> {
         let mut warning = None;
         if self.files.is_none() {
             let primary = dir(cfg, false);
@@ -441,6 +432,23 @@ impl Journal {
                 }
             }
         }
+        warning.map_or(Ok(()), |s| Err(s.into()))
+    }
+    pub fn push(&mut self, item: Value, cfg: &Value) -> Result<(), String> {
+        self.seq += 1;
+        if self.recent.len() >= 2000 {
+            self.recent.pop_front();
+        }
+        self.recent.push_back(item);
+        if self.offset > 0 {
+            self.offset = (self.offset + 1).min(self.recent.len() - 1)
+        }
+        if self.failed {
+            return Ok(());
+        }
+        let issue = self.prepare(cfg).err();
+        if self.failed { return Err(issue.unwrap_or_default()); }
+        let mut warning = issue.as_deref();
         let row = self.recent.back().unwrap();
         // Keep the bilingual archive intact. Only successful translations receive a cue number.
         if cfg["saveTranslatedSrt"] == true && cfg["service"] != "off" && !self.translated_failed {
@@ -622,7 +630,7 @@ pub fn display_localized(
     let a = row["a"].as_str().unwrap_or_default();
     let b = row["b"].as_str().unwrap_or_default();
     let latency = match row["latencyMs"].as_u64() {
-        Some(ms) if show && !a.starts_with('🎵') && ms <= u32::MAX as u64 => format!("{ms} ms"),
+        Some(ms) if show && row["lyric"] != true && !a.starts_with('🎵') && ms <= u32::MAX as u64 => format!("{ms} ms"),
         _ => String::new(),
     };
     let line_a = if only_b {
@@ -754,7 +762,7 @@ impl Journal {
             return revise(&root, name, &[("title", (!title.is_empty()).then(|| title.to_owned()))]);
         }
         if action == "remove" && msg["confirmed"] == true {
-            revise(&root, name, &[("srt",None), ("md",None), ("title",None)])?;
+            revise(&root, name, &[("srt",None), ("md",None), ("title",None), ("audio.wav",None), ("mic.wav",None)])?;
             if current { self.start(); }
             return Ok(());
         }
@@ -810,6 +818,8 @@ impl Journal {
             if let Some(k)=pos.checked_sub(self.seq.saturating_sub(self.recent.len())) {
                 if deleting { self.recent.remove(k); }
                 else if let Some(item)=self.recent.get_mut(k) {
+                    // Further edits must still match the original ASR text.
+                    if item["heard"].is_null() { item["heard"]=item["a"].clone(); }
                     item["a"]=json!(a);item["b"]=json!(b);
                     if !live { item["speaker"]=Value::Null; }
                 }
