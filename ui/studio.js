@@ -253,7 +253,14 @@ const studio=(()=>{
    for(const [index,el] of [row.querySelector('.lineA'),row.querySelector('.lineB')].entries()){
     if(!el)continue;
     const value=lines[index]?.join('\n')??el.title;
-    if(el.textContent!==value)el.textContent=value;
+    if(el.textContent!==value){
+     const count=Number(el.dataset.fixed);
+     if(Number.isInteger(count)){
+      let rest=Array.from(el.title).slice(0,count).filter(c=>c.trim()).length,cut=0;
+      for(const ch of value){if(!rest)break;if(ch.trim())rest--;cut++}
+      putLiveText(el,value,cut)
+     }else el.textContent=value
+    }
     el.style.fontSize=(index?b:a)+'px';
     el.style.lineHeight=(index?sb:sa)+'px'
    }

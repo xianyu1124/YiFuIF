@@ -20,6 +20,7 @@ import advanced
 import model_store
 import translation_store
 import hardware
+from live_caption import AsyncLabels, DraftLine, PauseHistory, PreviewBudget
 from glossary import Glossary
 from model_store import UserError
 
@@ -1626,7 +1627,8 @@ def segment_ready(slicer,pace):
     return slicer.continuous_no_speech_count>=frames
 
 
-def split_audio(frames, tasks, pace, slicer=None, on_speech=None, stream_timeout=None, previews=False, speaker=None, seq_gen=None, on_eof=None):
+def split_audio(frames, tasks, pace, slicer=None, on_speech=None, stream_timeout=None, previews=False,
+                speaker=None, seq_gen=None, on_eof=None, budget=None, labels=None):
     from stream_translator_gpt.common import TranslationTask, FRAME_DURATION, StreamGap
     try:
         if slicer is None:
@@ -1643,14 +1645,24 @@ def split_audio(frames, tasks, pace, slicer=None, on_speech=None, stream_timeout
             return val
         current_seq = next_seq()
         next_preview=.55
-        def enqueue_segment():
+        budget = budget or PreviewBudget(previews == 'quiet')
+        pauses = PauseHistory(slicer, FRAME_DURATION)
+        def enqueue_segment(capped=False, handoff=0):
             nonlocal current_seq,next_preview
-            task = TranslationTask(*slicer.slice())
+            length = len(slicer.audio_buffer)
+            segment = pauses.cut(slicer, last_frame_ns, capped, handoff)
+            if segment is None:
+                return
+            audio, times, stamp = segment
+            task = TranslationTask(audio, times)
             task.seq=current_seq
             task.speaker=speaker
+            if labels:
+                retained = len(slicer.audio_buffer)
+                labels.attach(task, length-retained, retained)
             current_seq = next_seq()
             next_preview=.55
-            task.final_frame_ns = last_frame_ns
+            task.final_frame_ns = stamp
             tasks.put(task)
         while True:
             if stream_timeout and slicer.speech_count >= 3:
@@ -1678,6 +1690,8 @@ def split_audio(frames, tasks, pace, slicer=None, on_speech=None, stream_timeout
             if isinstance(audio,Exception):
                 raise audio
             if audio is None:
+                if labels:
+                    labels.feed(None)
                 if slicer.speech_count >= 3:
                     enqueue_segment()
                 if on_eof is not None:
@@ -1686,6 +1700,8 @@ def split_audio(frames, tasks, pace, slicer=None, on_speech=None, stream_timeout
                     tasks.put(None)
                 return
             timestamp, audio = audio
+            if labels:
+                labels.feed(audio)
             if isinstance(audio, StreamGap):
                 if slicer.speech_count >= 3:
                     enqueue_segment()
@@ -1698,21 +1714,27 @@ def split_audio(frames, tasks, pace, slicer=None, on_speech=None, stream_timeout
                 continue
             last_frame_ns = timestamp
             slicer.put(audio)
+            pauses.add(slicer, timestamp)
+            if labels:
+                back = labels.handoff(len(slicer.audio_buffer))
+                if back:
+                    enqueue_segment(handoff=back)
             if on_speech and slicer.speech_count>=3:
                 emit('speechReady')
                 on_speech()
                 on_speech=None
             if segment_ready(slicer,pace):
-                enqueue_segment()
+                enqueue_segment(len(slicer.audio_buffer)*FRAME_DURATION >= slicer.max_audio_length)
             elif (previews and slicer.speech_count*FRAME_DURATION>=next_preview
-                  and not slicer.continuous_no_speech_count and tasks.empty() and frames.qsize()<4):
+                  and budget.ready() and not slicer.continuous_no_speech_count
+                  and tasks.empty() and frames.qsize()<4):
                 # Snapshot only. Never mutate VAD, context or the final audio.
                 import numpy as np
                 # Quiet mode keeps an early preview and prioritizes final segments.
-                next_preview=slicer.speech_count*FRAME_DURATION+(1.8 if previews=='quiet' else .65)
+                next_preview=slicer.speech_count*FRAME_DURATION+budget.interval
                 snapshot=np.concatenate(slicer.prefix_audio_buffer+slicer.audio_buffer)
                 preview=TranslationTask(snapshot,(slicer.last_slice_second,slicer.counter*FRAME_DURATION))
-                preview.seq,preview.draft,preview.final_frame_ns,preview.speaker=current_seq,True,last_frame_ns,speaker
+                preview.seq,preview.draft,preview.final_frame_ns,preview.speaker=current_seq,True,last_frame_ns,'?' if labels else speaker
                 try:
                     tasks.put_nowait(preview)
                 except queue.Full:
@@ -2119,6 +2141,14 @@ def run(cfg):
         not cfg.get('translationOnly') or cfg['service']=='off')
     if previews and quiet:
         previews='quiet'
+    budget = PreviewBudget(quiet)
+    labels = None
+    if (diarizer and cfg.get('asyncSpeakers') and not separator and not masked
+            and not dual_mode):
+        labels = AsyncLabels(diarizer, emit)
+        if cfg['source']=='file' and cfg.get('fileRealtime') and not cfg.get('translationOnly'):
+            previews = True
+        emit('diagnostic', text='Nemotron 3 · 字幕优先，异步补充说话人')
     observed=frames
     if not dual_mode and (cfg.get('musicMarker') or cfg.get('songLookup')):
         try:
@@ -2131,14 +2161,14 @@ def run(cfg):
         if masked:
             args=(observed,tasks,stream_timeout,diarizer,masked,cfg,on_speech,emit)
             threading.Thread(target=nemotron_asr.split,args=args,daemon=True).start()
-        elif diarizer:
+        elif diarizer and not labels:
             import speakers
             emit('diagnostic',text='Nemotron 3 · CPU INT8 · A–H')
             args=(observed,tasks,cfg['pace'],slicer or make_slicer(cfg['pace'],cfg),on_speech,
                   stream_timeout,diarizer,segment_ready,emit,seq_gen,on_eof,separator)
             threading.Thread(target=speakers.split,args=args,daemon=True).start()
         else:
-            args=(observed,tasks,cfg['pace'],slicer,on_speech,stream_timeout,previews,speaker,seq_gen,on_eof)
+            args=(observed,tasks,cfg['pace'],slicer,on_speech,stream_timeout,previews,speaker,seq_gen,on_eof,budget,labels)
             threading.Thread(target=split_audio,args=args,daemon=True).start()
 
     if dual_mode and mic_getter is not None:
@@ -2161,7 +2191,7 @@ def run(cfg):
             slicer=make_slicer(cfg['pace'],cfg)
         mic_slicer = make_slicer(cfg['pace'], cfg)
         start_input('remote',alloc_seq,channel_eof)
-        threading.Thread(target=split_audio, args=(mic_frames,tasks,cfg['pace'],mic_slicer,prepare_reverse,None,previews,'local',alloc_seq,channel_eof),daemon=True).start()
+        threading.Thread(target=split_audio, args=(mic_frames,tasks,cfg['pace'],mic_slicer,prepare_reverse,None,previews,'local',alloc_seq,channel_eof,budget),daemon=True).start()
         threading.Thread(target=pump,args=(getter,frames),daemon=True).start()
         def pump_mic():
             try:
@@ -2181,8 +2211,10 @@ def run(cfg):
         progress('正在连接直播音频…' if cfg['source']=='url' and frames.empty() else '正在识别')
     count, last = 0, 0
     first_text=True
+    from collections import deque
+    commits = deque()
+    label_pool = ThreadPoolExecutor(1) if labels else None
     def publish(task, direct_key=None, translator_override=None, response=None):
-        nonlocal count,last
         warning=''
         reverse = bool(dual_reverse and getattr(task,'speaker',None)=='local')
         terms = reverse_glossary if reverse else glossary
@@ -2230,6 +2262,29 @@ def run(cfg):
             warning='译文过长，请检查术语词典和模型输出'
         if not fixed and cfg['service']!='off' and not task.translation and not warning:
             warning = '未返回译文，请检查翻译模型'
+        elapsed = latency_ms(task.final_frame_ns)
+        if label_pool:
+            # Display both lines immediately. Only the ordered, permanent record
+            # waits for a late label; translation and the next ASR stay independent.
+            task.audio = None
+            while commits and commits[0].done():
+                commits.popleft().result()
+            pending_label = hasattr(task, 'label_range') and not labels.available(task)
+            if pending_label or commits:
+                emit('partial', seq=task.seq, draft=False, a=task.transcript,
+                     b=single_line(task.translation), speaker=speaker_tag(task),
+                     latencyMs=elapsed, waitingLabel=True)
+            deadline = time.monotonic() + (0 if len(commits)>=3 else 1.25)
+            commits.append(label_pool.submit(commit,task,warning,elapsed,deadline))
+            if len(commits) >= 8:
+                commits.popleft().result()
+        else:
+            commit(task,warning,elapsed)
+
+    def commit(task, warning, elapsed, deadline=0):
+        nonlocal count,last
+        if labels and hasattr(task, 'label_range'):
+            labels.resolve(task,deadline)
         start_ms,end_ms=(max(0,round(t*1000)) for t in task.time_range)
         tag = speaker_tag(task)
         extra = {'speaker': tag} if tag else {}
@@ -2238,7 +2293,7 @@ def run(cfg):
             if getattr(task,'redetected',False):
                 extra['redetected']=True
         emit('caption',seq=task.seq,asrMs=task.asr_ms,a=task.transcript,b=single_line(task.translation),warn=warning,
-             start=start_ms,end=max(start_ms+1,end_ms),latencyMs=latency_ms(task.final_frame_ns),**extra)
+             start=start_ms,end=max(start_ms+1,end_ms),latencyMs=elapsed,**extra)
         prefix = f'[{tag}] ' if tag and tag not in ('remote','local') else ''
         dst=single_line(task.translation)
         if prefix and cfg.get('translationOnly') and cfg['service']!='off' and dst:
@@ -2249,7 +2304,6 @@ def run(cfg):
 
     # Only the network phase runs concurrently. History, output files,
     # overlay events and chat messages keep the original segment order.
-    from collections import deque
     inflight=deque()
     async_translate=bool(online or pack or (offline and not cfg.get('_textCuda')))
     translate_pool=ThreadPoolExecutor(1) if async_translate else None
@@ -2259,8 +2313,12 @@ def run(cfg):
     music_filter=observed.suppress if observed is not frames else None
     stream=remote_segments(tasks,cfg,language,dual_reverse,music_filter) if asr_parallel else iter(tasks.get,None)
     drafted={}
-    preview_resume=0
-    preview_backoff=12
+    early_job = None
+    # Never submit drafts to an API or access the GPU translator concurrently.
+    early_local = bool(offline and pair and translate_pool and not dual_mode and not quiet
+                       and not cfg.get('sourceOnly'))
+    def preview_translation(source):
+        return glossary.replace_output(translate(pair,source))
     for task in stream:
         if task is warmup:
             if tasks.empty():
@@ -2300,10 +2358,13 @@ def run(cfg):
                     transcriber=cuda_model
                     emit('diagnostic',text='GPU 预热完成，已切回 GPU 识别',backend=backend(transcriber))
                 priming=cuda_model=None
-        if draft and (not tasks.empty() or latency_ms(task.final_frame_ns)>450 or time.monotonic()<preview_resume
-                      or (quiet and len(inflight)>=2 and not inflight[0].done())):
+        if draft and (not tasks.empty() or latency_ms(task.final_frame_ns)>450 or not budget.ready()
+                      or (len(inflight)>=(2 if quiet else 3) and not inflight[0].done())):
             continue
         speaker = getattr(task, 'speaker', None)
+        line = drafted.get(speaker)
+        if line is not None and line.seq != task.seq:
+            line = None
         is_reverse = bool(dual_reverse and speaker == 'local')
         task_lang = cfg['to'] if is_reverse else language
         task_target = cfg['from'] if is_reverse else cfg['to']
@@ -2313,11 +2374,13 @@ def run(cfg):
         if not music and not masked and cfg['asr']=='local' and transcriber is None:
             transcriber=whisper(cfg)
         if not asr_parallel and music_filter and music_filter(task):
-            if not draft and drafted.get(speaker,(None,))[0]==task.seq:
+            if not draft and line:
+                line.close()
                 drafted.pop(speaker,None)
                 emit('partial',seq=task.seq,a='',discard=True)
             continue
         if draft:
+            budget.busy = True
             started=time.monotonic_ns()
             try:
                 transcriber.release_segment()
@@ -2332,23 +2395,25 @@ def run(cfg):
                         'noSpeech':max((getattr(s,'no_speech_prob',0) for s in parts),default=0)},history,True):
                     text=''
                 preview_cost=latency_ms(started)
-                if text and len(text)<=8192 and tasks.empty() and drafted.get(speaker)!=(task.seq,text):
-                    drafted[speaker]=(task.seq,text)
-                    extra = {'speaker': speaker} if speaker else {}
-                    emit('partial',seq=task.seq,a=text,draft=True,latencyMs=latency_ms(task.final_frame_ns),**extra)
+                if text and len(text)<=8192 and tasks.empty():
+                    if line is None:
+                        line = drafted[speaker] = DraftLine(task.seq)
+                    early = (early_local and (not inflight or inflight[-1].done())
+                             and (early_job is None or early_job.done()) and preview_cost <= 350)
+                    if line.update(text,latency_ms(task.final_frame_ns),speaker,emit,early):
+                        early_job = translate_pool.submit(line.translate,preview_translation,emit,
+                                                          task.final_frame_ns,lambda: not tasks.empty())
             except (RuntimeError,ValueError,OSError,MemoryError):
                 preview_cost=651
             finally:
                 transcriber.release_segment()
+            resuming = budget.until > 0
+            budget.finished(preview_cost)
             if preview_cost>650:
                 # Recover after a transient GPU stall. Retry only on a
                 # fresh preview with no waiting work. Back off on slow PCs.
-                preview_resume=time.monotonic()+preview_backoff
-                preview_backoff=min(120,preview_backoff*2)
                 emit('diagnostic',text='实时预览负载较高，暂时切换为断句后显示原文')
-            elif preview_resume:
-                preview_resume=0
-                preview_backoff=12
+            elif resuming:
                 emit('diagnostic',text='已恢复实时预览')
             continue
         confidence=getattr(task,'track_quality',None)
@@ -2390,6 +2455,8 @@ def run(cfg):
         if not isinstance(text,str) or len(text)>8192:
             raise UserError('识别响应格式或长度异常')
         task.transcript = single_line(text) if music else filter_text(text, spoken, cfg)
+        if labels and hasattr(task, 'label_range') and labels.available(task):
+            labels.resolve(task,0)
         if diarizer and not masked and not music and not task.transcript and tasks.qsize()<2:
             import speakers
             retry=speakers.retry_japanese(task,spoken,text)
@@ -2438,20 +2505,23 @@ def run(cfg):
                 emit('diagnostic',text=f'已跳过低质量分轨 · {speaker} · {reason}',qualityDrop=reason,
                      qualitySpeaker=speaker,qualityStart=round(task.time_range[0]*1000))
                 task.transcript=''
+        shown_translation = line.close(task.transcript) if line else ''
+        if line:
+            drafted.pop(speaker,None)
         if not task.transcript:
-            if drafted.get(speaker) and drafted[speaker][0]==task.seq:
+            if line:
                 emit('partial',seq=task.seq,a='',discard=True)
-                drafted.pop(speaker,None)
             if transcriber:
                 transcriber.release_segment()
             continue
-        drafted.pop(speaker,None)
         task.asr_ms=latency_ms(task.final_frame_ns)
         if first_text and cfg['service']!='off':
             first_text=False
             emit('translating')
         if cfg['service']!='off' and not cfg.get('translationOnly'):
             extra = {'speaker': speaker_tag(task)} if speaker else {}
+            if shown_translation:
+                extra['b'] = shown_translation
             emit('partial',seq=task.seq,a=task.transcript,draft=False,latencyMs=task.asr_ms,**extra)
         if (not music and cfg.get('asrContext') and cfg['asr']!='geminiAsr' and speaker != '?'
                 and not getattr(task,'overlap',False)):
@@ -2542,6 +2612,10 @@ def run(cfg):
         translate_pool.shutdown()
     if requests:
         requests.shutdown(wait=False,cancel_futures=True)
+    if label_pool:
+        label_pool.shutdown()
+        while commits:
+            commits.popleft().result()
     publisher.close()
     if cfg['source'] in ('mic','system'):
         raise UserError('音频设备已断开，请检查默认设备并重新开始')

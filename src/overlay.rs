@@ -467,6 +467,7 @@ pub struct Overlay {
     clock: Option<FrameClock>,
     pub anchor_size: Option<(i32, i32)>,
     pub lines: [String; 3],
+    pub draft_tails: Vec<usize>,
     pub history: Vec<[String; 3]>,
     pub review_width: Option<i32>,
     pub page: usize,
@@ -783,6 +784,7 @@ impl Overlay {
             clock: None,
             anchor_size: None,
             lines: Default::default(),
+            draft_tails: Vec::new(),
             history: Vec::new(),
             pos: None,
             review_width: None,
@@ -1007,13 +1009,18 @@ impl Overlay {
         let mut split = Vec::new();
         let mut newest = top;
         let mut second = top;
-        for (row, ms) in rows.iter().rev() {
+        for (index, (row, ms)) in rows.iter().enumerate().rev() {
             if split.len() == 1 {
                 second = top;
             }
             newest = top;
             let mid = top + sa * row.0.len() as i32;
             let bottom = top + row.height(sa, sb, between);
+            let source = std::iter::once(&self.lines).chain(self.history.iter().rev()).nth(index);
+            let boundary = self.draft_tails.iter().rev().nth(index).and_then(|&tail| {
+                let text = &source?[0];
+                (tail > 0 && tail <= text.len()).then(|| text.as_ptr() as usize + text.len() - tail)
+            });
             caption::draw(
                 dc,
                 factor,
@@ -1022,6 +1029,7 @@ impl Overlay {
                 rect(top, mid),
                 sa,
                 alignment(&c["alignA"]),
+                boundary,
             );
             caption::draw(
                 dc,
@@ -1031,6 +1039,7 @@ impl Overlay {
                 rect(if row.0.is_empty() { mid } else { mid + between }, bottom),
                 sb,
                 alignment(&c["alignB"]),
+                None,
             );
             if !ms.is_empty() {
                 let size = ms_size;
@@ -1049,6 +1058,7 @@ impl Overlay {
                     },
                     step,
                     DT_CENTER,
+                    None,
                 );
             }
             split.push((mid, bottom));

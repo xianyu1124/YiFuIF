@@ -16,7 +16,10 @@ The first stable release is v0.1.0.
 
 ## <img src="docs/assets/readme/spark.svg" width="30" align="absmiddle" alt=""> **v1.0.0**
 
-- Version 1.0.0 is in testing. Workflows and layout may change significantly before release.
+- 1.0.0 Beta 2 is in public testing. Workflows and layout may change significantly.
+- Only the tentative end of a draft is dimmed. Supported local CPU translation models can show complete, stable sentences early.
+- Long speech is split at pauses when possible. Under load, fewer drafts are processed to give final captions priority.
+- Multi-speaker mode can now show captions before speaker labels. This is off by default. Overlapping speech may be merged and uncertain speakers appear as ?.
 - Save speech and translation models together. See each model on its own line in the picker and the preset manager, where you can rename and reorder presets.
 - Zoom the overlay preview with the mouse wheel. The zoom stays fixed as you adjust font size, line spacing or corners.
 

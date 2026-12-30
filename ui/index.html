@@ -699,6 +699,8 @@
           <button type="button" id="prepareSpeaker"></button>
         </div>
         <small id="mainVoiceHelp">A–H 是本次会话的说话人。? 表示不确定，+ 表示有重叠，只显示主讲人。</small>
+        <button type="button" class="toggleBtn" data-bool="asyncSpeakers" aria-describedby="asyncSpeakerHelp">字幕优先，稍后标注说话人<span></span></button>
+        <small id="asyncSpeakerHelp">边听边出字幕，按语音停顿分句。多人抢话时可能合并，无法确认的说话人显示为 ?。</small>
         <button type="button" class="toggleBtn" data-bool="separateOverlap" aria-controls="trelisSetup" aria-describedby="trelisHelp">抢话时分离人声（实验）<span></span></button>
         <small id="trelisHelp">保留 Whisper。重叠时用 Trelis 分离最多 3 人，再分别识别翻译。需要 NVIDIA 显卡，显存占用和延迟会增加。</small>
         <div id="trelisSetup" hidden>

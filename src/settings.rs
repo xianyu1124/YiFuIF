@@ -347,7 +347,7 @@ pub fn accept(prev: &Value, raw: &Value) -> Option<Value> {
             "promptLibrary" => valid_library(v),
             "summaryChoice" | "summarySkill" | "translationSkill" => v.as_str().is_some_and(valid_reference),
             "strictSpeech" | "fileRealtime" | "musicMarker" | "songLookup" | "songLyrics" => v.is_boolean(),
-            "onboarded" | "obsEnabled" | "dualChannel" | "dualReverse" | "multiSpeaker"
+            "onboarded" | "obsEnabled" | "dualChannel" | "dualReverse" | "multiSpeaker" | "asyncSpeakers"
             | "maskedAsr" | "separateOverlap" | "voiceReference" | "trackQuality" | "targetSpeaker" | "multiStage"
             | "secondDiarization" => v.is_boolean(),
             "jaZhModel" | "zhJaModel" => matches!(v.as_str(), Some("opus" | "m2m" | "nllb")),

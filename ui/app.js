@@ -69,7 +69,7 @@ const extensionAsr=asr=>['native','simul','hf'].includes(asr);
 const maskedMode=c=>c.asr==='local'&&!!(c.multiSpeaker&&c.maskedAsr);
 const trelisMode=c=>c.asr==='local'&&!!(c.multiSpeaker&&c.separateOverlap&&!c.maskedAsr);
 const asrLabel=c=>maskedMode(c)?'Nemotron 3.5 ASR':({local:modelNames[c.mode],native:'Whisper · '+c.whisperModel,simul:'SimulStreaming · '+c.whisperModel,hf:c.hfModel,api:c.asrModel,geminiAsr:c.geminiAsrModel,speech:c.speechModel})[c.asr];
-const modelDefaults={...slicingDefaults,strictSpeech:true,fileRealtime:true,musicMarker:true,songLookup:false,songProvider:'player',songLyrics:false,translationSkill:'',multiSpeaker:false,maskedAsr:false,separateOverlap:false,voiceReference:false,targetSpeaker:false,multiStage:false,secondDiarization:false,trackQuality:false,streamFormat:'ba/wa*',deviceInterval:.16,manifestInterval:2,filterSymbols:false,filterChain:'',whisperModel:'tiny',hfModel:'openai/whisper-tiny',simulFaster:false,inheritKey:false,
+const modelDefaults={...slicingDefaults,strictSpeech:true,fileRealtime:true,musicMarker:true,songLookup:false,songProvider:'player',songLyrics:false,translationSkill:'',multiSpeaker:false,asyncSpeakers:false,maskedAsr:false,separateOverlap:false,voiceReference:false,targetSpeaker:false,multiStage:false,secondDiarization:false,trackQuality:false,streamFormat:'ba/wa*',deviceInterval:.16,manifestInterval:2,filterSymbols:false,filterChain:'',whisperModel:'tiny',hfModel:'openai/whisper-tiny',simulFaster:false,inheritKey:false,
  powerMode:'auto',geminiEndpoint:'',ollamaEndpoint:'http://127.0.0.1:11434/v1',ollamaModel:'qwen2.5:3b',captureAppPid:0,captureAppName:'',dualChannel:false,dualReverse:true,obsEnabled:false,obsPort:18765,obsBg:'transparent',cacheKey:'',reasoning:'',verbosity:'',serviceTier:'',extraBody:'',debugMode:false,insecureTls:false,
  liveTxt:false,outputTime:true,outputName:'',saveTranslatedSrt:false,translatedName:'',sendCq:false,cqUrl:'',cqToken:'',sendDiscord:false,discordHook:'',sendTelegram:false,chatId:'',telegramToken:'',gpuInt8:false,accelerator:'auto',jaZhModel:'opus',zhJaModel:'opus',textCpu:false,terms:'',useTerms:true,micDevice:'',systemDevice:'',threads:0,beam:1,keywords:'',asrContext:false,filterEmoji:false,filterRepetition:false,languageFilter:true,
  geminiAsrKey:'',geminiAsrModel:'gemini-transcribe-1',geminiAsrEndpoint:'',inheritGeminiKey:true,
@@ -514,6 +514,7 @@ function updateSpeakerMode(){
  const masked=!!cfg.maskedAsr;
  const separate=cfg.separateOverlap&&!masked;
  $('#mainVoiceHelp').hidden=masked||separate;
+ $('[data-bool=asyncSpeakers]').hidden=$('#asyncSpeakerHelp').hidden=masked||separate||(cfg.source==='system'&&cfg.dualChannel);
  $('#trelisSetup').hidden=!separate;
  $('[data-bool=secondDiarization]').hidden=$('#rediarHelp').hidden=!separate||!cfg.targetSpeaker||!cfg.multiStage;
  $('[data-bool=multiStage]').hidden=$('#cascadeHelp').hidden=!separate||!cfg.targetSpeaker;
@@ -2039,6 +2040,20 @@ compactDesk.addEventListener('change',positionSource);
 // Reuse finalized lines while ASR revises the current sentence.
 const liveFeed=$('#liveFeed'),deskFollowButton=$('#followDesk');
 let followDesk=true,deskFormat='',deskRows=new WeakMap();
+function putLiveText(el,text,fixed){
+ if(!Number.isInteger(fixed)){el.textContent=text;return}
+ const chars=Array.from(text);
+ el.textContent=chars.slice(0,fixed).join('');
+ if(fixed<chars.length){
+  const tail=document.createElement('span');
+  tail.style.opacity='.73';
+  tail.textContent=chars.slice(fixed).join('');
+  el.append(tail)
+ }
+}
+function visibleDrafts(){
+ return [...drafts.values()].filter(row=>!cfg.translationOnly||cfg.service==='off'||row.b)
+}
 function deskLine(item){
  if(deskRows.has(item))return deskRows.get(item);
  const row=document.createElement('article'),meta=document.createElement('div');
@@ -2047,7 +2062,7 @@ function deskLine(item){
  const speaker=speakerLabel(item.speaker);
  const stamp=Number.isFinite(item.start)?timeLabel(item.start).slice(0,8):'';
  const latency=latencyText(item);
- for(const text of [stamp,speaker,latency,partial?tr('正在识别'):'']){
+ for(const text of [stamp,speaker,latency,partial?tr(item.waitingLabel?'正在确认说话人':'正在识别'):'']){
   if(!text)continue;
   const tag=document.createElement('span');
   tag.textContent=text;
@@ -2062,7 +2077,7 @@ function deskLine(item){
   if(!text)continue;
   const line=document.createElement('p');
   line.className=key==='b'?'translated':'original';
-  line.dir='auto';line.textContent=text;row.append(line)
+  line.dir='auto';putLiveText(line,text,key==='a'?item.stableChars:null);row.append(line)
  }
  if(partial&&!onlyA&&!item.b){
   const slot=document.createElement('p');slot.className='translated pendingSlot';slot.setAttribute('aria-hidden','true');row.append(slot)
@@ -2095,7 +2110,7 @@ function renderDesk(){
  const format=[locale,cfg.showLatency,cfg.sourceOnly,cfg.translationOnly,cfg.service].join('|');
  if(format!==deskFormat){deskRows=new WeakMap();deskFormat=format}
  const rows=recent.length?recent.slice(-80):latest?[latest]:[];
- if(!cfg.translationOnly||cfg.service==='off')rows.push(...drafts.values());
+ rows.push(...visibleDrafts());
  const empty=!rows.length;
  $('#waitingDesk').hidden=!empty;
  liveFeed.hidden=empty;
@@ -2140,8 +2155,9 @@ function preview(animate=false,roll=false,replay=false){
  const demo=example||(!latest&&!recent.length&&(!running||tab==='style'));
  $('#nextExample').hidden=running;
  let lines=demo?pairExamples():recent.length?recent.slice(Math.max(0,end-cfg.pairs),end):latest?[latest]:[{a:tr('等待语音…')}];
- if(!example&&!offset&&drafts.size&&(!cfg.translationOnly||cfg.service==='off')){
-  lines=[...recent.slice(-cfg.pairs),...drafts.values()].slice(-cfg.pairs)
+ if(!example&&!offset&&drafts.size){
+  const pending=visibleDrafts();
+  if(pending.length)lines=[...recent.slice(-cfg.pairs),...pending].slice(-cfg.pairs)
  }
  const entering=roll&&cfg.pairs>1&&lines.length===cfg.pairs&&sample.children.length===cfg.pairs&&cfg.motion!=='off'&&!offset;
  const bottom=sample.scrollHeight-sample.clientHeight-sample.scrollTop<=2;
@@ -2152,7 +2168,7 @@ function preview(animate=false,roll=false,replay=false){
  for(const row of lines){
   const pair=document.createElement('section');
   pair.className='captionPair';
-  const onlyB=cfg.translationOnly&&cfg.service!=='off'&&(demo||recent.length||latest);
+  const onlyB=cfg.translationOnly&&cfg.service!=='off'&&(demo||recent.length||latest||row.b);
   const onlyA=cfg.sourceOnly&&!onlyB&&(demo||recent.length||latest);
   if(withMs){
    const ms=document.createElement('small');
@@ -2168,7 +2184,10 @@ function preview(animate=false,roll=false,replay=false){
    if(animate&&!entering&&!blankSlot&&lines.at(-1)===row&&
       (replay||!offset&&(roll||k==='B'||tab==='style'||demo||onlyB||onlyA)))el.dataset.motion=cfg.motion;
    const speaker=k===(onlyB?'B':'A')&&!blankSlot?speakerLabel(row.speaker):'';
-   el.textContent=el.title=(speaker?'['+speaker+'] ':'')+value;
+   const prefix=speaker?'['+speaker+'] ':'';
+   el.title=prefix+value;
+   if(k==='A'&&Number.isInteger(row.stableChars))el.dataset.fixed=Array.from(prefix).length+row.stableChars;
+   putLiveText(el,el.title,Number(el.dataset.fixed));
    el.style.color=cfg['color'+k];el.style.textAlign=cfg['align'+k];
    el.style.fontFamily=fontFamily(cfg['font'+k]);el.style.fontWeight=cfg['bold'+k]?'700':'400';
    pair.append(el);
@@ -2463,6 +2482,7 @@ const settingIndex=[
  ['services','#translationGuide','翻译 Skill','skill 指令 预设 prompt'],
  ['audio','#audioOptions','实时听译','本地文件 视频'],
  ['audio','[data-bool=fileRealtime]','本地文件低延迟','快速 本地视频 低延迟 latency'],
+ ['models','[data-bool=asyncSpeakers]','字幕优先，稍后标注说话人','多人 低延迟 异步 标签 delayed speaker labels 話者 字幕'],
  ['audio','[data-bool=strictSpeech]','过滤低可信度语音','听不清 噪声 幻觉 strict'],
  ['audio','[data-bool=songLookup]','识别歌曲名','听歌识曲 歌曲识别 音乐识别 识曲方式 网易云 QQ音乐 cloudmusic qqmusic spotify audd music recognition'],
  ['audio','#musicOptions','音乐与歌词','歌曲 唱歌 歌词 song lyrics audd music'],
@@ -3677,17 +3697,26 @@ function sessionInfo(expires){
 const currentRelease=[
  "1.0.0",
  [
-  "1.0.0 正式版正在测试和调整中，操作方式和功能布局仍可能有较大变化。",
+  "1.0.0 Beta 2 仍在公测，操作方式和功能布局可能有较大变化。",
+  "原文草稿只淡化还可能变化的末尾。使用支持的本地 CPU 翻译模型时，已稳定的完整句子可以提前显示译文。",
+  "连续讲话时优先在停顿处分句。电脑繁忙时自动减少草稿刷新，优先处理定稿。",
+  "多人实时识别新增「字幕优先，稍后标注说话人」，默认关闭。多人抢话时可能合并，无法确认的说话人显示为 ?。",
   "在主页把识别和翻译模型存为一套方案。展开列表或打开方案管理，即可分两行查看模型，支持重命名和排序。",
   "悬浮字幕预览支持滚轮等比缩放，调整字号、行距或圆角时会保留预览比例。"
  ],
  [
-  "Version 1.0.0 is in testing. Workflows and layout may change significantly before release.",
+  "1.0.0 Beta 2 is in public testing. Workflows and layout may change significantly.",
+  "Only the tentative end of a draft is dimmed. Supported local CPU translation models can show complete, stable sentences early.",
+  "Long speech is split at pauses when possible. Under load, fewer drafts are processed to give final captions priority.",
+  "Multi-speaker mode can now show captions before speaker labels. This is off by default. Overlapping speech may be merged and uncertain speakers appear as ?.",
   "Save speech and translation models together. See each model on its own line in the picker and the preset manager, where you can rename and reorder presets.",
   "Zoom the overlay preview with the mouse wheel. The zoom stays fixed as you adjust font size, line spacing or corners."
  ],
  [
-  "1.0.0 正式版に向けてテストと調整を進めています。操作方法や画面構成が大きく変わる場合があります。",
+  "1.0.0 Beta 2 は公開テスト中です。操作方法や画面構成が大きく変わる場合があります。",
+  "認識中の原文は、変わる可能性がある末尾だけを薄く表示します。対応するローカル CPU 翻訳モデルでは、安定した文から順に訳文を表示します。",
+  "長い発話はなるべく間を区切りにします。負荷が高いときは途中経過の更新を減らし、字幕の確定を優先します。",
+  "複数話者の認識で、字幕を先に表示して後から話者を付ける設定を追加しました。初期設定はオフです。発話が重なると一つにまとまる場合があり、話者が不明なときは ? と表示します。",
   "音声認識と翻訳のモデルをセットで保存できます。一覧と管理画面では各モデルを別々の行に表示し、管理画面で名前や順序を変更できます。",
   "マウスホイールで字幕プレビューを拡大・縮小できます。文字サイズ、行間、角の丸みを変更しても表示倍率は変わりません。"
  ]
@@ -4048,12 +4077,14 @@ window.receive=msg=>{
   case 'overlayMoved':cfg.anchored=false;studio.place();break;
   case 'partial':{
    const fresh=!drafts.has(msg.seq);
+   const translated=msg.b&&!drafts.get(msg.seq)?.b;
    if(msg.discard)drafts.delete(msg.seq);else drafts.set(msg.seq,msg);
-   if(tab==='main'||!offset)preview(fresh,fresh);break
+   if(tab==='main'||!offset)preview(fresh||translated,fresh);break
   }
   case 'caption':{
+   const shown=!!drafts.get(msg.seq)?.b;
    const fresh=!drafts.delete(msg.seq);
-   addCaption(msg);latest=msg;if(tab==='main'||!offset)preview(!drafts.size,fresh);
+   addCaption(msg);latest=msg;if(tab==='main'||!offset)preview(!drafts.size&&!shown,fresh);
   }
   if(msg.warn){$('#message').textContent=tr(msg.warn);showErrorAlert(msg.warn)}
   else{$('#message').textContent=tr('正在识别');clearErrorToast(false);$('.status').classList.remove('error');$('#dismissStatus').hidden=true}

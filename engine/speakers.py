@@ -179,6 +179,16 @@ class Nemotron:
                 yield None, IDLE if item is IDLE else item[1]
 
 
+def leading_voice(activity, future, current):
+    # packets() already checks a window of five frames. Requiring another
+    # full window of uninterrupted dominance loses brief replies in a mix.
+    best = int(future.argmax())
+    if future[best] >= .52 and activity[best] >= .4 and (
+            current is None or future[best] > future[current] + .22):
+        return best
+    return current
+
+
 def split(frames, tasks, pace, slicer, on_speech, timeout, model, ready, notify, seq_gen=None, on_eof=None,
           separator=None):
     """Cut on a stable change of voice BEFORE ASR, translation and glossary use."""
@@ -223,9 +233,8 @@ def split(frames, tasks, pace, slicer, on_speech, timeout, model, ready, notify,
                     slicer.counter += round(audio.seconds / FRAME_DURATION)
                     slicer.last_slice_second = slicer.counter * FRAME_DURATION
                 continue
-            best = int(future.argmax())
-            if future[best] >= .52 and activity[best] >= .4 and (
-                    current is None or future[best] > future[current] + .22):
+            best = leading_voice(activity, future, current)
+            if best != current:
                 # Let a confirmed interruption finish with its surrounding
                 # speech. The normal VAD / maximum length still bounds it.
                 together = separator and (overlap >= 5 or (activity > .5).sum() >= 2)

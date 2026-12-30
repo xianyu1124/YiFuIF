@@ -22,6 +22,7 @@
 /src/integration.rs
 !/engine/
 !/engine/run.py
+!/engine/live_caption.py
 !/engine/speakers.py
 !/engine/nemotron_asr.py
 !/engine/trelis.py

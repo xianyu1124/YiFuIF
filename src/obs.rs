@@ -258,7 +258,8 @@ impl ObsServer {
             let payload = json!({
                 "seq": msg["seq"],
                 "a": msg["a"].as_str().unwrap_or(""),
-                "b": "",
+                "b": msg["b"].as_str().unwrap_or(""),
+                "stableChars": msg["stableChars"],
                 "speaker": msg["speaker"],
                 "latencyMs": msg["latencyMs"],
                 "draft": msg["draft"] == true,
@@ -551,7 +552,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:transparent!impor
 .bg-transparent .yifu-source,.bg-transparent .yifu-translation{
   text-shadow:0 2px 6px rgba(0,0,0,.92),0 0 2px rgba(0,0,0,.95),1px 1px 0 rgba(0,0,0,.85),-1px -1px 0 rgba(0,0,0,.85)
 }
-.yifu-pair.is-draft{opacity:.86}
+.yifu-source .tentative{opacity:.73}
 @keyframes yifu-fade{from{opacity:0}to{opacity:1}}
 @keyframes yifu-rise{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:translateY(0)}}
 @keyframes yifu-wipe{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
@@ -613,7 +614,7 @@ function render(){
   box.style.background="";
  }
  const list=lines.slice(-maxPairs);
- if(!onlyB)list.push(...pending);
+ list.push(...pending.filter(row=>!onlyB||row.b));
  const visible=list.slice(-maxPairs);
  const lang=speakerNames[style.uiLanguage]||speakerNames.zh;
  const next=[];
@@ -648,7 +649,13 @@ function render(){
   const b=onlyA?"":(row.b||(onlyB&&row.a?.startsWith("🎵")?row.a:""));
   if(a){
    const el=document.createElement("div");el.className="yifu-source";
-   el.textContent=a;
+   if(row.draft&&Number.isInteger(row.stableChars)){
+    const chars=Array.from(a);
+    el.textContent=chars.slice(0,row.stableChars).join("");
+    const tail=document.createElement("span");
+    tail.className="tentative";tail.textContent=chars.slice(row.stableChars).join("");
+    el.append(tail);
+   }else el.textContent=a;
    el.style.color=transparent&&style.colorA==="#25313c"?"#f8fafc":style.colorA;
    el.style.fontSize=(style.sizeA||24)+"px";
    el.style.fontWeight=style.boldA?"700":"500";
@@ -705,9 +712,10 @@ function connect(){
   try{
    const row=JSON.parse(e.data);
    const i=pending.findIndex(r=>r.seq===row.seq);
+   const hadTranslation=i>=0&&pending[i].b;
    if(i>=0)pending[i]=row;
    else{pending.push(row);if(pending.length>10)pending.shift()}
-   if(!style.translationOnly||q.has("mode")){render();resetIdle()}
+   if(!style.translationOnly||row.b||hadTranslation||q.has("mode")){render();resetIdle()}
   }catch{}
  });
  es.addEventListener("discard",e=>{

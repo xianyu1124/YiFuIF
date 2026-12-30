@@ -171,6 +171,7 @@ pub(super) unsafe fn draw(
     mut area: RECT,
     step: i32,
     align: u32,
+    draft_start: Option<usize>,
 ) {
     if lines.is_empty() {
         return;
@@ -185,13 +186,42 @@ pub(super) unsafe fn draw(
         if !line.is_empty() && !line.chars().all(|c| c == '\u{200b}') {
             let units = wide(line);
             area.bottom = area.top + step;
-            DrawTextW(
-                dc,
-                units.as_ptr(),
-                -1,
-                &mut area,
-                align | DT_SINGLELINE | DT_NOPREFIX | DT_VCENTER,
-            );
+            // Wrapped lines borrow the original UTF-8 string. Dim only the
+            // tentative tail in the coverage mask, keeping full-line shaping.
+            let fixed = draft_start.map_or(line.len(), |at| {
+                at.saturating_sub(line.as_ptr() as usize).min(line.len())
+            });
+            let flags = align | DT_SINGLELINE | DT_NOPREFIX | DT_VCENTER;
+            if fixed == 0 {
+                SetTextColor(dc, 0xbababa);
+            }
+            DrawTextW(dc, units.as_ptr(), -1, &mut area, flags);
+            if fixed == 0 {
+                SetTextColor(dc, 0xffffff);
+            } else if fixed < line.len() && line.is_char_boundary(fixed) {
+                let mut width = SIZE::default();
+                let mut prefix = SIZE::default();
+                let offset = line[..fixed].encode_utf16().count() as i32;
+                if GetTextExtentPoint32W(dc, units.as_ptr(), units.len() as i32 - 1, &mut width) != 0
+                    && GetTextExtentPoint32W(dc, units.as_ptr(), offset, &mut prefix) != 0
+                {
+                    let space = area.right - area.left - width.cx;
+                    let x = area.left + prefix.cx + match align {
+                        DT_CENTER => space / 2,
+                        DT_RIGHT => space,
+                        _ => 0,
+                    };
+                    let saved = SaveDC(dc);
+                    if saved != 0 {
+                        if x < area.right && IntersectClipRect(dc, x, area.top, area.right, area.bottom) > 1 {
+                            PatBlt(dc, x, area.top, area.right - x, step, BLACKNESS);
+                            SetTextColor(dc, 0xbababa);
+                            DrawTextW(dc, units.as_ptr(), -1, &mut area, flags);
+                        }
+                        RestoreDC(dc, saved);
+                    }
+                }
+            }
         }
         area.top += step;
     }

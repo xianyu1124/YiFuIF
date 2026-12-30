@@ -1127,6 +1127,7 @@ const FIELDS: &[&str] = &[
     "dualChannel",
     "dualReverse",
     "multiSpeaker",
+    "asyncSpeakers",
     "maskedAsr",
     "separateOverlap",
     "voiceReference",
@@ -1219,6 +1220,7 @@ fn profile_config(cfg: &Value, name: &str) -> Option<Value> {
         ("translationSkill", json!("")),
         ("strictSpeech", json!(true)),
         ("fileRealtime", json!(true)),
+        ("asyncSpeakers", json!(false)),
     ] {
         if values[key].is_null() && !cfg[key].is_null() {
             values[key] = default;

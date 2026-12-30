@@ -812,6 +812,7 @@ impl App {
     unsafe fn draw(&mut self) {
         KillTimer(self.h, NEXT_PAGE);
         self.overlay.history.clear();
+        self.overlay.draft_tails.clear();
         let count = self.cfg["pairs"]
             .as_u64()
             .unwrap_or(1)
@@ -830,12 +831,23 @@ impl App {
             self.book
                 .visible_localized(count, latency, only_b, only_a, ui_lang)
         };
-        if !demo && self.book.offset == 0 && !only_b {
+        if !demo && self.book.offset == 0 {
             for msg in &self.pending_lines {
-                let mut line = journal::display_localized(msg, latency, false, only_a, ui_lang);
-                if !only_a && self.active["service"] != "off" {
+                if only_b && !msg["b"].as_str().is_some_and(|b| !b.is_empty()) {
+                    continue;
+                }
+                let mut line = journal::display_localized(msg, latency, only_b, only_a, ui_lang);
+                if line[1].is_empty() && !only_a && self.active["service"] != "off" {
                     line[1] = "\u{200b}".into();
                 }
+                let tail = if !only_b && msg["draft"] == true {
+                    let stable = msg["stableChars"].as_u64().unwrap_or(0) as usize;
+                    let text = msg["a"].as_str().unwrap_or_default();
+                    text.char_indices().nth(stable).map_or(0, |(at, _)| text.len()-at)
+                } else {
+                    0
+                };
+                self.overlay.draft_tails.push(tail);
                 rows.push(line);
             }
             rows.drain(..rows.len().saturating_sub(count));
@@ -1008,13 +1020,23 @@ impl App {
             match kind {
                 "partial" if msg["seq"].is_u64() => {
                     KillTimer(self.h, STARTUP);
-                    let before = self.pending_lines.len();
-                    self.pending_lines.retain(|row| row["seq"] != msg["seq"]);
-                    let fresh = before == self.pending_lines.len() && msg["discard"] != true;
-                    if msg["discard"] != true {
+                    let previous = self.pending_lines.iter().position(|row| row["seq"] == msg["seq"]);
+                    let translated = msg["b"].as_str().is_some_and(|s| !s.is_empty());
+                    let had_translation = previous.is_some_and(|i| {
+                        self.pending_lines[i]["b"].as_str().is_some_and(|s| !s.is_empty())
+                    });
+                    let only_b = self.cfg["translationOnly"] == true && self.cfg["service"] != "off";
+                    let fresh = msg["discard"] != true && (previous.is_none() || (only_b && !had_translation));
+                    if let Some(i) = previous {
+                        if msg["discard"] == true {
+                            self.pending_lines.remove(i);
+                        } else {
+                            self.pending_lines[i] = msg.clone();
+                        }
+                    } else if msg["discard"] != true {
                         self.pending_lines.push(msg.clone());
                     }
-                    if self.book.offset == 0 && self.cfg["translationOnly"] != true {
+                    if self.book.offset == 0 && (!only_b || translated || had_translation) {
                         if msg["discard"] != true
                             && msg["a"].as_str().is_some_and(|s| !s.trim().is_empty())
                         {
@@ -1022,6 +1044,9 @@ impl App {
                         }
                         self.overlay.animate = fresh;
                         self.overlay.roll = fresh;
+                        self.overlay.complete = !fresh && translated && !had_translation
+                            && self.cfg["sourceOnly"] != true
+                            && self.pending_lines.last().is_some_and(|r| r["seq"] == msg["seq"]);
                         self.draw();
                     }
                     if let Some(obs) = &self.obs {
@@ -1035,10 +1060,13 @@ impl App {
                         self.log("INFO", &format!("启动至首条完整字幕 · {} ms", start.elapsed().as_millis()));
                         self.status("正在识别", false);
                     }
+                    let shown = self.pending_lines.iter().any(|row| {
+                        row["seq"] == msg["seq"] && row["b"].as_str().is_some_and(|s| !s.is_empty())
+                    });
                     let before = self.pending_lines.len();
                     self.pending_lines.retain(|row| row["seq"] != msg["seq"]);
                     let fresh =
-                        before == self.pending_lines.len() || self.cfg["translationOnly"] == true;
+                        before == self.pending_lines.len() || (self.cfg["translationOnly"] == true && !shown);
                     KillTimer(self.h, STARTUP);
                     if let Err(reason) = self.book.push(msg.clone(), &self.active) {
                         self.note(&reason, true);
@@ -1054,7 +1082,7 @@ impl App {
                         let source_only =
                             self.cfg["sourceOnly"] == true && self.cfg["translationOnly"] != true;
                         self.overlay.complete =
-                            !fresh && !source_only && self.pending_lines.is_empty();
+                            !fresh && !shown && !source_only && self.pending_lines.is_empty();
                         self.draw();
                     }
                     if let Some(warning) = msg["warn"].as_str().filter(|w| !w.is_empty()) {
