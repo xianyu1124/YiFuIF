@@ -141,10 +141,9 @@ pre{background:#112b4d;color:#f3f8ff;border-radius:14px;white-space:pre-wrap;ove
 }
 @media(max-width:420px){#contents{grid-template-columns:1fr}.language{padding:0 6px}.brand{gap:5px}.actions a{min-height:46px}header nav a{font-size:12px}.playground{padding:0 7px 8px}.alt,.cta{padding-inline:10px}.alt b{display:none}}
 
-.vista #captions{display:grid;grid-template-columns:clamp(56px,12%,92px) minmax(0,1fr) clamp(56px,12%,92px);align-items:center}
-.vista #captions>div,.vista #captions>strong{grid-column:2;min-width:0}
-#ms{grid-area:1/1/3/2;text-align:left;font:600 clamp(12px,1vw,14px)/1.4 "Segoe UI",sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
-.vista #captions:has(#ms[hidden]){grid-template-columns:0 minmax(0,1fr) 0}
+#previousPair:not([hidden]){margin-bottom:.65em}
+.controls button{min-height:44px}
+@media(max-width:580px){.controls button{padding-inline:3px;gap:3px}.controls svg,.controls i{display:none}}
 #chapters h2{font-weight:750}
 .showcase,.matrixSection{margin-top:72px}
 .sectionLead p{max-width:72ch}

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; img-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'none'; connect-src 'none'">
 <meta name="referrer" content="no-referrer">
-<meta property="og:image" content="https://xianyu1124.github.io/YiFuIF/assets/social-preview.png">
+<meta property="og:image" content="https://raw.githubusercontent.com/xianyu1124/YiFuIF/main/docs/assets/social-preview.png">
 <meta property="og:image:width" content="1280">
 <meta property="og:image:height" content="640">
 <meta name="description" content="YiFuIF 1.0 provides real-time bilingual captions for Windows with single-tab audio, offline translation, line replay and OBS output.">
@@ -33,18 +33,19 @@
   <a class="previewLink" href="#showcase"><span data-i="previewLabel">1.0 正式版新功能</span><span aria-hidden="true">↓</span></a>
   <h1><span data-i="h1">实时</span><br><em data-i="h2">双语字幕</em></h1>
   <p data-i="intro"></p>
-  <div class="actions"><a data-guide class="cta" href="guide.html#quick"><span data-i="start">快速开始</span><b>→</b></a><a class="alt" data-file="README" href="../README.md"><span data-i="code">查看源码</span><b>↗</b></a></div>
-  <p class="heroMeta"><span data-i="stableLabel">当前稳定版</span> v1.0.0 · Windows x64 · Rust + WebView2</p>
+  <div class="actions"><a class="cta" href="https://github.com/xianyu1124/YiFuIF/releases/download/v1.0.0/YiFuIF-1.0.0-full-portable-windows-x64.zip"><span data-i="full">下载 Full</span><b aria-hidden="true">↓</b></a><a class="alt" href="https://github.com/xianyu1124/YiFuIF/releases/download/v1.0.0/YiFuIF-1.0.0-lite-portable-windows-x64.zip"><span data-i="lite">下载 Lite</span><b aria-hidden="true">↓</b></a></div>
+  <p class="heroMeta"><span data-i="stableLabel">当前稳定版</span> v1.0.0 · Windows x64</p>
+  <p class="heroMeta" data-i="edition"></p>
  </div>
  <section class="playground" aria-labelledby="demoTitle">
   <div class="demoHead"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span data-i="example" id="demoTitle">字幕预览</span><span class="route" data-i="route"></span></div>
   <div class="vista">
-   <div id="captions" aria-live="polite"><span id="ms">281 ms</span><div lang="ja"><span id="line">山の向こうに日が沈む。</span></div><strong id="translation"></strong></div>
+   <div id="captions" aria-live="polite"><div id="previousPair"><span lang="ja"></span><strong></strong></div><div id="currentPair"><span lang="ja"></span><strong></strong></div></div>
   </div>
   <div class="controls">
    <button id="tone" aria-pressed="false"><i></i><span data-i="tone">深色</span></button>
    <button id="align" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M4 10h10M4 15h16M4 20h10"/></svg><span data-i="align">左对齐</span></button>
-   <button id="delay" aria-pressed="true"><b>ms</b><span data-i="delay">延迟</span></button>
+   <button id="pairs" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18M3 8h12M3 16h18M3 20h12"/></svg><span data-i="pairs">双组</span></button>
    <button id="next"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6"/></svg><span data-i="next">下一句</span></button>
   </div>
  </section>
@@ -58,8 +59,8 @@
  <div class="sectionLead">
   <h2 data-i="archTitle"></h2>
   <p data-i="archDesc"></p>
-  <p class="previewNotice" data-i="previewNotice"></p>
-  <a class="sourceLink" href="https://github.com/xianyu1124/YiFuIF/releases/tag/v1.0.0"><span data-i="previewSource">下载 Windows 版</span> <span aria-hidden="true">↗</span></a>
+  <p class="previewNotice" data-i="screenshotNote"></p>
+  <a class="sourceLink" href="https://github.com/xianyu1124/YiFuIF/releases/tag/v1.0.0"><span data-i="previewSource">查看 1.0 发布说明</span> <span aria-hidden="true">↗</span></a>
  </div>
  <figure class="coverFrame"><img id="previewImage" src="assets/promo-cover.png" width="1240" height="808" alt="YiFuIF 1.0" loading="lazy"></figure>
  <div class="archPills" id="archPills"></div>
@@ -71,25 +72,18 @@
  </div>
  <div class="tableScroll"><table class="dataTable" id="compareTable"></table></div>
 </section>
-<section class="matrixSection" id="benchmarks">
- <div class="sectionLead">
-  <h2 data-i="benchTitle"></h2>
-  <p data-i="benchDesc"></p>
- </div>
- <div class="tableScroll"><table class="dataTable" id="benchTable"></table></div>
-</section>
 <section class="split" id="explore">
  <div><h2 data-i="s1"></h2><p data-i="p1"></p><p data-i="p2"></p><a class="read" data-guide href="guide.html#captions"><span data-i="captions"></span> →</a></div>
- <figure><img src="assets/style.png" width="760" height="699" alt="字幕样式 / Caption style / 字幕スタイル" loading="lazy"></figure>
+ <figure><img id="styleImage" src="assets/style.png" width="1192" height="970" alt="字幕样式 / Caption style / 字幕スタイル" loading="lazy"></figure>
 </section>
 <section class="split reverse">
  <div><h2 data-i="s2"></h2><p data-i="p3"></p><p data-i="p4"></p><a class="read" data-guide href="guide.html#export"><span data-i="export"></span> →</a></div>
- <figure><img src="assets/logs.png" width="760" height="699" alt="字幕记录 / History / 字幕履歴" loading="lazy"></figure>
+ <figure><img id="historyImage" src="assets/logs.png" width="1192" height="1010" alt="字幕记录 / History / 字幕履歴" loading="lazy"></figure>
 </section>
 <section id="start">
  <h2 data-i="start"></h2>
  <ol><li><span>01</span><h3 data-i="step1"></h3><p data-i="how1"></p></li><li><span>02</span><h3 data-i="step2"></h3><p data-i="how2"></p></li><li><span>03</span><h3 data-i="step3"></h3><p data-i="how3"></p></li></ol>
- <a class="cta" data-guide href="guide.html"><span data-i="guide"></span> →</a>
+ <div class="actions"><a class="cta" data-guide href="guide.html#quick"><span data-i="guide">使用指南</span> →</a><a class="alt" data-guide href="guide.html#updates"><span data-i="upgrades">升级与备份</span> →</a><a class="read" href="https://github.com/xianyu1124/YiFuIF"><span data-i="code">查看源码</span> ↗</a></div>
 </section>
 <section id="terms"><h2 data-i="project"></h2>
  <details open><summary data-i="terms"></summary><div id="agreement"></div><a class="read" data-file="TERMS.md" href="../TERMS.md"><span data-i="fullTerms"></span> ↗</a></details>

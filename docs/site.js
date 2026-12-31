@@ -8,51 +8,41 @@ const messages={
     "intro": "看直播、开会、播放本地视频，原文先显示，译文随后补上。可以只听一个浏览器标签页，把双语字幕悬浮在桌面上，也可以送到 OBS。",
     "previewLabel": "1.0 正式版新功能",
     "stableLabel": "当前稳定版",
-    "previewNotice": "0.5.1、Beta 2 和 Beta 3 可在「设置 → 软件更新」升级，更新器保留设置和已下载模型。Beta 1 请手动下载。升级前请先备份数据。",
-    "previewSource": "下载 Windows 版",
+    "previewSource": "查看 1.0 发布说明",
     "previewAlt": "译浮if 1.0 实时翻译工作区和双语悬浮字幕预览",
     "code": "查看源码",
     "example": "交互示例",
     "tone": "深色",
     "align": "左对齐",
-    "delay": "延迟",
-    "f1": "离线直译 + Ollama",
+    "pairs": "双组",
+    "f1": "识别与翻译方案",
     "f2": "单标签页与双路收音",
-    "f3": "OBS 源与 AI 纪要",
+    "f3": "原音回放与导出",
     "archTitle": "译浮if 1.0 正式版",
     "archDesc": "打开「实时翻译」，选音源、语言方向和方案。原文和译文可以分别设置字体、颜色和排版。",
     "archPills": [
-      ["只听一个标签页","开着会议或直播的同时，其他标签页的声音不会混进来。"],
-      ["听漏一句，点字幕回放","启用原音回放后，在字幕记录中按句核对、纠错和重译。"],
-      ["保存一套翻译方案","把识别模型和翻译服务配成一套，切换场景时一起切换。"]
+      ["只听一个标签页", "开着会议或直播的同时，其他标签页的声音不会混进来。"],
+      ["歌回歌词同步", "用唱词反查歌曲。匹配到带时间轴的歌词后，随演唱进度自动校准。双语覆盖取决于来源。"],
+      ["保存一套翻译方案", "把识别模型和翻译服务配成一套，切换场景时一起切换。"]
     ],
     "compareTitle": "选择适合你的收音方式",
     "compareDesc": "可在本机完成识别和翻译。使用在线服务前，请确认会发送哪些内容。",
     "compareHead": ["音源", "适合场景", "怎样使用"],
     "compareRows": [
-      ["浏览器单标签页","直播、网课","共享目标标签页并勾选音频"],
-      ["指定应用","播放器、会议软件","在电脑声音中选中进程"],
-      ["电脑声音和麦克风","双向对话","开启双路并分别检查输入音量"],
-      ["本地文件","录播、听力练习","选择音频或视频文件"]
+      ["浏览器单标签页", "直播、网课", "共享目标标签页并勾选音频"],
+      ["指定应用", "播放器、会议软件", "在电脑声音中选中进程"],
+      ["电脑声音和麦克风", "双向对话", "开启双路并分别检查输入音量"],
+      ["本地文件", "录播、听力练习", "选择音频或视频文件"]
     ],
-    "benchTitle": "典型硬件延迟与显存参考",
-    "benchDesc": "Faster-Whisper（beam=1、自然断句）参考范围，可在程序内「设置 → 性能与加速 → 开始测速」实测你的设备。",
-    "benchHead": ["硬件配置", "推荐模型", "加速后端", "典型段延迟", "约占显存 / 内存"],
-    "benchRows": [
-      ["NVIDIA RTX 4060 (8 GB)", "Large v3 Turbo", "CUDA FP16", "~180–320 ms", "~2.6 GB 显存"],
-      ["NVIDIA RTX 3060 (8–12 GB)", "Small / Turbo", "CUDA FP16 / INT8", "~160–420 ms", "~1.2–2.2 GB 显存"],
-      ["GTX 1660 / RTX 2060 (6 GB)", "Small", "CUDA INT8/FP16", "~220–480 ms", "~1.0–1.8 GB 显存"],
-      ["8 核桌面 / 笔记本 CPU", "Tiny / Base / Small", "CPU INT8", "~260–850 ms", "~0.5–1.6 GB 内存"]
-    ],
-    "s1": "字幕，放在你想看的地方。",
-    "p1": "在「字幕样式」调整组数、动效、字号和颜色。默认无新字幕 30 秒后淡至 50%，60 秒后隐藏，下一句出现时自动恢复。可修改或关闭计时。歌回反查和歌词同步期间保持显示。",
-    "p2": "左侧独立显示的毫秒数表示从最后一帧音频进入程序到生成字幕的处理时间。它可以隐藏，也不会写进字幕文件。页面中的数值仅作排版演示。",
-    "s2": "回看一句，留下一份字幕与纪要。",
-    "p3": "向上滚动回看，右键选择「返回最新字幕」。每次会话自动生成带时间码的 SRT 和 Markdown，支持导出 VTT / TXT，并可用本地 Ollama 或在线模型一键生成带时间戳的 AI 重点摘要。",
-    "p4": "日志可按信息、调试、警告或错误筛选。控制面板收进托盘后，字幕依然显示。界面支持简体中文、英语和日语。",
+    "s1": "在画面上调好每一行字幕",
+    "p1": "在「字幕样式」预览多组原文和译文，分别调整字号、颜色和动效。原文为日文时，可加假名或罗马音，并单独调整注音大小和颜色。",
+    "p2": "默认无新字幕 30 秒后淡至 50%，60 秒后隐藏，下一句出现时自动恢复。时间可以调整。",
+    "s2": "听漏了，就回听这一句",
+    "p3": "开启原音回放后，在「字幕记录」中点播放，核对原文、编辑或重新翻译。常见的识别错误可以保存为纠错规则。",
+    "p4": "用术语词典统一人名和专有名词。支持指令的模型可引用直播译员或纪要 Skill。字幕可导出为 SRT、VTT 或 TXT。",
     "how1": "完整解压便携包，启动 YiFuIF.exe。使用源码时，请先按指南构建。",
-    "how2": "跟随 30 秒首次启动向导自动检测显卡，一键套用推荐模型、语言方向与音源。",
-    "how3": "点「开始翻译」打开悬浮窗，或在设置中开启 OBS 透明浏览器源直接用于直播录屏。",
+    "how2": "选择音源和语言方向。先用内置 Tiny 识别，再选本地翻译模型或已配置的云端服务。",
+    "how3": "点「开始翻译」和「显示悬浮窗」。要推流时，在「推送与 OBS」开启字幕服务并复制浏览器源地址。",
     "project": "关于本项目",
     "credits": "来源与鸣谢",
     "creditText": "译浮if是独立的 Windows 桌面项目。新增代码采用 Apache-2.0，保留所用上游代码的 MIT 许可。感谢源项目和社区维护者。模型、解码器与其他依赖各自适用其许可。完整清单见仓库 NOTICE 和 NOTICE.md。",
@@ -68,13 +58,13 @@ const messages={
     "guide": "使用指南",
     "skip": "跳到正文",
     "step1": "解压启动",
-    "step2": "30 秒硬件向导",
+    "step2": "选择音源与模型",
     "step3": "悬浮窗或 OBS",
     "next": "下一句",
     "route": "日语 → 简体中文",
-    "sub1": "5 个离线直译 + 本地大模型意译",
-    "sub2": "单应用捕获 · 双路对话 · 直播",
-    "sub3": "透明 OBS 字幕 · SRT · AI 摘要",
+    "sub1": "一次切换两个模型",
+    "sub2": "按标签页或应用选择音源",
+    "sub3": "逐句纠错 · 字幕文件 · 纪要",
     "captions": "调整字幕样式",
     "export": "查看导出步骤",
     "fullTerms": "完整使用条款",
@@ -92,7 +82,14 @@ const messages={
       ["山の向こうに日が沈む。", "太阳缓缓落到山后。"],
       ["湖の上を風が渡ります。", "微风掠过湖面。"],
       ["明日もここで会いましょう。", "明天还在这里见吧。"]
-    ]
+    ],
+    "full": "下载 Full",
+    "lite": "下载 Lite",
+    "edition": "Full 内置 NVIDIA 运行库。使用 CPU 可选 Lite。",
+    "upgrades": "升级与备份",
+    "screenshotNote": "以下画面使用 1.0 正式版界面和示例对话。",
+    "styleAlt": "深色主题下的字幕样式与假名注音",
+    "historyAlt": "带有回放和编辑按钮的字幕记录"
   },
   "en": {
     "start": "Get started",
@@ -102,51 +99,41 @@ const messages={
     "intro": "Follow a stream, meeting or local video with the original first and the translation just behind it. Listen to a single browser tab and show captions on your desktop or in OBS.",
     "previewLabel": "What’s new in 1.0",
     "stableLabel": "Stable release",
-    "previewNotice": "Back up your data first. On 0.5.1, Beta 2 or Beta 3, go to Settings → Software updates. The updater keeps your settings and downloaded models. Beta 1 requires a manual download.",
-    "previewSource": "Download for Windows",
+    "previewSource": "Read the 1.0 release notes",
     "previewAlt": "YiFuIF 1.0 workspace with a live bilingual caption preview",
     "code": "Source code",
     "example": "Interactive preview",
     "tone": "Dark",
     "align": "Align left",
-    "delay": "Latency",
-    "f1": "Offline MT + Ollama",
-    "f2": "Tab and dual audio capture",
-    "f3": "OBS source & AI notes",
+    "pairs": "2 pairs",
+    "f1": "Model presets",
+    "f2": "Audio capture",
+    "f3": "Replay and export",
     "archTitle": "YiFuIF 1.0",
     "archDesc": "Choose an audio source, language pair and preset. Style the original and translation separately.",
     "archPills": [
-      ["Listen to one tab","Share a lecture or stream without picking up sound from other tabs."],
-      ["Replay a missed line","Enable audio replay to check, correct and retranslate individual lines in the transcript."],
-      ["Save a pair of models","Switch your recognizer and translation service together with one preset."]
+      ["Listen to one tab", "Share a lecture or stream without picking up sound from other tabs."],
+      ["Sync lyrics to a performance", "Look up a song from a sung phrase. Timed lyrics follow the performance. Translations depend on the source."],
+      ["Save a pair of models", "Switch your recognizer and translation service together with one preset."]
     ],
     "compareTitle": "Choose an audio source",
     "compareDesc": "Recognition and translation can run locally. Check what is sent before using online services.",
     "compareHead": ["Source", "Use case", "How to start"],
     "compareRows": [
-      ["One browser tab","Live streams or classes","Share the target tab with audio"],
-      ["One application","Media player or call","Select a process under computer audio"],
-      ["Computer audio and microphone","Two-way conversations","Enable dual input and check both levels"],
-      ["Local file","Recordings or listening practice","Select an audio or video file"]
+      ["One browser tab", "Live streams or classes", "Share the target tab with audio"],
+      ["One application", "Media player or call", "Select a process under computer audio"],
+      ["Computer audio and microphone", "Two-way conversations", "Enable dual input and check both levels"],
+      ["Local file", "Recordings or listening practice", "Select an audio or video file"]
     ],
-    "benchTitle": "Typical hardware latency & VRAM reference",
-    "benchDesc": "Reference Faster-Whisper figures (beam=1, natural pacing). Run Settings → Performance & GPU → Run benchmark to test your PC.",
-    "benchHead": ["Hardware profile", "Recommended ASR", "Backend", "Typical latency", "Approx. VRAM / RAM"],
-    "benchRows": [
-      ["NVIDIA RTX 4060 (8 GB)", "Large v3 Turbo", "CUDA FP16", "~180–320 ms", "~2.6 GB VRAM"],
-      ["NVIDIA RTX 3060 (8–12 GB)", "Small / Turbo", "CUDA FP16 / INT8", "~160–420 ms", "~1.2–2.2 GB VRAM"],
-      ["GTX 1660 / RTX 2060 (6 GB)", "Small", "CUDA INT8/FP16", "~220–480 ms", "~1.0–1.8 GB VRAM"],
-      ["8-Core Desktop / Laptop CPU", "Tiny / Base / Small", "CPU INT8", "~260–850 ms", "~0.5–1.6 GB RAM"]
-    ],
-    "s1": "Put captions where you need them.",
-    "p1": "Adjust caption pairs, motion, font size and colors in Caption style. By default the overlay dims to 50% after 30 seconds without output and hides after 60 seconds. A new line restores it. Both timers are optional. The overlay stays visible during lyric lookup and synchronization.",
-    "p2": "The time shown on the left measures processing from the last incoming audio frame to the generated caption. It stays out of exported files. The preview value is illustrative.",
-    "s2": "Find a line. Keep a transcript and summary.",
-    "p3": "Scroll back, then right-click and select Return to live. Each session produces a timed SRT and Markdown transcript, exports to SRT/VTT/TXT, and can generate 1-click timestamped AI meeting notes via Ollama or online LLMs.",
-    "p4": "Filter the log by severity and minimize to the system tray while captions stay visible. Switch between Simplified Chinese, English and Japanese in Settings.",
+    "s1": "Style each line on screen",
+    "p1": "Preview multiple caption pairs. Adjust fonts and colors for each language, choose a transition, and set the size and color of kana or romaji on Japanese text.",
+    "p2": "By default, captions dim to 50% after 30 seconds of silence and hide after 60. The next caption brings them back. You can change both timers.",
+    "s2": "Replay the line you missed",
+    "p3": "Enable audio replay and press play beside a line in Caption history. Check the original, edit or retranslate the line, and save a rule for recurring errors.",
+    "p4": "Use the glossary to keep names consistent. Models that accept instructions can use Skills for stream translation or notes. Export captions as SRT, VTT or TXT.",
     "how1": "Extract the portable folder and launch YiFuIF.exe. If using source, follow the build guide first.",
-    "how2": "Complete the 30-second first-run wizard to auto-configure your GPU/CPU preset, languages, and audio source.",
-    "how3": "Start translation to show the floating overlay, or enable OBS Browser Source for live streaming.",
+    "how2": "Pick an audio source and language pair. Use the bundled Tiny recognizer and a local translation model or configured cloud service.",
+    "how3": "Start translation and show the overlay. For streaming, enable the caption service in the OBS settings and copy its browser source URL.",
     "project": "About this project",
     "credits": "Credits",
     "creditText": "译浮if is an independent Windows project. Original additions use Apache-2.0. Adapted upstream code retains its MIT notice. Our thanks to the projects below and their maintainers. Models, codecs and libraries have separate licenses. See NOTICE and NOTICE.md in the repository.",
@@ -162,13 +149,13 @@ const messages={
     "guide": "User guide",
     "skip": "Skip to content",
     "step1": "Extract & launch",
-    "step2": "30s hardware wizard",
+    "step2": "Pick audio and models",
     "step3": "Overlay or OBS",
     "next": "Next",
     "route": "Japanese → English",
-    "sub1": "5 offline pairs + Local Ollama LLM",
-    "sub2": "Per-app · Dual-channel · Live streams",
-    "sub3": "OBS overlay · SRT · AI meeting notes",
+    "sub1": "Switch both models together",
+    "sub2": "Select a browser tab or an app",
+    "sub3": "Line edits, subtitles and notes",
     "captions": "Style your captions",
     "export": "Export instructions",
     "fullTerms": "Read the terms",
@@ -186,7 +173,14 @@ const messages={
       ["山の向こうに日が沈む。", "The sun sets behind the mountains."],
       ["湖の上を風が渡ります。", "A breeze sweeps across the lake."],
       ["明日もここで会いましょう。", "Let’s meet here again tomorrow."]
-    ]
+    ],
+    "full": "Download Full",
+    "lite": "Download Lite",
+    "edition": "Full includes the NVIDIA runtime. Choose Lite for CPU use or if you already have a compatible runtime.",
+    "upgrades": "Updates and backups",
+    "screenshotNote": "Screenshots show the 1.0 interface with sample dialogue.",
+    "styleAlt": "Caption styles and Japanese readings in dark mode",
+    "historyAlt": "Caption history with replay and editing controls"
   },
   "ja": {
     "start": "使い始める",
@@ -196,51 +190,41 @@ const messages={
     "intro": "配信、会議、ローカル動画の原文を先に表示し、後から訳文を追加します。ブラウザーのタブを一つだけ選び、デスクトップや OBS に字幕を表示できます。",
     "previewLabel": "1.0 の新機能",
     "stableLabel": "現行の安定版",
-    "previewNotice": "更新前にバックアップを取ってください。0.5.1、Beta 2、Beta 3 は「設定 → ソフトウェア更新」から設定やモデルを引き継げます。Beta 1 は手動でダウンロードしてください。",
-    "previewSource": "Windows 版をダウンロード",
+    "previewSource": "1.0 のリリースノート",
     "previewAlt": "译浮if 1.0 のリアルタイム翻訳画面と二言語字幕のプレビュー",
     "code": "ソースコード",
     "example": "表示サンプル",
     "tone": "ダーク",
     "align": "左揃え",
-    "delay": "処理時間",
-    "f1": "オフライン + Ollama",
-    "f2": "タブと二系統の音声",
-    "f3": "OBS ソース・AI 要約",
+    "pairs": "2 組",
+    "f1": "認識と翻訳のプラン",
+    "f2": "タブ音声と双方向の会話",
+    "f3": "原音再生と書き出し",
     "archTitle": "译浮if 1.0 正式版",
     "archDesc": "音源、言語の組み合わせ、プランを選びます。原文と訳文のフォントや色を別々に調整できます。",
     "archPills": [
-      ["タブを一つだけ選択","配信や講義を聞いている間、ほかのタブの音声は入りません。"],
-      ["聞き逃した一言を再生","原音再生を有効にすると履歴から一文ずつ聞き直し、修正や再翻訳ができます。"],
-      ["モデルを一括切り替え","認識モデルと翻訳サービスをプランにまとめて保存できます。"]
+      ["タブを一つだけ選択", "配信や講義を聞いている間、ほかのタブの音声は入りません。"],
+      ["歌枠で歌詞を同期", "歌詞の一部から検索し、時刻付き歌詞を歌に合わせて補正します。対訳の有無は取得先によります。"],
+      ["モデルを一括切り替え", "認識モデルと翻訳サービスをプランにまとめて保存できます。"]
     ],
     "compareTitle": "音源の選び方",
     "compareDesc": "音声認識と翻訳はローカルでも動作します。オンラインサービス利用時は送信内容をご確認ください。",
     "compareHead": ["音源", "用途", "操作"],
     "compareRows": [
-      ["ブラウザーのタブ","配信、講義","対象のタブを音声付きで共有"],
-      ["アプリ単位","プレーヤー、会議","PC 音声で対象プロセスを選択"],
-      ["PC 音声とマイク","双方向の会話","両方の入力レベルを確認"],
-      ["ローカルファイル","録画、聞き取り練習","音声または動画ファイルを選択"]
+      ["ブラウザーのタブ", "配信、講義", "対象のタブを音声付きで共有"],
+      ["アプリ単位", "プレーヤー、会議", "PC 音声で対象プロセスを選択"],
+      ["PC 音声とマイク", "双方向の会話", "両方の入力レベルを確認"],
+      ["ローカルファイル", "録画、聞き取り練習", "音声または動画ファイルを選択"]
     ],
-    "benchTitle": "ハードウェア別の遅延・VRAM 目安",
-    "benchDesc": "Faster-Whisper（beam=1・自然区切り）の参考値です。「設定 → 性能と高速化 → 速度を計測」で実測できます。",
-    "benchHead": ["ハードウェア", "推奨モデル", "バックエンド", "遅延目安", "VRAM / RAM 目安"],
-    "benchRows": [
-      ["NVIDIA RTX 4060 (8 GB)", "Large v3 Turbo", "CUDA FP16", "~180–320 ms", "~2.6 GB VRAM"],
-      ["NVIDIA RTX 3060 (8–12 GB)", "Small / Turbo", "CUDA FP16 / INT8", "~160–420 ms", "~1.2–2.2 GB VRAM"],
-      ["GTX 1660 / RTX 2060 (6 GB)", "Small", "CUDA INT8/FP16", "~220–480 ms", "~1.0–1.8 GB VRAM"],
-      ["8 コア CPU（GPU なし）", "Tiny / Base / Small", "CPU INT8", "~260–850 ms", "~0.5–1.6 GB RAM"]
-    ],
-    "s1": "見やすい位置に字幕を。",
-    "p1": "字幕スタイルで表示組数、動き、文字サイズ、色を調整できます。初期設定では出力がないと 30 秒で不透明度が 50% になり、60 秒で非表示になります。次の字幕で再表示されます。各タイマーは変更・無効化できます。歌詞の検索・同期中は表示を維持します。",
-    "p2": "左端のミリ秒表示は、その区間の最後の音声フレームがアプリに届いてから字幕が生成されるまでの時間です。非表示にでき、出力ファイルには入りません。上の数値は表示例です。",
-    "s2": "聞き逃した言葉を、検索して要約。",
-    "p3": "スクロールで戻り、右クリックから「最新の字幕に戻る」を選択。時間情報付きの SRT・Markdown 自動保存、VTT/TXT 書き出し、Ollama やオンライン LLM によるワンクリック AI 要約に対応します。",
-    "p4": "ログは種類別に絞り込めます。トレイに最小化しても字幕は残ります。表示言語は簡体字中国語、英語、日本語から選べます。",
+    "s1": "映像を見ながら字幕を調整",
+    "p1": "複数組の原文と訳文をプレビューし、文字サイズや色、アニメーションを調整できます。日本語の原文にはふりがなやローマ字を付け、読みの大きさと色を選べます。",
+    "p2": "初期設定では字幕の更新が止まると 30 秒後に不透明度が 50% になり、60 秒後に非表示になります。次の字幕で再表示します。時間は変更できます。",
+    "s2": "聞き逃した一言を、もう一度",
+    "p3": "原音再生を有効にすると、字幕履歴で一文ずつ聞き直して原文を修正し、再翻訳できます。繰り返す誤認識は修正ルールに登録できます。",
+    "p4": "用語辞書で人名などの表記を統一できます。指示に対応するモデルでは、配信翻訳や要約向けの Skill を利用できます。字幕は SRT、VTT、TXT に書き出せます。",
     "how1": "すべて展開して YiFuIF.exe を起動します。ソース版は先にビルドしてください。",
-    "how2": "30 秒の初回ガイドでハードウェア推奨構成・翻訳方向・音源をワンクリック設定します。",
-    "how3": "翻訳を開始して字幕を表示、または設定から OBS 透過ブラウザーソースを有効にします。",
+    "how2": "音源と言語を選び、内蔵の Tiny とローカルの翻訳モデルまたは設定済みのクラウドサービスを組み合わせます。",
+    "how3": "翻訳を開始し、字幕ウィンドウを表示します。配信では OBS 設定で字幕サービスを有効にし、ブラウザソースの URL をコピーします。",
     "project": "プロジェクトについて",
     "credits": "出典と謝辞",
     "creditText": "译浮ifは独立した Windows アプリです。新規コードには Apache-2.0 が適用され、上流コードの MIT 表示は維持されます。各プロジェクトの開発者の皆様に感謝いたします。モデルやコーデック、ライブラリには個別のライセンスがあります。詳細はリポジトリの NOTICE と NOTICE.md をご覧ください。",
@@ -256,13 +240,13 @@ const messages={
     "guide": "使い方",
     "skip": "本文へ移動",
     "step1": "展開して起動",
-    "step2": "30 秒初回ガイド",
+    "step2": "音源とモデルを選択",
     "step3": "字幕窓・OBS",
     "next": "次の文",
     "route": "英語 → 日本語",
-    "sub1": "5 方向の直訳 + ローカル LLM",
-    "sub2": "アプリ別・2 チャンネル・配信",
-    "sub3": "OBS 透過字幕・SRT・AI 要約",
+    "sub1": "二つのモデルを一括で切り替え",
+    "sub2": "タブやアプリを指定して収音",
+    "sub3": "一文ずつ修正、字幕と要約を保存",
     "captions": "字幕を調整する",
     "export": "書き出し手順",
     "fullTerms": "利用規約の全文",
@@ -280,7 +264,14 @@ const messages={
       ["The sun sets behind the mountains.", "山の向こうに日が沈む。"],
       ["A breeze sweeps across the lake.", "湖の上を風が渡ります。"],
       ["Let’s meet here again tomorrow.", "明日もここで会いましょう。"]
-    ]
+    ],
+    "full": "Full 版を入手",
+    "lite": "Lite 版を入手",
+    "edition": "Full 版は NVIDIA ランタイムを同梱。CPU で使う場合や対応ランタイムを導入済みの場合は Lite 版を選べます。",
+    "upgrades": "更新とバックアップ",
+    "screenshotNote": "画面は 1.0 正式版での会話の表示例です。",
+    "styleAlt": "ダークテーマでの字幕スタイル設定",
+    "historyAlt": "原音再生と編集ができる字幕履歴"
   }
 };
 
@@ -290,7 +281,7 @@ const languages=['zh','en','ja'];
 const owner=location.hostname.match(/^([a-z0-9-]+)\.github\.io$/i);
 const repo=location.pathname.split('/')[1];
 const base=owner&&/^[a-z0-9_-][\w.-]*$/i.test(repo)?'https://github.com/'+owner[1]+'/'+repo+'/blob/main/':'../';
-let lang,example=0;
+let lang,example=1;
 function node(tag,text,cls){
  const el=document.createElement(tag);
  if(text!=null)el.textContent=text;
@@ -298,10 +289,13 @@ function node(tag,text,cls){
  return el
 }
 function sample(){
- const [a,b]=messages[lang].samples[example];
- $('#line').parentElement.lang=lang==='ja'?'en':'ja';
- $('#line').textContent=a; $('#translation').textContent=b;
- $('#ms').textContent=[281,193,244][example]+' ms'
+ const rows=messages[lang].samples;
+ for(const [id,index] of [['previousPair',(example+rows.length-1)%rows.length],['currentPair',example]]){
+   const pair=document.getElementById(id);
+   pair.firstElementChild.lang=lang==='ja'?'en':'ja';
+   pair.firstElementChild.textContent=rows[index][0];
+   pair.lastElementChild.textContent=rows[index][1];
+ }
 }
 function buildTable(table,headers,rows,highlightCol){
  const thead=document.createElement('thead'),hr=document.createElement('tr');
@@ -391,6 +385,11 @@ function render(code){
  }else{
    $('#previewImage').src=lang==='zh'?'assets/promo-cover.png':'assets/v1-'+lang+'.png';
    $('#previewImage').alt=m.previewAlt;
+   const suffix=lang==='zh'?'.png':'-'+lang+'.png';
+   $('#styleImage').src='assets/style'+suffix;
+   $('#styleImage').alt=m.styleAlt;
+   $('#historyImage').src='assets/logs'+suffix;
+   $('#historyImage').alt=m.historyAlt;
    $('#agreement').replaceChildren(...m.agreement.map(t=>node('p',t)));
    $('#archPills').replaceChildren(...m.archPills.map(([title,desc])=>{
     const card=node('div',null,'archPill');
@@ -398,7 +397,6 @@ function render(code){
     return card
    }));
    buildTable($('#compareTable'),m.compareHead,m.compareRows,1);
-   buildTable($('#benchTable'),m.benchHead,m.benchRows,-1);
    sample()
  }
 }
@@ -440,7 +438,7 @@ if(page==='guide'){
   if(e.key==='Escape'&&document.activeElement===$('#search')){$('#search').value='';filter()}
  })
 }else{
- for(const [id,fn] of Object.entries({tone:b=>$('#captions').classList.toggle('dark',b),align:b=>$('#captions').classList.toggle('left',b),delay:b=>$('#ms').hidden=!b})){
+ for(const [id,fn] of Object.entries({tone:b=>$('#captions').classList.toggle('dark',b),align:b=>$('#captions').classList.toggle('left',b),pairs:b=>$('#previousPair').hidden=!b})){
   const btn=document.getElementById(id);
   btn.onclick=()=>{const active=btn.getAttribute('aria-pressed')!=='true';btn.setAttribute('aria-pressed',active);fn(active)}
  }
