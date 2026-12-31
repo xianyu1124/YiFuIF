@@ -271,7 +271,7 @@ Choose Full or Lite for a new installation. Both include YouTube tools. Full bun
 
 ### Check and download
 
-Only stable releases are offered by default. Opt into the beta channel to include newer test builds. You can upgrade from 0.5.1 and 1.0 betas. Back up first, stop translation and wait for downloads and exports to finish.
+Only stable releases are offered by default. Opt into the beta channel to include newer test builds. On 0.5.1, Beta 2 or Beta 3, use Settings → Software updates. Back up first, stop translation and wait for downloads and exports to finish. Beta 1 reports the same version number as the stable release. Quit from the tray, back up the old folder and extract the matching Full or Lite edition into a new folder. Copy your Data folder and add the existing model folders in model management.
 
 ### Keep the previous version
 

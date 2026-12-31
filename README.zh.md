@@ -28,7 +28,7 @@
 
 > CPU 和 NVIDIA CUDA 12 可用于本地识别。两种版本都可按需安装 AMD ROCm 或 Vulkan 识别组件。Radeon 610M 不支持本程序的 ROCm 组件，可在「设置 → 性能与加速」试用 Vulkan 并与 CPU 测速对比。升级请使用「设置 → 软件更新」。
 
-> 从 0.5.1 或 1.0 公测版升级，先备份数据，再到「设置 → 软件更新」检查正式版。更新器保留设置和已下载模型。
+> 0.5.1、Beta 2 和 Beta 3 可在「设置 → 软件更新」升级，更新器保留设置和已下载模型。Beta 1 请手动下载。升级前请先备份数据。
 
 ## <img src="docs/assets/readme/start.svg" width="30" align="absmiddle" alt=""> 快速开始
 

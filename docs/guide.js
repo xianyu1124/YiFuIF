@@ -149,7 +149,7 @@ const chapters={
         "首次安装",
         "首次安装可选 Full 完整版或 Lite 轻量版。两者均含 YouTube 组件。Full 内置 NVIDIA 运行库，Lite 按需导入或下载。另两个压缩包只供旧版自动更新。首次安装请下载 Windows x64 便携包（Portable），完整解压到可写目录，打开 YiFuIF 文件夹中的 YiFuIF.exe。旧版解压后的文件夹名称可能不同，无需改名。从 v0.1.0 手动升级时，先从托盘退出并备份原目录。将新版解压到临时目录，把与 YiFuIF.exe 同级的文件和文件夹连同程序一起合并到原目录，保留 Data、GPU 和已下载的模型，再启动 YiFuIF.exe。",
         "检查和下载",
-        "默认检查正式版。选择公测通道后也会收到更新的公测版。1.0 正式版可从 0.5.1 和 1.0 Beta 升级。安装前先备份，结束听译并等待下载、导出任务完成。",
+        "默认检查正式版。选择公测通道后也会收到更新的公测版。0.5.1、Beta 2 和 Beta 3 可在「设置 → 软件更新」升级。安装前先备份，结束听译并等待下载、导出任务完成。Beta 1 的内部版本号与正式版相同，检查更新会显示已是最新版。请从托盘退出，备份原目录，将同一版本类型的正式包解压到新目录，再复制原有 Data 文件夹并在模型管理中添加原有模型目录。",
         "保留旧版",
         "从 v0.2.0 起，在「设置 → 软件更新」中检查新版，可按需开启自动检查与空闲自动更新。每次安装更新前都会先在外部备份目录生成 PreUpdate 数据快照（含记录与配置），再验证发布信息的签名、文件大小和 SHA-256，保留设置、模型、词典与翻译记录。更新失败时自动恢复。可设置旧版保留天数，在备份有效期内手动回滚。"
       ]
@@ -303,7 +303,7 @@ const chapters={
         "First installation",
         "Choose Full or Lite for a new installation. Both include YouTube tools. Full bundles NVIDIA libraries. Lite lets you import or download them later. The other two archives are for older updaters only. For a new installation, extract the Windows x64 portable ZIP to a writable location and run YiFuIF.exe in the YiFuIF folder. Older archives may use a different folder name. You can keep it. To upgrade manually from v0.1.0, quit from the system tray and back up the entire app folder. Extract the ZIP to a temporary location, then merge the contents of the folder containing YiFuIF.exe into your existing app folder. Keep Data, GPU and your downloaded models. Start YiFuIF.exe.",
         "Check and download",
-        "Only stable releases are offered by default. Opt into the beta channel to include newer test builds. You can upgrade from 0.5.1 and 1.0 betas. Back up first, stop translation and wait for downloads and exports to finish.",
+        "Only stable releases are offered by default. Opt into the beta channel to include newer test builds. On 0.5.1, Beta 2 or Beta 3, use Settings → Software updates. Back up first, stop translation and wait for downloads and exports to finish. Beta 1 reports the same version number as the stable release. Quit from the tray, back up the old folder and extract the matching Full or Lite edition into a new folder. Copy your Data folder and add the existing model folders in model management.",
         "Keep the previous version",
         "Starting with v0.2.0, open Settings → Software updates to check for new releases or enable automatic idle updates. Before every update, YiFuIF automatically creates a PreUpdate snapshot (records and settings) in the external backup folder, verifies the signed release metadata, file size and SHA-256, and preserves your settings, models, glossaries and transcripts. It recovers automatically if an update fails. Set how many days to keep the previous version for manual rollback."
       ]
@@ -457,7 +457,7 @@ const chapters={
         "初回インストール",
         "新規インストールでは Full 版または Lite 版を選択してください。両方に YouTube 用ツールが含まれます。NVIDIA ランタイムは Full 版に同梱され、Lite 版では後から導入できます。他の 2 つは旧版の自動更新専用です。初めて使う場合は、Windows x64 ポータブル版（Portable）の ZIP を書き込み可能な場所に展開し、YiFuIF フォルダーの YiFuIF.exe を起動します。旧版ではフォルダー名が異なる場合がありますが、変更は不要です。v0.1.0 から手動で更新する際は、通知領域からアプリを終了し、元のフォルダー全体をバックアップしてください。ZIP を一時フォルダーに展開し、YiFuIF.exe が入っているフォルダーの中身を元のアプリフォルダーに統合します。Data、GPU、ダウンロード済みのモデルは残し、YiFuIF.exe を起動してください。",
         "更新の確認とダウンロード",
-        "初期設定では正式版のみ通知します。ベータチャンネルでは新しいテスト版も対象です。0.5.1 と 1.0 ベータ版から更新できます。バックアップを取り、翻訳を停止してダウンロードや書き出しの完了を待ちます。",
+        "初期設定では正式版のみ通知します。ベータチャンネルでは新しいテスト版も対象です。0.5.1、Beta 2、Beta 3 は「設定 → ソフトウェア更新」から更新できます。バックアップを取り、翻訳を停止してダウンロードや書き出しの完了を待ちます。Beta 1 は正式版と内部バージョンが同じです。通知領域から終了し、元のフォルダーをバックアップして、同じ種類の正式版を別のフォルダーに展開してください。Data フォルダーをコピーし、モデル管理で既存のモデルフォルダーを追加します。",
         "旧版を残す",
         "v0.2.0 以降は「設定 → ソフトウェア更新」で新しいバージョンを確認でき、待機中の自動更新も設定できます。すべての更新前に外部バックアップフォルダーへ PreUpdate スナップショット（履歴と設定）を自動作成してから、リリース情報の署名、ファイルサイズ、SHA-256 を検証し、設定・モデル・用語集・翻訳履歴を保持します。更新に失敗した場合は自動で復旧します。旧版の保存日数を設定すると、保存期間中は手動で元に戻せます。"
       ]

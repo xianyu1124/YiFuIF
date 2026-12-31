@@ -28,7 +28,7 @@
 
 > CPU and NVIDIA CUDA 12 are supported for speech recognition. Both editions offer AMD ROCm and Vulkan as optional downloads. For a Radeon 610M, try Vulkan and compare it with the CPU in Settings → Performance & GPU. The ROCm component does not support this GPU. To update in place, use Settings → Software updates.
 
-> Upgrading from 0.5.1 or a 1.0 beta? Back up your data, then check for the stable release in Settings → Software updates. The updater keeps your settings and downloaded models.
+> Back up your data first. On 0.5.1, Beta 2 or Beta 3, go to Settings → Software updates. The updater keeps your settings and downloaded models. Beta 1 requires a manual download.
 
 ## <img src="docs/assets/readme/start.svg" width="30" align="absmiddle" alt=""> Get started
 
