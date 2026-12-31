@@ -1,5 +1,37 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="140" height="50" viewBox="0 0 140 50" font-family="Segoe UI,Microsoft YaHei UI,Microsoft YaHei,PingFang SC,Hiragino Sans,Yu Gothic UI,Noto Sans CJK SC,sans-serif">
-<style>@media (prefers-color-scheme:dark){rect{fill:#142e4a;stroke:#30577f}rect+rect{fill:#234971;stroke:none}text{fill:#e2f0ff}text+text{fill:#bcd1e8}path{stroke:#85baff}rect{fill:#195ea9;stroke:#548fcb}text{fill:#fff}circle{fill:#fff}path{stroke:#fff}}</style><rect x=".75" y="2.25" width="138.5" height="45.5" rx="13" fill="#155eb8" stroke="#155eb8" stroke-width="1.3"/>
-<path transform="translate(21 14) scale(0.9167)" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/>
-<text x="50" y="30.3" font-size="16" font-weight="700" fill="#fff">下载软件</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="80" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Microsoft YaHei UI, Microsoft YaHei, PingFang SC, Hiragino Sans, Yu Gothic UI, Noto Sans CJK SC, sans-serif">
+  <title>下载 Full 完整版 · Windows x64 · 831 MiB</title>
+  <style>
+    svg{color:#fff;--border:#174ccc;--tile:#fff;--opacity:.16;--desc:#eff6ff;--bg:url(#primary)}
+    @media (prefers-color-scheme:dark){svg{--border:#598af7}}
+    .center{transform:translateX(50%)}
+    .regular{transform:translateX(-105px)}
+    .small{display:none}
+    @media(max-width:234px){
+      .regular{display:none}
+      .small{display:inline}
+    }
+    @media(max-width:165px){
+      .label{font-size:14px}
+      .meta{font-size:11.5px}
+      .smallIcon{transform:translateX(7px)}
+    }
+  </style>
+  <defs>
+    <linearGradient id="primary" x2="0" y2="100%"><stop stop-color="#2766ef"/><stop offset="1" stop-color="#174fd6"/></linearGradient>
+  </defs>
+  <rect x="1%" y="5" width="98%" height="73" rx="16" fill="#194b9b" opacity=".1"/>
+  <rect x="1.2%" y="3.6" width="97.6%" height="71.8" rx="15.4" fill="var(--bg)" stroke="var(--border)" stroke-width="1.2"/>
+  <g class="center">
+    <g class="regular">
+      <rect x="0" y="18" width="43" height="43" rx="12" fill="var(--tile)" opacity="var(--opacity)"/>
+      <path transform="translate(9.5 27) scale(1.0000)" d="M12 2.75v12m-4.8-4.5L12 15l4.8-4.75M3 14.5v4.2A2.3 2.3 0 0 0 5.3 21h13.4a2.3 2.3 0 0 0 2.3-2.3v-4.2" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="57" y="36" font-weight="700" font-size="18" fill="currentColor">下载 Full 完整版</text>
+      <text x="57" y="56" font-size="13.5" font-weight="500" fill="var(--desc)">Windows x64 · 831 MiB</text>
+    </g>
+    <g class="small" text-anchor="middle">
+      <g class="smallIcon"><path transform="translate(-57 21) scale(0.7500)" d="M12 2.75v12m-4.8-4.5L12 15l4.8-4.75M3 14.5v4.2A2.3 2.3 0 0 0 5.3 21h13.4a2.3 2.3 0 0 0 2.3-2.3v-4.2" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"/></g>
+      <text class="label" x="11" y="36" font-weight="700" font-size="16" fill="currentColor">下载 Full</text>
+      <text class="meta" y="56" font-size="13" font-weight="500" fill="var(--desc)">Windows x64 · 831 MiB</text>
+    </g>
+  </g>
 </svg>

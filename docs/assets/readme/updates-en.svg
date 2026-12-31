@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="54" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Microsoft YaHei UI, Microsoft YaHei, PingFang SC, Hiragino Sans, Yu Gothic UI, Noto Sans CJK SC, sans-serif">
+  <title>Updates</title>
+  <style>
+    svg{color:#305ba1} rect{fill:#f6f9ff;stroke:#c9d9f3} text{fill:#183d77}
+    @media (prefers-color-scheme:dark){svg{color:#8ebaff} rect{fill:#17253a;stroke:#354b68} text{fill:#e1edff}}
+    .center{transform:translateX(50%)}
+    .compact{display:none}
+    @media(max-width:129px){
+      .wide{display:none}
+      .compact{display:inline}
+    }
+    @media(max-width:70px){.compact text{font-size:11px}}
+  </style>
+  <rect x="2%" y="3" width="96%" height="48" rx="12"/>
+  <g class="center">
+    <g class="wide">
+      <path transform="translate(-42 17) scale(0.7917)" d="M4 9a8.4 8.4 0 0 1 14-3l2.4 2.8m0-5V9h-5.2M20 15a8.4 8.4 0 0 1-14 3l-2.4-2.8m0 5V15h5.2" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="13.5" y="32.5" text-anchor="middle" font-size="15" font-weight="650">Updates</text>
+    </g>
+    <g class="compact">
+      <path transform="translate(-9 10) scale(0.7500)" d="M4 9a8.4 8.4 0 0 1 14-3l2.4 2.8m0-5V9h-5.2M20 15a8.4 8.4 0 0 1-14 3l-2.4-2.8m0 5V15h5.2" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"/>
+      <text y="42" text-anchor="middle" font-size="12" font-weight="650">Updates</text>
+    </g>
+  </g>
+</svg>

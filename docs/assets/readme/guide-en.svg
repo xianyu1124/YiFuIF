@@ -1,5 +1,25 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="140" height="50" viewBox="0 0 140 50" font-family="Segoe UI,Microsoft YaHei UI,Microsoft YaHei,PingFang SC,Hiragino Sans,Yu Gothic UI,Noto Sans CJK SC,sans-serif">
-<style>@media (prefers-color-scheme:dark){rect{fill:#142e4a;stroke:#30577f}rect+rect{fill:#234971;stroke:none}text{fill:#e2f0ff}text+text{fill:#bcd1e8}path{stroke:#85baff}}</style><rect x=".75" y="2.25" width="138.5" height="45.5" rx="13" fill="#edf5ff" stroke="#b5d1f1" stroke-width="1.3"/>
-<path transform="translate(18 14) scale(0.9167)" fill="none" stroke="#164c8f" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5Q17 3 12 6Zm0 0v14M5 9h3m-3 4h3m8-4h3m-3 4h3"/>
-<text x="49" y="30.7" font-size="16" font-weight="700" fill="#164c8f">User guide</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="54" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Microsoft YaHei UI, Microsoft YaHei, PingFang SC, Hiragino Sans, Yu Gothic UI, Noto Sans CJK SC, sans-serif">
+  <title>User guide</title>
+  <style>
+    svg{color:#305ba1} rect{fill:#f6f9ff;stroke:#c9d9f3} text{fill:#183d77}
+    @media (prefers-color-scheme:dark){svg{color:#8ebaff} rect{fill:#17253a;stroke:#354b68} text{fill:#e1edff}}
+    .center{transform:translateX(50%)}
+    .compact{display:none}
+    @media(max-width:129px){
+      .wide{display:none}
+      .compact{display:inline}
+    }
+    @media(max-width:70px){.compact text{font-size:11px}}
+  </style>
+  <rect x="2%" y="3" width="96%" height="48" rx="12"/>
+  <g class="center">
+    <g class="wide">
+      <path transform="translate(-49.5 17) scale(0.7917)" d="M12 5.75C9 3.8 5.6 3.65 2 4.6v14c3.6-.95 7-.8 10 1.15 3-1.95 6.4-2.1 10-1.15v-14C18.4 3.65 15 3.8 12 5.75Zm0 0v13.5" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="13.5" y="32.5" text-anchor="middle" font-size="15" font-weight="650">User guide</text>
+    </g>
+    <g class="compact">
+      <path transform="translate(-9 10) scale(0.7500)" d="M12 5.75C9 3.8 5.6 3.65 2 4.6v14c3.6-.95 7-.8 10 1.15 3-1.95 6.4-2.1 10-1.15v-14C18.4 3.65 15 3.8 12 5.75Zm0 0v13.5" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"/>
+      <text y="42" text-anchor="middle" font-size="12" font-weight="650">Guide</text>
+    </g>
+  </g>
 </svg>

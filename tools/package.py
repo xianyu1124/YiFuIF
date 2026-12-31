@@ -156,8 +156,8 @@ SITE_FILES += ['docs/assets/'+name for name in ('cat.svg','lake.svg','promo-cove
 
 
 # Keep the README navigation available offline. Never glob an unreviewed asset directory.
-README_ICONS = ('brand','start','nav','screen','credits','spark','agreement','secure')
-README_LINKS = ('guide','build','help','home','changes','download','models','input','captions','online','export','privacy')
+README_ICONS = ('brand','masthead','start','nav','screen','credits','spark','agreement','secure')
+README_LINKS = ('guide','build','help','home','changes','download','lite','updates','models','input','captions','online','export','privacy')
 SITE_FILES += [f'docs/assets/readme/{name}.svg' for name in README_ICONS]
 for language in ('zh','en','ja'):
     SITE_FILES += [f'docs/assets/readme/{key}-{language}.svg' for key in README_LINKS]

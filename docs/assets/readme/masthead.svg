@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="96" viewBox="0 0 640 96" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Microsoft YaHei UI, Microsoft YaHei, PingFang SC, Hiragino Sans, Yu Gothic UI, Noto Sans CJK SC, sans-serif">
+  <title>译浮if · YiFuIF 1.0</title>
+  <style>
+    .title{fill:#102341} .accent{fill:#205be0} .tag{fill:#eaf1ff;stroke:#bbd3ff} .version{fill:#144fcc}
+    @media (prefers-color-scheme:dark) {
+      .title{fill:#f0f6ff} .accent{fill:#7db2ff} .tag{fill:#132d54;stroke:#375888} .version{fill:#9ec6ff}
+    }
+  </style>
+  <defs>
+    <linearGradient id="sound"><stop stop-color="#499bff" stop-opacity="0"/><stop offset=".52" stop-color="#64bbff"/><stop offset=".73" stop-color="#397cf9"/><stop offset="1" stop-color="#77b0ff" stop-opacity=".35"/></linearGradient>
+    <path id="wave" d="M7 46.5v3 M12 45.5v5 M17 45v6 M22 46v4 M27 44v8 M32 42v12 M37 44.5v7 M42 45.5v5 M47 43v10 M52 39.5v17 M57 43.5v9 M62 44v8 M67 39.5v17 M72 35v26 M77 42v12 M82 44v8 M87 42v12 M92 37v22 M97 31v34 M102 38v20 M107 42.5v11 M112 40.5v15 M117 32v32 M122 23v50 M127 33.5v29 M132 39v18 M137 42.5v11 M142 36.5v23 M147 29.5v37 M152 36v24 M157 42.5v11 M162 45v6 M167 43.5v9 M172 45.5v5 M177 46.5v3" stroke="url(#sound)" stroke-width="3.2" stroke-linecap="round"/>
+  </defs>
+  <use href="#wave"/><use href="#wave" transform="translate(640 0) scale(-1 1)"/>
+  <g transform="translate(194 14) scale(1.75)" shape-rendering="crispEdges">
+    <path fill="#2866be" d="M8 1h24v1h3v2h2v2h1v3h1v20h-1v3h-2v2h-2v1h-3v1H17v1h-3v1h-3v1H7v-6H5v-1H3v-2H2v-3H1V9h1V6h1V4h2V2h3Z"/>
+<path fill="#8dd6ff" d="M8 2h24v1h3v2h2v4h1v17h-1v3h-2v2h-3v1H16v1h-3v1h-3v1H9v-4H6v-2H4v-3H3V8h1V5h2V3h2Z"/>
+<path fill="#caefff" d="M8 2h24v1H8zM5 5h2v2H5zM3 8h1v9H3z"/>
+<path fill="#243f73" d="M8 8h4v1h2v2h3v1h6v-1h3V9h2V8h4v10h1v2h1v6h-2v2h-3v2H11v-2H8v-2H6v-6h1v-2h1Z"/>
+<path fill="#fffcf6" d="M10 10h2v1h2v2h3v1h6v-1h3v-2h2v-1h2v9h1v2h1v4h-2v2h-3v1H13v-1h-3v-2H8v-4h1v-2h1Z"/>
+<path fill="#ffc787" d="M10 10h2v1h2v2h3v1h2v2h-2v1h-2v1h-5zM28 10h2v8h-4v-2h-2v-3h2v-2h2Z"/>
+<path fill="#ff99a3" d="M11 12h1v1h2v2h-3zm18 0h-1v1h-2v2h3zM10 23h4v2h-4zm16 0h4v2h-4z"/>
+<path fill="#23395f" d="M13 19h4v4h-4zm10 0h4v4h-4zm-4 3h2v2h-2zm-2 2h2v1h-2zm4 0h2v1h-2z"/>
+<path fill="white" d="M13 19h2v2h-2zm10 0h2v2h-2zM4 15h1v2H4zm30-8h2v2h-2z"/>
+<path fill="#2866be" d="M5 17h4v9H5v-1H4v-7h1zm26 0h4v1h1v7h-1v1h-4z"/>
+<path fill="#dbfaff" d="M6 18h2v6H6zm26 0h2v6h-2z"/>
+<path fill="#fff6ac" d="M19 4h2v2h2v2h-2v2h-2V8h-2V6h2z"/>
+  </g>
+  <text class="title" x="274" y="64" font-size="44" font-weight="900" letter-spacing="-3">译浮</text>
+  <text class="accent" x="359" y="64" font-size="46" font-style="italic" font-weight="900" letter-spacing="-2.5">if</text>
+  <rect class="tag" x="402" y="28" width="49" height="31" rx="10"/>
+  <text class="version" x="426.5" y="50.5" text-anchor="middle" font-size="19" font-weight="750">1.0</text>
+</svg>
