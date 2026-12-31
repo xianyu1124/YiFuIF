@@ -8,7 +8,6 @@ use windows_sys::Win32::System::Threading::{
     TIMER_ALL_ACCESS, INFINITE,
 };
 
-pub const IDLE_DIM_ALPHA: u8 = 153; // 60% overall opacity when idle >= 10s
 use serde_json::Value;
 use std::{cell::Cell, mem::size_of, ptr::null_mut};
 use windows_sys::Win32::{
@@ -23,6 +22,10 @@ use windows_sys::Win32::{
         WindowsAndMessaging::*,
     },
 };
+
+fn dim_alpha(cfg: &Value) -> u8 {
+    ((cfg["idleOpacity"].as_u64().unwrap_or(50).clamp(10, 90) * 255 + 50) / 100) as u8
+}
 
 // One short-lived, auto-reset timer. Schedule against a fixed epoch so a
 // delayed paint skips missed deadlines instead of queuing stale frames.
@@ -458,6 +461,7 @@ pub struct Overlay {
     pub visible: bool,
     pub temporary: bool,
     pub idle_dimmed: bool,
+    idle_alpha: u8,
     pub idle_hidden: bool,
     pub animate: bool,
     pub roll: bool,
@@ -469,6 +473,7 @@ pub struct Overlay {
     pub lines: [String; 3],
     pub draft_tails: Vec<usize>,
     pub readings: std::collections::VecDeque<(String, Vec<Value>)>,
+    pub pronunciations: Vec<crate::pronunciation::Pronunciation>,
     pub history: Vec<[String; 3]>,
     pub review_width: Option<i32>,
     pub page: usize,
@@ -617,12 +622,14 @@ fn preview_slot(m: RECT, host: RECT, w: i32, h: i32, gap: i32) -> Option<(i32, i
 struct Layout<'a> {
     w: i32, h: i32, a: i32, b: i32, sa: i32, sb: i32, gap: i32, between: i32,
     inset: i32, right: i32, ms_size: i32, pages: usize,
-    rows: Vec<(caption::Pair<'a>, &'a str)>,
+    rows: Vec<(caption::Pair<'a>, &'a str, Option<caption::Ruby<'a>>)>,
 }
 
 unsafe fn measure<'a>(
-    dc: HDC, c: &Value, scale: f32, m: RECT, locked_width: Option<i32>, page: usize,
+    dc: HDC, c: &Value, (scale, m, locked_width): (f32, RECT, Option<i32>), page: usize,
     lines: impl DoubleEndedIterator<Item = &'a [String; 3]> + Clone,
+    readings: &'a std::collections::VecDeque<(String, Vec<Value>)>,
+    overrides: &'a [crate::pronunciation::Pronunciation],
 ) -> Option<Layout<'a>> {
     let px = |n: i32| (n as f32 * scale).round() as i32;
     let val = |name: &str, def: i64, min: i64, max: i64| {
@@ -646,42 +653,54 @@ unsafe fn measure<'a>(
         px(24)
     };
     let right = px(26);
-    let w = if let Some(locked) = locked_width.filter(|_| c["autoWidth"] != false) {
-        locked.clamp(px(160), screen)
-    } else if c["autoWidth"] != false {
+    let annotate = matches!(c["readingMode"].as_str(), Some("kana" | "romaji"))
+        && matches!(c["from"].as_str(), Some("ja" | "auto"))
+        && pairs().any(|p| p[0].chars().any(|ch| matches!(ch,'ぁ'..='ヿ'|'一'..='鿿')));
+    // Zero keeps the pre-1.0 reading size, including half pixels at odd DPI.
+    let reading_size = px(crate::settings::reading_size(c) as i32).min(a);
+    let fixed = if c["autoWidth"] == false {
+        Some(px(val("width", 820, 360, 1800)).min(screen))
+    } else {
+        locked_width.map(|v| v.clamp(px(160), screen))
+    };
+    let limit = fixed.unwrap_or_else(|| (screen - px(24)).min(screen * 9 / 10).max(px(160)));
+    let inset_for = |w| gutter.min((w - px(60)) / 2);
+    let resolution = 2;
+    let mut rubies: Vec<_> = if annotate {
+        let available = (limit - inset_for(limit) - right - px(3)) * resolution;
+        pairs().map(|p| caption::Ruby::measure(dc, &p[0], readings,
+            (face("fontA"), a, weight_a, reading_size), available, overrides, c)).collect()
+    } else { Vec::new() };
+    let w = fixed.unwrap_or_else(|| {
         let wa = longest(dc, pairs().map(|p| &p[0]), face("fontA"), a, weight_a);
+        let wa = rubies.iter().flatten().map(|r| r.natural()).fold(wa,i32::max);
         let wb = longest(dc, pairs().map(|p| &p[1]), face("fontB"), b, weight_b);
         // Quantize in small increments to avoid jitter between similar phrases.
         let step = px(12).max(1);
         let natural = (wa.max(wb) + gutter + right + px(12) + step - 1) / step * step;
-        natural
-            .max(px(320))
-            .min((screen - px(24)).min(screen * 9 / 10).max(px(160)))
-    } else {
-        px(val("width", 820, 360, 1800)).min(screen)
-    };
-    let inset = gutter.min((w - px(60)) / 2);
+        natural.max(px(320)).min(limit)
+    });
+    let inset = inset_for(w);
     let available = w - inset - right - px(3);
     // Bound the scratch allocation by the caption area, not the screen height.
-    let resolution = 2;
-    let annotate = matches!(c["readingMode"].as_str(), Some("kana" | "romaji"))
-        && matches!(c["from"].as_str(), Some("ja" | "auto"))
-        && pairs().any(|p| p[0].chars().any(|ch| matches!(ch,'ぁ'..='ヿ'|'一'..='鿿')));
-    let (sa, sb, between) = (a * 3 / 2 + if annotate { (a*3+4)/5 } else { 0 }, b * 3 / 2, px(3));
+    let extra = if annotate {
+        let band = if reading_size == 0 { (a*3+4)/5 } else { (reading_size*6+4)/5 };
+        band + px(2)
+    } else { 0 };
+    let (sa, sb, between) = (a * 3 / 2 + extra, b * 3 / 2, px(3));
     let cap = m.bottom - m.top - px(48);
     let mut rows = Vec::new();
     let mut h = px(28);
     let mut pages = 1;
     for pair in lines.rev() {
+        let mut ruby = rubies.pop().flatten();
+        let source = if let Some(plan) = &mut ruby {
+            plan.wrap(available*resolution)
+        } else {
+            caption::wrap(dc,&pair[0],available*resolution,face("fontA"),a*resolution,weight_a)
+        };
         let mut row = caption::Pair(
-            caption::wrap(
-                dc,
-                &pair[0],
-                available * resolution,
-                face("fontA"),
-                a * resolution,
-                weight_a,
-            ),
+            source,
             caption::wrap(
                 dc,
                 &pair[1],
@@ -703,7 +722,7 @@ unsafe fn measure<'a>(
             h += gap;
         }
         h += row.height(sa, sb, between);
-        rows.push((row, pair[2].as_str()));
+        rows.push((row, pair[2].as_str(),ruby));
         if pages > 1 {
             break;
         }
@@ -734,6 +753,15 @@ impl Overlay {
         }
         let lines: Vec<[String; 3]> = serde_json::from_value(msg["lines"].clone()).ok()?;
         let c = &msg["style"];
+        let mut marks = std::collections::VecDeque::new();
+        if let Some(notes) = msg["annotations"].as_array() {
+            for (line, items) in lines.iter().zip(notes) {
+                if let Some(items) = items.as_array().filter(|items| !items.is_empty() && items.len()<=512) {
+                    marks.push_back((line[0].clone(),items.clone()));
+                }
+            }
+        }
+        let readings = if msg["annotations"].is_array() { &marks } else { &self.readings };
         let scale = GetDpiForWindow(self.hwnd).max(96) as f32 / 96.;
         let target = self.target();
         let monitor = work(&target);
@@ -746,14 +774,17 @@ impl Overlay {
         let mut end = lines.len();
         let mut page = 0;
         while end > 0 {
-            let Some(frame) = measure(dc, c, scale, monitor, locked, page, lines[..end].iter()) else {
+            let Some(frame) = measure(dc, c, (scale, monitor, locked), page, lines[..end].iter(),
+                readings, &self.pronunciations) else {
                 break;
             };
             let start = end - frame.rows.len();
             let rows: Vec<_> = frame.rows.iter().rev()
-                .map(|(r, _)| [&r.0, &r.1]).collect();
+                .map(|(r, _,_)| [&r.0, &r.1]).collect();
+            let ruby: Vec<_> = frame.rows.iter().rev()
+                .map(|(row,_,plan)| plan.as_ref().map(|r|r.preview(&row.0))).collect();
             frames.push(json!({
-                "start":start, "rows":rows, "w":frame.w, "h":frame.h,
+                "start":start, "rows":rows, "ruby":ruby, "w":frame.w, "h":frame.h,
                 "a":frame.a, "b":frame.b, "sa":frame.sa, "sb":frame.sb,
                 "gap":frame.gap, "between":frame.between, "ms":frame.ms_size,
                 "inset":frame.inset, "right":frame.right
@@ -779,6 +810,7 @@ impl Overlay {
             visible: false,
             temporary: false,
             idle_dimmed: false,
+            idle_alpha: 128,
             idle_hidden: false,
             animate: false,
             roll: false,
@@ -790,6 +822,7 @@ impl Overlay {
             lines: Default::default(),
             draft_tails: Vec::new(),
             readings: Default::default(),
+            pronunciations: Vec::new(),
             history: Vec::new(),
             pos: None,
             review_width: None,
@@ -832,7 +865,7 @@ impl Overlay {
         if let Some(mut effect) = self.effect.take() {
             effect.frame(1200);
             let alpha = if self.idle_dimmed {
-                IDLE_DIM_ALPHA
+                self.idle_alpha
             } else {
                 255
             };
@@ -848,7 +881,7 @@ impl Overlay {
     pub unsafe fn frame(&mut self) {
         if let Some(effect) = self.effect.as_mut() {
             let done = effect.frame(effect.start.elapsed().as_millis().min(1500) as u32);
-            let alpha = if self.idle_dimmed { IDLE_DIM_ALPHA } else { 255 };
+            let alpha = if self.idle_dimmed { self.idle_alpha } else { 255 };
             caption::present(
                 self.hwnd,
                 effect.surface.dc,
@@ -864,6 +897,7 @@ impl Overlay {
         }
     }
     pub unsafe fn render(&mut self, c: &Value) {
+        self.idle_alpha = dim_alpha(c);
         let previous = self.effect.take();
         let clock = self.clock.take();
         if previous.is_some() && clock.is_none() {
@@ -919,7 +953,7 @@ impl Overlay {
         };
         let lines = self.history.iter().chain(std::iter::once(&self.lines));
         let Some(Layout { w, h, a, b, sa, sb, gap, between, inset, right, ms_size, pages, rows }) =
-            measure(dc, c, scale, m, locked_width, self.page, lines)
+            measure(dc, c, (scale, m, locked_width), self.page, lines, &self.readings, &self.pronunciations)
         else {
             DeleteDC(dc);
             return;
@@ -1014,7 +1048,7 @@ impl Overlay {
         let mut split = Vec::new();
         let mut newest = top;
         let mut second = top;
-        for (index, (row, ms)) in rows.iter().enumerate().rev() {
+        for (index, (row, ms, ruby)) in rows.iter().enumerate().rev() {
             if split.len() == 1 {
                 second = top;
             }
@@ -1027,30 +1061,15 @@ impl Overlay {
                 (tail > 0 && tail <= text.len()).then(|| text.as_ptr() as usize + text.len() - tail)
             });
             let extra = sa - a * 3 / 2;
-            if extra > 0 {
-                if let Some(text) = source.map(|s| s[0].as_str()) {
-                    if let Some((original, marks)) = self.readings.iter().rev().find(|(s,_)| {
-                        !s.is_empty() && (text == s || (text.starts_with('[') && text.ends_with(s.as_str())
-                            && text[..text.len()-s.len()].ends_with("] ")))
-                    }) {
-                        caption::ruby(dc, factor, &row.0, (face("fontA"), a, weight_a),
-                            rect(top, mid), sa, alignment(&c["alignA"]), text, original, marks);
-                    }
-                }
+            if let Some(plan) = ruby {
+                plan.draw((dc, factor), &row.0,(face("fontA"),a,weight_a),
+                    rect(top,mid),sa,alignment(&c["alignA"]));
+            } else {
+                caption::draw((dc, factor), &row.0,(face("fontA"),a,weight_a),
+                    rect(top+extra/2,mid),sa,alignment(&c["alignA"]),boundary);
             }
             caption::draw(
-                dc,
-                factor,
-                &row.0,
-                (face("fontA"), a, weight_a),
-                rect(top + extra / 2, mid),
-                sa,
-                alignment(&c["alignA"]),
-                boundary,
-            );
-            caption::draw(
-                dc,
-                factor,
+                (dc, factor),
                 &row.1,
                 (face("fontB"), b, weight_b),
                 rect(if row.0.is_empty() { mid } else { mid + between }, bottom),
@@ -1063,8 +1082,7 @@ impl Overlay {
                 // Keep the number centered on the first visible line, even when it wraps.
                 let step = if row.0.is_empty() { sb } else { sa };
                 caption::draw(
-                    dc,
-                    factor,
+                    (dc, factor),
                     &[*ms],
                     ("Segoe UI", size, 500),
                     RECT {
@@ -1078,7 +1096,7 @@ impl Overlay {
                     None,
                 );
             }
-            split.push((mid, bottom));
+            split.push((mid, bottom, top));
             top = bottom + gap;
         }
         GdiFlush();
@@ -1098,12 +1116,15 @@ impl Overlay {
         let light =
             ((surface >> 16) * 299 + ((surface >> 8) & 255) * 587 + (surface & 255) * 114) > 140000;
         let bg = over(0, surface, alpha);
-        // The mask only has 256 possible coverages. Reuse the three
+        // The mask only has 256 possible coverages. Reuse the four
         // premultiplied palettes across all glyphs, including history rows.
         let ms_color = if light { 0x365474 } else { 0xc2dcfc };
         let palette = |fg| -> [u32; 256] { std::array::from_fn(|n| over(bg, fg, n as u32)) };
         let (original, translation, latency) =
             (palette(color_a), palette(color_b), palette(ms_color));
+        let color_reading = rgb(&c["readingColor"], color_a);
+        let reading = palette(color_reading);
+        let reading_band = sa - a * 3 / 2;
         // Read the original coverage one logical pixel above each glyph before
         // overwriting the mask. This also works for fully opaque backgrounds.
         let shadow = c["lineShadow"].as_bool().unwrap_or(alpha < 150);
@@ -1112,11 +1133,13 @@ impl Overlay {
         for j in (0..h).rev() {
             let (above, rest) = buf.split_at_mut(j as usize * stride);
             let line = &mut rest[..stride];
-            let is_translation = split.iter().any(|(start, end)| j >= *start && j < *end);
-            let colors = if is_translation {
-                &translation
-            } else {
-                &original
+            // Select once per scanline so multi-line annotations share the
+            // same antialiasing and shadows as the original, without another bitmap.
+            let (ink, colors) = match split.iter().find(|&&(_, end, top)| j >= top && j < end) {
+                Some(&(mid, _, _)) if j >= mid => (color_b, &translation),
+                Some(&(_, _, top)) if reading_band > 0 && (j - top) % sa < reading_band =>
+                    (color_reading, &reading),
+                _ => (color_a, &original),
             };
             let dy = (radius - j.min(h - j - 1)).max(0);
             // Rounded corners have variable background alpha. Only those
@@ -1128,13 +1151,7 @@ impl Overlay {
                     (radius as f32 + 0.5 - ((dx * dx + dy * dy) as f32).sqrt()).clamp(0., 1.);
                 let corner = over(0, surface, (alpha as f32 * coverage) as u32);
                 for x in [i, line.len() - 1 - i] {
-                    let fg = if x < inset as usize {
-                        ms_color
-                    } else if is_translation {
-                        color_b
-                    } else {
-                        color_a
-                    };
+                    let fg = if x < inset as usize { ms_color } else { ink };
                     line[x] = over(corner, fg, line[x] & 255);
                 }
             }
@@ -1143,7 +1160,6 @@ impl Overlay {
             if shadow && j >= shadow_y {
                 let offset = (j - shadow_y) as usize * stride;
                 let source = &above[offset..offset + stride];
-                let ink = if is_translation { color_b } else { color_a };
                 for x in edge..end {
                     let coverage = line[x] & 255;
                     let shade = source[x] & 255;
@@ -1219,7 +1235,7 @@ impl Overlay {
             ));
         }
         let constant_alpha = if self.idle_dimmed {
-            IDLE_DIM_ALPHA
+            self.idle_alpha
         } else {
             255
         };
@@ -1498,6 +1514,8 @@ mod tests {
     }
     #[test]
     fn separate_alpha() {
+        assert_eq!(dim_alpha(&serde_json::json!({})), 128);
+        assert_eq!(dim_alpha(&serde_json::json!({"opacity":0,"idleOpacity":40})), 102);
         let bg = over(0, 0x101010, 128);
         assert_eq!(bg, 0x80080808);
         assert_eq!(over(bg, 0xabcdef, 255), 0xffabcdef);

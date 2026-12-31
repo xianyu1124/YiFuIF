@@ -61,6 +61,7 @@
 !/ui/*.html
 !/ui/*.js
 !/ui/examples.json
+!/ui/skills.json
 !/ui/readings.json
 !/ui/*.css
 !/ui/icon.svg

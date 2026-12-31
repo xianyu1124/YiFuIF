@@ -36,18 +36,32 @@ def word_char(c):
     return c.isascii() and (c.isalnum() or c=='_')
 
 
+_HAN = re.compile(r'[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\U00020000-\U000323af々〆ヶ]')
+
+
+def splits_compound(text, start, end):
+    """Protect compounds and possible okurigana without inferring an intended verb."""
+    return (end == start+1 and _HAN.match(text, start) is not None and
+            ((start and _HAN.match(text, start-1) is not None) or _HAN.match(text, end) is not None
+             or (end < len(text) and 'ぁ' <= text[end] <= 'ゖ')))
+
+
 class Glossary:
     def __init__(self,cfg):
         self.words={}
         # Offline models support literal terms, not free-form prompt instructions.
         # Only an entire unambiguous "source=translation" line is a mapping.
+        guidance=[]
         for raw in (cfg.get('translationGuide') or '').splitlines():
             line=raw.strip()
             if line.count('=')==1 and not line.startswith(('#','-','*','`','<','[')):
                 try:
                     self.words.update(parse(line))
+                    continue
                 except UserError:
                     pass
+            guidance.append(raw)
+        self.guidance='\n'.join(guidance).strip()
         if cfg.get('useTerms',True):
             self.words.update(parse(cfg.get('terms','')))
         # Path-compressed character trie (Radix trie) with precomputed
@@ -138,7 +152,8 @@ class Glossary:
                     if node is None:
                         break
                 if best_entry is not None:
-                    yield i,best_end,i,best_entry,low
+                    if not splits_compound(text,i,best_end):
+                        yield i,best_end,i,best_entry,low
                     i=best_end
                 else:
                     i+=1
@@ -204,7 +219,8 @@ class Glossary:
                 if node is None:
                     break
             if best_entry is not None:
-                yield oi,best_oend,i,best_entry,low
+                if not splits_compound(text,oi,best_oend):
+                    yield oi,best_oend,i,best_entry,low
                 i=best_lend
             else:
                 i+=1
@@ -219,15 +235,34 @@ class Glossary:
         hits={text[start:end]:entry[0] for start,end,_,entry,_ in self._scan(text)}
         return '\nUse these exact translations for matching terms: '+json.dumps(hits,ensure_ascii=False) if hits else ''
 
-    def replace_output(self,text):
-        """Replace matching terms in translated output without double-expanding self-containing targets."""
+    def replace_output(self,text,source=None):
+        """Fix untranslated source terms only. Never feed translations back as new keys."""
         if not self._trie or not text:
             return text
+        allowed=None
+        protected=None
+        if source is not None:
+            allowed={source[start:end].lower():entry[1] for start,end,_,entry,_ in self._scan(source)}
+            if not allowed:
+                return text
         out=None
         last=0
         ln=0
         for start,end,lstart,entry,low in self._scan(text):
             target,tlow,offsets=entry
+            if allowed is not None:
+                token=text[start:end].lower()
+                if token not in allowed:
+                    continue
+                if protected is None:
+                    protected=bytearray(len(low))
+                    for value in set(allowed.values()):
+                        pos=low.find(value)
+                        while pos!=-1:
+                            protected[pos:pos+len(value)]=b'\1'*len(value)
+                            pos=low.find(value,pos+1)
+                if all(protected[lstart:lstart+len(token)]):
+                    continue
             if offsets:
                 if not ln:
                     ln=len(low)

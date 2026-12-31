@@ -5,6 +5,7 @@ import os
 import re
 import threading
 from typing import NamedTuple
+from glossary import splits_compound
 
 
 def _join(parts, language):
@@ -74,6 +75,8 @@ class Rules:
             # Bound the output even for thousands of one-character matches.
             parts, end, size = [], 0, len(text)
             for hit in self.pattern.finditer(text):
+                if splits_compound(text,hit.start(),hit.end()):
+                    continue
                 sub = self.words[hit[0]]
                 size += len(sub) - len(hit[0])
                 if size > 8192:

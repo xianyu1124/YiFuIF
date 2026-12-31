@@ -1,5 +1,5 @@
 //! Local correction memory and a bounded, session-only audio buffer.
-use crate::{data_dir, installer, worker};
+use crate::{data_dir, installer, pronunciation::Pronunciation, worker};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -52,6 +52,8 @@ impl Rule {
 pub struct Review {
     rows: Vec<Rule>,
     load_failed: bool,
+    pub readings: Vec<Pronunciation>,
+    readings_failed: bool,
     clips: VecDeque<(u64, Vec<u8>)>,
     serial: u64,
     bytes: usize,
@@ -59,26 +61,15 @@ pub struct Review {
 
 impl Review {
     pub fn load() -> Self {
-        let mut review = Self::default();
-        let path = data_dir().join("corrections.dat");
-        if !path.try_exists().is_ok_and(|yes| !yes) {
-            let rows = std::fs::read(&path)
-                .ok()
-                .filter(|buf| buf.len() <= MAX_FILE + 16384)
-                .and_then(|buf| worker::protect(&buf, false).ok())
-                .and_then(|buf| serde_json::from_slice::<Vec<Rule>>(&buf).ok())
-                .filter(|rows| rows.len() <= MAX_ROWS && rows.iter().all(Rule::valid));
-            if let Some(rows) = rows {
-                review.rows = rows;
-            } else {
-                review.load_failed = true;
-            }
-        }
-        review
+        // Separate files keep the original correction library readable by older builds.
+        let (rows, load_failed) = load_rules("corrections.dat", Rule::valid);
+        let (readings, readings_failed) = load_rules("pronunciations.dat", Pronunciation::valid);
+        Self { rows, load_failed, readings, readings_failed, ..Self::default() }
     }
 
     pub fn list(&self) -> Value {
-        json!({"kind":"reviewList", "rows":self.rows, "unavailable":self.load_failed, "floor":self.floor()})
+        json!({"kind":"reviewList", "rows":self.rows, "unavailable":self.load_failed,
+            "readings":self.readings, "readingsUnavailable":self.readings_failed, "floor":self.floor()})
     }
 
     pub fn payload(&self, prefs: &Value, active: &Value) -> Value {
@@ -97,40 +88,14 @@ impl Review {
         json!({"rows":rows,"audio":prefs["replayAudio"] != false})
     }
 
-    // Compare the displayed row before replacing it. Never silently evict a correction.
     pub fn edit(&mut self, msg: &Value) -> Result<(), &'static str> {
-        if self.load_failed {
-            return Err("unavailable");
+        match msg["scope"].as_str() {
+            Some("reading") if !self.readings_failed => edit_rules(&mut self.readings,
+                "pronunciations.dat", msg, Pronunciation::valid, Pronunciation::same_key),
+            None | Some("text") if !self.load_failed => edit_rules(&mut self.rows,
+                "corrections.dat", msg, Rule::valid, Rule::same_key),
+            _ => Err("unavailable"),
         }
-        let mut rows = self.rows.clone();
-        if !msg["before"].is_null() {
-            let old: Rule = serde_json::from_value(msg["before"].clone()).map_err(|_| "invalid")?;
-            let index = rows.iter().position(|row| row == &old).ok_or("changed")?;
-            rows.remove(index);
-        }
-        match msg["action"].as_str() {
-            Some("remove") if msg["confirmed"] == true && !msg["before"].is_null() => (),
-            Some("save") => {
-                let row: Rule =
-                    serde_json::from_value(msg["entry"].clone()).map_err(|_| "invalid")?;
-                if !row.valid() {
-                    return Err("invalid");
-                }
-                if rows.iter().any(|r| r.same_key(&row)) {
-                    return Err("duplicate");
-                }
-                rows.insert(0, row);
-            }
-            _ => return Err("invalid"),
-        }
-        let raw = serde_json::to_vec(&rows).map_err(|_| "invalid")?;
-        if rows.len() > MAX_ROWS || raw.len() > MAX_FILE {
-            return Err("full");
-        }
-        let sealed = worker::protect(&raw, true).map_err(|_| "save")?;
-        installer::atomic_new(&data_dir().join("corrections.dat"), &sealed).map_err(|_| "save")?;
-        self.rows = rows;
-        Ok(())
     }
 
     fn floor(&self) -> u64 {
@@ -206,4 +171,56 @@ impl Review {
         self.bytes = 0;
         json!({"kind":"reviewCleared","floor":self.floor()})
     }
+}
+
+fn load_rules<T: serde::de::DeserializeOwned>(name: &str, valid: fn(&T) -> bool) -> (Vec<T>, bool) {
+    let path = data_dir().join(name);
+    if path.try_exists().is_ok_and(|yes| !yes) {
+        return (Vec::new(), false);
+    }
+    let rows = std::fs::read(&path)
+        .ok()
+        .filter(|buf| buf.len() <= MAX_FILE + 16384)
+        .and_then(|buf| worker::protect(&buf, false).ok())
+        .and_then(|buf| serde_json::from_slice::<Vec<T>>(&buf).ok())
+        .filter(|rows| rows.len() <= MAX_ROWS && rows.iter().all(valid));
+    match rows {
+        Some(rows) => (rows, false),
+        None => (Vec::new(), true),
+    }
+}
+
+// Compare the displayed row before replacing it. Never silently evict a correction.
+fn edit_rules<T: Clone + PartialEq + Serialize + serde::de::DeserializeOwned>(
+    saved: &mut Vec<T>, name: &str, msg: &Value, valid: fn(&T) -> bool, same_key: fn(&T, &T) -> bool,
+) -> Result<(), &'static str> {
+    let mut rows = saved.clone();
+    if !msg["before"].is_null() {
+        let old: T = serde_json::from_value(msg["before"].clone()).map_err(|_| "invalid")?;
+        let index = rows.iter().position(|row| row == &old).ok_or("changed")?;
+        rows.remove(index);
+    }
+    match msg["action"].as_str() {
+        Some("remove") if msg["confirmed"] == true && !msg["before"].is_null() => (),
+        Some("save") => {
+            let row: T =
+                serde_json::from_value(msg["entry"].clone()).map_err(|_| "invalid")?;
+            if !valid(&row) {
+                return Err("invalid");
+            }
+            if rows.iter().any(|r| same_key(r, &row)) {
+                return Err("duplicate");
+            }
+            rows.insert(0, row);
+        }
+        _ => return Err("invalid"),
+    }
+    let raw = serde_json::to_vec(&rows).map_err(|_| "invalid")?;
+    if rows.len() > MAX_ROWS || raw.len() > MAX_FILE {
+        return Err("full");
+    }
+    let sealed = worker::protect(&raw, true).map_err(|_| "save")?;
+    installer::atomic_new(&data_dir().join(name), &sealed).map_err(|_| "save")?;
+    *saved = rows;
+    Ok(())
 }

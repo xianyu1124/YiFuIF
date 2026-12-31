@@ -90,7 +90,7 @@ const studio=(()=>{
   for(const b of all('[data-ink]'))b.setAttribute('aria-pressed',String(b.dataset.ink===cfg[b.dataset.inkKey].toLowerCase()));
   for(const el of all('#style input[type=color]')){
    const group=el.closest('.studioColors,.palette');
-   el.dataset.custom=String(!group.querySelector('button[aria-pressed=true]'))
+   el.dataset.custom=String(!group?.querySelector('button[aria-pressed=true]'))
   }
  }
  function background(){
@@ -119,21 +119,24 @@ const studio=(()=>{
   for(const group of all('.studioSeg'))slideMark(group);
   background();swatches();place()
  }
+ let pageMotion;
  function changePage(id,old){
   if(!mounted)return;
   if(id==='engine'&&old!=='engine')previous=old;
-  if(id==='main')$('.listeningDesk').prepend($('#studioStage'));
-  if(id==='style')$('#style').prepend($('#studioStage'));
+  const host=id==='main'?$('.listeningDesk'):id==='style'?$('#style'):null;
+  const previewHost=$('#studioStage');
+  if(host&&previewHost.parentElement!==host)host.prepend(previewHost);
   document.body.dataset.workspace=id;
   if(id!==old){
    if(old==='records')for(const item of all('.recordActions details'))item.open=false;
    const panel=$('#motionPanel');
    if(panel.matches(':popover-open'))panel.hidePopover();
    const target=$('#'+id);
-   target.getAnimations().filter(a=>a.id==='panel-in').forEach(a=>a.cancel());
+   pageMotion?.cancel();
+   pageMotion=null;
    if(!reduced()){
-    const order=['main','style','records','engine'],dx=order.indexOf(id)>order.indexOf(old)?26:-26;
-    target.animate([{transform:'translateX('+dx+'px)',opacity:.42},{transform:'translateX(0)',opacity:1}],
+    const order=['main','style','records','dictionary','engine'],dx=order.indexOf(id)>order.indexOf(old)?16:-16;
+    pageMotion=target.animate([{transform:'translateX('+dx+'px)'},{transform:'translateX(0)'}],
      {id:'panel-in',duration:265,easing:'cubic-bezier(.18,.78,.25,1)'})
    }
   }
@@ -153,10 +156,13 @@ const studio=(()=>{
   showAnchor(x,y);
   if(!stage.clientWidth||!boxW)return;
   const spare=stage.clientWidth-boxW,below=y<500;
-  const conflict=spare<224&&boxH>stage.clientHeight-94;
+  const pages=$('#previewPages');
+  const pageWidth=pages.hidden?0:pages.offsetWidth+8;
+  const conflict=spare<224+2*pageWidth&&boxH>stage.clientHeight-94;
   stage.classList.toggle('compactPaper',conflict);
   const paper=$('#previewPaper');
-  const inset=spare<2*(paper.offsetWidth+10)?paper.offsetHeight+8:0;
+  const toolsWidth=paper.offsetWidth+pageWidth+10;
+  const inset=spare<2*toolsWidth?Math.max(paper.offsetHeight,pages.offsetHeight)+8:0;
   viewport.style.top=(8+(below?0:inset))+'px';
   viewport.style.bottom=(8+(below?inset:0))+'px';
   const dx=Math.max(0,viewport.clientWidth-boxW);
@@ -164,7 +170,7 @@ const studio=(()=>{
   sample.style.left=dx*x/1000+'px';
   sample.style.top=dy*y/1000+'px';
   stage.classList.toggle('toolsBelow',below&&dy*y/1000<54);
-  stage.classList.toggle('toolsLeft',x>500&&dx*(1-x/1000)<paper.offsetWidth+10);
+  stage.classList.toggle('toolsLeft',x>500&&dx*(1-x/1000)<toolsWidth);
   viewport.scrollLeft=(viewport.scrollWidth-viewport.clientWidth)*panX;
   viewport.scrollTop=(viewport.scrollHeight-viewport.clientHeight)*panY
  }
@@ -199,7 +205,8 @@ const studio=(()=>{
    const w=sample.offsetWidth/dpi,h=sample.offsetHeight/dpi;
    if(!w||!h)return;
    const available=stage.clientHeight-16;
-   const beside=Math.min((stage.clientWidth-110)/w,available/h);
+   const pages=$('#previewPages');
+   const beside=Math.min((stage.clientWidth-110-(pages.hidden?0:2*(pages.offsetWidth+8)))/w,available/h);
    const under=Math.min((stage.clientWidth-16)/w,(available-48)/h);
    panX=.5;panY=1;
    setZoom(Math.max(1,Math.floor(100*Math.max(beside,under))));
@@ -240,6 +247,9 @@ const studio=(()=>{
  function renderFrame(frame){
   const {a,b,sa,sb,gap,between,inset,right,ms,w,h,start,rows}=frame;
   const px=v=>Math.round(v*dpi);
+  sample.style.setProperty('--reading-size',(cfg.readingSize?Math.min(a,px(cfg.readingSize)):a/2)+'px');
+  sample.style.setProperty('--reading-color',cfg.readingColor||'inherit');
+  sample.style.setProperty('--reading-shift',(sa-Math.floor(a*1.5))/2+'px');
   Object.assign(sample.style,{width:w+'px',height:h?h+'px':'auto',rowGap:gap+'px',
    padding:px(14)+'px '+right+'px '+px(14)+'px '+inset+'px'});
   radius();
@@ -253,7 +263,8 @@ const studio=(()=>{
    for(const [index,el] of [row.querySelector('.lineA'),row.querySelector('.lineB')].entries()){
     if(!el)continue;
     const value=lines[index]?.join('\n')??el.title;
-    if(el.annotations)paintReading(el,value);
+    const words=!index&&frame.ruby?.[i-start];
+    if(el.annotations||words)paintReading(el,value,words||null);
     else if(el.textContent!==value){
      const count=Number(el.dataset.fixed);
      if(Number.isInteger(count)){
@@ -272,15 +283,31 @@ const studio=(()=>{
    })
   }
   sample.classList.toggle('measured',!!h);
+  // The native layout already reserves a slot for each word. During slider
+  // drags we size only unmeasured words locally until that frame arrives.
+  if(cfg.readingMode!=='off'){
+   const marks=Array.from(sample.querySelectorAll('.captionPair:not([hidden]) rt'));
+   const gap=Math.max(6,Math.floor(a/3))/2;
+   const widths=marks.map(rt=>{
+    const base=rt.parentNode,track=base.parentNode;
+    const reserve=track.classList.contains('measuredWords')?0:Math.min(track.clientWidth,rt.offsetWidth+gap);
+    return [reserve,rt.offsetWidth,reserve||parseFloat(base.style.width)]
+   });
+   widths.forEach(([reserve,text,space],i)=>{
+    const rt=marks[i];
+    if(reserve)rt.parentNode.style.minWidth=reserve+'px';
+    rt.style.setProperty('--reading-fit',Math.min(1,space/Math.max(1,text)))
+   })
+  }
   scaleFrame()
  }
  function showPreviewPage(back){
   pageBack=clamp(back,0,Math.max(0,previewPages.length-1));
-  if(previewPages.length)renderFrame(previewPages[pageBack]);
   $('#previewPages').hidden=previewPages.length<2;
   $('#prevPreview').disabled=pageBack===previewPages.length-1;
   $('#nextPreview').disabled=!pageBack;
-  $('#previewPage').textContent=(previewPages.length-pageBack)+' / '+previewPages.length
+  $('#previewPage').textContent=(previewPages.length-pageBack)+' / '+previewPages.length;
+  if(previewPages.length)renderFrame(previewPages[pageBack])
  }
  function layoutResult(msg){
   if(msg.id!==layoutId||!msg.frames.length)return;
@@ -294,7 +321,22 @@ const studio=(()=>{
  function estimate(lines){
   function longest(i,f){
    measureText.font=f;
-   return Math.ceil(Math.max(...lines.map(line=>measureText.measureText(line[i]).width)))
+   return Math.ceil(Math.max(...lines.map((line,index)=>{
+    let width=measureText.measureText(line[i]).width;
+    const marks=i===0&&sample.children[index].querySelector('.lineA')?.annotations;
+    if(marks){
+     const reading=Math.min(a,cfg.readingSize||a/2);
+     const noteFont='500 '+reading+'px '+fontFamily(cfg.fontA);
+     const gap=Math.max(6,Math.floor(a/3))/2;
+     for(const [,base,note] of marks){
+      const baseWidth=measureText.measureText(base).width;
+      measureText.font=noteFont;
+      width+=Math.max(0,measureText.measureText(note).width+gap-baseWidth);
+      measureText.font=f
+     }
+    }
+    return width
+   })))
   }
   const a=cfg.sizeA,b=cfg.sizeB;
   const width=(i,k)=>longest(i,(cfg['bold'+k]?'700 ':'400 ')+cfg['size'+k]+'px '+fontFamily(cfg['font'+k]));
@@ -303,25 +345,27 @@ const studio=(()=>{
   const max=screen.availWidth||1920;
   const natural=Math.ceil((Math.max(width(0,'A'),width(1,'B'))+inset+38)/12)*12;
   const w=cfg.autoWidth?clamp(natural,320,Math.floor(max*.9)):Math.min(max,cfg.width);
-  return {a,b,sa:Math.floor(a*1.5)+(cfg.readingMode!=='off'&&['ja','auto'].includes(cfg.from)?Math.ceil(a*.6):0),sb:Math.floor(b*1.5),gap:12,between:3,inset,right:26,ms:12,w,start:0,rows:lines.map(()=>[])}
+  const annotate=cfg.readingMode!=='off'&&['ja','auto'].includes(cfg.from)&&lines.some(([t])=>/[ぁ-ヿ一-鿿]/u.test(t));
+  const extra=annotate?Math.ceil(Math.min(a,cfg.readingSize||a/2)*1.2)+2:0;
+  return {a,b,sa:Math.floor(a*1.5)+extra,sb:Math.floor(b*1.5),gap:12,between:3,inset,right:26,ms:12,w,start:0,rows:lines.map(()=>[])}
  }
  function fit(resetPage=false){
   if(!mounted||!stage.clientWidth||!sample.childElementCount)return;
-  const single=cfg.service==='off'||cfg.sourceOnly||cfg.translationOnly;
-  const depth=Math.min(10,cfg.pairs*(single?1:2));
-  stage.style.setProperty('--captionHeight',(48+27*depth)+'px');
-  stage.classList.toggle('stacked',depth>=6);
   sample.classList.toggle('textShadow',!!cfg.lineShadow);
   if(resetPage){pageBack=0;if(running)panY=1}
   const lines=Array.from(sample.children,row=>[row.querySelector('.lineA')?.title||'',
    row.querySelector('.lineB')?.title||'',row.querySelector('.latencyValue')?.textContent||'']);
   if(nativeLayout){
    const {sizeA,sizeB,fontA,fontB,boldA,boldB,autoWidth,width}=cfg;
-   const style={sizeA,sizeB,fontA,fontB,boldA,boldB,autoWidth,width,readingMode:cfg.readingMode,from:cfg.from};
-   const key=JSON.stringify([lines,style,devicePixelRatio,screen.availWidth,screen.availHeight,offset]);
+   const style={sizeA,sizeB,fontA,fontB,boldA,boldB,autoWidth,width,readingMode:cfg.readingMode,readingSize:cfg.readingSize,from:cfg.from};
+   const annotations=cfg.readingMode==='off'?undefined:Array.from(sample.children,row=>{
+    const el=row.querySelector('.lineA');
+    return el?.annotations?.map(([offset,word,note])=>[offset+el.prefixLength,word,note])||[]
+   });
+   const key=JSON.stringify([lines,style,annotations,cfg.useCorrections,corrections.revision,devicePixelRatio,screen.availWidth,screen.availHeight,offset]);
    if(key!==requestKey){
     requestKey=key;measured=null;
-    command('previewLayout',{id:++layoutId,lines,style})
+    command('previewLayout',{id:++layoutId,lines,style,annotations})
    }
   }
   dpi=measured?.scale||1;

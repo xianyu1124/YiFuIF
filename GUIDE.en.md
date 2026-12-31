@@ -22,7 +22,7 @@
   <a href="#privacy"><img src="docs/assets/readme/privacy-en.svg" width="244" alt="Data and privacy"></a>
 </p>
 
-<p align="center"><strong>Windows x64　·　v0.5.1</strong></p>
+<p align="center"><strong>Windows x64　·　v1.0.0</strong></p>
 
 <a id="quick"></a>
 
@@ -34,7 +34,7 @@ Extract everything to a writable folder and run YiFuIF.exe. Keep engine, runtime
 
 ### Choose an input and language pair
 
-On the main screen choose computer audio and Japanese → English. Keep the bundled Tiny recognizer. Download the direct translation model and let it finish verification. For transcription alone, set translation to Off.
+Select computer audio and a language pair. Start with the bundled Tiny recognizer. Choose a local translation model or configured service, then download missing models when prompted. For source text alone, choose transcription only.
 
 ### Show the overlay
 
@@ -42,7 +42,7 @@ Play speech you have permission to use, start translation and show the overlay. 
 
 ### First launch
 
-A new installation walks you through hardware detection, a scenario and audio source, and a final review. Upgrades keep existing settings. Reopen the wizard under Settings → General.
+A new installation walks you through hardware detection, a scenario and audio source, and a final review. Upgrades keep existing settings. Reopen the wizard under Settings → Interface and window.
 
 <a id="models"></a>
 
@@ -50,11 +50,11 @@ A new installation walks you through hardware detection, a scenario and audio so
 
 ### Recognition and translation are separate
 
-Select Download models on the home screen, or go to Settings and open Speech recognition or Translation. The log button beside the progress bar shows download and verification details. Choose the active speech model under Speech recognition. Run hardware checks and benchmarks under Performance & GPU. In Settings → Storage & export → Local models and components, enable Use local files first. YiFuIF checks common caches and up to eight selected folders without changing them. Choose a Hugging Face cache, an individual model folder, another YiFuIF model directory or a folder with extension packages. Select Rescan to refresh. Items marked Local are verified before use. Removing a path leaves the files in place. If verification fails, choose another folder or turn off local reuse and download the model.
+Pair the speech model and translation service in one preset. Save changes in place or save a copy. A full scene can also store the audio source and glossary. If existing models are missing, add their folders under Local models and components and scan again.
 
 ### Offline directions
 
-Japanese ↔ Chinese, Japanese ↔ English and English → Chinese work offline once installed. Each direction has a separate glossary (up to 8 MiB, batch paste supported) that replaces translated output without altering recognized source text, including post-translation replacement in both online and offline modes. For Japanese ↔ Chinese choose OPUS-MT, M2M100 or NLLB (NLLB is for noncommercial research only). Model download lists show 3 items by default; click the "?" icon beside the heading to view full model ratings and guidance.
+Offline translation supports Japanese ↔ Chinese, Japanese ↔ English and English → Chinese. Models vary by direction and require an initial download. NLLB is for noncommercial research only. Each direction has its own glossary.
 
 ### Local model discovery
 
@@ -95,6 +95,14 @@ Whisper, SimulStreaming and HF ASR share a CPU extension of about 233 MB, plus m
 
 Audio settings remember playback and microphone devices separately. Refresh the list after switching headsets. Choose Local file for recordings. Check permissions and mute unrelated notifications when capturing system audio.
 
+### Capture one browser tab
+
+Under computer audio, select browser tab capture and start translation. Share the target tab with audio enabled. Keep the sharing page open. If tab audio is unavailable, switch to application capture.
+
+### Music and lyrics
+
+Enable song recognition in Settings → Speech recognition → Music and lyrics. Expand the options to select a method. You can supply local LRC files. When timed lyrics match, the next line appears 0.5 seconds early by default. Alignment and translations depend on the performance and source.
+
 ### Stream formats
 
 Enter an authorized stream URL on Home, then list formats under Audio. Keep ba/wa* or choose a yt-dlp format code. An HLS interval of 0 disables refresh throttling.
@@ -117,9 +125,13 @@ Select PC audio and refresh the app list. Capturing one app requires Windows bui
 
 Select Next sample in Subtitles to check how longer lines wrap. Set the font, bold weight, size, color and alignment separately for each language. Choose an installed Windows font or use the folder button to load a local TTF or OTF file up to 32 MiB. The font stays private to the app. Keep the file in place. Select 1–10 pairs. The number that fits depends on the screen, font size and line breaks.
 
+### Kana, romaji and corrections
+
+Enable kana or romaji under Caption style. Adjust size and color separately. In the glossary, limit a correction to a phrase like 人気のない to avoid changing the reading in 人気の店.
+
 ### When clicks go through
 
-Release near a screen or window edge to snap. Hold Shift while releasing to bypass snapping. Hover in the upper right to reveal the pin. After 10 seconds without new output the overlay dims to 60% opacity, and after 30 seconds it hides automatically until new captions arrive. Scroll up to review history, or open the unified right-click menu for Return to live, Always on top, Click-through or Hide subtitles. Turn click-through off from the tray menu or Subtitles. In Subtitles, switch between Bilingual, Source only and Translation only. All three modes keep bilingual history.
+Release near a screen or window edge to snap. Hold Shift while releasing to bypass snapping. Hover in the upper right to reveal the pin. Adjust caption pairs, motion, font size and colors in Caption style. By default the overlay dims to 50% after 30 seconds without output and hides after 60 seconds. A new line restores it. Both timers are optional. The overlay stays visible during lyric lookup and synchronization. Scroll up to review history, or open the unified right-click menu for Return to live, Always on top, Click-through or Hide subtitles. Turn click-through off from the tray menu or Subtitles. In Subtitles, switch between Bilingual, Source only and Translation only. All three modes keep bilingual history.
 
 ### What the milliseconds mean
 
@@ -138,6 +150,10 @@ For a second PC, expand **LAN sharing**, select this PC’s private IPv4 address
 ### Choose the provider
 
 Configure transcription under Speech recognition and text under Translation. Use built-in or custom base URL presets with automatic path normalization, or enter an HTTPS base URL (HTTP allowed on loopback). Fetch the model list or enter an ID. Unsupported HTTP 400 parameters downgrade automatically, and Google AI Studio key, region, and instruction errors are reported accurately.
+
+### Choose a Skill
+
+In Settings → Skills and presets, choose a VTuber, anime subtitle or stream notes Skill, or drop in your own. Only instruction-capable models use Skills. Selected instructions go to the provider if you use a cloud model.
 
 ### Gemini transcription and concurrency
 
@@ -162,6 +178,10 @@ Start Ollama and install a model. In Translation, select Ollama, detect local mo
 ### Keep an editable timeline
 
 Each session saves SRT and Markdown. Timing starts at capture, so joining a live stream late can introduce an offset. In Storage & export, set the history and backup folders or choose Export captions and text to open History. Auto-backup is enabled by default and stores backups outside the app folder. On drives other than C, YiFuIF prefers a sibling folder named YiFuIF-Backups when possible. Check the selected path in settings.
+
+### Review and correct a line
+
+Enable replay in audio settings. The last five minutes stay in memory until a new task or exit. Stop system-wide or microphone capture before replay. For a permanent recording, get permission and enable recording before starting. Local files use the original for playback. Corrections can be saved as rules.
 
 ### Editing, web or plain text
 
@@ -192,6 +212,10 @@ In History, select a session and open AI summary. Choose a style and check the p
 ### What leaves this PC
 
 With weights installed, local recognition and translation can run offline. Cloud transcription sends audio. Cloud translation sends text, prompts and selected context. The website preview uses sample sentences and never accesses the microphone.
+
+### Song lookup and recordings
+
+Online lyric search sends short text excerpts. Audio identification sends short audio clips. Neither requires saving a recording. Local recordings go to the caption folder. Check for private content before sharing.
 
 ### Website sessions
 
@@ -247,7 +271,7 @@ Choose Full or Lite for a new installation. Both include YouTube tools. Full bun
 
 ### Check and download
 
-The app checks GitHub at startup and every six hours while running. No sign-in is required. You can turn off automatic checks. Only newer stable releases with a Windows x64 package trigger a notification.
+Only stable releases are offered by default. Opt into the beta channel to include newer test builds. You can upgrade from 0.5.1 and 1.0 betas. Back up first, stop translation and wait for downloads and exports to finish.
 
 ### Keep the previous version
 

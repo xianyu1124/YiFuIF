@@ -16,13 +16,13 @@ The first stable release is v0.1.0.
 
 ## <img src="docs/assets/readme/spark.svg" width="30" align="absmiddle" alt=""> **v1.0.0**
 
-- 1.0.0 Beta 3 is a public test. Workflows, settings and layout may change significantly.
-- Use the question marks beside settings for short, mode-specific help. Popovers fit narrow windows and stay open after scrolling to a control.
-- Music and lyrics moved to Settings → Speech recognition. Japanese to English uses existing translations or matching .en.lrc files first. English lines appear once.
-- Select a browser tab under computer audio. Share its audio and keep the sharing page open. Scenes can store the input, glossary, models, Skill and segmentation settings together.
-- Match covers by sung phrases and follow bilingual lyrics with automatic timing adjustments. The default lead is 0.5 seconds. Online lookup sends short text excerpts. Covers and mixed languages may take several lines to confirm.
-- English detection gets a second check when uncertain. Late speech results are less likely to interrupt synced lyrics. Live Gemini captions can preview streamed text. Open Logs for recognition, queue and request times.
-- Show offline Japanese furigana or romaji. Replay audio, save corrections, retranslate or refine one caption at a time. Recording is optional. Offline refinement requires local Ollama.
+- YiFuIF 1.0 brings live bilingual captions to streams, meetings and local videos. The original appears first, followed by the translation.
+- To capture a single browser tab, choose it under computer audio. Share the tab with audio enabled and keep the sharing page open.
+- Switch speech and translation models together with a preset. Preview multiple caption pairs, tune motion and set when idle captions dim or disappear.
+- Enable audio replay to review, correct and retranslate individual lines. Use the glossary to fix kana or romaji in context. Get permission before recording.
+- Choose a built-in Skill for VTuber streams, anime subtitles or stream notes. Drag in your own instructions for compatible models.
+- Find a song from sung phrases and follow timed lyrics with automatic alignment and a default 0.5 s lead. Online lookup sends short phrases. Translation coverage varies by source.
+- Back up your data first. The updater preserves settings and models. Add multiple model folders if needed. Experimental speaker detection adds processing load.
 
 ## <img src="docs/assets/readme/spark.svg" width="30" align="absmiddle" alt=""> **v0.5.1**
 

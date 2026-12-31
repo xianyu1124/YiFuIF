@@ -220,8 +220,10 @@ fn worker_config(c: &Value) -> Value {
             "promptLibrary",
             "summaryChoice",
             "summarySkill",
+            "summaryBaseSkill",
             "translationSkill",
             "_motionDefault",
+            "_skillDefaults",
             "_fontFiles",
             "uiLanguage",
             "uiTheme",
@@ -257,8 +259,17 @@ fn worker_config(c: &Value) -> Value {
     } else if c["dualChannel"] == true && c["dualReverse"] != false {
         if let (Some(from), Some(to)) = (c["from"].as_str(), c["to"].as_str()) {
             // Pass only the opposite language pair, never the whole book archive.
-            if let Some(book) = c["_books"].get(format!("{to}-{from}")) {
+            let reverse = format!("{to}-{from}");
+            if let Some(book) = c["_books"].get(&reverse) {
                 config["reverseBook"] = book.clone();
+            }
+            if c["service"] != "off" && from != "auto" && from != to {
+                if let Some(guide) = c["translationSkill"]
+                    .as_str()
+                    .and_then(|id| crate::settings::builtin_guide(id, Some(&reverse)))
+                {
+                    config["reverseGuide"] = guide;
+                }
             }
         }
     }

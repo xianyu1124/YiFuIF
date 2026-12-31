@@ -4,56 +4,58 @@
   <a href="README.ja.md"><img src="docs/assets/readme/lang-ja.svg" width="91" alt="日本語"></a>
 </p>
 
-<h1 align="center"><img src="docs/assets/readme/brand.svg" alt="译浮if · YiFuIF" width="354"><br><strong>开源、完全本地运行的 Windows 实时双语字幕工具</strong></h1>
+<h1 align="center"><img src="docs/assets/readme/brand.svg" alt="译浮if · YiFuIF" width="354"><br><strong>Windows 实时双语字幕</strong></h1>
 
-<p align="center">在 Windows 上为直播、会议和视频添加双语悬浮字幕。可以只捕获一个应用的声音，在本机完成识别和翻译，或把字幕送到 OBS。</p>
+<p align="center">看直播、开会、播放本地视频，原文先显示，译文随后补上。可以只听一个浏览器标签页，把双语字幕悬浮在桌面上，也可以送到 OBS。</p>
 
 <p align="center">
-  <a href="https://github.com/xianyu1124/YiFuIF/releases/download/v0.5.1/YiFuIF-0.5.1-full-portable-windows-x64.zip"><img src="docs/assets/readme/download-zh.svg" width="140" alt="下载软件"></a>
+  <a href="https://github.com/xianyu1124/YiFuIF/releases/download/v1.0.0/YiFuIF-1.0.0-full-portable-windows-x64.zip"><img src="docs/assets/readme/download-zh.svg" width="140" alt="下载软件"></a>
   <a href="GUIDE.zh.md"><img src="docs/assets/readme/guide-zh.svg" width="140" alt="使用指南"></a>
   <a href="GUIDE.zh.md#build"><img src="docs/assets/readme/build-zh.svg" width="140" alt="源码构建"></a>
   <a href="GUIDE.zh.md#help"><img src="docs/assets/readme/help-zh.svg" width="140" alt="常见问题"></a>
 </p>
 
-## 译浮if 1.0.0 大版本预告
+**[译浮if 1.0 正式版 · Windows x64](https://github.com/xianyu1124/YiFuIF/releases/tag/v1.0.0)**　·　[1.0 正式版新功能](CHANGELOG.md)
 
-看直播、开会、练听力，都可以各存一套识别和翻译方案。切换时，两个模型一起换。
+<p align="center"><a href="docs/assets/promo-cover.png"><img src="docs/assets/promo-cover.png" alt="译浮if 1.0 实时翻译工作区和双语悬浮字幕预览" width="920"></a></p>
 
-> **1.0.0 正式版仍在测试和调整中，界面和操作方式可能有较大变化。**
->
-> [查看 1.0.0 分支](https://github.com/xianyu1124/YiFuIF/tree/release/v1.0.0) · [当前稳定版 v0.5.1](https://github.com/xianyu1124/YiFuIF/releases/tag/v0.5.1)
-
-<p align="center"><a href="docs/assets/promo-cover.png"><img src="docs/assets/promo-cover.png" alt="译浮if 1.0.0 测试界面，左侧预览悬浮字幕，右侧设置识别和翻译方案" width="920"></a></p>
-
-## 为什么选择译浮if？核心对比一览
-
-| 对比维度 | **译浮if (YiFuIF)** | 收费云端同传插件 / 软件 | Windows 自带实时字幕 |
-| --- | --- | --- | --- |
-| **费用与额度** | **完全免费开源**（Apache-2.0），无限时长 | 月付订阅或按分钟计费 | 免费（仅限 Win11） |
-| **离线与隐私** | **全链路本地运行**（Faster-Whisper + 离线直译 / **Ollama 本地大模型**），音频不离本机 | 音频上传云端服务器，需注册登录 | 本地识别，离线翻译方向有限 |
-| **双语悬浮窗** | **原生 GDI 分层透明窗**，双语/仅原文/仅译文单键切换、点击穿透、静默自动淡出/隐藏 | 多为单语或简陋网页浮层 | 单语黑条，样式可调性弱 |
-| **按单应用捕获音频** | **支持**（Win10 Build 20348+ / Win11 `PROCESS_LOOPBACK`，只听 Chrome / PotPlayer / Zoom / Discord） | 少见，常混入系统通知音干扰断句 | 仅支持全部系统声音 |
-| **OBS 透明浏览器源** | **内置本机 HTTP + SSE**（`127.0.0.1:18765/overlay`），支持自定义 CSS | 需付费解锁或第三方插件 | 不支持 |
-| **双路对话同传** | **支持** — 系统/单应用 + 麦克风同时采集，带 `[对方]` / `[我]` 标识与可选反向翻译 | 仅限企业会议机器人 | 不支持 |
-| **术语词典与 AI 摘要** | **Radix-Trie 高速术语词典**（译文自动替换）+ **历史记录一键生成时间戳会议纪要** | 基础词库或额外付费功能 | 不支持 |
-| **架构与内存占用** | **原生 Rust + WebView2**（宿主仅 ~35–60 MB 内存，原生标题栏与 ClearType 菜单） | 重型 Electron 壳（常驻 250–500 MB+） | 系统内建组件 |
-
-## 为什么坚持 Rust + WebView2（而非 Electron）？
-
-多数 AI 桌面软件直接打包完整的 Chromium + Node.js，空载就吃掉数百 MB 内存，且字幕悬浮窗容易闪烁掉帧。**译浮if** 采用轻量 **Rust Win32 原生宿主**（`YiFuIF.exe`）搭配系统 WebView2：
-
-- **零闪烁原生分层悬浮窗**：平滑渐显/展开动效、窗口边缘吸附、鼠标点击穿透、静默 10 秒淡出至 60% / 30 秒隐藏并自动唤醒。
-- **贴合 Windows 的原生质感**：DWM 主题同步标题栏、高 DPI 锐利图标、ClearType 原生右键菜单、DPAPI 当前账户加密凭据与隔离进程作业管理。
-- **30 秒新手引导**：首次启动自动检测 CPU / 内存 / 显卡并给出推荐配置，3 步即可直达翻译。
-
-## 版本与下载 · v0.5.1（Windows x64）
+## 版本与下载 · v1.0.0（Windows x64）
 
 | 版本 | 下载链接 | 内置组件 | 适用场景 |
 | --- | --- | --- | --- |
-| **Full 完整版** | [YiFuIF-0.5.1-full-portable-windows-x64.zip](https://github.com/xianyu1124/YiFuIF/releases/download/v0.5.1/YiFuIF-0.5.1-full-portable-windows-x64.zip) | YouTube 组件 + NVIDIA CUDA 运行库（cuBLAS 12） | 开箱即用，推荐有 NVIDIA 显卡的用户 |
-| **Lite 轻量版** | [YiFuIF-0.5.1-lite-portable-windows-x64.zip](https://github.com/xianyu1124/YiFuIF/releases/download/v0.5.1/YiFuIF-0.5.1-lite-portable-windows-x64.zip) | YouTube 组件（不含 NVIDIA 运行库，可按需检测/导入） | 体积更小，适合 CPU 用户或已有本地 CUDA 环境 |
+| **Full 完整版** | [YiFuIF-1.0.0-full-portable-windows-x64.zip](https://github.com/xianyu1124/YiFuIF/releases/download/v1.0.0/YiFuIF-1.0.0-full-portable-windows-x64.zip) | YouTube 组件 + NVIDIA CUDA 运行库（cuBLAS 12） | 开箱即用，推荐有 NVIDIA 显卡的用户 |
+| **Lite 轻量版** | [YiFuIF-1.0.0-lite-portable-windows-x64.zip](https://github.com/xianyu1124/YiFuIF/releases/download/v1.0.0/YiFuIF-1.0.0-lite-portable-windows-x64.zip) | YouTube 组件（不含 NVIDIA 运行库，可按需检测/导入） | 体积更小，适合 CPU 用户或已有本地 CUDA 环境 |
 
 > CPU 和 NVIDIA CUDA 12 可用于本地识别。两种版本都可按需安装 AMD ROCm 或 Vulkan 识别组件。Radeon 610M 不支持本程序的 ROCm 组件，可在「设置 → 性能与加速」试用 Vulkan 并与 CPU 测速对比。升级请使用「设置 → 软件更新」。
+
+> 从 0.5.1 或 1.0 公测版升级，先备份数据，再到「设置 → 软件更新」检查正式版。更新器保留设置和已下载模型。
+
+## <img src="docs/assets/readme/start.svg" width="30" align="absmiddle" alt=""> 快速开始
+
+1. 在可写目录完整解压，打开 YiFuIF.exe。保留同级 engine、runtime、models。源码包不含可执行程序，需要先按文末步骤构建。
+2. 选择「电脑声音」和语言方向，先用内置 Tiny 识别。在「翻译服务」选择本地模型或已配置的服务。模型未安装时按提示下载，仅需原文时选择仅转写。
+3. 播放一段有权使用的对话，点「开始翻译」和「显示悬浮窗」。看到第一句后就可以最小化到托盘。按 Ctrl + K 可搜索设置。
+
+## <img src="docs/assets/readme/spark.svg" width="30" align="absmiddle" alt=""> 1.0 正式版亮点
+
+- 在「电脑声音」里可以只收一个浏览器标签页的音频。开始后选择要共享的标签页，勾选共享音频并保留共享页。
+- 一套方案可同时切换识别和翻译模型。多组字幕、字号、动效和静默时的淡出与隐藏时间都能在「字幕样式」里预览或调整。
+- 开启原音回放后，可在字幕记录中逐句回听、纠错和重译。术语词典支持按上下文修正假名和罗马音。请在获得许可后录音。
+- 内置直播译员、二次元字幕译员和直播纪要 Skill。支持指令的模型可按场景使用，也可以拖入自己的 Skill。
+- 歌回可用唱词反查歌曲。匹配到带时间轴的歌词后，自动校准进度，默认提前 0.5 秒显示。联网反查会发送短句，双语覆盖取决于歌词来源。
+
+## 选择适合你的收音方式
+
+| 音源 | 适合场景 | 怎样使用 |
+| --- | --- | --- |
+| 浏览器单标签页 | 直播、网课 | 共享目标标签页并勾选音频 |
+| 指定应用 | 播放器、会议软件 | 在电脑声音中选中进程 |
+| 电脑声音和麦克风 | 双向对话 | 开启双路并分别检查输入音量 |
+| 本地文件 | 录播、听力练习 | 选择音频或视频文件 |
+
+可在本机完成识别和翻译。使用在线服务前，请确认会发送哪些内容。联网唱词反查会发送短句，在线音频识曲会发送音频片段。两项都不需要开启录音存档。录音文件保存在字幕目录。导出或分享前请检查其中是否有私人信息。
+
+在「字幕样式」调整组数、动效、字号和颜色。默认无新字幕 30 秒后淡至 50%，60 秒后隐藏，下一句出现时自动恢复。可修改或关闭计时。歌回反查和歌词同步期间保持显示。
 
 ## 典型硬件延迟与显存参考
 
@@ -65,34 +67,6 @@
 | **NVIDIA RTX 3060 (8–12 GB)** | **Small** / **Large v3 Turbo** | CUDA FP16 / INT8 | ~160–420 ms | ~1.2–2.2 GB 显存 | 直播观看、外服游戏开黑、跨国会议 |
 | **NVIDIA GTX 1660 / RTX 2060 (6 GB)** | **Small**（或 Turbo INT8） | CUDA INT8/FP16 | ~220–480 ms | ~1.0–1.8 GB 显存 | 日常低显存双语悬浮字幕 |
 | **8 核桌面 / 轻薄本 CPU** | **Tiny** / **Base** / **Small** | CPU INT8 | ~260–850 ms | ~0.5–1.6 GB 内存 | 无独显轻薄本、办公会议、AMD/Intel 显卡电脑 |
-
-## 核心特性
-
-| 模块 | 能力一览 |
-| --- | --- |
-| **单应用与多音源捕获** | 支持 **按单应用定向捕获音频**（Win10 Build 20348+ / Win11 `PROCESS_LOOPBACK`，只听 Chrome / PotPlayer / Zoom / Discord，过滤微信通知音），同时支持全部电脑声音、麦克风、本地音视频与 YouTube 直播直连断线重连。 |
-| **双路对话同传** | 同时采集对方声音（系统/单应用）与本机麦克风，自动标记 `[对方]` / `[我]`，支持开启我方反向翻译（如对方日→中、我方中→日），适配跨国会议与语音开黑。 |
-| **OBS 透明浏览器源** | 内置本机回环 HTTP + SSE 服务（`http://127.0.0.1:18765/overlay`），毫秒级推送实时字幕与样式至 OBS Studio，支持透明描边与自定义 CSS 钩子。 |
-| **Ollama 本地大模型 + 离线直译** | 新增一级 **「本地大模型 (Ollama)」** 翻译服务（免 API 密钥、自动拉取本机已装模型、自动清理 Qwen3/R1 思考标签、滑窗上下文记忆），并保留 5 方向离线直译（OPUS-MT / M2M100 / NLLB）、Gemini、OpenAI、自定义接口与高速术语词典。 |
-| **历史回看、AI 摘要与导出** | 滚轮回看历史字幕，自动保存时间轴 SRT / Markdown，支持 SRT / VTT / TXT 导出、**一键生成带时间戳的 AI 会议纪要/重点摘要**、Discord / Telegram / CQHTTP 推送及外部目录自动备份。 |
-
-## <img src="docs/assets/readme/start.svg" width="30" align="absmiddle" alt=""> 30 秒快速开始
-
-1. **解压启动**：将便携包完整解压到可写目录，双击 **YiFuIF.exe**。
-2. **完成 30 秒首次启动向导**：确认本机硬件检测推荐（NVIDIA CUDA 或 CPU），点选常用场景（日语直播、英语会议、双路对话等）及音频来源（电脑声音或单应用捕获）。
-3. **开启悬浮窗（或贴入 OBS）**：点击「开始翻译」即可看见实时双语字幕；主播或录屏用户可在设置中开启「OBS 透明浏览器源」，将 `http://127.0.0.1:18765/overlay` 直接贴入 OBS。
-
-## <img src="docs/assets/readme/spark.svg" width="30" align="absmiddle" alt=""> v0.5.1 主要更新
-
-- **直播启动与追赶**　直播启动时并行连接音频和加载模型，分阶段显示进度。纯音频 HLS 直播遇到网络波动后可加快读取，减少积压。
-- **日语字幕**　实时原文预览因负载过高暂停后会自动重试。优化直播断句，减少日语短音节和离线中文译文异常重复。
-- **直播重点摘要**　新增直播、VTuber、动画和游戏四种摘要风格，支持主题提示、术语和时间轴。本机 Ollama 生成日语游戏实况的中文摘要时，若发现部分推断缺乏依据，会保留对应原文供核对。
-- **可选 GPU 加速**　新增按需安装的 AMD ROCm 和 Vulkan 语音识别组件。先检测设备并试运行，不兼容时回退 CPU。两种组件均不随安装包分发。
-- **本地模型**　模型管理分别统计可用的识别模型和翻译模型，支持查找自定义目录中的 Ollama 模型。
-
-<p align="center">
-  <a href="CHANGELOG.md"><img src="docs/assets/readme/changes-zh.svg" width="140" alt="更新日志"></a>
-</p>
 
 ## <img src="docs/assets/readme/nav.svg" width="30" align="absmiddle" alt=""> 功能指南与界面预览
 
@@ -110,12 +84,6 @@
 | [![悬浮字幕](docs/assets/style.png)](GUIDE.zh.md#captions) | [![回看与导出](docs/assets/logs.png)](GUIDE.zh.md#export) |
 
 > 本地浏览源码时可直接打开 [交互介绍页](docs/index.html?lang=zh) 或 [可搜索指南](docs/guide.html?lang=zh)。
-
-## 后续路线图（专注实时翻译）
-
-- **非 NVIDIA 显卡加速**：计划接入 `whisper.cpp`（Vulkan）或 `sherpa-onnx`（DirectML / OpenVINO），让 AMD 独显与 Intel 核显用户流畅离线识别。
-- **内置原生 SenseVoice ONNX**：免外部服务开箱运行 SenseVoiceSmall，进一步压低中日韩流式口语延迟。
-- **macOS (Apple Silicon)**：规划 Metal 加速原生版本，同时保持 Windows Rust + WebView2 版本极致轻量化。
 
 ## <img src="docs/assets/readme/credits.svg" width="30" align="absmiddle" alt=""> 开源许可与致谢
 

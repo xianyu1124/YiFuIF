@@ -33,6 +33,7 @@ def bind(lib,symbol,result,*args):
 class Native:
     def __init__(self,folder,model,card,threads):
         self.threads=threads
+        self.tiny=model.name.startswith('whisper-tiny-')
         os.environ['GGML_VK_VISIBLE_DEVICES']=str(card['index'])
         self.directory=os.add_dll_directory(str(folder))
         self.libs=[c.CDLL(str(folder/(n+'.dll')),winmode=0x900) for n in
@@ -80,8 +81,12 @@ class Native:
         p.threads=self.threads
         p.translate=opts.get('task')=='translate'
         p.no_context=True
-        p.no_timestamps=True
-        p.single=True
+        # With Tiny, forcing a single untimed Japanese segment can exhaust
+        # the token window repeating the same sentence. Keep the decoder's
+        # internal segment boundaries; only join its text below.
+        segment_ja=self.tiny and not p.translate and opts.get('language')=='ja' and n<=16000*10
+        p.no_timestamps=not segment_ja
+        p.single=not segment_ja
         p.special=p.progress=p.realtime=p.timestamps=False
         p.language=(opts.get('language') or 'auto').encode()
         p.prompt=(opts.get('initial_prompt') or '').encode() or None

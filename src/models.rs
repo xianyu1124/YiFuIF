@@ -1280,7 +1280,7 @@ fn profile_config(cfg: &Value, name: &str) -> Option<Value> {
         }
     }
     if let Some(id) = values["translationSkill"].as_str().filter(|id| !id.is_empty()) {
-        if !cfg["promptLibrary"].as_array().is_some_and(|rows|
+        if crate::settings::builtin_skill(id).is_none() && !cfg["promptLibrary"].as_array().is_some_and(|rows|
             rows.iter().any(|row| row["id"] == id && row["kind"] == "skill")) {
             values["translationSkill"] = json!("");
         }

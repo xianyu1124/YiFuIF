@@ -163,79 +163,205 @@ impl Pair<'_> {
     }
 }
 
-// Wrapped slices borrow full. Python sends Unicode scalar offsets, not UTF-16
-// indices. Measure with the exact source font before switching to the ruby font.
-pub(super) unsafe fn ruby(
-    dc: HDC, factor: i32, lines: &[&str], (face,size,weight): (&str,i32,i32),
-    area: RECT, step: i32, align: u32, full: &str, original: &str, marks: &[serde_json::Value],
-) {
-    let extra = step - size*3/2;
-    let offsets: Vec<_> = original.char_indices().map(|(pos,_)| full.len()-original.len()+pos).collect();
-    let spans: Vec<_> = marks.iter().filter_map(|mark| {
-        let pos = *offsets.get(mark[0].as_u64()? as usize)?;
-        let base = mark[1].as_str()?;
-        let sound = mark[2].as_str()?;
-        (!base.is_empty() && full[pos..].starts_with(base)).then_some((pos,base,sound))
-    }).collect();
-    let f = font(face,size*factor,weight);
-    let old = SelectObject(dc,f);
-    let width = |s: &str| {
-        let mut bounds = SIZE::default();
-        let units = wide(s);
-        GetTextExtentPoint32W(dc,units.as_ptr(),units.len() as i32-1,&mut bounds);
-        bounds.cx
-    };
-    let mut labels = Vec::new();
-    for (i, &line) in lines.iter().enumerate() {
-        let start = (line.as_ptr() as usize).saturating_sub(full.as_ptr() as usize);
-        if start > full.len() { continue; }
-        let spare = ((area.right-area.left)*factor-width(line)).max(0);
-        let x = area.left*factor + match align { DT_CENTER => spare/2, DT_RIGHT => spare, _=>0 };
-        let top = (area.top + i as i32*step)*factor;
-        let mut last = area.left*factor;
-        for &(pos, base, sound) in &spans {
-            if pos < start || pos >= start+line.len() { continue; }
-            let left = x+width(&line[..pos-start]);
-            let right = left+width(&base[..base.len().min(line.len()-(pos-start))]);
-            let pad = size*factor/3;
-            let rect = RECT{left:(left-pad).max(last), right:(right+pad).min(area.right*factor),
-                top, bottom:top+extra*factor};
-            if rect.right > rect.left {
-                labels.push((rect,sound));
-                last = right;
+// Measure a base and its reading as one inline box. Sizes are in half-pixels,
+// shared by the line breaker, the native renderer and the WebView preview.
+struct Word<'a> {
+    text: &'a str,
+    sound: &'a str,
+    width: i32,
+}
+pub(super) struct Ruby<'a> {
+    text: &'a str,
+    words: Vec<Word<'a>>,
+    reading: i32,
+}
+
+impl<'a> Ruby<'a> {
+    pub(super) unsafe fn measure(
+        dc: HDC, text: &'a str, cache: &'a std::collections::VecDeque<(String,Vec<serde_json::Value>)>,
+        (face, size, weight, reading): (&str, i32, i32, i32), max_width: i32,
+        overrides: &'a [crate::pronunciation::Pronunciation], cfg: &serde_json::Value,
+    ) -> Option<Self> {
+        let (original, marks) = cache.iter().rev().find(|(s,m)| {
+            !s.is_empty() && !m.is_empty() && (text == s || (text.starts_with('[')
+                && text.strip_suffix(s.as_str()).is_some_and(|p| p.ends_with("] "))))
+        }).map(|(s, m)| (s.as_str(), m.as_slice())).unwrap_or((text, &[]));
+        let corrected = crate::pronunciation::apply(original, marks, overrides,
+            cfg["readingMode"].as_str().unwrap_or(""), cfg["from"].as_str().unwrap_or(""));
+        if corrected.is_none() && marks.is_empty() { return None; }
+        let prefix = text.len()-original.len();
+        let offsets: Vec<usize> = original.char_indices().map(|(i,_)| prefix+i).collect();
+        let mut words = Vec::new();
+        let mut cursor = 0;
+        let items = corrected.unwrap_or_else(|| marks.iter().filter_map(|mark| {
+            Some((mark[0].as_u64()? as usize, mark[1].as_str()?, mark[2].as_str()?))
+        }).collect());
+        for (pos, base, sound) in items {
+            let Some(&start) = offsets.get(pos) else { continue };
+            if start<cursor || base.is_empty() || sound.is_empty() || base.contains(['\r','\n'])
+                || !text[start..].starts_with(base) { continue; }
+            words.extend(text[cursor..start].graphemes(true).map(Self::plain));
+            cursor = start+base.len();
+            words.push(Word{text:&text[start..cursor],sound,width:0});
+        }
+        if words.is_empty() { return None; }
+        words.extend(text[cursor..].graphemes(true).map(Self::plain));
+        let width = |s:&str| {
+            let units = wide(s);
+            let mut r = SIZE::default();
+            GetTextExtentPoint32W(dc,units.as_ptr(),units.len() as i32-1,&mut r);
+            r.cx
+        };
+        let base_font = font(face,size*2,weight);
+        let old = SelectObject(dc,base_font);
+        for w in &mut words { w.width = width(w.text); }
+        // A dictionary token can itself be wider than the whole window. Keep
+        // its text intact without guessing where a compound's reading splits.
+        if words.iter().any(|w| w.width > max_width) {
+            let mut split = Vec::new();
+            for word in words {
+                if word.width > max_width && !word.sound.is_empty() {
+                    split.extend(word.text.graphemes(true).map(|text| Word {
+                        text, sound: "", width: width(text),
+                    }));
+                } else {
+                    split.push(word);
+                }
+            }
+            words = split;
+        }
+        let reading = if reading == 0 { size } else { reading.min(size)*2 };
+        let small = font(face,reading,500);
+        SelectObject(dc,small);
+        let gap = (size/3).max(6);
+        for w in &mut words {
+            if !w.sound.is_empty() {
+                w.width = w.width.max(width(w.sound)+gap);
             }
         }
-    }
-    SelectObject(dc,old);
-    DeleteObject(f);
-    let mut limit = 0;
-    let mut y = -1;
-    for (mut rect,sound) in labels {
-        if y != rect.top { y=rect.top; limit=0; }
-        rect.left = rect.left.max(limit);
-        if rect.right <= rect.left { continue; }
-        let mut height = (size*factor/2).max(1);
-        let mut f = font(face,height,500);
-        let old = SelectObject(dc,f);
-        let w = width(sound);
-        let space = rect.right-rect.left;
-        if w > space {
-            SelectObject(dc,old);
-            DeleteObject(f);
-            height = (height*space/w).max(1);
-            f = font(face,height,500);
-            SelectObject(dc,f);
-        }
-        limit = rect.left+(space+width(sound))/2;
-        DrawTextW(dc,wide(sound).as_ptr(),-1,&mut rect,DT_CENTER|DT_SINGLELINE|DT_NOPREFIX|DT_VCENTER);
         SelectObject(dc,old);
-        DeleteObject(f);
+        DeleteObject(small);
+        DeleteObject(base_font);
+        Some(Self{text,words,reading})
+    }
+
+    fn plain(text:&'a str) -> Word<'a> { Word{text,sound:"",width:0} }
+
+    pub(super) fn natural(&self) -> i32 {
+        self.words.split(|w| w.text.contains('\n'))
+            .map(|row| row.iter().map(|w|w.width).sum::<i32>().div_euclid(2))
+            .max().unwrap_or(0)
+    }
+
+    pub(super) fn wrap(&mut self, width:i32) -> Vec<&'a str> {
+        let mut rows = Vec::new();
+        let mut first = 0;
+        while first < self.words.len() {
+            if self.words[first].text.trim().is_empty() {first+=1;continue}
+            let mut end = first;
+            let mut used = 0;
+            while let Some(w) = self.words.get_mut(end) {
+                if w.text.contains('\n') {break}
+                w.width = w.width.min(width);
+                if used+w.width>width {break}
+                used+=w.width;
+                end+=1;
+            }
+            let closing = |word: &Word| word.text.starts_with(|c: char| {
+                "，。！？、：；」』）】,.!?:;っゃゅょッャュョー".contains(c)
+            });
+            while end > first + 1 && self.words.get(end).is_some_and(closing) {
+                end -= 1;
+                used -= self.words[end].width;
+            }
+            // Balance the last two lines when the greedy break would orphan
+            // a short ending. Move whole tokens and keep punctuation attached.
+            let mut tail = 0;
+            for word in &self.words[end..] {
+                if word.text.contains('\n') || tail >= width / 3 { break; }
+                tail += word.width;
+            }
+            if tail > 0 && tail < width / 3 {
+                let mut best = (used - tail).abs();
+                for cut in (first + 1..end).rev() {
+                    let word = &self.words[cut];
+                    used -= word.width;
+                    tail += word.width;
+                    if tail > width || (used - tail).abs() >= best { break; }
+                    if !closing(word) && !word.text.trim().is_empty() {
+                        end = cut;
+                        best = (used - tail).abs();
+                    }
+                }
+            }
+            let start = self.words[first].text.as_ptr() as usize-self.text.as_ptr() as usize;
+            let stop = self.words.get(end).map_or(self.text.len(),|w|
+                w.text.as_ptr() as usize-self.text.as_ptr() as usize);
+            rows.push(self.text[start..stop].trim_end());
+            first=end;
+        }
+        rows
+    }
+
+    fn line(&self, text:&str) -> &[Word<'a>] {
+        let start = text.as_ptr() as usize;
+        let i = self.words.partition_point(|w| (w.text.as_ptr() as usize)<start);
+        let tail = &self.words[i..];
+        let count = tail.partition_point(|w| (w.text.as_ptr() as usize)<start+text.len());
+        &tail[..count]
+    }
+
+    pub(super) fn preview(&self, lines:&[&str]) -> Vec<Vec<(&'a str,&'a str,i32)>> {
+        lines.iter().map(|s| self.line(s).iter().map(|w|(w.text,w.sound,w.width)).collect()).collect()
+    }
+
+    pub(super) unsafe fn draw(&self, (dc, factor): (HDC, i32), lines:&[&str],
+        (face,size,weight):(&str,i32,i32), area:RECT, step:i32, align:u32) {
+        let main = font(face,size*factor,weight);
+        let height = (self.reading*factor/2).max(1);
+        let small = font(face,height,500);
+        let old = SelectObject(dc,main);
+        let extra = (step-size*3/2)*factor;
+        let flags = DT_CENTER|DT_SINGLELINE|DT_NOPREFIX|DT_VCENTER;
+        for (i,&line) in lines.iter().enumerate() {
+            let words = self.line(line);
+            let spare = ((area.right-area.left)*factor-words.iter().map(|w|w.width).sum::<i32>()*factor/2).max(0);
+            let origin = area.left*factor+match align { DT_CENTER=>spare/2, DT_RIGHT=>spare, _=>0 };
+            let top = (area.top+i as i32*step)*factor;
+            let mut advance = 0;
+            for word in words {
+                let left = origin + advance*factor/2;
+                advance+=word.width;
+                let right = origin + advance*factor/2;
+                let mut rect = RECT{left,right,top:top+extra,bottom:top+step*factor};
+                let base=wide(word.text);
+                DrawTextW(dc,base.as_ptr(),-1,&mut rect,flags);
+                if word.sound.is_empty() { continue; }
+                rect.top=top;
+                rect.bottom=top+extra;
+                SelectObject(dc,small);
+                let sound=wide(word.sound);
+                let mut bounds=SIZE::default();
+                GetTextExtentPoint32W(dc,sound.as_ptr(),sound.len() as i32-1,&mut bounds);
+                // Only a single reading wider than the entire line needs a smaller font.
+                let fallback = if bounds.cx>right-left {
+                    let f=font(face,(height*(right-left)/bounds.cx).max(1),500);
+                    SelectObject(dc,f);
+                    Some(f)
+                } else { None };
+                DrawTextW(dc,sound.as_ptr(),-1,&mut rect,flags);
+                SelectObject(dc,main);
+                if let Some(f)=fallback { DeleteObject(f); }
+            }
+        }
+        SelectObject(dc,old);
+        DeleteObject(small);
+        DeleteObject(main);
     }
 }
 
 pub(super) unsafe fn draw(
-    dc: HDC,
-    factor: i32,
+    (dc, factor): (HDC, i32),
     lines: &[&str],
     (face, size, weight): (&str, i32, i32),
     mut area: RECT,
@@ -663,6 +789,38 @@ mod tests {
         assert_eq!(&"👨‍👩‍👦xyz"[..break_at("👨‍👩‍👦xyz", 3)], "👨‍👩‍👦");
         assert_eq!(&"你好，朋友"[..break_at("你好，朋友", 2)], "你");
         assert_eq!(break_at("abcdef", 3), 3);
+    }
+    #[test]
+    fn readings_reserve_space_and_wrap_with_their_base() {
+        use serde_json::json;
+        let text = "隣駅で妹を待つ。";
+        let marks = std::collections::VecDeque::from([(
+            text.to_owned(),
+            vec![json!([0, "隣", "となり"]), json!([1, "駅", "えき"]),
+                 json!([3, "妹", "いもうと"]), json!([5, "待", "ま"])],
+        )]);
+        unsafe {
+            let dc = CreateCompatibleDC(null_mut());
+            assert!(!dc.is_null());
+            let face = ("Microsoft YaHei UI", 30, 400);
+            let mut plan = Ruby::measure(dc, text, &marks, (face.0, face.1, face.2, 30), 774, &[], &json!({})).unwrap();
+            let natural = plan.natural();
+            let lines = plan.wrap(774);
+            assert_eq!(lines.concat(), text);
+            let rows = plan.preview(&lines);
+            assert!(rows.iter().all(|row| row.iter().map(|w| w.2).sum::<i32>() <= 774));
+            assert!(rows.last().unwrap().len() > 2);
+            let words: Vec<_> = rows.iter().flatten().collect();
+            assert_eq!(words[3].1, "いもうと");
+            assert!(words[3].2 > words[2].2);
+            let prefix = format!("[A] {text}");
+            let mut wide = Ruby::measure(dc, &prefix, &marks, (face.0, face.1, face.2, 30), 4096, &[], &json!({})).unwrap();
+            assert!(wide.natural() > natural);
+            let line = wide.wrap(4096);
+            assert_eq!(line, [prefix.as_str()]);
+            assert!(wide.preview(&line)[0].contains(&("妹", "いもうと", words[3].2)));
+            DeleteDC(dc);
+        }
     }
     #[test]
     fn translation_has_no_empty_original_gap() {

@@ -73,7 +73,41 @@ pub fn gemini_asr_config(c: &Value, dst: &mut Value) {
     }
 }
 
+// Zero is automatic. Clamp older explicit settings when the source gets smaller.
+pub fn reading_size(cfg: &Value) -> u64 {
+    let source = cfg["sizeA"].as_u64().unwrap_or(20).clamp(12, 52);
+    match cfg["readingSize"].as_u64().unwrap_or(0) {
+        0 => 0,
+        n => n.clamp(6, source.min(48)),
+    }
+}
+
+fn fit_reading(cfg: &mut Value) {
+    if cfg.get("readingSize").is_some() {
+        cfg["readingSize"] = json!(reading_size(cfg));
+    }
+}
+
 pub fn migrate(cfg: &mut Value) {
+    fit_reading(cfg);
+    // Upgrade the old empty library once. Never reinstate a disabled Skill.
+    if cfg["_skillDefaults"] != true {
+        if cfg["promptLibrary"].as_array().is_none_or(Vec::is_empty) {
+            for (key, id) in [("translationSkill", "if-live"), ("summarySkill", "if-notes")] {
+                if cfg[key].as_str().unwrap_or_default().is_empty() {
+                    cfg[key] = json!(id);
+                }
+            }
+            if let Some(profiles) = cfg.get_mut("_profiles").and_then(Value::as_object_mut) {
+                for profile in profiles.values_mut().filter(|p| p.is_object()) {
+                    if profile["translationSkill"].as_str().unwrap_or_default().is_empty() {
+                        profile["translationSkill"] = json!("if-live");
+                    }
+                }
+            }
+        }
+        cfg["_skillDefaults"] = json!(true);
+    }
     // The retired folder picker was separate from the built-in offline models.
     // Keep folder metadata intact and never switch a saved offline choice to a network service.
     if cfg["service"] == "pack" {
@@ -170,6 +204,7 @@ pub fn public(cfg: &Value) -> Value {
     let mut result = cfg.clone();
     result.as_object_mut().unwrap().remove("_profiles");
     result.as_object_mut().unwrap().remove("_motionDefault");
+    result.as_object_mut().unwrap().remove("_skillDefaults");
     result.as_object_mut().unwrap().remove("_books");
     result.as_object_mut().unwrap().remove("_fontFiles");
     for k in KEYS {
@@ -187,11 +222,19 @@ fn valid_reference(id: &str) -> bool {
     id.len() <= 48 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
 }
 
+pub fn builtin_skill(id: &str) -> Option<&'static Value> {
+    static SKILLS: std::sync::OnceLock<Vec<Value>> = std::sync::OnceLock::new();
+    SKILLS
+        .get_or_init(|| serde_json::from_str(include_str!("../ui/skills.json")).unwrap())
+        .iter()
+        .find(|row| row["id"] == id)
+}
+
 fn valid_library(v: &Value) -> bool {
     let Some(rows) = v.as_array() else { return false };
     let mut ids = std::collections::HashSet::new();
     rows.len() <= 48 && v.to_string().len() <= 96 * 1024 && rows.iter().all(|row| {
-        row["id"].as_str().is_some_and(|s| !s.is_empty() && valid_reference(s) && ids.insert(s))
+        row["id"].as_str().is_some_and(|s| !s.is_empty() && valid_reference(s) && builtin_skill(s).is_none() && ids.insert(s))
             && matches!(row["kind"].as_str(), Some("skill" | "preset"))
             && row["name"].as_str().is_some_and(|s| !s.trim().is_empty() && s.len() <= 180 && !s.chars().any(char::is_control))
             && row["body"].as_str().is_some_and(|s| !s.trim().is_empty() && s.len() <= 49152 && !s.contains('\0'))
@@ -200,8 +243,39 @@ fn valid_library(v: &Value) -> bool {
     })
 }
 
+pub fn builtin_guide(id: &str, route: Option<&str>) -> Option<Value> {
+    let row = builtin_skill(id)?;
+    let mut text = row["body"].as_str()?.to_owned();
+    if let Some(target) = route.and_then(|key| key.strip_prefix("auto-")) {
+        // The engine sends only terms present in the current cue to the model.
+        // For auto-detect, index the source languages for this target locally.
+        for source in ["ja", "zh", "en", "ko"] {
+            if let Some(pairs) = row["terms"][format!("{source}-{target}")].as_str() {
+                text.push('\n');
+                text.push_str(pairs);
+            }
+        }
+    } else if let Some(pairs) = route.and_then(|key| row["terms"][key].as_str()) {
+        text.push('\n');
+        text.push_str(pairs);
+    }
+    Some(Value::String(text))
+}
+
 // Only the selected Markdown text is needed in the worker, never the complete library.
 pub fn guide(cfg: &Value, key: &str, kind: &str) -> Option<Value> {
+    if kind == "skill" {
+        let route = (key == "translationSkill").then(|| {
+            format!(
+                "{}-{}",
+                cfg["from"].as_str().unwrap_or(""),
+                cfg["to"].as_str().unwrap_or("")
+            )
+        });
+        if let Some(text) = builtin_guide(cfg[key].as_str()?, route.as_deref()) {
+            return Some(text);
+        }
+    }
     cfg["promptLibrary"].as_array()?.iter()
         .find(|p| p["kind"] == kind && p["id"] == cfg[key])
         .map(|p| p["body"].clone())
@@ -229,6 +303,7 @@ pub fn accept(prev: &Value, raw: &Value) -> Option<Value> {
     }
     cfg["_books"] = dictionaries(prev);
     cfg["_motionDefault"] = json!(500);
+    cfg["_skillDefaults"] = json!(true);
     for (k, v) in raw.as_object()? {
         let key = k.as_str();
         if KEYS.contains(&key) && v.is_null() {
@@ -343,7 +418,12 @@ pub fn accept(prev: &Value, raw: &Value) -> Option<Value> {
             ),
             "obsBg" => matches!(v.as_str(), Some("transparent" | "card" | "dark" | "light")),
             "obsPort" => v.as_u64().is_some_and(|n| (1024..=65535).contains(&n)),
+            "idleDimSec" => matches!(v.as_u64(), Some(0|10|15|30|45|60)),
+            "idleHideSec" => matches!(v.as_u64(), Some(0|30|45|60|90|120)),
+            "idleOpacity" => v.as_u64().is_some_and(|n| (10..=90).contains(&n)),
             "readingMode" => matches!(v.as_str(),Some("off"|"kana"|"romaji")),
+            "readingSize" => v.as_u64().is_some_and(|n| n == 0 || (6..=48).contains(&n)),
+            "readingColor" if v == "" => true,
             "sceneBook" | "tabAudio" => v.is_boolean(),
             "captureAppPid" => v.as_u64().is_some_and(|n| n <= u32::MAX as u64),
             "songProvider" => matches!(v.as_str(), Some("player" | "trial" | "audd" | "sidecar" | "cover")),
@@ -351,7 +431,9 @@ pub fn accept(prev: &Value, raw: &Value) -> Option<Value> {
             "lyricLeadMs" => v.as_u64().is_some_and(|ms| ms <= 1500),
             "lyricAlign" | "lyricTranslate" | "lyricOnline" | "playerLyricOnline" => v.is_boolean(),
             "promptLibrary" => valid_library(v),
-            "summaryChoice" | "summarySkill" | "translationSkill" => v.as_str().is_some_and(valid_reference),
+            "summaryChoice" | "summarySkill" | "summaryBaseSkill" | "translationSkill" => {
+                v.as_str().is_some_and(valid_reference)
+            }
             "useCorrections" | "replayAudio" | "strictSpeech" | "fileRealtime" | "musicMarker" | "songLookup" | "songLyrics" => v.is_boolean(),
             "onboarded" | "obsEnabled" | "dualChannel" | "dualReverse" | "multiSpeaker" | "asyncSpeakers"
             | "maskedAsr" | "separateOverlap" | "voiceReference" | "trackQuality" | "targetSpeaker" | "multiStage"
@@ -401,7 +483,7 @@ pub fn accept(prev: &Value, raw: &Value) -> Option<Value> {
             "anchored" | "lineShadow" | "lessMotion" => v.is_boolean(),
             "motion" => matches!(v.as_str(), Some("fade" | "wipe" | "rise" | "center" | "off")),
             "alignA" | "alignB" => matches!(v.as_str(), Some("left" | "center" | "right")),
-            "bg" | "colorA" | "colorB" => v.as_str().is_some_and(|s| {
+            "bg" | "colorA" | "colorB" | "readingColor" => v.as_str().is_some_and(|s| {
                 s.len() == 7 && s.starts_with('#') && s[1..].bytes().all(|b| b.is_ascii_hexdigit())
             }),
             "streamReconnect" | "showLatency" | "autoWidth" | "useSession" | "autoBackup" | "pin" | "snap" | "tray" => {
@@ -441,6 +523,10 @@ pub fn accept(prev: &Value, raw: &Value) -> Option<Value> {
         }
         cfg[key] = v.clone();
     }
+    if let (Some(dim),Some(hide)) = (cfg["idleDimSec"].as_u64(),cfg["idleHideSec"].as_u64()) {
+        if hide > 0 && hide <= dim { return None; }
+    }
+    fit_reading(&mut cfg);
     // A partial settings update may contain only the newly enabled mode.
     if cfg["sourceOnly"] == true && (cfg["translationOnly"] != true || prev["sourceOnly"] != true) {
         cfg["translationOnly"] = json!(false);
@@ -647,8 +733,35 @@ mod tests {
         }
     }
     #[test]
+    fn idle_settings_preserve_order_and_allow_independent_opt_out() {
+        for (dim, hide) in [(30,60), (60,90), (0,30), (15,0), (0,0)] {
+            let values = json!({"idleDimSec":dim,"idleHideSec":hide,"idleOpacity":45});
+            let saved = accept(&json!({}), &values).unwrap();
+            for k in ["idleDimSec","idleHideSec","idleOpacity"] {
+                assert_eq!(saved[k], values[k]);
+            }
+        }
+        for invalid in [
+            json!({"idleDimSec":45,"idleHideSec":30}), json!({"idleDimSec":60,"idleHideSec":60}),
+            json!({"idleOpacity":0}), json!({"idleOpacity":101}), json!({"idleHideSec":-1})
+        ] {
+            assert!(accept(&json!({}), &invalid).is_none());
+        }
+    }
+
+    #[test]
     fn studio_appearance_round_trip() {
+        let mut legacy = json!({"sizeA":12,"readingSize":48,"readingColor":"#ffc022"});
+        migrate(&mut legacy);
+        assert_eq!(legacy["readingSize"],12);
+        assert_eq!(legacy["readingColor"],"#ffc022");
+        for (base, requested, expected) in [(12,6,6),(20,48,20),(52,48,48),(15,0,0)] {
+            let saved = accept(&legacy,&json!({"sizeA":base,"readingSize":requested})).unwrap();
+            assert_eq!(saved["readingSize"],expected);
+        }
+        assert!(accept(&json!({}), &json!({"readingSize":0,"readingColor":""})).is_some());
         let style = json!({"anchored":true,"anchorX":0,"anchorY":1000,
+            "readingMode":"kana","readingSize":16,"readingColor":"#fed012",
             "lessMotion":false,"lineShadow":true,"cornerRadius":24,
             "recentInk":["#1e8eb0","#098765"],"motionMs":680,"previewZoom":125,"previewScene":"lake"});
         let saved = accept(&json!({}), &style).unwrap();
@@ -658,6 +771,9 @@ mod tests {
         }
         for invalid in [
             json!({"anchored":"false"}),
+            json!({"readingSize":5}),
+            json!({"readingSize":49}),
+            json!({"readingColor":"#aabbc!"}),
             json!({"lineShadow":0}),
             json!({"cornerRadius":25}),
             json!({"recentInk":["#123456","#765432","#123456","#654321","#111111","#000000"]}),

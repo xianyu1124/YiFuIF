@@ -37,6 +37,7 @@
     <button data-tab="main" aria-pressed="true"><i data-i="audio"></i><span>实时翻译</span></button>
     <button data-tab="style"><i data-i="type"></i><span>字幕样式</span></button>
     <button data-tab="records"><i data-i="history"></i><span>字幕记录</span></button>
+    <button data-tab="dictionary"><i data-i="book"></i><span>术语词典</span></button>
   </nav>
   <span id="navCursor" aria-hidden="true"></span>
   <div class="headerTools">
@@ -61,6 +62,11 @@
 <div id="studioStage">
 <section id="scene" aria-label="双语字幕预览">
   <div class="top"><span id="sceneLabel" hidden>字幕预览</span>
+    <div id="previewPages" hidden>
+      <button type="button" id="prevPreview" title="上一页字幕" aria-label="上一页字幕" aria-controls="sample"><i data-i="right"></i></button>
+      <output id="previewPage"></output>
+      <button type="button" id="nextPreview" title="下一页字幕" aria-label="下一页字幕" aria-controls="sample"><i data-i="right"></i></button>
+    </div>
     <button id="previewPaper" type="button" aria-label="更换背景" title="更换背景" aria-haspopup="dialog">
       <svg viewBox="0 0 20 20" aria-hidden="true" width="17" height="17"><circle cx="10" cy="10" r="7.6" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10 2.5a7.5 7.5 0 0 0 0 15Z" fill="currentColor"/></svg>
     </button><div class="sceneTools" id="overlayTools"><button type="button" id="previewStyle" aria-label="调整字幕样式" title="调整字幕样式"><i data-i="palette"></i></button><button id="toggle"><i data-i="window"></i><span>显示悬浮窗</span></button></div></div>
@@ -77,11 +83,6 @@
     <label><input id="previewScale" type="text" inputmode="numeric" maxlength="3" autocomplete="off" aria-label="预览比例"><span>%</span></label>
     <button type="button" id="zoomIn" aria-label="放大预览" title="放大预览"><i data-i="plus"></i></button>
     <button type="button" id="fitPreview" aria-label="适应预览区域" title="适应预览区域"><i data-i="fit"></i></button>
-  </div>
-  <div id="previewPages" hidden>
-    <button type="button" id="prevPreview" title="上一页字幕" aria-label="上一页字幕" aria-controls="sample"><i data-i="right"></i></button>
-    <output id="previewPage"></output>
-    <button type="button" id="nextPreview" title="下一页字幕" aria-label="下一页字幕" aria-controls="sample"><i data-i="right"></i></button>
   </div>
 </div>
 </div>
@@ -100,7 +101,6 @@
   </div>
   <div class="routeBar">
     <button data-route="ja-zh">日 → 中</button><button data-route="zh-ja">中 → 日</button><button data-route="ja-en">日 → 英</button><button data-route="en-ja">英 → 日</button>
-    <button id="quickTerms" class="textlink"><i data-i="book"></i>术语词典</button>
   </div>
   </div>
     <div class="feedHeading"><h2>本次字幕</h2><button type="button" id="deskRecords" class="textlink"><i data-i="history"></i>字幕记录<i data-i="right"></i></button></div>
@@ -209,7 +209,17 @@
     <div id="captionDisplayMode" class="studioSeg" role="group" aria-label="显示内容">
       <button data-display="both">双语</button><button data-display="source">仅原文</button><button data-display="translation">仅译文</button>
     </div>
-    <label class="readingChoice"><span>日语注音</span><select data-key="readingMode"><option value="off">关闭</option><option value="kana">振假名</option><option value="romaji">罗马音</option></select></label>
+    <div class="readingChoice">
+      <label for="readingMode">日语注音</label>
+      <select id="readingMode" data-key="readingMode" aria-controls="readingTools"><option value="off">关闭</option><option value="kana">假名</option><option value="romaji">罗马音</option></select>
+      <div id="readingTools" hidden>
+        <label for="readingSize">注音字号</label>
+        <input type="range" id="readingSize" data-key="readingSize" min="6" max="20" step="1" aria-label="注音字号">
+        <output id="readingSizeValue" for="readingSize"></output>
+        <input id="readingInk" data-key="readingColor" type="color" data-custom="true" aria-label="注音颜色" title="注音颜色">
+        <button id="resetReading" type="button" title="跟随原文颜色，字号为原文的一半" aria-label="跟随原文颜色，字号为原文的一半"><i data-i="refresh"></i></button>
+      </div>
+    </div>
     <div id="types"></div>
     <button class="toggleBtn" data-bool="lineShadow">文字阴影<span></span></button>
     <div class="positionLine">
@@ -233,7 +243,7 @@
         <button id="center" class="textlink"><i data-i="center"></i>底部居中</button>
       </div>
       <p id="overlayTip" class="helpCopy">滚轮回看，右键打开菜单。图钉在右上角。
-无新字幕时，10 秒后变淡，30 秒后隐藏。
+淡化和隐藏都从最后一条字幕开始计时。新字幕出现时恢复显示。
 歌回反查和歌词同步期间保持显示。</p>
       <div class="windowSwitches">
         <button data-bool="pin" class="toggleBtn"><i data-i="pin"></i>保持置顶<span></span></button>
@@ -258,6 +268,15 @@
         <button data-bool="autoWidth" aria-pressed="true" title="切换自适应或手动宽度">自适应</button>
       </div>
     </div>
+    <div id="idleSettings">
+      <label><span>静默淡化</span><select data-key="idleDimSec" aria-label="静默淡化">
+        <option value="0">关闭</option><option value="10">10 秒</option><option value="15">15 秒</option><option value="30">30 秒</option><option value="45">45 秒</option><option value="60">60 秒</option>
+      </select></label>
+      <label class="idleLevel"><span>淡化至</span><input type="range" min="10" max="90" step="5" data-key="idleOpacity" aria-label="淡化后不透明度"><output id="idleOpacityValue"></output></label>
+      <label><span>自动隐藏</span><select data-key="idleHideSec" aria-label="自动隐藏">
+        <option value="0">关闭</option><option value="30">30 秒</option><option value="45">45 秒</option><option value="60">60 秒</option><option value="90">90 秒</option><option value="120">120 秒</option>
+      </select></label>
+    </div>
   </section>
 </section>
 <section id="records" class="tab" hidden>
@@ -281,7 +300,8 @@
       <button type="button" id="summarizeNow" class="streamPrimary">一键生成摘要</button>
       <button type="button" class="helpBtn" data-help-for="summaryHelp" data-help-title="重点摘要" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button>
     </div>
-    <div class="guideLine"><span>摘要 Skill</span><select id="summarySkill" aria-label="摘要 Skill"></select><button type="button" class="textlink" data-library>管理预设</button></div>
+    <div class="guideLine"><span class="titleLead">摘要 Skill<button type="button" class="helpBtn" data-help-for="summarySkillHelp" data-help-title="摘要 Skill" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></span><select id="summarySkill" aria-label="摘要 Skill"></select><button type="button" class="textlink" data-library>管理预设</button></div>
+    <p id="summarySkillHelp" class="helpCopy">预设决定纪要怎么写，Skill 补充整理规则。选好后重新生成，不会改动原字幕。</p>
     <p id="summaryHelp" class="helpCopy">先在「翻译服务」配置 Ollama 或在线大模型。
 选择字幕记录，生成带时间戳的摘要，可另存为 Markdown。</p>
     <div id="streamSummaryOptions">
@@ -323,6 +343,61 @@
   </div>
   <div id="transcript" tabindex="0" aria-label="字幕历史"></div>
 </section>
+<section id="dictionary" class="tab" hidden>
+  <section class="group" id="termsPanel">
+   <div class="title">
+     <div class="titleLead"><h2><i data-i="book"></i><span id="bookTitle"></span></h2><button type="button" class="helpBtn" data-help-for="entryFormat termHint bookRulesHelp" data-help-title="术语词典" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
+     <button data-bool="useTerms" class="toggleBtn">启用词典<span></span></button>
+   </div>
+   <div class="routeBar"><button data-route="ja-zh">日 → 中</button><button data-route="zh-ja">中 → 日</button><button data-route="ja-en">日 → 英</button><button data-route="en-ja">英 → 日</button><button id="selectDirection" class="textlink">其他方向</button></div>
+   <p class="helpCopy" id="entryFormat">原词填好后按回车，输入译词再按回车添加。点已有词条可修改。</p>
+   <div id="termForm">
+     <label for="termSource"><span>原词</span><input id="termSource" type="text" spellcheck="false" autocomplete="off" aria-describedby="termProblem" enterkeyhint="next"></label>
+     <i data-i="right" aria-hidden="true"></i>
+     <label for="termTarget"><span>译词</span><input id="termTarget" type="text" spellcheck="false" autocomplete="off" aria-describedby="termProblem" enterkeyhint="done"></label>
+     <button type="button" id="termSave" class="streamPrimary"><i data-i="plus"></i><span>添加</span></button>
+     <button type="button" id="termCancel" aria-label="取消" title="取消" hidden><i data-i="close"></i></button>
+   </div>
+   <div id="termProblem" role="alert" hidden></div>
+   <div class="ruleTools" id="termTools">
+     <input type="search" id="termSearch" placeholder="搜索原词或译词" aria-label="搜索原词或译词">
+     <button type="button" class="textlink" id="termBatch" aria-expanded="false" aria-controls="terms">批量编辑</button>
+   </div>
+   <div id="termRows" role="group" aria-labelledby="bookTitle"></div>
+   <div id="termBatchHint" hidden>可粘贴表格的两列，或每行填写「原词=译词」。</div>
+   <textarea hidden id="terms" data-key="terms" aria-labelledby="bookTitle" aria-describedby="termBatchHint termStatus termHint" spellcheck="false" placeholder="YiFu=译浮if&#10;subtitle=字幕"></textarea>
+   <p id="termStatus" role="status"></p>
+   <p id="termHint" class="helpCopy">多义词请填完整搭配。汉字连写或后接平假名时，单字规则会跳过。
+原词最多 80 字，译词 120 字。每个方向单独保存，限 8 MiB。</p>
+   <p id="bookRulesHelp" class="helpCopy">方向与主页同步，长词优先。仅发送本句命中的词条，修改后下次听译生效。</p>
+  </section>
+  <section id="learningPanel" class="group">
+    <div class="title">
+      <div class="titleLead"><h2><i data-i="editName"></i>纠错学习</h2><button type="button" class="helpBtn" data-help-for="learnHelp" data-help-title="纠错学习" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
+      <button type="button" class="toggleBtn" data-bool="useCorrections">应用纠错<span></span></button>
+    </div>
+    <div id="learnHelp" class="helpCopy">
+      <p data-topic="全部">查看所有方向的规则。点一条可修改或删除，关闭「应用纠错」可暂停使用。</p>
+      <p data-topic="整句匹配">填识别到的整句，再改原文或指定译文。整句优先，没填译文就重新翻译。</p>
+      <p data-topic="词语替换">翻译前把错词换成正确写法，区分大小写。「学生」「行く」请填完整词。</p>
+      <p data-topic="注音纠错">填日语词和假名或罗马音，只改读音，各方向共用。单字连着汉字或后接平假名时，请限定搭配。</p>
+      <p>整句和词语按翻译方向生效。在线翻译会收到校正后的原文。</p>
+    </div>
+    <div id="ruleFilters" role="group" aria-label="纠错类型">
+      <button type="button" data-rule-filter="all" aria-pressed="true">全部</button>
+      <button type="button" data-rule-filter="exact" aria-pressed="false">整句匹配</button>
+      <button type="button" data-rule-filter="word" aria-pressed="false">词语替换</button>
+      <button type="button" data-rule-filter="reading" aria-pressed="false">注音纠错</button>
+    </div>
+    <div class="ruleTools">
+      <input type="search" id="ruleSearch" placeholder="搜索纠错" aria-label="搜索纠错">
+      <button type="button" id="ruleNew" class="streamPrimary"><i data-i="plus"></i><span>新增纠错</span></button>
+    </div>
+    <div id="ruleRows"></div>
+    <div id="emptyRules"><i data-i="book"></i><span></span><button type="button" id="addReading" class="textlink">新增注音</button></div>
+    <p id="ruleStatus" role="status"></p>
+  </section>
+</section>
 <section id="engine" class="tab" hidden>
   <div class="settingsRail">
     <h1>设置</h1>
@@ -344,7 +419,6 @@
           <button data-section="models" aria-controls="models"><i data-i="mic"></i>语音识别</button>
           <button data-section="services" aria-controls="services"><i data-i="globe"></i>翻译服务</button>
           <button data-section="guides" aria-controls="guides"><i data-i="book"></i>Skill 与预设</button>
-          <button data-section="dictionary" aria-controls="dictionary"><i data-i="book"></i>术语词典</button>
         </div>
         <div class="directoryGroup"><div class="railLabel">输出与系统</div>
           <button data-section="push" aria-controls="push"><i data-i="send"></i>推送与 OBS</button>
@@ -620,33 +694,23 @@ HLS 刷新间隔设为 0 可取消限频。</p>
     <section class="group libraryBox">
       <div class="title"><div class="titleLead"><h2>Skill 库</h2><button type="button" class="helpBtn" data-help-for="skillPrivacy" data-help-title="Skill 库" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div><button type="button" class="streamPrimary" id="newSkill">新建 Skill</button></div>
       <button id="skillDrop" type="button" aria-describedby="skillPrivacy"><i data-i="download"></i><span>拖入 SKILL.md 或文件夹，或点击选择文件</span><small>MD · TXT</small></button>
-      <p id="skillPrivacy" class="helpCopy">仅导入规则文本，不执行脚本。
-使用在线模型时，所选规则会随请求发送。</p>
+      <div id="skillPrivacy" class="helpCopy">
+        <p data-topic="Skill 是什么">为模型指定角色、场景和用词。想改成自己的风格，可将内置 Skill 另存为副本。</p>
+        <p data-topic="翻译 Skill">在「翻译服务」选译员。大语言模型参考角色和语气，本地翻译包只用词对。个人词典优先。</p>
+        <p data-topic="摘要 Skill">在「字幕记录」里选择，告诉模型哪些信息要保留，例如区分已确认和待定的安排。</p>
+        <p data-topic="导入与隐私">仅导入文字，不运行脚本。使用在线模型时，选中的规则会随请求发送。</p>
+      </div>
       <div id="skillRows" class="guideList"></div>
     </section>
     <section class="group libraryBox">
       <div class="title"><div class="titleLead"><h2>摘要与纪要预设</h2><button type="button" class="helpBtn" data-help-for="presetHelp" data-help-title="摘要与纪要预设" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div><button type="button" class="streamPrimary" id="newPreset">新建预设</button></div>
-      <p id="presetHelp" class="helpCopy">设置纪要结构、关注点和 Skill，在字幕记录中选择预设。</p>
+      <div id="presetHelp" class="helpCopy">
+        <p data-topic="预设管格式">写下每次都要的栏目，例如亮点、时间点和待办。</p>
+        <p data-topic="Skill 管规则">可绑定一个 Skill，例如只将已确认的事项列为待办。</p>
+        <p data-topic="如何使用">在「字幕记录」选择预设，会带上绑定的 Skill。确认后生成纪要。</p>
+      </div>
       <div id="presetRows" class="guideList"></div>
     </section>
-  </div>
-  <div id="dictionary" class="settingsPage" hidden>
-  <section class="group" id="learningPanel">
-    <div class="title"><div class="titleLead"><h2><i data-i="editName"></i>纠错学习</h2><button type="button" class="helpBtn" data-help-for="learnHelp" data-help-title="纠错学习" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div><div class="learnIntro"><button type="button" class="textlink" id="openRules">管理纠错</button><button type="button" class="toggleBtn" data-bool="useCorrections">应用纠错<span></span></button></div></div>
-    <span id="learnHelp" class="helpCopy">只应用你确认的纠错，按翻译方向保存在本机。不会训练模型。</span>
-  </section>
-  <section class="group" id="termsPanel">
-   <div class="title">
-     <div class="titleLead"><h2><i data-i="book"></i><span id="bookTitle"></span></h2><button type="button" class="helpBtn" data-help-for="entryFormat termHint bookRulesHelp" data-help-title="术语词典" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
-     <button data-bool="useTerms" class="toggleBtn">启用词典<span></span></button>
-   </div>
-   <div class="routeBar"><button data-route="ja-zh">日 → 中</button><button data-route="zh-ja">中 → 日</button><button data-route="ja-en">日 → 英</button><button data-route="en-ja">英 → 日</button><button id="selectDirection" class="textlink">其他方向</button></div>
-   <label for="terms" class="helpCopy" id="entryFormat">每行填写一条「原词=译词」。切换方向会同步到主页。</label>
-   <textarea id="terms" data-key="terms" aria-labelledby="bookTitle" aria-describedby="entryFormat termStatus termHint" spellcheck="false" placeholder="YiFu=译浮if&#10;subtitle=字幕"></textarea>
-   <p id="termStatus" role="status"></p>
-   <p id="termHint" class="helpCopy">原词最多 80 字，译词 120 字。每个方向单独保存，限 8 MiB。</p>
-   <p id="bookRulesHelp" class="helpCopy">长词优先。在线翻译只收到本句命中的词条。修改后下次生效。</p>
-  </section>
   </div>
   <div id="models" class="settingsPage" hidden>
 
@@ -849,7 +913,10 @@ HLS 刷新间隔设为 0 可取消限频。</p>
     <p id="musicHelp" class="helpCopy">连续音乐只标记一次，恢复说话后继续显示字幕。</p>
     <p id="lyricHint" class="helpCopy">把「歌手 - 歌名.lrc」放入歌词目录。
 译文可用相同时间戳，或另存同名 .en.lrc、.zh.lrc。</p>
-    <div id="songServices" hidden>
+    <p id="songUnavailable" role="status" hidden></p>
+    <p id="songKeyHint" hidden>填写密钥后才能识别歌名。未填写时仅在本机检测音乐。</p>
+    <details id="songServices" hidden>
+      <summary><span>详细设置</span><small id="songSummary"></small></summary>
       <div class="songSource">
         <div class="titleLead"><label for="songMethod">识曲方式</label><button type="button" class="helpBtn" data-help-for="songInfo" data-help-title="识曲方式" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
         <select id="songMethod" data-key="songProvider" aria-describedby="songInfo">
@@ -861,10 +928,8 @@ HLS 刷新间隔设为 0 可取消限频。</p>
         </select>
         <p id="songInfo" class="helpCopy"></p>
       </div>
-      <p id="songUnavailable" role="status" hidden></p>
       <div id="songToken" class="fields" hidden>
         <label class="full">AudD API Token<input type="password" data-key="auddKey" autocomplete="off" placeholder="输入自己的 AudD 密钥" maxlength="512"></label>
-        <p class="full" id="songKeyHint">填写密钥后才能识别歌名。未填写时仅在本机检测音乐。</p>
       </div>
       <div id="songSync" hidden>
         <div class="helpSwitch"><button type="button" class="toggleBtn" data-bool="songLyrics" aria-controls="lyricTools">悬浮窗同步歌词<span></span></button><button type="button" class="helpBtn" data-help-for="syncHelp" data-help-title="悬浮窗同步歌词" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
@@ -897,7 +962,7 @@ HLS 刷新间隔设为 0 可取消限频。</p>
           <p id="syncHelp" class="helpCopy">先识别歌名，再匹配带时间戳的歌词。找不到可靠时间轴时只显示歌名。</p>
         </div>
       </div>
-    </div>
+    </details>
   </section>
   <section class="group collapseGroup" id="modelFiles">
     <details id="speechFilesDetails">
@@ -1626,7 +1691,8 @@ CSS 类名　.yifu-source 和 .yifu-translation</p>
       <div id="revisionOffer" hidden><p id="revisionText" dir="auto"></p><button type="button" id="takeRevision">采用译文</button></div>
     </section>
     <div id="cueLearnBox">
-      <div class="cueLearnRow"><label><input id="cueLearn" type="checkbox"><span>记住这次纠错</span><small id="cueDirection"></small></label><button type="button" class="helpBtn" data-help-for="cueLearnHelp" data-help-title="记住这次纠错" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button></div>
+      <div class="cueLearnRow"><label><input id="cueLearn" type="checkbox"><span>记住这次纠错</span><small id="cueDirection"></small></label><button type="button" class="helpBtn" data-help-for="cueLearnHelp" data-help-title="记住这次纠错" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button><button type="button" id="cueReading" class="textlink">注音纠错</button></div>
+      <p id="cueReadingSaved" role="status" hidden></p>
       <p id="cueLearnHelp" class="helpCopy"></p>
       <p id="cueLearnNote" aria-live="polite"></p>
     </div>
@@ -1634,23 +1700,31 @@ CSS 类名　.yifu-source 和 .yifu-translation</p>
   <p id="recordIssue" role="alert"></p>
   <div class="workActions"><button id="removeRecord" class="workDanger">删除记录</button><button data-dismiss>取消</button><button class="streamPrimary" id="storeRecord">保存</button></div>
 </dialog>
-<dialog id="ruleListDialog" class="workDialog" aria-labelledby="ruleListTitle">
-  <div class="dialogTop"><h2 id="ruleListTitle">纠错学习</h2><button type="button" class="helpBtn" data-help-for="ruleListHelp" data-help-title="纠错学习" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button><button data-dismiss class="iconClose" aria-label="关闭"><i data-i="close"></i></button></div>
-  <p id="ruleListHelp" class="helpCopy">优先匹配整句。词语规则只改原文，适合人名和术语。
-使用在线翻译时，会发送校正后的原文。</p>
-  <div class="ruleTools"><input type="search" id="ruleSearch" placeholder="搜索纠错" aria-label="搜索纠错"><button id="ruleNew" class="streamPrimary"><i data-i="plus"></i>新增纠错</button></div>
-  <div id="ruleRows"></div>
-  <p id="ruleStatus" role="status"></p>
-</dialog>
 <dialog id="ruleDialog" class="workDialog" aria-labelledby="ruleTitle">
   <div class="dialogTop"><h2 id="ruleTitle">新增纠错</h2><button type="button" class="helpBtn" data-help-for="ruleHint" data-help-title="纠错学习" aria-label="查看说明" aria-expanded="false"><i data-i="help"></i></button><button data-dismiss class="iconClose" aria-label="关闭"><i data-i="close"></i></button></div>
   <p id="ruleDirection"></p>
-  <div id="ruleTypes"><button type="button" id="ruleExact">整句匹配</button><button type="button" id="ruleWord">词语替换</button></div>
-  <label>识别结果<input id="ruleHeard" maxlength="2048" autocomplete="off"></label>
-  <label>校正原文<input id="ruleSource" maxlength="2048" autocomplete="off"></label>
-  <label id="ruleTargetBox">固定译文（可选）<textarea id="ruleTarget" rows="2" maxlength="2048"></textarea></label>
+  <div id="ruleTypes"><button type="button" id="ruleExact">整句匹配</button><button type="button" id="ruleWord">词语替换</button><button type="button" id="ruleReading">注音纠错</button></div>
+  <div id="textRuleFields">
+    <div id="rulePair">
+      <label for="ruleHeard"><span id="heardLabel">识别结果</span><textarea id="ruleHeard" rows="1" maxlength="2048" spellcheck="false" autocomplete="off"></textarea></label>
+      <label for="ruleSource"><span id="sourceLabel">校正原文</span><textarea id="ruleSource" rows="1" maxlength="2048" spellcheck="false" autocomplete="off"></textarea></label>
+    </div>
+    <label id="ruleTargetBox">固定译文（可选）<textarea id="ruleTarget" rows="1" maxlength="2048" placeholder="留空时按校正后的原文翻译"></textarea></label>
+    <div id="ruleExample" aria-live="polite" hidden></div>
+  </div>
+  <div id="readingRuleFields" hidden>
+    <div id="readingChoices" hidden></div>
+    <label>日语词语<input id="readingWord" maxlength="80" autocomplete="off" lang="ja" placeholder="人気"></label>
+    <label>限定搭配（可选）<input id="readingContext" maxlength="120" autocomplete="off" lang="ja" placeholder="人気のない"></label>
+    <div class="pronounceInputs">
+      <label>假名<input id="readingKana" maxlength="64" autocomplete="off" lang="ja" placeholder="ひとけ"></label>
+      <label>罗马音<input id="readingRoman" maxlength="64" autocomplete="off" spellcheck="false" placeholder="hitoke"></label>
+    </div>
+    <div id="readingExample" lang="ja" hidden></div>
+    <p id="readingFeedback" role="status"></p>
+  </div>
   <p id="ruleHint" class="helpCopy"></p><p id="ruleError" role="alert"></p>
-  <div class="workActions"><button class="workDanger" id="ruleRemove">删除纠错</button><button data-dismiss>取消</button><button class="streamPrimary" id="ruleSave">保存</button></div>
+  <div class="workActions"><button class="workDanger" id="ruleRemove">删除纠错</button><button data-dismiss>取消</button><button type="button" id="ruleAgain">保存并继续</button><button class="streamPrimary" id="ruleSave">保存</button></div>
 </dialog>
 <dialog id="workConfirm" class="workDialog" aria-labelledby="workQuestion">
   <h2 id="workQuestion"></h2><p id="workDetail"></p>
@@ -1713,6 +1787,7 @@ CSS 类名　.yifu-source 和 .yifu-translation</p>
 </dialog>
 <script id="exampleReadings" type="application/json">[/*READINGS*/]</script>
 <script id="examples" type="application/json">/*EXAMPLES*/</script>
+<script id="builtins" type="application/json">/*BUILTIN_SKILLS*/</script>
 <script>/*LANGUAGE*/
 /*STUDIO*/
 /*APP*/</script>

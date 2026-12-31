@@ -155,6 +155,9 @@ pub fn style_snapshot(cfg: &Value) -> Value {
         "obsBg": cfg["obsBg"].as_str().unwrap_or("transparent"),
         "opacity": cfg["opacity"].as_i64().unwrap_or(76),
         "colorA": cfg["colorA"].as_str().unwrap_or("#ffffff"),
+        "readingMode": cfg["readingMode"].as_str().unwrap_or("off"),
+        "readingSize": crate::settings::reading_size(cfg),
+        "readingColor": cfg["readingColor"].as_str().unwrap_or(""),
         "colorB": cfg["colorB"].as_str().unwrap_or("#9bd6ff"),
         "sizeA": cfg["sizeA"].as_i64().unwrap_or(24),
         "sizeB": cfg["sizeB"].as_i64().unwrap_or(32),
@@ -262,6 +265,7 @@ impl ObsServer {
                 "singleLyric": msg["singleLyric"] == true,
                 "lyric": msg["lyric"] == true,
                 "stableChars": msg["stableChars"],
+                "reading": msg["reading"],
                 "speaker": msg["speaker"],
                 "latencyMs": msg["latencyMs"],
                 "draft": msg["draft"] == true,
@@ -287,6 +291,7 @@ impl ObsServer {
                 "b": msg["b"].as_str().unwrap_or(""),
                 "singleLyric": msg["singleLyric"] == true,
                 "lyric": msg["lyric"] == true,
+                "reading": msg["reading"],
                 "speaker": msg["speaker"],
                 "latencyMs": msg["latencyMs"],
                 "start": msg["start"],
@@ -557,6 +562,8 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:transparent!impor
   text-shadow:0 2px 6px rgba(0,0,0,.92),0 0 2px rgba(0,0,0,.95),1px 1px 0 rgba(0,0,0,.85),-1px -1px 0 rgba(0,0,0,.85)
 }
 .yifu-source .tentative{opacity:.73}
+.yifu-source ruby{ruby-align:center}
+.yifu-source rt{padding:0 .1em .1em;line-height:1.2;white-space:nowrap;font-weight:500}
 @keyframes yifu-fade{from{opacity:0}to{opacity:1}}
 @keyframes yifu-rise{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:translateY(0)}}
 @keyframes yifu-wipe{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
@@ -659,6 +666,22 @@ function render(){
     const tail=document.createElement("span");
     tail.className="tentative";tail.textContent=chars.slice(row.stableChars).join("");
     el.append(tail);
+   }else if((style.readingMode==="kana"||style.readingMode==="romaji")&&Array.isArray(row.reading)){
+    const chars=Array.from(a);
+    let prev=0;
+    for(const mark of row.reading){
+     if(!Array.isArray(mark))continue;
+     const [at,base,sound]=mark;
+     if(!Number.isInteger(at)||at<prev||typeof base!=="string"||!base||typeof sound!=="string")continue;
+     const end=at+Array.from(base).length;
+     if(chars.slice(at,end).join("")!==base)continue;
+     const rb=document.createElement("ruby"),rt=document.createElement("rt");
+     rt.textContent=sound;
+     rt.style.fontSize=style.readingSize?Math.min(style.readingSize,style.sizeA||24)+"px":"50%";
+     if(style.readingColor)rt.style.color=style.readingColor;
+     rb.append(base,rt);el.append(chars.slice(prev,at).join(""),rb);prev=end
+    }
+    el.append(chars.slice(prev).join(""))
    }else el.textContent=a;
    el.style.color=transparent&&style.colorA==="#25313c"?"#f8fafc":style.colorA;
    el.style.fontSize=(style.sizeA||24)+"px";
@@ -853,6 +876,15 @@ mod tests {
         assert!(caption_seen);
         let state = http_get(port, "/state.json");
         assert!(state.contains("\"a\":\"Hello\""));
+        server.update_style(&json!({"readingMode":"kana","readingSize":18,"readingColor":"#ffd15a"}));
+        let source = json!({"seq":2,"a":"電車","reading":[[0,"電車","でんしゃ"]]});
+        server.push_partial(&source);
+        let state = http_get(port, "/state.json");
+        assert!(state.contains("\"readingSize\":18"));
+        assert!(state.contains("\"readingColor\":\"#ffd15a\""));
+        assert!(state.contains("でんしゃ"));
+        server.push_caption(&source);
+        assert!(http_get(port, "/state.json").contains("でんしゃ"));
         drop(server);
     }
 }

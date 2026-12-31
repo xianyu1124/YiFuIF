@@ -8,6 +8,7 @@ mod migration;
 mod models;
 mod obs;
 mod overlay;
+mod pronunciation;
 mod review;
 mod recording;
 mod session;
@@ -54,8 +55,8 @@ const OVERLAY_MENU: usize = 23;
 const PIN_HOVER: usize = 24;
 const LIVE: usize = 25;
 
-fn examples() -> &'static [[String; 3]] {
-    static SAMPLES: std::sync::OnceLock<Vec<[String; 3]>> = std::sync::OnceLock::new();
+fn examples() -> &'static [[String; 4]] {
+    static SAMPLES: std::sync::OnceLock<Vec<[String; 4]>> = std::sync::OnceLock::new();
     SAMPLES.get_or_init(|| serde_json::from_str(include_str!("../ui/examples.json")).unwrap())
 }
 const STARTUP: usize = 63;
@@ -63,10 +64,34 @@ const FIRST_CAPTION: usize = 83;
 const RECORD_STOP: usize = 84;
 const EXPIRY: usize = 64;
 const GUARD: usize = 65;
-const IDLE_DIM: usize = 68;
-const IDLE_HIDE: usize = 69;
-const IDLE_DIM_MS: u32 = 10_000;
-const IDLE_HIDE_AFTER_DIM_MS: u32 = 20_000; // 10s dim + 20s = 30s total silence
+const OVERLAY_IDLE: usize = 68;
+
+// Repeated drafts and latency-only updates are not new subtitle output.
+fn new_overlay_output(cfg: &Value, msg: &Value, prior: Option<&Value>) -> bool {
+    if msg["discard"] == true {
+        return false;
+    }
+    let only_b = cfg["translationOnly"] == true && cfg["service"] != "off";
+    let changed = |key: &str| {
+        msg[key].as_str().is_some_and(|text| !text.trim().is_empty())
+            && prior.is_none_or(|row| row[key] != msg[key])
+    };
+    let single = msg["singleLyric"] == true || msg["a"].as_str().is_some_and(|a| a.starts_with('🎵'));
+    ((!only_b || single) && changed("a"))
+        || ((only_b || cfg["sourceOnly"] != true) && changed("b"))
+}
+
+// Both deadlines refer to the same output, even after a delayed WM_TIMER.
+fn idle_schedule(cfg: &Value, elapsed: u64) -> (bool, bool, Option<u32>) {
+    let dim = cfg["idleDimSec"].as_u64().unwrap_or(30).min(60) * 1000;
+    let hide = cfg["idleHideSec"].as_u64().unwrap_or(60).min(120) * 1000;
+    if hide > 0 && elapsed >= hide {
+        return (false, true, None);
+    }
+    let next = [dim, hide].into_iter().filter(|&t| t > elapsed).min();
+    (dim > 0 && elapsed >= dim, false, next.map(|t| (t - elapsed) as u32))
+}
+
 const EXPORT_ID: u64 = u64::MAX - 2;
 const SKILL_DROP_ID: u64 = u64::MAX - 6;
 const WEBVIEW_URL: &str = "https://developer.microsoft.com/en-us/microsoft-edge/webview2/";
@@ -401,6 +426,7 @@ fn panel(h: HWND, bus: Bus, theme: Option<&str>) -> wry::Result<WebView> {
                 .replace("<!--ICON-->", include_str!("../ui/icon.svg"))
                 .replace("/*LANGUAGE*/", include_str!("../ui/locale.js"))
                 .replace("/*EXAMPLES*/", include_str!("../ui/examples.json"))
+                .replace("/*BUILTIN_SKILLS*/", include_str!("../ui/skills.json"))
                 .replace("/*READINGS*/", include_str!("../ui/readings.json"))
                 .replace("/*APP*/", include_str!("../ui/app.js")),
         )
@@ -667,6 +693,7 @@ struct App {
     dirty: bool,
     active: Value,
     song_activity: bool,
+    idle_since: Option<std::time::Instant>,
     tray: tray::Tray,
     tab: String,
     book: journal::Journal,
@@ -735,8 +762,8 @@ impl App {
         );
     }
     unsafe fn disarm_overlay_idle(&mut self) {
-        KillTimer(self.h, IDLE_DIM);
-        KillTimer(self.h, IDLE_HIDE);
+        KillTimer(self.h, OVERLAY_IDLE);
+        self.idle_since = None;
         self.overlay.idle_dimmed = false;
         self.overlay.idle_hidden = false;
     }
@@ -744,18 +771,37 @@ impl App {
         self.overlay.visible && !self.overlay.idle_hidden
             && self.book.offset == 0 && !self.song_activity
     }
-    unsafe fn arm_overlay_idle(&mut self) {
-        KillTimer(self.h, IDLE_DIM);
-        KillTimer(self.h, IDLE_HIDE);
-        if self.overlay_can_idle() {
-            SetTimer(self.h, IDLE_DIM, IDLE_DIM_MS, None);
+    unsafe fn tick_overlay_idle(&mut self) {
+        KillTimer(self.h, OVERLAY_IDLE);
+        let Some(since) = self.idle_since else { return };
+        if !self.overlay_can_idle() { return; }
+        let (dim, hidden, next) = idle_schedule(&self.cfg, since.elapsed().as_millis() as u64);
+        if (dim || hidden) && (overlay::is_hovered() || self.tray.menu_open()) {
+            SetTimer(self.h, OVERLAY_IDLE, 1000, None);
+            return;
+        }
+        if hidden || self.overlay.idle_dimmed != dim {
+            self.overlay.idle_dimmed = dim;
+            self.overlay.idle_hidden = hidden;
+            self.paint();
+            if hidden {
+                self.idle_since = None;
+                self.post(json!({"kind":"visible","show":false}));
+            }
+        }
+        if let Some(ms) = next {
+            SetTimer(self.h, OVERLAY_IDLE, ms, None);
         }
     }
     unsafe fn wake_overlay(&mut self) {
         let was_hidden = self.overlay.idle_hidden;
-        self.overlay.idle_dimmed = false;
-        self.overlay.idle_hidden = false;
-        self.arm_overlay_idle();
+        self.disarm_overlay_idle();
+        if self.overlay_can_idle() {
+            if let Some(ms) = idle_schedule(&self.cfg, 0).2 {
+                self.idle_since = Some(std::time::Instant::now());
+                SetTimer(self.h, OVERLAY_IDLE, ms, None);
+            }
+        }
         if was_hidden && self.overlay.visible {
             self.post(json!({"kind":"visible","show":true}));
         }
@@ -882,6 +928,7 @@ impl App {
             let samples = examples();
             let last = self.preview_example.unwrap_or(samples.len() - 1);
             let column = |language: &Value, default| match language.as_str() {
+                Some("ko") => 3,
                 Some("ja") => 2usize,
                 Some("zh") => 1,
                 Some("en") => 0,
@@ -889,7 +936,7 @@ impl App {
             };
             let from = column(&self.cfg["from"], 0);
             let to = column(&self.cfg["to"], 1);
-            let pair = |sample: &[String; 3]| {
+            let pair = |sample: &[String; 4]| {
                 [
                     sample[from].to_string(),
                     sample[to].to_string(),
@@ -1023,6 +1070,13 @@ impl App {
         }
         Ok(())
     }
+    fn sync_readings(&mut self) {
+        if self.cfg["useCorrections"] == false {
+            self.overlay.pronunciations.clear();
+        } else {
+            self.overlay.pronunciations.clone_from(&self.review.readings);
+        }
+    }
     fn sync_review(&self) {
         if let Some(job) = &self.job {
             if !job.review(self.review.payload(&self.cfg, &self.active)) {
@@ -1084,6 +1138,7 @@ impl App {
                 "partial" if msg["seq"].is_u64() => {
                     KillTimer(self.h, STARTUP);
                     let previous = self.pending_lines.iter().position(|row| row["seq"] == msg["seq"]);
+                    let output = new_overlay_output(&self.cfg, &msg, previous.map(|i| &self.pending_lines[i]));
                     let translated = msg["singleLyric"] == true || msg["b"].as_str().is_some_and(|s| !s.is_empty());
                     let had_translation = previous.is_some_and(|i| {
                         self.pending_lines[i]["singleLyric"] == true
@@ -1098,12 +1153,15 @@ impl App {
                             self.pending_lines[i] = msg.clone();
                         }
                     } else if msg["discard"] != true {
+                        // Bound orphaned partials if a provider stops finalizing rows.
+                        // Final captions are still recorded even after leaving this cache.
+                        if self.pending_lines.len() >= 128 {
+                            self.pending_lines.remove(0);
+                        }
                         self.pending_lines.push(msg.clone());
                     }
                     if self.book.offset == 0 && (!only_b || translated || had_translation) {
-                        if msg["discard"] != true
-                            && msg["a"].as_str().is_some_and(|s| !s.trim().is_empty())
-                        {
+                        if output {
                             self.wake_overlay();
                         }
                         self.overlay.animate = fresh;
@@ -1114,7 +1172,7 @@ impl App {
                         self.draw();
                     }
                     if let Some(obs) = &self.obs {
-                        obs.push_partial(&msg);
+                        obs.push_partial(&pronunciation::for_obs(&msg, &self.cfg, &self.overlay.pronunciations));
                     }
                     self.post(msg);
                 }
@@ -1124,9 +1182,10 @@ impl App {
                         self.log("INFO", &format!("启动至首条完整字幕 · {} ms", start.elapsed().as_millis()));
                         self.status("正在识别", false);
                     }
-                    let shown = self.pending_lines.iter().any(|row| {
-                        row["seq"] == msg["seq"] && (row["singleLyric"] == true
-                            || row["b"].as_str().is_some_and(|s| !s.is_empty()))
+                    let prior = self.pending_lines.iter().find(|row| row["seq"] == msg["seq"]);
+                    let output = new_overlay_output(&self.cfg, &msg, prior);
+                    let shown = prior.is_some_and(|row| {
+                        row["singleLyric"] == true || row["b"].as_str().is_some_and(|s| !s.is_empty())
                     });
                     let before = self.pending_lines.len();
                     self.pending_lines.retain(|row| row["seq"] != msg["seq"]);
@@ -1138,10 +1197,12 @@ impl App {
                     }
                     self.latest = Some(msg.clone());
                     if let Some(obs) = &self.obs {
-                        obs.push_caption(&msg);
+                        obs.push_caption(&pronunciation::for_obs(&msg, &self.cfg, &self.overlay.pronunciations));
                     }
                     if self.book.offset == 0 {
-                        self.wake_overlay();
+                        if output {
+                            self.wake_overlay();
+                        }
                         self.overlay.animate = fresh;
                         self.overlay.roll = fresh;
                         let source_only =
@@ -1254,6 +1315,11 @@ impl App {
             let changed = [
                 "cornerRadius",
                 "readingMode",
+                "readingSize",
+                "readingColor",
+                "idleDimSec",
+                "idleHideSec",
+                "idleOpacity",
                 "motionMs",
                 "lineShadow",
                 "lessMotion",
@@ -1316,7 +1382,11 @@ impl App {
                 self.post(cleared);
             }
             self.cfg = next;
-            if review_changed { self.sync_review(); }
+            if review_changed {
+                self.sync_readings();
+                self.sync_review();
+                if self.overlay.visible && !self.overlay.idle_hidden { self.paint(); }
+            }
             if font_changed {
                 self.sync_fonts(false)
             }
@@ -1377,7 +1447,7 @@ impl App {
                 }
             }
             "tab" => {
-                if let Some(t @ ("style" | "main" | "engine" | "records")) = msg["page"].as_str() {
+                if let Some(t @ ("style" | "main" | "engine" | "records" | "dictionary")) = msg["page"].as_str() {
                     if t != "style" && self.overlay.temporary {
                         self.overlay.temporary = false;
                         self.show(false);
@@ -1457,7 +1527,12 @@ impl App {
             "reviewEdit" => {
                 let result = self.review.edit(&msg);
                 if result.is_ok() {
-                    self.sync_review();
+                    if msg["scope"] == "reading" {
+                        self.sync_readings();
+                        if self.overlay.visible && !self.overlay.idle_hidden { self.paint(); }
+                    } else {
+                        self.sync_review();
+                    }
                     self.post(self.review.list());
                 }
                 self.post(json!({"kind":"reviewResult","error":result.err()}));
@@ -1870,6 +1945,7 @@ unsafe fn run() -> Result<(), String> {
         pending_lines: Vec::new(),
         active: Value::Null,
         song_activity: false,
+        idle_since: None,
         tray: tray::Tray::new(h),
         tab: "main".to_owned(),
         book: Default::default(),
@@ -1882,6 +1958,7 @@ unsafe fn run() -> Result<(), String> {
         obs: None,
         status: json!({"kind":"state","text":"就绪","error":false,"running":false}),
     };
+    app.sync_readings();
     app.tray.language(app.cfg["uiLanguage"].as_str(), false);
     app.tray.theme(app.cfg["uiTheme"].as_str());
     apply_window_theme(h, app.cfg["uiTheme"].as_str());
@@ -2038,29 +2115,8 @@ unsafe fn run() -> Result<(), String> {
                 app.overlay.page += 1;
                 app.paint();
             }
-        } else if msg.hwnd == h && msg.message == WM_TIMER && msg.wParam == IDLE_DIM {
-            KillTimer(h, IDLE_DIM);
-            // KillTimer does not remove a WM_TIMER already in the message queue.
-            if app.overlay_can_idle() {
-                if overlay::is_hovered() || app.tray.menu_open() {
-                    SetTimer(h, IDLE_DIM, 2_000, None);
-                } else {
-                    app.overlay.idle_dimmed = true;
-                    app.paint();
-                    SetTimer(h, IDLE_HIDE, IDLE_HIDE_AFTER_DIM_MS, None);
-                }
-            }
-        } else if msg.hwnd == h && msg.message == WM_TIMER && msg.wParam == IDLE_HIDE {
-            KillTimer(h, IDLE_HIDE);
-            if app.overlay_can_idle() && app.overlay.idle_dimmed {
-                if overlay::is_hovered() || app.tray.menu_open() {
-                    SetTimer(h, IDLE_HIDE, 2_000, None);
-                } else {
-                    app.overlay.idle_hidden = true;
-                    app.paint();
-                    app.post(json!({"kind":"visible","show":false}));
-                }
-            }
+        } else if msg.hwnd == h && msg.message == WM_TIMER && msg.wParam == OVERLAY_IDLE {
+            app.tick_overlay_idle();
         } else {
             TranslateMessage(&msg);
             DispatchMessageW(&msg);
@@ -2138,6 +2194,39 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::official_page;
+
+    #[test]
+    fn only_new_visible_subtitles_restart_idle() {
+        use serde_json::json;
+        use super::new_overlay_output as output;
+        let both = json!({});
+        let draft = json!({"a":"妹","b":""});
+        let done = json!({"a":"妹","b":"妹妹"});
+        assert!(!output(&both, &json!({"a":" "}), None));
+        assert!(!output(&both, &json!({"a":"妹","discard":true}), None));
+        assert!(output(&both, &draft, None));
+        assert!(!output(&both, &draft, Some(&draft)));
+        assert!(output(&both, &done, Some(&draft)));
+        assert!(!output(&json!({"sourceOnly":true}), &done, Some(&draft)));
+        assert!(!output(&json!({"translationOnly":true}), &draft, None));
+        assert!(output(&json!({"translationOnly":true}), &done, Some(&draft)));
+    }
+
+    #[test]
+    fn overlay_idle_uses_absolute_silence_deadlines() {
+        let cfg = serde_json::json!({});
+        assert_eq!(super::idle_schedule(&cfg, 0), (false,false,Some(30000)));
+        assert_eq!(super::idle_schedule(&cfg, 29999), (false,false,Some(1)));
+        assert_eq!(super::idle_schedule(&cfg, 30000), (true,false,Some(30000)));
+        assert_eq!(super::idle_schedule(&cfg, 41110), (true,false,Some(18890)));
+        assert_eq!(super::idle_schedule(&cfg, 60000), (false,true,None));
+        let cfg = serde_json::json!({"idleDimSec":0,"idleHideSec":45});
+        assert_eq!(super::idle_schedule(&cfg, 32000), (false,false,Some(13000)));
+        let cfg = serde_json::json!({"idleDimSec":15,"idleHideSec":0});
+        assert_eq!(super::idle_schedule(&cfg, 75000), (true,false,None));
+        let cfg = serde_json::json!({"idleDimSec":0,"idleHideSec":0});
+        assert_eq!(super::idle_schedule(&cfg, 0), (false,false,None));
+    }
 
     #[test]
     fn official_help_pages_stay_allowlisted_https() {

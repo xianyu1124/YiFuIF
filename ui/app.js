@@ -62,7 +62,7 @@ function svg(key){
  return '<svg aria-hidden="true" viewBox="0 0 24 24" fill="'+(['play','stop'].includes(key)?'currentColor':'none')+'" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision"><path d="'+icons[key]+'"/></svg>'
 }
 all('[data-i]').forEach(i=>i.innerHTML=svg(i.dataset.i));
-const appearance={passThrough:false,translationOnly:false,sourceOnly:false,showLatency:false,motion:'fade',motionMs:500,pairs:1,boldA:false,boldB:true,sizeA:20,sizeB:28,colorA:'#ffffff',colorB:'#ffffff',bg:'#060d18',alignA:'center',alignB:'center',autoWidth:true,fontA:'Microsoft YaHei UI',fontB:'Microsoft YaHei UI',opacity:32,width:820,pin:true,snap:true,cornerRadius:8,lineShadow:true,anchored:false,anchorX:500,anchorY:930};
+const appearance={idleDimSec:30,idleHideSec:60,idleOpacity:50,readingSize:0,readingColor:'',passThrough:false,translationOnly:false,sourceOnly:false,showLatency:false,motion:'fade',motionMs:500,pairs:1,boldA:false,boldB:true,sizeA:20,sizeB:28,colorA:'#ffffff',colorB:'#ffffff',bg:'#060d18',alignA:'center',alignB:'center',autoWidth:true,fontA:'Microsoft YaHei UI',fontB:'Microsoft YaHei UI',opacity:32,width:820,pin:true,snap:true,cornerRadius:8,lineShadow:true,anchored:false,anchorX:500,anchorY:930};
 
 const slicingDefaults={minAudio:.5,maxAudio:30,targetAudio:5,silence:1,prefix:.5,vad:.35,dynamicSilence:true,dynamicVad:true};
 const extensionAsr=asr=>['native','simul','hf'].includes(asr);
@@ -654,6 +654,20 @@ function storage(){
 }
 const termEncoder=new TextEncoder(),termLimit=8*1024*1024;
 let termCheck=null,termTimer=0,bufferedTerms=null,termRevision=0;
+function termParts(line){
+ const at=line.indexOf('=');
+ return at<0?[line.trim(),'']:[line.slice(0,at).trim(),line.slice(at+1).trim()]
+}
+function termIssue(source,target){
+ if(!source)return [0,'请填写原词'];
+ if(!target)return [1,'请填写译词'];
+ if(source.includes('='))return [0,'原词不能包含等号'];
+ if(source.length>80&&[...source].length>80)return [0,'原词最多 80 字'];
+ if(target.length>120&&[...target].length>120)return [1,'译词最多 120 字'];
+ const invalid=/[\p{C}\p{Z}]/u;
+ if(invalid.test(source.replaceAll(' ','')))return [0,'请移除特殊空白或控制字符'];
+ if(invalid.test(target.replaceAll(' ','')))return [1,'请移除特殊空白或控制字符']
+}
 function termsValid(){
  const text=cfg.terms;
  if(termCheck?.text===text&&termCheck.locale===locale)return termCheck.valid;
@@ -661,10 +675,9 @@ function termsValid(){
  let error='';
  for(let i=0;i<lines.length;i++){
   const line=lines[i];if(!line.trim())continue;
-  const at=line.indexOf('='),source=line.slice(0,at).trim(),target=line.slice(at+1).trim();
+  const [source,target]=termParts(line);
   const key=source.toLowerCase();
-  if(at<1||!source||!target||(source.length>80&&[...source].length>80)||(target.length>120&&[...target].length>120)||seen.has(key)||
-      /[\p{C}\p{Z}]/u.test((source+target).replaceAll(' ',''))){
+  if(termIssue(source,target)||seen.has(key)){
    error=tr('第 {n} 行格式或长度有误，或原词重复。').replace('{n}',i+1);break
   }
   seen.add(key)
@@ -1287,6 +1300,22 @@ for(const [code,name] of Object.entries(languageNames))if(!Object.hasOwn(lang,co
  }})
 }
 const sources=()=>({...lang,yue:tr('粤语')});
+// Scope the shorter lists to the translation workspace. Keep old routes and
+// their dictionaries intact until the user actually chooses another language.
+const homeLanguages=['ja','ko','en','zh'];
+function homeLanguageMenu(key,allowed){
+ const field=modelInput(key),current=cfg[key];
+ const codes=homeLanguages.filter(code=>!allowed||allowed[code]);
+ const legacy=!codes.includes(current)&&Object.hasOwn(lang,current);
+ const stamp=[locale,...codes,legacy?current:''].join(',');
+ if(field.dataset.list===stamp)return;
+ selectOptions(field,Object.fromEntries(codes.map(code=>[code,lang[code]])));
+ if(legacy){
+  const option=new Option(key==='from'&&current==='yue'?tr('粤语'):lang[current],current);
+  option.hidden=true;option.disabled=true;field.add(option)
+ }
+ field.dataset.list=stamp
+}
 const send=(kind,withConfig=false)=>{
  const msg=withConfig?{kind,config:cfg}:{kind};
  if(kind==='start'||kind==='switch')msg.record=recording.request();
@@ -1305,7 +1334,7 @@ for(const el of keyInputs){
  el.onchange=()=>{if(el.value.trim()){cfg[k]=null;el.value='';keys();pending()}};
 }
 function keys(){
- $('#songKeyHint').hidden=saved('auddKey');
+ $('#songKeyHint').hidden=!cfg.songLookup||cfg.songProvider!=='audd'||saved('auddKey');
  for(const el of keyInputs){
   const k=el.dataset.key;
   el.placeholder=cfg[k]===null?tr('已保存 · 输入可替换'):tr(el.dataset.hint);
@@ -1401,7 +1430,7 @@ proxyShortcut.addEventListener('keydown',e=>{
 });
 function pending(){
  const settings=[...Object.keys(modelDefaults),'modelCache','modelDir','useSession','streamReconnect','autoBackup','mode','asr','pace','from','to','service','source','url','file','asrModel','asrKey','gptKey','geminiKey','customKey','gptModel','geminiModel','customModel','endpoint'];
- const selectedGuide=c=>c?.promptLibrary?.find(g=>g.id===c.translationSkill)?.body||'';
+ const selectedGuide=c=>c?.promptLibrary?.find(g=>g.id===c.translationSkill)?.body||c?.translationSkill||'';
  const skillChanged=running&&active&&selectedGuide(cfg)!==selectedGuide(active);
  const proxyChanged=running&&active&&(cfg.proxyMode!==active.proxyMode||(cfg.proxyMode==='manual'&&cfg.proxy!==active.proxy));
  renderProxy(!!proxyChanged);
@@ -1839,7 +1868,6 @@ function selectOptions(input,items){
   return o
  }))
 }
-selectOptions($('[data-key="from"]'),sources());
 setupModelOptions();
 const fonts=localized({'Microsoft YaHei UI':'微软雅黑','SimHei':'黑体','SimSun':'宋体','KaiTi':'楷体','DengXian':'等线','FangSong':'仿宋','Segoe UI':'Segoe UI','Arial':'Arial','Georgia':'Georgia','Consolas':'Consolas','Times New Roman':'Times New Roman','Yu Gothic UI':'游ゴシック','Meiryo':'Meiryo','Yu Mincho':'Yu Mincho','Malgun Gothic':'맑은 고딕'});
 let systemFonts=null,customFonts=new Set(),fontTransfer=null,faceSerial=0;
@@ -1983,7 +2011,7 @@ function chooseTab(id){
  clearFoldSpace();
  if(typeof closeHelpPopover==='function')closeHelpPopover();
  if(id!=='engine')closeFinder();
- if(!['main','engine','style','records'].includes(id))return;
+ if(!['main','engine','style','records','dictionary'].includes(id))return;
  if(!drawer.hidden&&$('main').offsetHeight===0)toggleLog(false);
  if(tab!==id){
   replay.stop();
@@ -2002,6 +2030,7 @@ function chooseTab(id){
  $('#scene').hidden=id!=='style'&&id!=='main';
  $('main').scrollTo(0,0);
  if(id==='main')studio.homeControls();
+ if(id==='dictionary'){termList.sync();corrections.render()}
  if(id==='records'){renderRecords();command('history')}else preview();
  if(sectionName==='updates'){
   if(id!=='engine'){clearUpdatePrompt();$('#releaseDetails').open=false}
@@ -2088,7 +2117,24 @@ function captionFollower(area){
  return {follow,cancel}
 }
 const deskFollower=captionFollower(liveFeed);
-function paintReading(el,text){
+function paintReading(el,text,rows=null){
+ if(el.readingText===text&&el.readingRows===rows)return;
+ el.readingText=text;el.readingRows=rows;
+ if(rows){
+  const track=document.createElement('span');track.className='readingTrack measuredWords';
+  for(const [i,row] of rows.entries()){
+   if(i)track.append('\n');
+   for(const [word,note,advance] of row){
+    const span=document.createElement(note?'ruby':'span');
+    span.style.width=advance/2+'px';span.textContent=word;
+    if(note){
+     const rt=document.createElement('rt');rt.textContent=note;span.append(rt)
+    }
+    track.append(span)
+   }
+  }
+  el.replaceChildren(track);return
+ }
  const chars=Array.from(text),map=[],fragment=document.createDocumentFragment();
  let i=0,prev=0;
  for(const c of Array.from(el.title)){
@@ -2103,7 +2149,8 @@ function paintReading(el,text){
   rt.textContent=sound;ruby.append(base,rt);
   fragment.append(chars.slice(prev,index).join(''),ruby);prev=end
  }
- fragment.append(chars.slice(prev).join(''));el.replaceChildren(fragment)
+ const track=document.createElement('span');track.className='readingTrack';
+ fragment.append(chars.slice(prev).join(''));track.append(fragment);el.replaceChildren(track)
 }
 function putLiveText(el,text,fixed){
  if(!Number.isInteger(fixed)){el.textContent=text;return}
@@ -2545,8 +2592,8 @@ function pairExamples(){
  const last=demoIndex??examples.length-1;
  return Array.from({length:cfg.pairs},(_,i)=>{
   const pos=(last+1-cfg.pairs+i+examples.length)%examples.length;
-  const [en,zh,ja]=examples[pos];
-  const options={en,zh,ja};
+  const [en,zh,ja,ko]=examples[pos];
+  const options={en,zh,ja,ko};
   return {a:options[cfg.from]||en,b:options[cfg.to]||zh,latencyMs:281,
    reading:cfg.from==='ja'?sampleReadings[cfg.readingMode]?.[pos]:null}
  })
@@ -2562,15 +2609,18 @@ const settingIndex=[
  ['style','#overlayQuick','悬浮窗设置','anchor position snap top bottom 位置 吸附 置顶 宽度 组数'],
  ['style','#backgroundSettings','字幕背景','corner radius rounded 圆角 阴影 透明度 背景色'],
  ['guides','#skillRows','Skill 与预设','skill prompt 预设 纪要 摘要 翻译规则'],
- ['services','#translationGuide','翻译 Skill','skill 指令 预设 prompt'],
+ ['services','#translationGuide','翻译 Skill','skill 翻译角色 人设 VTuber 二次元 动画 字幕译员 游戏剧情 指令 预设 prompt anime'],
+ ['style','[data-key=readingMode]','日语注音','假名 罗马音 注音颜色 注音字号 kana furigana romaji ふりがな ローマ字'],
+ ['dictionary','[data-rule-filter=reading]','注音纠错','假名纠错 罗马音纠错 读音 修正读音 pronunciation correction 読み方 kana romaji 假名 罗马音 ふりがな'],
  ['dictionary','#learningPanel','纠错学习','记住 学习 纠正 替换 错词 correction memory 誤認識 修正'],
  ['audio','[data-bool=replayAudio]','原音回放','缓存 音频 重听 回听 replay audio 再生'],
  ['audio','#audioOptions','实时听译','本地文件 视频'],
  ['audio','[data-bool=fileRealtime]','本地文件低延迟','快速 本地视频 低延迟 latency'],
  ['models','[data-bool=asyncSpeakers]','字幕优先，稍后标注说话人','多人 低延迟 异步 标签 delayed speaker labels 話者 字幕'],
  ['audio','[data-bool=strictSpeech]','过滤低可信度语音','听不清 噪声 幻觉 strict'],
- ['models','[data-bool=songLookup]','识别歌曲名','听歌识曲 歌回 唱词反查 反向搜索 翻唱 歌曲识别 音乐识别 识曲方式 网易云 QQ音乐 cloudmusic qqmusic spotify audd music recognition'],
- ['models','#musicOptions','音乐与歌词','歌曲 唱歌 歌词 同步 提前 歌声 校准 翻唱 译文 song lyrics audd music LRCLIB LRC'],
+ ['models','[data-bool=songLookup]','识别歌曲名','听歌识曲 歌回 唱词反查 反向搜索 翻唱 歌曲识别 音乐识别 网易云 QQ音乐 cloudmusic qqmusic spotify audd music recognition'],
+ ['models','#musicOptions','音乐与歌词','识曲方式 详细设置 歌曲 唱歌 歌词 同步 提前 歌声 校准 翻唱 译文 song lyrics audd music LRCLIB LRC'],
+ ['style','#idleSettings','静默淡化','自动隐藏 淡化至 静默时间 透明度 消失 idle hide dim opacity 無音 非表示'],
  ['style','#windowSettings','字幕动效','motion duration transition 动效延迟 动效时长 上浮 展开 渐显'],
  ['general','[data-bool=lessMotion]','减少动态效果','motion reduce 动画 动效'],
  ['assets','#downloadedModels','已下载的模型','本地模型 已下载 识别 翻译 installed models'],
@@ -2634,7 +2684,7 @@ const settingIndex=[
  ['services','#packLibrary','离线翻译模型','下载 删除 模型 日中 中日 离线 翻译 缓存 ダウンロード download translation models delete'],
  ['services','#translation','翻译服务','api key openai gpt gemini ollama 自定义 兼容 接口 密钥 翻译 模型包 日语 英语'],
  ['services','#advancedTranslation','翻译指令与高级参数','json top prompt 温度 提示词 参数 上下文 模型'],
- ['dictionary','#terms','术语词典','glossary dictionary 词库 词典 字典 单词 英日 日英 辞書'],
+ ['dictionary','#termSource','术语词典','glossary dictionary 词库 词典 字典 单词 原词 译词 英日 日英 辞書'],
  ['storage','#localSources','本地模型与组件','hf hub cache 本地搜索 附加搜索目录 添加搜索目录 复用 导入 模型目录 locate existing cache search folders 検索 キャッシュ'],
  ['streams','#listenMember','沿用浏览器登录','会员 网页 登录 浏览器 网站登录 cookie browser cookies ログイン'],
  ['streams','#membership','网站登录与会话','cookie 会话 登录 会员 youtube 网站登录'],
@@ -2652,7 +2702,7 @@ function showMatches(){
  if(!q)return;
  const query=searchQuery(q,finder.dataset.match==='exact'),hits=[];
  for(const [name,selector,label,extra] of settingIndex){
-   const category=name==='style'?tr('字幕样式'):$('[data-section="'+name+'"]').textContent.trim();
+   const category=name==='style'?tr('字幕样式'):name==='dictionary'?tr('术语词典'):$('[data-section="'+name+'"]').textContent.trim();
    const titles=localWords(label);
    const direct=query.score(titles);
    const aliases=extra.split(/\s+/);
@@ -2670,8 +2720,9 @@ function showMatches(){
    b.textContent=tr(label);small.textContent=category;b.append(small);
    b.onclick=()=>{
      closeFinder();
-     if(name==='style')chooseTab('style');else section(name);
+     if(name==='style'||name==='dictionary')chooseTab(name);else section(name);
      let target=$(selector);
+     if(selector==='#termSource'&&!$('#terms').hidden)target=$('#terms');
      if(name==='updates'&&selector==='#checkRelease'){
        if(!target.hidden&&!updates.busy)checkForUpdates();
        target=$('#installRelease').hidden?$('#installed'):$('#installRelease');
@@ -2680,6 +2731,8 @@ function showMatches(){
        const fallback={services:'#translation',performance:'#localCompute',updates:'.versionPanel'};
        target=$(fallback[name]||'#'+name);
      }
+     if(target?.id==='musicOptions'&&cfg.songLookup)target=$('#songMethod');
+     if(selector==='[data-rule-filter=reading]')target.click();
      revealSetting(target);
    };
    found.append(b)
@@ -2733,8 +2786,6 @@ function updateLanguage(){
  for(const [i,b] of all('[data-bg]').entries()){b.title=tr(['淡灰','奶油','薄荷','雾蓝','深蓝','墨黑'][i]);b.setAttribute('aria-label',b.title+' '+tr('背景'))}
  for(const el of keyInputs){el.previousElementSibling.setAttribute('aria-label',tr('清除已保存的值'));el.previousElementSibling.textContent=tr('清除')}
  setupModelOptions();
- selectOptions(modelInput('from'),sources());
- modelInput('to').dataset.list='';
  listFonts();
  section(sectionName,false);
  $('#message').textContent=tr(lastState.text);
@@ -2791,14 +2842,16 @@ function refresh(){
  $('#srtInfo').textContent=tr(cfg.service==='off'?'请先启用翻译服务，再保存译文 SRT。':'额外保存带时间轴的纯译文字幕。跳过无译文的句子，保留双语记录。重名时另存。');
  $('#installAsr').disabled=running||busy;
  const offline=cfg.service==='local', api=cfg.asr!=='local';
- const targets = offline?localTargets():Object.fromEntries(Object.entries(lang).filter(([k])=>k!=='auto'));
+ const targets=offline?localTargets():null;
 
  applyPack();
- if(!targets[cfg.to])cfg.to='zh';
+ if((targets&&!targets[cfg.to])||!Object.hasOwn(lang,cfg.to)||cfg.to==='auto')cfg.to='zh';
  updateBook();
- const targetSelect=$('[data-key="to"]'),list=Object.keys(targets).join(',');
- if(targetSelect.dataset.list!==list){selectOptions(targetSelect,targets);targetSelect.dataset.list=list}
- all('[data-key]').forEach(el=>{if(el===proxyAddress&&proxyEditing)return;const k=el.dataset.key,v=el.type==='range'?rangeControlValue(k,cfg[k]):cfg[k];if(el.value!==String(v??''))el.value=v??'';if(el.type==='range')paintRange(el)});
+ homeLanguageMenu('from');homeLanguageMenu('to',targets);
+ all('[data-key]').forEach(el=>{if(el===proxyAddress&&proxyEditing)return;const k=el.dataset.key;if(k==="readingColor"||k==="readingSize")return;const v=el.type==='range'?rangeControlValue(k,cfg[k]):cfg[k];if(el.value!==String(v??''))el.value=v??'';if(el.type==='range')paintRange(el)});
+ syncReading();
+ syncIdleSettings();
+ $('#songSummary').textContent=$('#songMethod').selectedOptions[0]?.textContent||'';
  keys();
  all('[data-choice]').forEach(group=>group.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',cfg[group.dataset.choice]===b.dataset.val)));
  all('[data-bool]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.bool==='saveTranslatedSrt'?srtOn:cfg[b.dataset.bool]));
@@ -2810,7 +2863,7 @@ function refresh(){
  renderAudioApps();
  $('#dualReverseToggle').hidden=!cfg.dualChannel;
  renderObsStatus();
- $('#swap').disabled=cfg.from==='auto'||cfg.to==='yue'||(!targets[cfg.from]&&!directPair())||cfg.service==='off';
+ $('#swap').disabled=!homeLanguages.includes(cfg.from)||!homeLanguages.includes(cfg.to)||(!!targets&&!targets[cfg.from]&&!directPair())||cfg.service==='off';
  modelInput('to').disabled=cfg.service==='off';
  const direct=activeCjk();
  const localTitle=direct&&cfg.from!=='auto'?({m2m:'M2M100',nllb:'NLLB',opus:'OPUS-MT'})[cfg[directFields[direct]]]:'';
@@ -2823,6 +2876,7 @@ function refresh(){
  $('#remoteHint').hidden=!api||extensionAsr(cfg.asr);
   for(const k of ['sizeA','sizeB'])$('#'+k).textContent=cfg[k];
  termsValid();controls();studio.reflect();
+ if(tab==='dictionary'){termList.sync();corrections.render()}
  preview();visibility(show);pending();recording.reflect();
  $('#start span').textContent=running?tr('停止'):startLabel();
  $('#start').title=$('#start span').textContent+' (Ctrl + Enter)';
@@ -2915,7 +2969,7 @@ function validate(){
   if(bad)return alertField('push','[data-key='+(field==='telegramToken'&&saved(field)?'chatId':field)+']','请补齐已启用的推送设置')
  }
  if(cfg.useTerms&&cfg.service!=='off'&&!termsValid()){
-  chooseTab('engine');section('dictionary');$('#terms').focus();notice(tr('请检查术语词典'));return false
+  chooseTab('dictionary');termList.openBatch();notice(tr('请检查术语词典'));return false
  }
  if(cfg.source==='system'&&cfg.sceneBook&&cfg.captureAppName&&!cfg.captureAppPid){
   command('audioApps');return fail(tr('场景中的应用不可用，请重新选择'),'main')
@@ -3030,6 +3084,32 @@ function scheduleRangeIpc(live){
   clearTimeout(ipcTimer);ipcTimer=setTimeout(flushRangeIpc,180)
  }
 }
+function syncIdleSettings(){
+ const hide=$('[data-key=idleHideSec]');
+ for(const opt of hide.options)opt.disabled=+opt.value>0&&+opt.value<=cfg.idleDimSec;
+ if(cfg.idleHideSec&&cfg.idleHideSec<=cfg.idleDimSec){
+  cfg.idleHideSec=+Array.from(hide.options).find(o=>+o.value>cfg.idleDimSec).value;
+  hide.value=cfg.idleHideSec
+ }
+ const slider=$('[data-key=idleOpacity]');
+ slider.disabled=!cfg.idleDimSec;
+ $('#idleOpacityValue').textContent=cfg.idleOpacity+'%';
+ slider.setAttribute('aria-valuetext',cfg.idleOpacity+'%')
+}
+function syncReading(){
+ const limit=Math.min(48,Math.max(12,cfg.sizeA));
+ if(cfg.readingSize)cfg.readingSize=Math.max(6,Math.min(limit,cfg.readingSize));
+ const size=cfg.readingSize||Math.round(cfg.sizeA/2);
+ $('#readingTools').hidden=cfg.readingMode==='off';
+ $('#readingSizeValue').textContent=size;
+ const slider=$('#readingSize');
+ if(slider.max!==String(limit))slider.max=limit;
+ if(slider.value!==String(size))slider.value=size;
+ paintRange(slider);
+ $('#readingInk').value=cfg.readingColor||cfg.colorA;
+ $('#resetReading').disabled=!cfg.readingSize&&!cfg.readingColor
+}
+$('#resetReading').onclick=()=>{cfg.readingSize=0;cfg.readingColor='';commit()};
 function updateStyle(){
  frame=0;preview()
 }
@@ -3063,7 +3143,7 @@ all('[data-key]').forEach(el=>el.addEventListener('input',()=>{
  }
  if(k==='bg')setBackground(el.value);
  const prevFrom=cfg.from;
- cfg[k]=el.type==='range'?parseRangeValue(k,el.value):el.value;
+ cfg[k]=el.type==='range'?parseRangeValue(k,el.value):['idleDimSec','idleHideSec'].includes(k)?Number(el.value):el.value;
  if(k==='geminiAsrEndpoint'||k==='geminiEndpoint')updateGeminiInheritance();
  if(k==='from')autoSwitchAsrPreset(prevFrom,cfg.from);
  if(ASR_PARAM_KEYS.includes(k))syncActiveAsrPreset();
@@ -3072,7 +3152,8 @@ all('[data-key]').forEach(el=>el.addEventListener('input',()=>{
  if(el.type==='range'){
    paintRange(el);
    const sample=$('#sample');
-   if(k==='opacity'){
+   if(k==='idleOpacity')syncIdleSettings();
+   else if(k==='opacity'){
     $('#opacityValue').textContent=cfg.opacity+'%';studio.background();
     sample.style.background=cfg.bg+Math.round(cfg.opacity*2.55).toString(16).padStart(2,'0')
    }else if(k==='cornerRadius'){
@@ -3084,8 +3165,10 @@ all('[data-key]').forEach(el=>el.addEventListener('input',()=>{
     const wv=$('#widthValue');wv.textContent=cfg.autoWidth?tr('随文字变化'):cfg.width+' px';wv.classList.toggle('is-default',cfg.autoWidth);
     studio.fit()
    }else if(k==='panelFade')$('#panelValue').textContent=cfg.panelFade+'%';
-   else if(k==='sizeA'||k==='sizeB'){
-    $('#'+k).textContent=cfg[k];studio.fit()
+   else if(k==='sizeA'||k==='sizeB'||k==='readingSize'){
+    if(k!=='readingSize')$('#'+k).textContent=cfg[k];
+    if(k!=='sizeB')syncReading();
+    studio.fit()
    }else if(k==='pairs'){
     $('#pairsValue').textContent=tr(cfg.pairs+' 组');
     if(!frame)frame=requestAnimationFrame(updateStyle)
@@ -3097,6 +3180,7 @@ all('[data-key]').forEach(el=>el.addEventListener('input',()=>{
    scheduleRangeIpc(k==='panelFade'||!!el.closest('#style'))
  }else if(el.type==='color'){
    if(k==='bg')all('[data-bg]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.bg===cfg.bg));
+   if(k!=='colorB')syncReading();
    studio.swatches();
    if(!frame)frame=requestAnimationFrame(updateStyle);
    scheduleRangeIpc(true)
@@ -3112,8 +3196,179 @@ for(const el of all('input[type=range]:not(#cueSeek):not(#takeSeek),input[type=c
 // per line. Preserve the selected range and support undoing the whole paste.
 const termsEditor=$('#terms');
 let pastedBook=null;
+// The line-based text remains the sole persisted representation. Only build
+// controls for the visible page, even for a multi-megabyte imported dictionary.
+const termList=(()=>{
+ const form=$('#termForm'),source=$('#termSource'),target=$('#termTarget'),save=$('#termSave'),cancel=$('#termCancel');
+ const search=$('#termSearch'),batch=$('#termBatch'),rows=$('#termRows'),problem=$('#termProblem');
+ const fields=[source,target],pageSize=60;
+ let route='',text='',language='',editing=-1,draft=null,scope='',delay,limit=pageSize;
+ function clearIssue(){
+  for(const input of fields)input.removeAttribute('aria-invalid');
+  problem.hidden=true;problem.textContent=''
+ }
+ function fail(index,label){
+  clearIssue();
+  fields[index].setAttribute('aria-invalid','true');
+  problem.textContent=tr(label);problem.hidden=false;
+  fields[index].focus()
+ }
+ function controls(){
+  const edit=editing!==-1,raw=!termsEditor.hidden;
+  cancel.hidden=!edit;
+  save.querySelector('span').textContent=tr(edit?'保存':'添加');
+  save.querySelector('i').innerHTML=svg(edit?'check':'plus');
+  batch.textContent=tr(raw?'返回列表':'批量编辑');
+  batch.setAttribute('aria-expanded',String(raw));
+  form.hidden=search.hidden=rows.hidden=raw;
+  $('#termBatchHint').hidden=!raw;
+  const sample={ja:'東京',ko:'도쿄',en:'Tokyo',zh:'东京'};
+  const hint=code=>sample[code]?tr('例如 {term}').replace('{term}',sample[code]):'';
+  source.placeholder=hint(cfg.from);
+  target.placeholder=hint(cfg.to)
+ }
+ function reset(restore=false){
+  [source.value,target.value]=restore&&draft?draft:['',''];
+  editing=-1;draft=null;clearIssue();controls()
+ }
+ function startEdit(index,pair){
+  if(editing===-1)draft=fields.map(input=>input.value);
+  editing=index;[source.value,target.value]=pair;
+  clearIssue();controls();
+  for(const row of rows.querySelectorAll('.termEdit'))row.setAttribute('aria-pressed',row.dataset.line===String(index));
+  source.focus();source.select()
+ }
+ function apply(next){
+  if(next.length>termLimit/3&&termEncoder.encode(next).length>termLimit){
+   fail(1,'词典超过 8 MiB，已保留原内容。');return false
+  }
+  pastedBook=null;termsEditor.value=next;
+  editTerms(termsEditor);flushTerms();text=cfg.terms;
+  return true
+ }
+ function submit(){
+  const a=source.value.trim(),b=target.value.trim();
+  const issue=termIssue(a,b);
+  if(issue)return fail(...issue);
+  const lines=cfg.terms.split('\n'),key=a.toLowerCase();
+  if(lines.some((line,i)=>i!==editing&&termParts(line)[0].toLowerCase()===key))return fail(0,'原词已存在，点对应词条即可修改。');
+  const entry=a+'='+b;
+  if(editing===-1){
+   if(!apply(cfg.terms?entry+'\n'+cfg.terms:entry))return
+  }else{
+   lines[editing]=entry;
+   if(!apply(lines.join('\n')))return
+  }
+  if(editing===-1||search.value){search.value='';limit=pageSize;rows.scrollTop=0}
+  reset(true);render();source.focus()
+ }
+ async function remove(index,[a,b]){
+  const key=route,previous=text;
+  if(!await askAction('删除这条术语？',a+' → '+b,'删除'))return;
+  if(key!==bookKey||previous!==cfg.terms)return;
+  const lines=previous.split('\n');
+  lines.splice(index,1);
+  if(!apply(lines.join('\n')))return;
+  if(editing===index)reset(true);
+  else if(editing>index)editing--;
+  render();source.focus()
+ }
+ function render(){
+  clearTimeout(delay);
+  if(rows.hidden)return;
+  const query=search.value.trim()?searchQuery(search.value):null;
+  const frag=document.createDocumentFragment();
+  let count=0,index=0;
+  for(let start=0;start<text.length;index++){
+   const end=text.indexOf('\n',start);
+   const line=text.slice(start,end<0?text.length:end);
+   start=end<0?text.length:end+1;
+   if(!line.trim())continue;
+   const pair=termParts(line);
+   if(query&&!Number.isFinite(query.score(pair)))continue;
+   if(++count>limit){
+    const more=document.createElement('button');
+    more.type='button';more.className='textlink termMore';more.textContent=tr('显示更多');
+    more.onclick=()=>{limit+=pageSize;render();rows.children[count-1]?.querySelector('button')?.focus({preventScroll:true})};
+    frag.append(more);break
+   }
+   const row=document.createElement('div'),edit=document.createElement('button'),del=document.createElement('button');
+   const i=index;
+   row.className='termRow';edit.type=del.type='button';edit.className='termEdit';del.className='termRemove';
+   edit.dataset.line=i;edit.setAttribute('aria-pressed',String(i===editing));
+   edit.title=pair.join(' → ');edit.setAttribute('aria-label',tr('编辑')+' '+edit.title);
+   del.title=tr('删除');del.setAttribute('aria-label',tr('删除')+' '+pair[0]);
+   for(const value of pair){
+    const span=document.createElement('span');
+    span.textContent=value;span.dir='auto';edit.append(span)
+   }
+   edit.insertAdjacentHTML('beforeend',svg('editName'));del.innerHTML=svg('trash');
+   edit.onclick=()=>startEdit(i,pair);del.onclick=()=>remove(i,pair);
+   row.append(edit,del);frag.append(row)
+  }
+  if(!count){
+   const empty=document.createElement('div');
+   empty.className='termEmpty';
+   empty.textContent=tr(query?'没有匹配的词条':'填好译词后按回车，继续添加下一条');
+   frag.append(empty)
+  }
+  const pos=rows.scrollTop;
+  rows.replaceChildren(frag);rows.scrollTop=pos
+ }
+ function sync(){
+  const nextScope=cfg.sceneBook?$('#profileSelect').value:'';
+  const changed=bookKey!==route||scope!==nextScope;
+  if(!changed&&text===cfg.terms&&language===locale)return;
+  if(changed||(text!==cfg.terms&&editing!==-1)){
+   reset();search.value='';limit=pageSize;rows.scrollTop=0
+  }
+  if(changed)termsEditor.hidden=true;
+  if(!termsValid())termsEditor.hidden=false;
+  route=bookKey;scope=nextScope;text=cfg.terms;language=locale;
+  controls();render()
+ }
+ function openBatch(){
+  clearIssue();termsEditor.hidden=false;controls();termsEditor.focus()
+ }
+ batch.onclick=()=>{
+  if(termsEditor.hidden)return openBatch();
+  flushTerms();
+  if(!termsValid()){termsEditor.focus();return}
+  termsEditor.hidden=true;
+  if(cfg.terms!==text&&editing!==-1)reset(true);
+  text=cfg.terms;controls();render();source.focus()
+ };
+ search.oninput=()=>{
+  limit=pageSize;rows.scrollTop=0;clearTimeout(delay);
+  if(text.length>8192)delay=setTimeout(render,140);else render()
+ };
+ source.onpaste=e=>{
+  const value=e.clipboardData?.getData('text/plain')?.trimEnd();
+  if(!value||!value.includes('\t')||target.value||source.selectionEnd-source.selectionStart!==source.value.length)return;
+  const columns=value.split('\t');
+  if(columns.length!==2||/[\r\n]/.test(value))return;
+  e.preventDefault();clearIssue();
+  [source.value,target.value]=columns;target.focus()
+ };
+ for(const input of fields){
+  input.oninput=clearIssue;
+  input.onkeydown=e=>{
+   if(e.isComposing||e.keyCode===229||e.ctrlKey||e.metaKey||e.altKey)return;
+   if(e.key==='Enter'){
+    e.preventDefault();
+    if(input===source){target.focus();target.select()}else submit()
+   }else if(e.key==='Escape'&&editing!==-1){e.preventDefault();cancel.click()}
+  }
+ }
+ save.onclick=submit;
+ cancel.onclick=()=>{reset(true);render();source.focus()};
+ return {sync,openBatch}
+})();
 function insertBook(event,text){
- if(!event.cancelable||!text||text.length<8192)return;
+ if(!event.cancelable||!text)return;
+ const columns=text.includes('\t')&&text.split(/\r?\n/).every(line=>!line.trim()||line.split('\t').length===2);
+ if(text.length<8192&&!columns)return;
+ if(columns)text=text.replaceAll('\t','=');
  event.preventDefault();
  const before=termsEditor.value,start=termsEditor.selectionStart,end=termsEditor.selectionEnd;
  const inserted=text.replace(/\r\n?/g,'\n');
@@ -3256,17 +3511,24 @@ function closeHelpPopover(focus=false){
 function openHelpPopover(btn,keyboard=false){
  if(helpTrigger===btn){closeHelpPopover(true);return}
  closeHelpPopover();
- const lines=new Set();
+ const lines=new Map();
  for(const id of btn.dataset.helpFor.split(/\s+/)){
   const node=document.getElementById(id);
   if(!node||node.hidden)continue;
-  for(const text of node.textContent.trim().split(/\n+/))if(text.trim())lines.add(text.trim())
+  if(node.querySelector('[data-topic]')){
+   for(const part of node.children)lines.set(part.textContent.trim(),tr(part.dataset.topic||''))
+  }else for(const text of node.textContent.trim().split(/\n+/))if(text.trim())lines.set(text.trim(),'')
  }
  if(!lines.size)return;
  helpPopTitle.textContent=tr(btn.dataset.helpTitle);
- helpPopBody.replaceChildren(...Array.from(lines,text=>{
+ helpPopover.classList.toggle('topicHelp',[...lines.values()].some(Boolean));
+ helpPopBody.replaceChildren(...Array.from(lines,([text,topic])=>{
   const item=document.createElement('li');
-  item.textContent=text;
+  if(topic){
+   const label=document.createElement('strong');
+   label.textContent=topic;item.append(label)
+  }
+  const detail=document.createElement('span');detail.textContent=text;item.append(detail);
   return item
  }));
  // A modal makes its siblings inert, including controls in a body-level popover.
@@ -3422,7 +3684,7 @@ $('#saveEndpointBtn').onclick=()=>{
 $('#rescanLocal').onclick=()=>command('chooseDir',{target:'refreshSearch'});
 $('#swap').onclick=()=>chooseRoute(cfg.to,cfg.from);
 for(const b of all('[data-route]'))b.onclick=()=>chooseRoute(...b.dataset.route.split('-'));
-$('#quickTerms').onclick=$('#bookShortcut').onclick=()=>{chooseTab('engine');section('dictionary')};
+$('#bookShortcut').onclick=()=>chooseTab('dictionary');
 $('#selectDirection').onclick=()=>{chooseTab('main');modelInput('from').focus()};
 $('#reset').onclick=()=>{Object.assign(cfg,appearance);commit()};
 $('#toggle').onclick=()=>send('toggle',true);
@@ -3907,28 +4169,31 @@ function sessionInfo(expires){
 const currentRelease=[
  "1.0.0",
  [
-  "1.0.0 Beta 3 仍在测试和调整阶段，后续使用方式和设置可能会有较大变化。",
-  "「音乐与歌词」移至「设置 → 语音识别」。日译英优先匹配英文对译和同名 .en.lrc，英文唱词只显示一行。",
-  "在「电脑声音」中选择浏览器单标签页，开始后共享目标标签页的音频，并保留共享页。完整场景可一起保存音源、词典、模型、Skill 和断句设置。",
-  "歌回支持唱词反查、双语时间轴与动态校准，默认提前 0.5 秒显示歌词。开启联网反查会发送短句。翻唱、混合语言或伴奏较强时，可能需要多句确认。",
-  "改善英文歌的语种复核，减少过期语音覆盖歌词。Gemini 实时双语模式可先预览流式译文，在日志中查看请求、排队和识别耗时。",
-  "字幕样式新增离线日语振假名和罗马音。字幕记录可回放原音、记住纠错、逐句重译或润色。录音按需开启，离线润色需本机 Ollama。"
+  "译浮if 1.0 正式版。直播、会议和本地视频都能显示实时双语字幕。原文先显示，译文随后补上。",
+  "在「电脑声音」里可以只收一个浏览器标签页的音频。开始后选择要共享的标签页，勾选共享音频并保留共享页。",
+  "一套方案可同时切换识别和翻译模型。多组字幕、字号、动效和静默时的淡出与隐藏时间都能在「字幕样式」里预览或调整。",
+  "开启原音回放后，可在字幕记录中逐句回听、纠错和重译。术语词典支持按上下文修正假名和罗马音。请在获得许可后录音。",
+  "内置直播译员、二次元字幕译员和直播纪要 Skill。支持指令的模型可按场景使用，也可以拖入自己的 Skill。",
+  "歌回可用唱词反查歌曲。匹配到带时间轴的歌词后，自动校准进度，默认提前 0.5 秒显示。联网反查会发送短句，双语覆盖取决于歌词来源。",
+  "升级前请备份数据。更新器保留已有模型和设置，模型分散存放时可添加多个目录。多人识别仍为实验功能，会增加计算负载。"
  ],
  [
-  "1.0.0 Beta 3 is a public test. Workflows, settings and layout may change significantly.",
-  "Music and lyrics moved to Settings → Speech recognition. Japanese to English uses existing translations or matching .en.lrc files first. English lines appear once.",
-  "Select a browser tab under computer audio. Share its audio and keep the sharing page open. Scenes can store the input, glossary, models, Skill and segmentation settings together.",
-  "Match covers by sung phrases and follow bilingual lyrics with automatic timing adjustments. The default lead is 0.5 seconds. Online lookup sends short text excerpts. Covers and mixed languages may take several lines to confirm.",
-  "English detection gets a second check when uncertain. Late speech results are less likely to interrupt synced lyrics. Live Gemini captions can preview streamed text. Open Logs for recognition, queue and request times.",
-  "Show offline Japanese furigana or romaji. Replay audio, save corrections, retranslate or refine one caption at a time. Recording is optional. Offline refinement requires local Ollama."
+  "YiFuIF 1.0 brings live bilingual captions to streams, meetings and local videos. The original appears first, followed by the translation.",
+  "To capture a single browser tab, choose it under computer audio. Share the tab with audio enabled and keep the sharing page open.",
+  "Switch speech and translation models together with a preset. Preview multiple caption pairs, tune motion and set when idle captions dim or disappear.",
+  "Enable audio replay to review, correct and retranslate individual lines. Use the glossary to fix kana or romaji in context. Get permission before recording.",
+  "Choose a built-in Skill for VTuber streams, anime subtitles or stream notes. Drag in your own instructions for compatible models.",
+  "Find a song from sung phrases and follow timed lyrics with automatic alignment and a default 0.5 s lead. Online lookup sends short phrases. Translation coverage varies by source.",
+  "Back up your data first. The updater preserves settings and models. Add multiple model folders if needed. Experimental speaker detection adds processing load."
  ],
  [
-  "1.0.0 Beta 3 は公開テスト中です。今後、操作方法や設定が大きく変わる可能性があります。",
-  "「音楽と歌詞」を「設定 → 音声認識」に移動しました。日英翻訳では既存の英訳や同名の .en.lrc を優先し、英語の歌詞は1行だけ表示します。",
-  "PC 音声でブラウザーのタブを選び、対象タブの音声を共有してください。共有ページは開いたままにします。入力、辞書、モデル、Skill、区切り設定をシーンにまとめて保存できます。",
-  "歌枠では歌詞の一部から曲を検索し、対訳のタイミングを自動補正します。初期設定では 0.5 秒早く表示します。オンライン検索は短いテキストを送信します。判定に数行かかる場合があります。",
-  "英語の歌の言語判定を改善し、遅れて届く音声認識結果が歌詞を遮る現象を軽減しました。Gemini のリアルタイム翻訳では訳文を順次表示し、ログで処理時間を確認できます。",
-  "日本語のふりがなとローマ字をオフラインで表示できます。字幕履歴で原音再生、修正の学習、再翻訳、推敲ができます。録音は任意です。オフライン推敲にはローカルの Ollama が必要です。"
+  "译浮if 1.0 正式版。配信、会議、ローカル動画にリアルタイムで二言語字幕を表示します。原文を先に表示し、後から訳文を追加します。",
+  "PC 音声からブラウザーのタブを一つ選べます。共有時にタブの音声を有効にし、共有ページは開いたままにしてください。",
+  "認識と翻訳のモデルをセットで切り替えられます。複数組の字幕やアニメーションを確認し、無音時の減光と非表示までの時間を設定できます。",
+  "原音再生を有効にすると、字幕履歴から一文ずつ聞き直して修正、再翻訳できます。辞書で文脈に応じてふりがなやローマ字も修正できます。録音前に許可を得てください。",
+  "VTuber 配信、アニメ字幕、配信の要約向けの Skill を搭載しました。指示に対応するモデルでは自作の Skill もドラッグして使えます。",
+  "歌詞の一部から曲を検索し、時刻付き歌詞に合わせて表示を自動補正します。初期設定では 0.5 秒早く表示します。オンライン検索では短いフレーズを送信します。対訳の有無は取得先によります。",
+  "更新前にデータをバックアップしてください。設定と既存のモデルは保持され、複数のモデルフォルダーを追加できます。話者識別は負荷の高い実験機能です。"
  ]
 ];
 const updateDialog=$('#updateDialog');
@@ -4315,7 +4580,12 @@ window.receive=msg=>{
   case 'partial':{
    const fresh=!drafts.has(msg.seq);
    const translated=msg.b&&!drafts.get(msg.seq)?.b;
-   if(msg.discard)drafts.delete(msg.seq);else drafts.set(msg.seq,msg);
+   if(msg.discard)drafts.delete(msg.seq);
+   else{
+    // Mirror the native overlay's limit for unfinished rows.
+    if(fresh&&drafts.size>=128)drafts.delete(drafts.keys().next().value);
+    drafts.set(msg.seq,msg)
+   }
    if(tab==='main'||!offset)preview(fresh||translated,fresh);break
   }
   case 'caption':{
@@ -4671,10 +4941,22 @@ const library=(()=>{
  const style=$('#summaryStyle'),defaults=[...style.options],select=modelInput('translationSkill');
  const dialog=$('#guideDialog'),binding=$('#linkedGuide'),name=$('#guideName'),body=$('#guideBody'),issue=$('#guideIssue');
  const rows=()=>cfg.promptLibrary||[];
- const find=id=>rows().find(row=>row.id===id);
- const ofKind=k=>rows().filter(row=>row.kind===k);
+ const stock=JSON.parse($('#builtins').textContent);
+ const activeTerms=terms=>cfg.from==='auto'?
+  ['ja','zh','en','ko'].map(src=>terms?.[src+'-'+cfg.to]).filter(Boolean).join('\n'):terms?.[direction()];
+ const skills=()=>stock.map(({id,name,body,terms,scope,hint})=>({
+  id,kind:'skill',builtin:true,name:tr(name),scope,hint:tr(hint),body:[body,activeTerms(terms)].filter(Boolean).join('\n')
+ }));
+ const find=id=>rows().find(row=>row.id===id)||skills().find(row=>row.id===id);
+ const ofKind=k=>[...(k==='skill'?skills():[]),...rows().filter(row=>row.kind===k)];
  const options=k=>ofKind(k).map(g=>new Option(g.name,g.id));
- const fill=(el,value)=>{fillMenu(el,[new Option(tr('不引用'),''),...options('skill')]);el.value=find(value)?.kind==='skill'?value:''};
+ function fill(el,value){
+  const scope=el===select?'translation':'summary';
+  // Retain explicit older bindings. Custom Skills are available in both lists.
+  const items=ofKind('skill').filter(g=>!g.scope||g.scope===scope||g.id===value);
+  fillMenu(el,[new Option(tr('不引用'),''),...items.map(g=>new Option(g.name,g.id))]);
+  el.value=items.some(g=>g.id===value)?value:''
+ }
  let editing='',kind='',stamp='',importId=0;
  function editor(type,row){
   importId++;$('#saveGuide').disabled=false;editing=row?.id||'';kind=type;const skill=kind==='skill';
@@ -4682,13 +4964,25 @@ const library=(()=>{
   $('#guideBinding').hidden=skill;$('#importGuide').hidden=!skill;
   $('#guideLabel').textContent=tr(skill?'规则与术语':'纪要格式与要求');
   name.value=row?.name||'';body.value=row?.body||'';issue.textContent='';
-  body.placeholder=tr(skill?'例如：保留人名。每行可写一条 原词=译词。':'例如：按时间列出结论、负责人和待办，未提及的内容留空。');
-  fill(binding,row?.skill);dialog.showModal();name.focus()
+  body.placeholder=tr(skill?'你是游戏剧情译员。保留角色称呼，不补写剧情。\n每行可写一条 原词=译词。':'例如：按时间列出结论、负责人和待办，未提及的内容留空。');
+  fill(binding,row?.skill??cfg.summarySkill);dialog.showModal();name.focus()
+ }
+ function chooseSummary(value){
+  const next=find(value);
+  if(next?.kind==='preset'){
+   if(find(cfg.summaryChoice)?.kind!=='preset')cfg.summaryBaseSkill=cfg.summarySkill;
+   cfg.summarySkill=next.skill
+  }else if(cfg.summaryBaseSkill!==undefined){
+   cfg.summarySkill=cfg.summaryBaseSkill;
+   delete cfg.summaryBaseSkill
+  }
+  cfg.summaryChoice=value
  }
  function remove(row){
   confirmWork(row.kind==='skill'?'删除 Skill？':'删除预设？',row.name+' · '+tr('已有引用将取消，已生成的记录不受影响。'),()=>{
+   if(cfg.summaryChoice===row.id)chooseSummary('stream');
    cfg.promptLibrary=rows().filter(g=>g.id!==row.id).map(g=>g.skill===row.id?{...g,skill:''}:g);
-   for(const key of ['translationSkill','summarySkill','summaryChoice'])if(cfg[key]===row.id)cfg[key]=key==='summaryChoice'?'stream':'';
+   for(const key of ['translationSkill','summarySkill','summaryBaseSkill'])if(cfg[key]===row.id)cfg[key]='';
    resetSummary();commit()
   })
  }
@@ -4696,9 +4990,23 @@ const library=(()=>{
   const fragment=document.createDocumentFragment();
   for(const item of ofKind(kind)){
    const row=document.createElement('div'),info=document.createElement('div'),title=document.createElement('strong'),hint=document.createElement('small');
-   title.textContent=item.name;hint.textContent=(find(item.skill)?.name?find(item.skill).name+' · ':'')+item.body.replace(/\s+/g,' ').slice(0,100);
+   title.textContent=item.name;
+   const tags=[];
+   if(item.builtin)tags.push('内置');
+   if(kind==='skill'&&item.id===cfg.translationSkill&&cfg.service!=='off')tags.push('翻译引用');
+   if(kind==='skill'&&item.id===cfg.summarySkill)tags.push('摘要引用');
+   for(const label of tags){
+    const tag=document.createElement('span');tag.className='skillTag';tag.textContent=tr(label);title.append(tag)
+   }
+   if(item.builtin)hint.className='builtinHint';
+   hint.textContent=item.builtin?item.hint:
+    (find(item.skill)?.name?find(item.skill).name+' · ':'')+item.body.replace(/\s+/g,' ').slice(0,100);
    info.append(title,hint);row.append(info);
-   for(const [text,action] of [['编辑',()=>editor(kind,item)],['删除',()=>remove(item)]]){
+   const copy=()=>{
+    editor('skill');name.value=item.name+' · '+tr('副本');body.value=item.body;
+    $('#guideTitle').textContent=tr('另存为');name.select()
+   };
+   for(const [text,action] of item.builtin?[['另存为',copy]]:[['编辑',()=>editor(kind,item)],['删除',()=>remove(item)]]){
     const btn=document.createElement('button');btn.className='textlink';btn.textContent=tr(text);btn.onclick=action;row.append(btn)
    }
    fragment.append(row)
@@ -4709,7 +5017,7 @@ const library=(()=>{
   container.replaceChildren(fragment)
  }
  function sync(){
-  const next=JSON.stringify([locale,cfg.promptLibrary]);
+  const next=JSON.stringify([locale,cfg.promptLibrary,cfg.translationSkill,cfg.summarySkill,cfg.service==='off',direction()]);
   if(next!==stamp){
    stamp=next;render('skill',$('#skillRows'));render('preset',$('#presetRows'));
    fillMenu(style,[...defaults,...options('preset')]);
@@ -4717,11 +5025,14 @@ const library=(()=>{
   }
   style.value=cfg.summaryChoice||'stream';if(!style.value)style.value='stream';
   $('#summarySkill').value=cfg.summarySkill||'';
-  if(!find(cfg.translationSkill))cfg.translationSkill='';
+  if(find(cfg.translationSkill)?.kind!=='skill')cfg.translationSkill='';
+  if(find(cfg.summarySkill)?.kind!=='skill')cfg.summarySkill='';
   select.value=cfg.translationSkill;
   $('#translationGuide').hidden=cfg.service==='off';
   const player=cfg.songProvider==='player',trial=cfg.songProvider==='trial',sidecar=cfg.songProvider==='sidecar',cover=cfg.songProvider==='cover';
-  $('#songServices').hidden=!cfg.songLookup;
+  const details=$('#songServices');
+  details.hidden=!cfg.songLookup;
+  if(details.hidden)details.open=false;
   $('#songToken').hidden=player||trial||sidecar||cover;
   $('#coverLookup').hidden=!cover;
   $('#coverPrivacy').textContent=tr(cfg.coverOnline?"本地未匹配时，发给网易云的短句可能含对话。\n必要时向 LRCLIB 发送歌名和歌手。":"当前仅匹配本地歌词。\n开启后，网易云音乐可能收到含谈话的短句，LRCLIB 可能收到歌名和歌手。");
@@ -4742,10 +5053,12 @@ const library=(()=>{
    trial?"向 AudD 发送约 8 秒的音乐片段。\n每天最多试用 10 次，用完即停。":
    '向 AudD 发送约 8 秒音乐片段，使用自己的账户额度，可能产生费用。');
   const blocked=cfg.source==='mic'||(cfg.source==='system'&&cfg.dualChannel);
-  $('#songUnavailable').hidden=!blocked&&(!player||cfg.source==='system')&&(!sidecar||cfg.source==='file');
+  $('#songUnavailable').hidden=!cfg.songLookup||(!blocked&&(!player||cfg.source==='system')&&(!sidecar||cfg.source==='file'));
   $('#songUnavailable').textContent=tr(blocked?'麦克风和双路对话不启用识曲。':sidecar?'请在主页选择本地文件。':'本机播放器仅适用于电脑声音。直播链接和本地文件可选择在线识曲。');
-  $('#songKeyHint').hidden=saved('auddKey');
-  $('#skillUsage').textContent=tr(cfg.service==='local'?'离线翻译只应用每行一条的「原词=译词」，同名词条优先使用术语词典。':'所选 Skill 的文本将和翻译指令一起发送给当前模型。')
+  const selected=find(cfg.translationSkill);
+  $('#skillUsage').textContent=[selected?.hint,tr(['local','pack'].includes(cfg.service)?
+   '本地翻译包只用词对，个人词典优先。要使用角色和语气规则，请选大语言模型。':
+   '模型会收到角色要求和本句命中的词对。个人词典优先。切换后请应用或重新开始听译。')].filter(Boolean).join('\n')
  }
  $('#openLyrics').onclick=()=>command('openLyrics');
  $('#newSkill').onclick=()=>editor('skill');$('#newPreset').onclick=()=>editor('preset');
@@ -4839,11 +5152,10 @@ const library=(()=>{
  };
  for(const b of all('[data-library]'))b.onclick=()=>{chooseTab('engine');section('guides')};
  style.onchange=()=>{
-  cfg.summaryChoice=style.value;
-  if(find(style.value))cfg.summarySkill=find(style.value).skill;
+  chooseSummary(style.value);
   sync();updateSummaryTarget();resetSummary();send('config',true)
  };
- $('#summarySkill').onchange=e=>{cfg.summarySkill=e.target.value;resetSummary();send('config',true)};
+ $('#summarySkill').onchange=e=>{cfg.summarySkill=e.target.value;sync();resetSummary();send('config',true)};
  return {sync,find,nativeDrop}
 })();
 // The native process owns the session cache. Request only the cue chosen by the user.
@@ -5168,8 +5480,11 @@ const replay=(()=>{
 })();
 
 const corrections=(()=>{
- const listDialog=$('#ruleListDialog'),editor=$('#ruleDialog'),status=$('#ruleStatus');
- let rows=[],unavailable=false,waiting=false,previous=null,phrase=false,route='',done=null;
+ const editor=$('#ruleDialog'),status=$('#ruleStatus');
+ let rows=[],readings=[],unavailable=false,readingsUnavailable=false,waiting=false,previous=null,route='',done=null;
+ let type='exact',filter='all',fromCue=false,revision=0,renderKey='',cueRule=null,removing=false;
+ const kind=r=>r.word!=null?'reading':r.phrase?'word':'exact';
+ const types={exact:'整句匹配',word:'词语替换',reading:'注音纠错'};
  const name=key=>key.split('-').map(s=>lang[s]||s).join(' → ');
  const find=(key,heard,word)=>rows.find(r=>r.route===key&&r.heard===heard&&r.phrase===word);
  const errors={
@@ -5182,34 +5497,160 @@ const corrections=(()=>{
  };
  function render(){
   const box=$('#ruleRows'),q=$('#ruleSearch').value.trim().toLocaleLowerCase();
-  const subset=rows.filter(r=>!q||[r.heard,r.source,r.target,name(r.route)].some(s=>s.toLocaleLowerCase().includes(q)));
-  box.replaceChildren();
-  for(const r of subset){
+  const key=JSON.stringify([revision,locale,filter,q,cfg.useCorrections]);
+  if(renderKey===key)return;
+  renderKey=key;
+  const fragment=document.createDocumentFragment();
+  for(const button of all('[data-rule-filter]'))button.setAttribute('aria-pressed',filter===button.dataset.ruleFilter);
+  let count=0;
+  for(const r of [...readings,...rows]){
+   const k=kind(r);
+   if(filter!=='all'&&k!==filter)continue;
+   const reading=k==='reading',label=tr(types[k]);
+   const meta=reading?[label,r.context].filter(Boolean).join(' · '):name(r.route)+' · '+label;
+   const before=reading?r.word:r.heard;
+   const after=(reading?[r.kana,r.romaji]:[r.source!==r.heard?r.source:'',r.target]).filter(Boolean).join(' · ');
+   if(q&&![meta,before,after].some(s=>s.toLocaleLowerCase().includes(q)))continue;
    const card=document.createElement('button');card.type='button';card.className='ruleCell';
-   const meta=document.createElement('small'),before=document.createElement('span'),after=document.createElement('strong');
-   meta.textContent=name(r.route)+' · '+tr(r.phrase?'词语替换':'整句匹配');
-   before.textContent=r.heard;
-   after.textContent=[r.source!==r.heard?r.source:'',r.target].filter(Boolean).join(' · ');
-   card.append(meta,before,after);card.onclick=()=>edit(r);box.append(card)
+   for(const [tag,text] of [['small',meta],['span',before],['strong',after]]){
+    const el=document.createElement(tag);el.textContent=text;el.title=text;card.append(el)
+   }
+   card.onclick=()=>edit(r);fragment.append(card);count++
   }
-  $('#ruleNew').disabled=unavailable;
-  status.textContent=unavailable?tr(errors.unavailable):!subset.length?tr(q?'没有匹配的纠错':'在字幕记录中编辑并勾选「记住这次纠错」，或在此新增规则。'):
-    tr(cfg.useCorrections?'正在应用纠错':'已暂停纠错')+' · '+subset.length+' / 500'
+  box.replaceChildren(fragment);
+  const broken=filter==='reading'?readingsUnavailable:filter==='all'?unavailable&&readingsUnavailable:unavailable;
+  $('#ruleNew').disabled=broken;
+  $('#ruleNew span').textContent=tr(filter==='reading'?'新增注音':'新增纠错');
+  $('#emptyRules').hidden=!!count;
+  $('#emptyRules span').textContent=tr(broken?errors.unavailable:q?'没有匹配的纠错':filter==='reading'?'还没有注音纠错':'还没有纠错记录');
+  $('#addReading').hidden=readingsUnavailable||!!q||filter!=='all';
+  status.textContent=broken?'':tr(cfg.useCorrections?'正在应用纠错':'已暂停纠错')+' · '+count
  }
- function changeType(word){
-  phrase=word;
-  $('#ruleExact').setAttribute('aria-pressed',!word);$('#ruleWord').setAttribute('aria-pressed',word);
-  $('#ruleTargetBox').hidden=word;
-  $('#ruleHint').textContent=tr(word?'只替换完全相同的词语，区分大小写。\n原词最多 80 字，校正后最多 120 字。':'优先匹配整条字幕。多人对白中也会匹配分隔清晰的完整句。\n固定译文留空时，命中后重新翻译。')
+ function selectFilter(next){
+  filter=next;$('#ruleSearch').value='';render()
  }
- function edit(row){
-  previous=row||null;route=row?.route||direction();
-  $('#ruleTitle').textContent=tr(row?'编辑纠错':'新增纠错');
-  $('#ruleDirection').textContent=name(route);
+ function readingValues(){
+  return {word:$('#readingWord').value.trim(),kana:$('#readingKana').value.trim(),
+   romaji:$('#readingRoman').value.trim(),context:$('#readingContext').value.trim()}
+ }
+ function previewNote(){
+  const {word,kana,romaji}=readingValues(),example=$('#readingExample');
+  example.replaceChildren();example.hidden=!word||!(kana||romaji);
+  for(const note of [kana,romaji].filter(Boolean)){
+   const ruby=document.createElement('ruby'),rt=document.createElement('rt');
+   rt.textContent=note;ruby.append(word,rt);example.append(ruby)
+  }
+  $('#readingFeedback').textContent=tr(!cfg.useCorrections?'纠错已暂停，可在术语词典中开启。':
+    cfg.readingMode==='off'?'可在「字幕样式」开启日语注音。':'')
+ }
+ const heardField=$('#ruleHeard'),sourceField=$('#ruleSource'),targetField=$('#ruleTarget');
+ const clean=field=>field.value.replace(/[\r\n\t]+/g,' ').trim();
+ function exampleText(){
+  const box=$('#ruleExample'),before=clean(heardField),after=clean(sourceField),fixed=clean(targetField);
+  box.hidden=type==='reading'||!before||!(type==='exact'&&fixed||after&&after!==before);
+  box.replaceChildren();
+  if(box.hidden)return;
+  const label=document.createElement('small'),result=document.createElement('strong');
+  let example=type==='exact'&&fixed?fixed:after;
+  if(type==='word'&&route===direction()&&before.length<=80&&after.length<=120){
+   // Match the same word and single-kanji boundaries as the correction engine.
+   const left=/^\w/.test(before),right=/\w$/.test(before);
+   const single=/^[\u3400-\u4dbf一-鿿\uf900-\ufaff\u{20000}-\u{323af}々〆ヶ]$/u.test(before);
+   const han=/[\u3400-\u4dbf一-鿿\uf900-\ufaff\u{20000}-\u{323af}々〆ヶ]/u;
+   for(const cue of recent.slice(-60).reverse()){
+    if(!cue.a?.includes(before)||(cue.route&&cue.route!==route))continue;
+    const changed=cue.a.replaceAll(before,(word,i,text)=>{
+     const end=i+word.length;
+     if(single){
+      const prev=Array.from(text.slice(Math.max(0,i-2),i)).at(-1);
+      if(han.test(prev||'')||han.test(String.fromCodePoint(text.codePointAt(end)||0))||/[ぁ-ゖ]/.test(text[end]||''))return word
+     }
+     return (left&&/\w/.test(text[i-1]||''))||(right&&/\w/.test(text[end]||''))?word:after
+    });
+    if(changed!==cue.a){example=changed;break}
+   }
+  }
+  label.textContent=tr(type==='exact'&&fixed?'固定译文':'校正预览');
+  result.textContent=example;
+  box.append(label,result)
+ }
+ function placeholders(word){
+  const samples={ja:['星なぎ駅','星凪駅','次は星なぎ駅です。','次は星凪駅です。'],ko:['서울 역','서울역','다음 역은 서울 역입니다.','다음 역은 서울역입니다.'],zh:['星云站','星凪站','下一站是星云站。','下一站是星凪站。'],en:['sea side','Seaside','Next stop is sea side.','Next stop is Seaside.']};
+  const pair=samples[route.split('-')[0]]||samples.en;
+  $('#heardLabel').textContent=tr(word?'识别错的词':'识别到的整句');
+  $('#sourceLabel').textContent=tr(word?'正确写法':'校正原文（可选）');
+  heardField.placeholder=tr('例如 {term}').replace('{term}',pair[word?0:2]);
+  sourceField.placeholder=word?tr('例如 {term}').replace('{term}',pair[1]):tr('只改译文时可留空');
+  $('#rulePair').classList.toggle('wordPair',word);
+  exampleText()
+ }
+ function changeType(next){
+  type=next;
+  const reading=type==='reading',word=type==='word';
+  for(const [key,id] of [['exact','#ruleExact'],['word','#ruleWord'],['reading','#ruleReading']]){
+   const el=$(id);
+   el.setAttribute('aria-pressed',type===key);
+   el.disabled=(previous&&((kind(previous)==='reading')!==(key==='reading')))||fromCue&&key!=='reading'
+  }
+  $('#ruleTypes').hidden=!!previous&&reading||fromCue;
+  $('#ruleTitle').textContent=tr(reading?(previous?'编辑注音':'新增注音'):previous?'编辑纠错':'新增纠错');
+  $('#ruleDirection').textContent=reading?tr('假名和罗马音至少填一项，留空的沿用自动注音。'):name(route);
+  $('#textRuleFields').hidden=reading;$('#readingRuleFields').hidden=!reading;
+  $('#ruleTargetBox').hidden=word;$('#ruleError').textContent='';
+  $('#ruleAgain').hidden=!!previous||fromCue;
+  placeholders(word);
+  $('#ruleHint').textContent=tr(reading?'只修改日语读音，不改原文和译文。\n多音词可填写含该词的短语，例如「人気のない」。':word?'只替换完全相同的词语，区分大小写。\n原词最多 80 字，校正后最多 120 字。':'优先匹配整条字幕。多人对白中也会匹配分隔清晰的完整句。\n固定译文留空时，命中后重新翻译。');
+  if(reading)previewNote()
+ }
+ function edit(row,next='exact',cue=null){
+  previous=row||null;route=row?.route||direction();fromCue=!!cue;cueRule=null;
   $('#ruleHeard').value=row?.heard||'';$('#ruleSource').value=row?.source||'';
   $('#ruleTarget').value=row?.target||'';$('#ruleError').textContent='';
-  $('#ruleRemove').hidden=!row;changeType(!!row?.phrase);
-  editor.showModal();$('#ruleHeard').focus()
+  $('#readingWord').value=row?.word||'';$('#readingKana').value=row?.kana||'';
+  $('#readingRoman').value=row?.romaji||'';$('#readingContext').value=row?.context||'';
+  $('#ruleRemove').hidden=!row;changeType(row?kind(row):next);
+  const choices=$('#readingChoices');choices.replaceChildren();choices.hidden=!cue;
+  if(cue){
+   const input=$('#cueA'),text=input.value,selected=text.slice(input.selectionStart,input.selectionEnd);
+   const selection=selected.trim(),position=input.selectionStart+selected.indexOf(selection);
+   const words=[...new Set([selection,...(cue.reading||[]).map(m=>m[1]),...(text.match(/[一-鿿々]+/gu)||[])])]
+    .filter(w=>w&&w.length<=80&&text.includes(w)&&/[ぁ-ヿ一-鿿々]/u.test(w)).slice(0,32);
+   const pick=word=>{
+    // The same spelling can have two readings on the same line. Match the
+    // selected occurrence, using the longest applicable context as in the overlay.
+    const at=selection===word?position:text.indexOf(word);
+    const unique=selection===word||at===text.lastIndexOf(word);
+    const candidates=readings.filter(r=>r.word===word&&r.context&&unique&&
+     at>=r.context.indexOf(word)&&text.startsWith(r.context,at-r.context.indexOf(word)));
+    previous=candidates.sort((a,b)=>Array.from(b.context).length-Array.from(a.context).length)[0]
+     ||readings.find(r=>r.word===word&&!r.context)||null;
+    cueRule=previous;
+    $('#readingWord').value=word;$('#readingContext').value=previous?.context||'';
+    $('#readingKana').value=previous?.kana||'';$('#readingRoman').value=previous?.romaji||'';
+    $('#ruleTitle').textContent=tr(previous?'编辑注音':'新增注音');
+    $('#ruleRemove').hidden=!previous;$('#ruleError').textContent='';
+    for(const el of choices.children)el.setAttribute('aria-pressed',el.textContent===word);
+    previewNote()
+   };
+   for(const word of words){
+    const button=document.createElement('button');button.type='button';button.textContent=word;
+    button.onclick=()=>pick(word);choices.append(button)
+   }
+   if(words.length)pick(words[0]);else choices.hidden=true
+  }
+  if(!editor.open)editor.showModal();
+  editor.scrollTop=0;
+  $(type==='reading'?$('#readingWord').value?'#readingKana':'#readingWord':'#ruleHeard').focus()
+ }
+ function readingIssue(row){
+  if(readingsUnavailable)return tr(errors.unavailable);
+  if(!/[ぁ-ヿ一-鿿々]/u.test(row.word))return tr('请填写日语词语。');
+  if(!row.kana&&!row.romaji)return tr('请填写假名或罗马音。');
+  if(row.kana&&(!/^[ぁ-ヿ 　]+$/u.test(row.kana)||!/[ぁ-ゖァ-ヺ]/u.test(row.kana)))return tr('假名请使用平假名或片假名。');
+  if(row.romaji&&(!/^[a-zāīūēōâîûêô'’ -]+$/iu.test(row.romaji)||!/[a-zāīūēōâîûêô]/iu.test(row.romaji)))return tr('罗马音请使用拉丁字母。');
+  if(row.context&&row.context.split(row.word).length!==2)return tr('限定搭配中需包含一次该词。');
+  if(readings.some(r=>r!==previous&&r.word===row.word&&r.context===row.context))return tr(errors.duplicate);
+  return ''
  }
  function issue(row){
   if(unavailable)return tr(errors.unavailable);
@@ -5221,35 +5662,91 @@ const corrections=(()=>{
  }
  function send(entry,before,callback){
   if(waiting)return;
-  waiting=true;done=callback;$('#ruleSave').disabled=$('#ruleRemove').disabled=true;
-  command('reviewEdit',{action:entry?'save':'remove',entry,before,confirmed:!entry})
+  waiting=true;done=callback;removing=!entry;$('#ruleSave').disabled=$('#ruleRemove').disabled=$('#ruleAgain').disabled=true;
+  command('reviewEdit',{scope:kind(entry||before)==='reading'?'reading':'text',action:entry?'save':'remove',entry,before,confirmed:!entry})
  }
  function result(msg){
-  waiting=false;$('#ruleSave').disabled=$('#ruleRemove').disabled=false;
+  waiting=false;$('#ruleSave').disabled=$('#ruleRemove').disabled=$('#ruleAgain').disabled=false;
   const callback=done;done=null;
   callback?.(msg.error?tr(errors[msg.error]||errors.save):'')
  }
  function finished(error){
   if(error){$('#ruleError').textContent=error;return}
-  editor.close();render()
+  editor.close();
+  if(fromCue){
+   const message=tr(removing?'注音规则已删除。':'注音规则已保存。');
+   if($('#cueA').value===$('#cueA').defaultValue&&$('#cueB').value===$('#cueB').defaultValue){
+    $('#recordDialog').close();notice(message,false)
+   }else{
+    $('#cueReadingSaved').hidden=false;$('#cueReadingSaved').textContent=message
+   }
+  }
+  else if(filter!=='all'&&filter!==type)selectFilter(type);
+  else render()
  }
- function show(){
-  $('#ruleSearch').value='';render();listDialog.showModal();$('#ruleSearch').focus()
- }
- $('#openRules').onclick=$('#recordLearn').onclick=show;
- $('#ruleSearch').oninput=render;$('#ruleNew').onclick=()=>edit(null);
- $('#ruleWord').onclick=()=>changeType(true);$('#ruleExact').onclick=()=>changeType(false);
- $('#ruleRemove').onclick=()=>confirmWork('删除这条纠错？',tr('已保存的字幕不会改变。'),()=>send(null,previous,finished));
- $('#ruleSave').onclick=()=>{
-  const heard=$('#ruleHeard').value.trim(),source=$('#ruleSource').value.trim()||heard;
-  const row={route,heard,source,target:phrase?'':$('#ruleTarget').value.replace(/[\r\n]+/g,' ').trim(),phrase};
-  const error=issue(row);
-  if(error){$('#ruleError').textContent=error;return}
-  send(row,previous,finished)
+ $('#recordLearn').onclick=()=>{chooseTab('dictionary');selectFilter('all');$('#ruleSearch').focus()};
+ for(const button of all('[data-rule-filter]'))button.onclick=()=>selectFilter(button.dataset.ruleFilter);
+ $('#ruleSearch').oninput=render;
+ $('#ruleNew').onclick=()=>edit(null,filter==='all'?unavailable?'reading':'exact':filter);
+ $('#addReading').onclick=()=>edit(null,'reading');
+ $('#ruleWord').onclick=()=>changeType('word');$('#ruleExact').onclick=()=>changeType('exact');
+ $('#ruleReading').onclick=()=>changeType('reading');
+ $('#textRuleFields').oninput=()=>{$('#ruleError').textContent='';exampleText()};
+ heardField.onpaste=e=>{
+  const data=e.clipboardData?.getData('text/plain')?.trimEnd();
+  if(!data||/[\r\n]/.test(data)||sourceField.value||targetField.value||heardField.selectionEnd-heardField.selectionStart!==heardField.value.length)return;
+  const cols=data.split('\t');
+  if(cols.length!==2&&(type!=='exact'||cols.length!==3))return;
+  e.preventDefault();[heardField.value,sourceField.value,targetField.value='']=cols;
+  $('#ruleError').textContent='';exampleText();sourceField.focus()
  };
- return {send,issue,result,find,name,load(msg){
+ editor.addEventListener('keydown',e=>{
+  if(e.key!=='Enter'||e.isComposing||e.keyCode===229||e.altKey||e.shiftKey||waiting)return;
+  const inputs=type==='reading'?['#readingWord','#readingContext','#readingKana','#readingRoman'].map($):
+   type==='word'?[heardField,sourceField]:[heardField,sourceField,targetField];
+  const i=inputs.indexOf(e.target);if(i<0)return;
+  e.preventDefault();
+  if(e.ctrlKey||e.metaKey||i===inputs.length-1)$('#ruleSave').click();
+  else{inputs[i+1].focus();inputs[i+1].select()}
+ });
+ $('#readingRuleFields').oninput=()=>{
+  $('#ruleError').textContent='';
+  if(fromCue){
+   // Scoping a general rule from a cue must not replace the global entry.
+   const {word,context}=readingValues();
+   previous=cueRule&&cueRule.word===word&&cueRule.context===context?cueRule:null;
+   $('#ruleRemove').hidden=!previous;
+   $('#ruleTitle').textContent=tr(previous?'编辑注音':'新增注音');
+   for(const el of $('#readingChoices').children)el.setAttribute('aria-pressed',el.textContent===word)
+  }
+  previewNote()
+ };
+ $('#ruleRemove').onclick=()=>confirmWork('删除这条纠错？',tr('已保存的字幕不会改变。'),()=>send(null,previous,finished));
+ function saveRule(again){
+  const heard=clean(heardField),source=clean(sourceField)||heard,phrase=type==='word';
+  const row=type==='reading'?readingValues():{route,heard,source,target:phrase?'':clean(targetField),phrase};
+  const problem=type==='reading'?readingIssue(row):phrase&&source===heard?tr('请填写不同的正确写法。'):
+   rows.some(r=>r!==previous&&r.route===route&&r.heard===heard&&r.phrase===phrase)?tr(errors.duplicate):issue(row);
+  if(problem){
+   $('#ruleError').textContent=problem;
+   if(type!=='reading')(!heard||problem===tr(errors.duplicate)?heardField:sourceField).focus();
+   return
+  }
+  const savedType=type;
+  send(row,previous,error=>{
+   if(error||!again||!editor.open)return finished(error);
+   if(filter!=='all'&&filter!==savedType)selectFilter(savedType);
+   edit(null,savedType);
+   $('#ruleDirection').textContent=tr('已保存，可继续添加')+' · '+$('#ruleDirection').textContent
+  })
+ }
+ $('#ruleSave').onclick=()=>saveRule(false);
+ $('#ruleAgain').onclick=()=>saveRule(true);
+ return {send,issue,result,find,name,render,fromRecord:item=>edit(null,'reading',item),get revision(){return revision},load(msg){
   rows=msg.rows||[];unavailable=!!msg.unavailable;replay.expire(msg.floor);
-  if(listDialog.open)render()
+  readings=msg.readings||[];readingsUnavailable=!!msg.readingsUnavailable;revision++;
+  if(tab==='dictionary')render();
+  if(tab==='style'||tab==='main')studio.fit()
  }}
 })();
 
@@ -5352,10 +5849,15 @@ const recordManager=(()=>{
   $('#removeRecord').disabled=!!item&&(live?recent:archived).length<=1;
   $('#recordTitle').value=labels[name]||'';
   $('#cueTime').textContent=item?[speakerLabel(item.speaker),item.timing||timeLabel(item.start)+' → '+timeLabel(item.end)].filter(Boolean).join(' · '):'';
-  $('#cueA').value=item?.a||'';$('#cueB').value=item?.b||'';
+  $('#cueA').value=$('#cueA').defaultValue=item?.a||'';$('#cueB').value=$('#cueB').defaultValue=item?.b||'';
+  $('#cueReadingSaved').hidden=true;
   clearRevision();$('#reviseCue').hidden=!item||learningOnly||item.a.startsWith('🎵');
   remember.checked=remember.disabled=learningOnly;
   $('#cueLearnBox').hidden=!item||item.a.startsWith('🎵');
+  const source=(item?.route||direction()).split('-')[0];
+  const japanese=['ja','auto'].includes(source)||/[ぁ-ヿ]/u.test(item?.a);
+  $('#cueReading').hidden=!item||!japanese||!/[ぁ-ヿ一-鿿々]/u.test(item.a);
+  $('#cueReading').onclick=()=>corrections.fromRecord(item);
   $('#storeRecord').textContent=tr(learningOnly?'记住纠错':'保存');
   replay.open(item);explain();issue.textContent='';dialog.showModal();$(item?'#cueA':'#recordTitle').focus()
  }
