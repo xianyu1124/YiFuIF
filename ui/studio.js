@@ -843,6 +843,7 @@ const studio=(()=>{
   const provider=cfg.service;
   for(const [value,text] of [['local',tr('本地离线')],['ollama','Ollama']]){
    const option=service.querySelector('[value="'+value+'"]');
+   if(value==='local')option.disabled=machine?.arch==='x86';
    if(option.text!==text)option.text=text
   }
   service.title=service.selectedOptions[0]?.text||'';

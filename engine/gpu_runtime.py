@@ -13,6 +13,7 @@ import tempfile
 import zipfile
 
 import model_store
+from cpu_platform import CPU_ONLY, core_files
 from model_store import UserError
 
 APP = Path(__file__).resolve().parents[1]
@@ -182,6 +183,10 @@ def import_cuda(source, progress):
 
 
 def check(verify=True, *, with_cuda=True, search=()):
+    if CPU_ONLY:
+        missing = core_files(APP, verify)
+        return dict(missing=missing, coreMissing=missing, cudaMissing=[], lite=True,
+                    localCuda='', downloadBytes=0, coreBytes=0, version='')
     runtime=APP/'runtime'
     core=broken(CORE,CT,verify) if runtime.is_dir() else []
     vc=[MSVCP] if runtime.is_dir() and not file_ok(runtime/MSVCP,575056,MSVCP_HASH,verify) else []
@@ -196,6 +201,8 @@ def check(verify=True, *, with_cuda=True, search=()):
 @lru_cache(maxsize=1)
 def require_core():
     if check(with_cuda=False)['missing']:
+        if CPU_ONLY:
+            raise UserError('本地 CPU 组件不完整，请重新解压同架构的便携包')
         raise UserError('本地推理组件缺失或损坏，请到「设置 → 硬件与 GPU」一键修复')
     if (APP/'runtime').is_dir():
         # Load dependencies only from the packaged interpreter and System32.
@@ -318,6 +325,8 @@ def install_component(package,dest,progress,search=()):
 
 
 def install(progress, *, with_cuda=True, selected=None, offline=False, search=()):
+    if CPU_ONLY:
+        raise UserError('请重新解压同架构便携包，不可安装 x64 组件')
     try:
         progress('正在检查程序目录与依赖…')
         if (APP/'runtime').is_dir():

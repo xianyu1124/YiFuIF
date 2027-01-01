@@ -439,7 +439,7 @@ struct AudioClientActivationParams {
     process_loopback_params: AudioClientProcessLoopbackParams,
 }
 
-#[repr(C)]
+#[repr(C, align(8))]
 struct PropVariantBlob {
     vt: u16, // VT_BLOB = 65
     w_reserved1: u16,
@@ -947,7 +947,10 @@ mod tests {
     fn wave_format_and_propvariant_layouts_match_windows_abi() {
         assert_eq!(size_of::<WaveFormatEx>(), 18);
         assert_eq!(size_of::<AudioClientActivationParams>(), 12);
-        assert_eq!(size_of::<PropVariantBlob>(), 24);
+        let (size, pointer) = if cfg!(target_pointer_width = "32") { (16, 12) } else { (24, 16) };
+        assert_eq!(size_of::<PropVariantBlob>(), size);
+        assert_eq!(std::mem::offset_of!(PropVariantBlob, cb_size), 8);
+        assert_eq!(std::mem::offset_of!(PropVariantBlob, p_blob_data), pointer);
         let fmt = pcm_format(16_000, 1, 32, true);
         assert_eq!({ fmt.n_block_align }, 4);
         assert_eq!({ fmt.n_avg_bytes_per_sec }, 64_000);

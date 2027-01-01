@@ -8,7 +8,7 @@ import sys
 import subprocess
 import os
 import numpy as np
-import soxr
+from cpu_platform import resample
 
 from .common import SAMPLE_RATE, SAMPLES_PER_FRAME, LoopWorkerBase, INFO, WARNING
 
@@ -297,7 +297,7 @@ class DeviceAudioGetter(LoopWorkerBase):
                     if native_channels > 1:
                         audio = audio.reshape(-1, native_channels).mean(axis=1)
                     if native_rate != SAMPLE_RATE:
-                        audio = soxr.resample(audio, native_rate, SAMPLE_RATE, quality='MQ')
+                        audio = resample(audio, native_rate, SAMPLE_RATE, quality='MQ')
                     buffer = np.concatenate([buffer, audio])
                     while len(buffer) >= SAMPLES_PER_FRAME:
                         chunk = buffer[:SAMPLES_PER_FRAME]
@@ -378,7 +378,7 @@ class ProcessLoopbackAudioGetter(LoopWorkerBase):
                 if channels > 1:
                     audio = audio.reshape(-1, channels).mean(axis=1)
                 if sample_rate != SAMPLE_RATE:
-                    audio = soxr.resample(audio, sample_rate, SAMPLE_RATE, quality='MQ')
+                    audio = resample(audio, sample_rate, SAMPLE_RATE, quality='MQ')
                 buffer = np.concatenate([buffer, audio])
                 while len(buffer) >= SAMPLES_PER_FRAME:
                     output_queue.put(buffer[:SAMPLES_PER_FRAME])

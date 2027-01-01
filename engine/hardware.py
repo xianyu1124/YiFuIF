@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import gpu_runtime
+from cpu_platform import ARCH, CPU_ONLY, FFMPEG
 from pathlib import Path
 import time
 import wave
@@ -97,6 +98,11 @@ def driver_info():
 
 
 def gpu_info(cfg):
+    if CPU_ONLY:
+        status = dict(available=False, installed=False, reason='当前架构使用 CPU 识别')
+        return dict(name='', vram=0, vendor='none', adapters=[], available=False,
+                    driverOK=False, state='cpu', reason=ARCH+' · CPU', amd=status,
+                    vulkan=status, **gpu_runtime.check(verify=not cfg.get('quick')))
     result=driver_info()
     import vulkan_runtime
     result['vulkan']=vulkan_runtime.status(not cfg.get('quick'))
@@ -189,10 +195,10 @@ def prerequisites():
         return not asset or any(f.is_file() and f.stat().st_size>0 for f in Path(spec.origin).parent.glob(asset))
     bundled_vad=Path(__file__).resolve().parents[1]/'runtime/bundled/Silero/silero_vad_16k_op15.onnx'
     vad=bundled_vad.is_file() or present('faster_whisper','assets/silero_vad_v6.onnx')
-    return dict(vad=vad and present('onnxruntime') and present('numpy') and present('soxr'),
-                speech=present('av') and present('tokenizers'),
-                text=present('sentencepiece'),ffmpeg=present('imageio_ffmpeg','binaries/ffmpeg-win-x86_64-*.exe'),
-                stream=present('yt_dlp'),audio=present('pyaudiowpatch'))
+    return dict(vad=vad and present('onnxruntime') and present('numpy') and (CPU_ONLY or present('soxr')),
+                speech=present('_pywhispercpp') if ARCH=='x86' else present('av') and present('tokenizers'),
+                text=present('sentencepiece'),ffmpeg=present('imageio_ffmpeg','binaries/'+FFMPEG),
+                stream=present('yt_dlp'),audio=present('soundcard' if ARCH=='arm64' else 'pyaudiowpatch'))
 
 
 def inspect(cfg):
@@ -205,7 +211,7 @@ def inspect(cfg):
         pass
     total,free=memory()
     import local_assets
-    data=dict(ollamaLocal=local_assets.ollama_models(cfg),laptopPower=laptop_power(),localAssets=local_assets.inspect(cfg),cpu=cpu,threads=os.cpu_count() or 1,ram=total,free=free,gpu=gpu_info(cfg),checks=prerequisites(),
+    data=dict(arch=ARCH,ollamaLocal=local_assets.ollama_models(cfg),laptopPower=laptop_power(),localAssets=local_assets.inspect(cfg),cpu=cpu,threads=os.cpu_count() or 1,ram=total,free=free,gpu=gpu_info(cfg),checks=prerequisites(),
               devices={'system':[],'mic':[]})
     try:
         import asr_extra
@@ -213,9 +219,13 @@ def inspect(cfg):
     except (ImportError,ValueError,OSError):
         data['extensionReady']=False
     try:
-        import pyaudiowpatch as pa
-        with pa.PyAudio() as audio:
-            data['devices']=devices(audio,pa.paWASAPI)
+        if ARCH == 'arm64':
+            from cpu_platform import audio_endpoints
+            data['devices'] = audio_endpoints()[0]
+        else:
+            import pyaudiowpatch as pa
+            with pa.PyAudio() as audio:
+                data['devices']=devices(audio,pa.paWASAPI)
     except (ImportError,ValueError,RuntimeError,OSError):
         data['deviceError']=True
     return data
@@ -233,7 +243,7 @@ def private_mib(handle=-1):
 
 def benchmark(cfg,load,progress,recognize):
     import numpy as np
-    import soxr
+    from cpu_platform import resample
     sample=Path(__file__).with_name('benchmark.wav')
     if not sample.is_file():
         raise UserError('缺少随附的基准语音样本，请检查 engine 目录')
@@ -242,7 +252,7 @@ def benchmark(cfg,load,progress,recognize):
         if f.getnchannels()!=1 or f.getsampwidth()!=2 or not 8000<=rate<=48000:
             raise UserError('基准语音格式错误')
         samples=np.frombuffer(f.readframes(rate*8),dtype='<i2').astype('float32')/32768
-    pcm=soxr.resample(samples,rate,16000) if rate!=16000 else samples
+    pcm=resample(samples,rate,16000) if rate!=16000 else samples
     progress('正在载入模型，使用随附语音样本…')
     start=time.perf_counter()
     model=load(cfg)

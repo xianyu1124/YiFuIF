@@ -23,6 +23,7 @@ import review as cue_review
 import model_store
 import translation_store
 import hardware
+from cpu_platform import ARCH, CPU_ONLY
 from live_caption import AsyncLabels, DraftLine, PauseHistory, PreviewBudget
 from glossary import Glossary
 from model_store import UserError
@@ -959,6 +960,14 @@ class Online:
         return single_line(self.prompts._validate_translation(text))
 
 
+def cpu_precision():
+    if ARCH == 'arm64':
+        import ctranslate2
+        if 'int8' not in ctranslate2.get_supported_compute_types('cpu'):
+            return 'float32'
+    return 'int8'
+
+
 class EnglishChinese:
     multilingual=False
     marian=False
@@ -985,7 +994,7 @@ class EnglishChinese:
             self.source_ids=json.loads((folder/'shared_vocabulary.json').read_text(encoding='utf8'))
             if len(self.source_ids)!=self.pieces.get_piece_size():
                 raise UserError('中译日模型的分词表不匹配，请校验模型')
-        self.model = ctranslate2.Translator(str(folder if self.marian else folder/'model'),device='cpu',compute_type='int8',
+        self.model = ctranslate2.Translator(str(folder if self.marian else folder/'model'),device='cpu',compute_type=cpu_precision(),
                                             inter_threads=1,intra_threads=2)
 
     def __call__(self, line):
@@ -1167,7 +1176,14 @@ def whisper(cfg, *, on_loading=None):
     path = model_store.check_folder(cfg)
     hardware.gpu_runtime.require_core()
     threads = cfg.get('threads') or (2 if cfg['mode'].startswith('tiny') else 4)
-    prefer = cfg.get('accelerator','cpu')
+    if ARCH == 'x86':
+        from x86_whisper import Session
+        if on_loading:
+            on_loading()
+        worker = Session(cfg, path, threads, progress)
+        emit('diagnostic', text='实际识别后端 · '+backend(worker), backend=backend(worker))
+        return worker
+    prefer = 'cpu' if CPU_ONLY else cfg.get('accelerator','cpu')
     cuda = prefer=='cuda' or (prefer=='auto' and not cfg['mode'].startswith('tiny'))
     model = None
     def open_amd():
@@ -1245,7 +1261,8 @@ def whisper(cfg, *, on_loading=None):
         from faster_whisper import WhisperModel
     try:
         if model is None:
-            model = session_type(WhisperModel)(str(path),device='cpu',compute_type='int8',cpu_threads=threads,
+            precision = cpu_precision()
+            model = session_type(WhisperModel)(str(path),device='cpu',compute_type=precision,cpu_threads=threads,
                                  num_workers=1,local_files_only=True)
     except Exception:
         raise UserError('无法加载识别模型，请校验文件、检查内存或切回 Tiny') from None
@@ -1258,6 +1275,8 @@ def whisper(cfg, *, on_loading=None):
 
 
 def backend(model):
+    if CPU_ONLY:
+        return ARCH+' CPU · '+str(model.model.compute_type)
     if model.model.device=='vulkan':
         return 'Vulkan FP16'
     if model.model.device=='amd':
@@ -1347,7 +1366,7 @@ class MultilingualTranslator:
     def load(self,device):
         import ctranslate2
         self.model=ctranslate2.Translator(str(self.folder),device=device,
-            compute_type='int8_float16' if device=='cuda' else 'int8',
+            compute_type='int8_float16' if device=='cuda' else cpu_precision(),
             inter_threads=1,intra_threads=1 if device=='cuda' else 4)
 
     def __call__(self,line):
@@ -1386,6 +1405,8 @@ class MultilingualTranslator:
 
 
 def direct_pack(cfg,spoken=None):
+    if ARCH == 'x86':
+        return None
     if cfg.get('service')=='local':
         return DIRECT_PAIRS.get((spoken or cfg.get('from'),cfg.get('to')))
 
@@ -1410,6 +1431,14 @@ def separate_overlap(cfg):
 
 def preflight(cfg):
     filter_names(cfg)
+    if CPU_ONLY and (cfg['asr'] in ('native','hf','simul') or masked_asr(cfg) or separate_overlap(cfg)):
+        raise UserError('当前架构不支持 x64 识别扩展，请改用内置 Whisper 或接口识别')
+    if ARCH == 'x86':
+        if cfg['service'] in ('local','pack'):
+            raise UserError('32 位版支持本地识别。请选翻译接口、Ollama 或仅显示原文')
+        if cfg['asr']=='local':
+            from x86_whisper import check_mode
+            check_mode(cfg['mode'])
     for key in ('asrParallel','translationParallel','asrTimeout','timeout'):
         val=cfg.get(key,1)
         lo,hi=(1,10) if key.endswith('Parallel') else (0,300)
@@ -1690,6 +1719,15 @@ def revise_caption(cfg):
 
 def model_task(cfg):
     provider = cfg['_task']
+    if CPU_ONLY and (provider in ('coreRepair','gpuInstall','vulkanInstall','amdInstall','asrInstall')
+                     or (provider in ('prepare','downloadModel') and cfg.get('mode') in ('trelis','nemotron35'))):
+        raise UserError('此组件仅适用于 x64 版，当前版本使用 CPU 识别')
+    if ARCH == 'x86':
+        if provider in ('prepareTranslation','pack'):
+            raise UserError('32 位版不支持 CTranslate2 翻译包，请使用翻译接口或 Ollama')
+        if provider in ('prepare','downloadModel','benchmark') and cfg.get('mode') != 'nemotron3':
+            from x86_whisper import check_mode
+            check_mode(cfg['mode'])
     if provider == 'revise':
         emit('done', text='候选译文已生成', revision=revise_caption(cfg))
         return
@@ -1871,8 +1909,12 @@ def source(cfg):
         return TabAudio(progress)
     if name in ('system','mic'):
         interval = advanced.number(cfg,'deviceInterval',.16,.032,1)
-        fallback = lambda: DeviceAudioGetter(device_index=None,use_mic=name=='mic',interval=interval,
-                                             selected_device=cfg.get(name+'Device'))
+        def fallback():
+            if ARCH == 'arm64':
+                from cpu_platform import WasapiInput
+                return WasapiInput(name=='mic', interval, cfg.get(name+'Device'))
+            return DeviceAudioGetter(device_index=None,use_mic=name=='mic',interval=interval,
+                                     selected_device=cfg.get(name+'Device'))
         pid = int(cfg.get('captureAppPid') or 0)
         if name == 'system' and cfg.get('sceneBook') and cfg.get('captureAppName'):
             if not pid or not cfg.get('appExe'):
@@ -2263,6 +2305,8 @@ def reverse_translation_config(cfg):
 
 
 def run(cfg, changes=None):
+    if CPU_ONLY:
+        cfg = dict(cfg, accelerator='cpu', textCpu=True)
     if cfg.get('source')=='system' and cfg.get('tabAudio'):
         cfg = dict(cfg, captureAppPid=0, captureAppName='', dualChannel=False)
     global _reading

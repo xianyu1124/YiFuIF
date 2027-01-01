@@ -241,7 +241,7 @@ function describeHardware(){
  if(!rec)return;
  const {cpu,threads,gpu,ram}=machine;
  const chosen=modelNames[rec.mode]+' · '+(rec.accelerator==='vulkan'?'Vulkan FP16':rec.accelerator==='amd'?'AMD ROCm FP16':rec.accelerator==='cuda'?(cfg.gpuInt8?tr('GPU INT8 优先'):'GPU FP16'):'CPU INT8');
- $('#suggestion').textContent=chosen+'　'+(rec.mode.startsWith('tiny')?tr('低占用'):tr('均衡'));
+ $('#suggestion').textContent=(cpuEdition()?modelNames[rec.mode]+' · '+machine.arch+' CPU':chosen)+'　'+(rec.mode.startsWith('tiny')?tr('低占用'):tr('均衡'));
  if(!probing)$('#hardwareDetail').textContent=cpu+' · '+threads+tr(' 线程 · ')+(ram/1024).toFixed(1)+tr(' GiB 物理内存\n')+
    [gpu.name,gpu.vram?(gpu.vram/1024).toFixed(1)+' GB':'',gpu.vendor==='amd'&&gpu.vulkan?.card&&!gpu.amd?.available?vkSummary(gpu.vulkan):gpu.vendor==='amd'&&gpu.amd?.name?amdSummary(gpu.amd):gpu.reason?tr(gpu.reason):''].filter(Boolean).join(' · ');
  $('#recommend').textContent=running?tr('应用并重启'):tr('应用推荐');
@@ -251,6 +251,7 @@ function describeHardware(){
  $('#upgradeModel').disabled=busy||probing;
  if(rec.next)$('#optionalModel').textContent=tr('按现有模型推荐。若需更高精度，可另选 ')+modelNames[rec.next]+tr('（约 ')+modelSize(inventory[rec.next]?.size||0)+'）。';
 }
+function cpuEdition(){return ['arm64','x86'].includes(machine?.arch)}
 function setupIssue(settings=false){
  const issue=(title,text,label,action,block=false,cpu=false)=>({title,text,label,action,block,cpu});
  const restore=file=>issue(tr('程序文件不完整'),file+' · '+tr('请完整解压便携包，保留 Data 后复检。'),'打开程序目录','app',true);
@@ -260,13 +261,17 @@ function setupIssue(settings=false){
  const g=machine.gpu,c=machine.checks||{},local=cfg.asr==='local';
  const offline=cfg.service==='local';
  const core=g.coreMissing??(g.missing||[]).filter(s=>!s.toLowerCase().startsWith('cublas'));
+ if(cpuEdition()&&core.length)return restore(core.join(' · '));
+ if(!settings&&machine.arch==='x86'&&(cfg.service==='pack'||offline)){
+  return issue(tr('32 位版翻译方式'),tr('语音可在本机识别。双语字幕请选择翻译接口或 Ollama。'),'仅显示原文','sourceX86',true)
+ }
  if((settings||local||offline)&&core.length){
   const size=g.coreBytes??g.downloadBytes;
   return issue(tr('本地推理组件待修复')+(size?' · '+modelSize(size):''),core.join(' · ')+' · '+tr(size?'修复随包组件。':'无需下载。'),'一键修复','coreRepair',local||offline)
  }
  if(c.vad===false)return restore('VAD / ONNX / NumPy');
  if(local&&c.speech===false)return restore('Whisper / AV');
- if(offline&&c.text===false)return restore('SentencePiece');
+ if(offline&&c.text===false&&machine.arch!=='x86')return restore('SentencePiece');
  if(['file','url'].includes(cfg.source)&&c.ffmpeg===false)return restore('FFmpeg');
  if(cfg.source==='url'&&c.stream===false)return restore('yt-dlp');
  if(['system','mic'].includes(cfg.source)&&c.audio===false)return restore('WASAPI');
@@ -333,6 +338,7 @@ function openSetup(action){
  $('#readiness').open=true;$('#machine').scrollIntoView({block:'start'})
 }
 function setupAction(action){
+ if(action==='sourceX86'){cfg.service='off';commit();return}
  if(action==='cpu'){cfg.accelerator='cpu';commit();return}
  if(action==='retry'){inspectMachine();return}
  if(['app','driver'].includes(action)){command('setupHelp',{page:action});return}
@@ -368,6 +374,10 @@ function healthRows(){
  if(g?.vulkan?.card)rows.push(['Vulkan',vkSummary(g.vulkan),g.vulkan.state==='repair']);
  if(g?.amd?.name)rows.splice(4,0,['AMD ROCm',amdSummary(g.amd),g.amd.state==='repair']);
  if(g?.driverOK&&!g.driver)rows[2][1]=tr('就绪');
+ if(cpuEdition()){
+  rows.splice(2,2,['CPU',machine.arch,false]);
+  if(machine.arch==='x86')rows.splice(5,1,['翻译服务','API / Ollama',false])
+ }
  const stamp=locale+JSON.stringify(rows);if(healthStamp===stamp)return;healthStamp=stamp;
  $('#healthRows').replaceChildren(...rows.map(([key,value,warn])=>{
    const row=document.createElement('div'),title=document.createElement('strong'),status=document.createElement('small');
@@ -401,7 +411,7 @@ function gpuStatus(){
  const amd=gpu?.amd,vk=gpu?.vulkan,chosenVk=cfg.accelerator==='vulkan';
  const showAmd=!!amd?.name||cfg.accelerator==='amd';
  const selected=vk?.card;
- $('#vkPanel').hidden=!vk&&!chosenVk;
+ $('#vkPanel').hidden=cpuEdition()||(!vk&&!chosenVk);
  $('#vkCard').textContent=['Vulkan',selected?.api,selected?.name].filter(Boolean).join(' · ');
  $('#vkState').textContent=(chosenVk&&cfg.mode==='folder'?tr('自定义模型目录使用 CPU，请选择模型列表中的标准模型。'):vkSummary(vk))+(vk?.bytes?' · '+modelSize(vk.bytes):'');
  $('#vkSummary').textContent=componentState(vk?.state);
@@ -412,7 +422,7 @@ function gpuStatus(){
  $('#vkRemove').disabled=!!(busy||running||probing);
  $('[data-choice=accelerator] [data-val=vulkan]').disabled=!selected;
  const amdChoice=$('[data-choice=accelerator] [data-val=amd]');
- $('#amdPanel').hidden=!showAmd;
+ $('#amdPanel').hidden=cpuEdition()||!showAmd;
  const amdNote=$('#amdSupportNote');
  const amdVulkan=selected?.vendor===0x1002;
  const detected=amd?.name?[amd.name,'ROCm '+componentState(amd.state),
@@ -439,7 +449,7 @@ function gpuStatus(){
  $('#cudaSource').hidden=!needCuda;
  $('#cudaFolder').disabled=$('#cudaZip').disabled=!!(probing||busy||running||gpu?.coreMissing?.length);
  $('#cudaSourceHint').textContent=tr("选择官方 cuBLAS 12.8.4.1 ZIP、解压目录或 bin 文件夹。\n本地导入需约 830 MB，在线安装需 1.5 GB。");
- const cpuOnly=gpu?.state==='cpu'&&['amd','intel'].includes(gpu.vendor);
+ const cpuOnly=cpuEdition()||(gpu?.state==='cpu'&&['amd','intel'].includes(gpu.vendor));
  $('#cudaEdition').hidden=!gpu||cpuOnly;
  $('[data-choice=accelerator] [data-val=cuda]').disabled=!!cpuOnly;
  $('#cudaEdition').textContent=tr(gpu?.lite?'轻量版不含 NVIDIA 运行库。可在本页导入或下载 cuBLAS，显卡驱动需另行安装。':'已内置 CUDA 运行库（cuBLAS 12）。使用 NVIDIA 加速需安装兼容的显卡驱动。');
@@ -483,7 +493,7 @@ function updateControls(){
  $('#computeOff').hidden=cfg.asr==='local';
  $('#maskedPerformance').hidden=!maskedMode(cfg);
  $('#powerSettings').hidden=maskedMode(cfg);
- const prefix=cfg.accelerator==='cuda'?tr('GPU 优先'):cfg.accelerator==='cpu'?'CPU · INT8':tr('自动加速');
+ const prefix=cpuEdition()?machine.arch+' CPU':cfg.accelerator==='cuda'?tr('GPU 优先'):cfg.accelerator==='cpu'?'CPU · INT8':tr('自动加速');
  if(cfg.asr==='local')$('#asrTag').textContent=maskedMode(cfg)?'CPU · INT8':prefix;
  gpuStatus();
  const b=cfg.lastBenchmark, panel=$('#benchResults');
@@ -790,7 +800,7 @@ let offlineBannerTimer=0,offlineBannerKey='';
 function clearOfflineBannerTimer(){if(offlineBannerTimer){clearTimeout(offlineBannerTimer);offlineBannerTimer=0}}
 function triggerOfflineBanner(force=false){
  const box=$('#offlineModel');
- if(cfg.service!=='local'){clearOfflineBannerTimer();offlineBannerKey='';box.hidden=true;return}
+ if(cfg.service!=='local'||machine?.arch==='x86'){clearOfflineBannerTimer();offlineBannerKey='';box.hidden=true;return}
  const key=direction()+'|'+neededModel()+'|'+cfg.asr;
  if(!force&&key===offlineBannerKey)return;
  offlineBannerKey=key;
@@ -823,7 +833,7 @@ function describeModel(){
  modelInput('keywords').disabled=maskedMode(cfg)||cfg.asr==='hf';
  const withKey=['gpt','gemini','custom'].includes(cfg.service);
  $('#keyHelpText').hidden=$('#securityNote').hidden=!withKey;
- $('#offlineText').hidden=!offline;
+ $('#offlineText').hidden=!offline||machine?.arch==='x86';
  $('#ollamaHint').hidden=cfg.service!=='ollama';
  $('#retryOptions').hidden=!cfg.retry;
  $('#openAiParams').hidden=!['gpt','custom','ollama'].includes(cfg.service);
@@ -832,7 +842,7 @@ function describeModel(){
  $('#modeHint').title=tr('模型设置 · ')+asr;
  $('#modelShortcut small').textContent=asr;
  $('#serviceShortcut small').textContent=svc;
- $('#asrTag').textContent=ext?'CPU':local?'CPU · INT8':cfg.asr==='api'?'OpenAI':cfg.asr==='geminiAsr'?'Gemini':tr('自定义接口');
+ $('#asrTag').textContent=ext?'CPU':local?(cpuEdition()?machine.arch+' CPU':'CPU · INT8'):cfg.asr==='api'?'OpenAI':cfg.asr==='geminiAsr'?'Gemini':tr('自定义接口');
  $('#route').textContent=lang[cfg.from]+(cfg.service==='off'?'':' → '+lang[cfg.to]);
  $('#localModel').hidden=!local;
  $('#compute').hidden=!local||maskedMode(cfg);
@@ -1110,7 +1120,7 @@ function taskState(msg){
  $('#vkInstall').disabled=busy||running||probing||!!machine?.gpu?.coreMissing?.length;
  $('#vkRemove').disabled=$('#amdRemove').disabled=$('#removeAsr').disabled=busy||running||probing;
  $('#amdInstall').disabled=busy||running||probing||!!machine?.gpu?.coreMissing?.length;
- $('#installAsr').disabled=busy||running;
+ $('#installAsr').disabled=cpuEdition()||busy||running;
  $('#loadFormats').disabled=busy;
  if(!busy&&msg.formats&&msg.token===contextToken?.token&&cfg.url===contextToken?.url){
    const list=$('#formatList');
@@ -2397,12 +2407,14 @@ const directFields={'ja-zh':'jaZhModel','zh-ja':'zhJaModel'};
 const sharedNames={m2m:'M2M100 418M',nllb:'NLLB 600M'};
 const downloads=[...directions,...Object.keys(sharedNames)];
 function activeCjk(c=cfg){
+ if(machine?.arch==='x86')return '';
  if(c.service!=='local')return '';
  if(c.from==='auto')return ({zh:'ja-zh',ja:'zh-ja'})[c.to]||'';
  return directFields[direction(c)]?direction(c):''
 }
 function offlineModelLabel(c){
  if(!c.from||!c.to)return tr('未指定');
+ if(machine?.arch==='x86')return tr('不支持');
  const direct=activeCjk(c);
  if(direct)return sharedNames[c[directFields[direct]]]||'OPUS-MT';
  return c.from==='auto'?tr('自动匹配'):directPair(c)?'OPUS-MT':c.to==='en'?'Whisper':'Whisper → OPUS-MT'
@@ -2449,6 +2461,7 @@ $('#directSelect').onchange=e=>{
 let translationModels=null,pairStamp='';
 function directPair(c=cfg){return directions.includes(direction(c))}
 function neededModel(){
+ if(machine?.arch==='x86')return '';
  if(cfg.service!=='local'||cfg.from===cfg.to)return '';
  if(directPair())return selectedTranslation(direction());
  return cfg.to==='zh'&&cfg.from!=='auto'?'en-zh':''
@@ -2840,7 +2853,7 @@ function refresh(){
  srtButton.disabled=cfg.service==='off';
  modelInput('translatedName').parentElement.hidden=!srtOn;
  $('#srtInfo').textContent=tr(cfg.service==='off'?'请先启用翻译服务，再保存译文 SRT。':'额外保存带时间轴的纯译文字幕。跳过无译文的句子，保留双语记录。重名时另存。');
- $('#installAsr').disabled=running||busy;
+ $('#installAsr').disabled=cpuEdition()||running||busy;
  const offline=cfg.service==='local', api=cfg.asr!=='local';
  const targets=offline?localTargets():null;
 
@@ -4204,6 +4217,7 @@ const updateMessages={signature:'发布者数字签名缺失或无效，已停�
 Object.assign(updateMessages,{
  awaitingStable:'当前安装的是公测版。有可升级的正式版时会在这里显示。',
  manualBeta:'Beta 1 仅供在 GitHub 手动下载，不支持自动安装。',
+ manualCpu:'当前为 ARM64 或 x86 兼容测试版。请手动使用同架构的压缩包更新。',
  localConflict:'无法安全使用当前安装目录。请检查程序目录和残留的更新文件，或将便携包解压到新目录。',
  inspectFailed:'未能核对待安装的程序文件。请关闭其他译浮窗口，检查目录权限后重试。'
 });

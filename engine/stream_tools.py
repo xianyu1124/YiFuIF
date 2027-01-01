@@ -19,6 +19,7 @@ from packaging.requirements import Requirement
 from packaging.specifiers import SpecifierSet
 from packaging.version import Version
 from model_store import UserError
+from cpu_platform import CPU_ONLY, FFMPEG
 
 HOME = Path(__file__).resolve().parents[1] / 'StreamTools'
 BUNDLE = Path(__file__).resolve().parents[1] / 'runtime' / 'bundled' / 'YouTube'
@@ -37,7 +38,7 @@ INVALID = '直播组件校验失败，请修复组件或恢复内置版'
 def ffmpeg_path():
     import imageio_ffmpeg
     binary = Path(imageio_ffmpeg.__file__).parent / 'binaries'
-    exe = next(binary.glob('ffmpeg-win-x86_64-*.exe'), None)
+    exe = next(binary.glob(FFMPEG), None)
     if exe is None:
         raise UserError('找不到随程序附带的 FFmpeg')
     return str(exe.resolve())
@@ -68,6 +69,8 @@ def artifact(key, row):
 
 
 def bundled():
+    if CPU_ONLY:
+        return {}
     # Always verify the entire pair before using either executable payload.
     rows = {k: dict(v, bundled=True) for k,v in BUILTIN.items()}
     try:
@@ -131,6 +134,10 @@ def configure(rows):
 
 
 def activate(notify):
+    if CPU_ONLY:
+        notify('当前架构使用内置 yt-dlp，不带 Deno，部分直播链接请改用浏览器单标签页收音')
+        configure({})
+        return
     rows, bad = installed()
     if bad:
         notify(INVALID)
@@ -281,6 +288,11 @@ def cleanup(active):
 
 def manage(task, notify, report):
     builtin = importlib.metadata.version('yt-dlp')
+    if CPU_ONLY:
+        if task != 'streamInfo':
+            raise UserError('当前架构仅提供内置 yt-dlp，无法安装 x64 直播组件')
+        return '内置 yt-dlp', dict(current=builtin, latest='', builtin=builtin, external=False,
+                               available=False, damaged=False, size=0, bundled=False, deno='', ejs='')
     rows, bad = installed()
     base = bundled() if 'deno' not in rows or task in ('streamUpdate','streamReset','streamRemove','streamInstall') else {}
     current = rows.get('yt', {}).get('version', builtin)

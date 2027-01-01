@@ -25,9 +25,11 @@ PROGRAM = PRODUCT+'.exe'
 ICON = ROOT/'ui/Luma.ico'
 
 
-def portable_name(version, lite=False):
+def portable_name(version, lite=False, arch='x64'):
+    if arch not in ('x64', 'arm64', 'x86') or (arch != 'x64' and not lite):
+        raise ValueError('Full requires Windows x64. Use Lite for ARM64 or x86.')
     edition='lite' if lite else 'full'
-    return f'{PRODUCT}-{version}-{edition}-portable-windows-x64.zip'
+    return f'{PRODUCT}-{version}-{edition}-portable-windows-{arch}.zip'
 
 
 def icon_path():
@@ -220,6 +222,19 @@ def archive(lite=False):
 
 
 if __name__=='__main__':
+    if any(arg == '--arch' or arg.startswith('--arch=') for arg in sys.argv[1:]):
+        import argparse
+        parser=argparse.ArgumentParser(add_help=False)
+        parser.add_argument('--arch',choices=('x64','amd64','x86','arm64'),required=True)
+        options,rest=parser.parse_known_args()
+        if options.arch in ('x86','arm64'):
+            if __package__:
+                from . import package_cpu
+            else:
+                import package_cpu
+            package_cpu.main()
+            raise SystemExit(0)
+        sys.argv[1:]=rest
     lite='--lite' in sys.argv
     if lite:
         OUT=OUT.with_name(PRODUCT+'-Lite')

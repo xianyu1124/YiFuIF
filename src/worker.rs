@@ -91,6 +91,7 @@ pub fn missing_bootstrap(app: &std::path::Path, python: &std::path::Path) -> Opt
             "runtime/python312.dll",
             "runtime/Lib/encodings/__init__.py",
             "runtime/vcruntime140.dll",
+            #[cfg(target_pointer_width = "64")]
             "runtime/vcruntime140_1.dll",
         ] {
             if !present(&app.join(name)) {

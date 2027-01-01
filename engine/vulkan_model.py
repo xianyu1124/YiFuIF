@@ -65,9 +65,8 @@ def remap(key,data):
                     yield base+sub+'.'+tag+'.'+suffix,chunk
 
 
-def convert(folder,file):
+def convert(folder,file,*,cpu=False):
     # Use the bundled feature extractor and the byte-level BPE vocabulary.
-    from faster_whisper.feature_extractor import FeatureExtractor
     import numpy as np
     vocab=json.loads((folder/'tokenizer.json').read_text('utf8'))['model']['vocab']
     base=list(range(33,127))+list(range(161,173))+list(range(174,256))
@@ -83,7 +82,13 @@ def convert(folder,file):
         # Reserve the fixed header and mel bank before streaming the weights.
         mel=128 if (folder/'preprocessor_config.json').is_file() and json.loads(
             (folder/'preprocessor_config.json').read_text('utf8')).get('feature_size')==128 else 80
-        filters=FeatureExtractor.get_mel_filters(16000,400,mel).astype('<f4')
+        if cpu:
+            assets = Path(__file__).parent/'stream_translator_gpt/simul_streaming/simul_whisper/whisper/assets'
+            with np.load(assets/'mel_filters.npz', allow_pickle=False) as bank:
+                filters=bank['mel_'+str(mel)].astype('<f4')
+        else:
+            from faster_whisper.feature_extractor import FeatureExtractor
+            filters=FeatureExtractor.get_mel_filters(16000,400,mel).astype('<f4')
         ints(*([0]*12),*filters.shape)
         out.write(filters.tobytes())
         ints(count)
@@ -112,18 +117,20 @@ def convert(folder,file):
         ints(0x67676d6c,n_vocab,1500,width,width//64,layers['encoder'],448,width,width//64,layers['decoder'],mel,1)
 
 
-def prepare(cfg,folder,progress):
+def prepare(cfg,folder,progress,*,cpu=False):
+    label = 'Whisper CPU' if cpu else 'Vulkan'
+    cache = gpu_runtime.ROOT/'CPU-Models' if cpu else CACHE
     mode=cfg['mode']
     if mode not in SUPPORTED or mode not in model_store.CATALOG:
-        raise UserError('Vulkan 需要受支持的内置目录模型')
+        raise UserError(label+' 需要受支持的内置目录模型')
     spec=model_store.CATALOG[mode]
-    if not gpu_runtime.local(CACHE):
-        raise UserError('Vulkan 模型目录异常')
-    CACHE.mkdir(parents=True,exist_ok=True)
+    if not gpu_runtime.local(cache):
+        raise UserError(label+' 模型目录异常')
+    cache.mkdir(parents=True,exist_ok=True)
     size,sha=spec['files']['model.bin']
     name='whisper-'+mode+'-'+sha[:12]
-    file=CACHE/(name+'.bin')
-    meta=CACHE/(name+'.json')
+    file=cache/(name+'.bin')
+    meta=cache/(name+'.json')
     try:
         if gpu_runtime.local(file) and gpu_runtime.local(meta) and meta.is_file() and meta.stat().st_size<512:
             entry=json.loads(meta.read_text('utf8'))
@@ -131,14 +138,14 @@ def prepare(cfg,folder,progress):
                 return file
     except (OSError,ValueError,TypeError,KeyError):
         pass
-    if shutil.disk_usage(CACHE).free<size+64*1024**2:
-        raise UserError('Vulkan 模型转换空间不足，已保留原模型')
-    progress('首次为 Vulkan 转换本地模型，原文件保持不变…')
+    if shutil.disk_usage(cache).free<size+64*1024**2:
+        raise UserError(label+' 模型转换空间不足，已保留原模型')
+    progress('首次为 '+label+' 转换本地模型，原文件保持不变…')
     import local_assets
     local_assets.checked(folder,spec)
-    with tempfile.TemporaryDirectory(dir=CACHE) as tmp:
+    with tempfile.TemporaryDirectory(dir=cache) as tmp:
         target=Path(tmp)/'converted.bin'
-        convert(folder,target)
+        convert(folder,target,cpu=cpu)
         with target.open('rb') as f:
             entry={'bytes':target.stat().st_size,'sha256':hashlib.file_digest(f,'sha256').hexdigest()}
         record=Path(tmp)/'info.json'

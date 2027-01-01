@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import ssl
 import sys
+import sysconfig
 import tempfile
 import time
 import urllib.error
@@ -21,6 +22,7 @@ API = f"https://api.github.com/repositories/{REPOSITORY}/releases"
 # 2 GiB uncompressed ceiling, member allowlist and signed size checks.
 MAX_SIZE = 1024**3
 LITE = Path(__file__).with_name('lite.flag').is_file()
+X64_FEED = sysconfig.get_platform() == 'win-amd64'
 CDN = {"release-assets.githubusercontent.com", "objects.githubusercontent.com",
        "github-releases.githubusercontent.com"}
 
@@ -79,6 +81,8 @@ def version(tag):
 
 
 def eligible(release, current, channel="stable"):
+    if not X64_FEED:
+        return False
     # Ignore the pre-launch build during renumbering, including stale API caches.
     if (not isinstance(release, dict) or release.get("id") == 489741714
             or release.get("draft") is not False):
@@ -272,6 +276,8 @@ def validate_members(files, *, portable=False):
 
 def stage_archive(archive, item, work, report):
     """Recheck the same open file before extracting to a fresh private directory."""
+    if not X64_FEED:
+        raise Invalid
     import shutil
     authenticate(item)
     with archive.open("rb") as src:
@@ -369,6 +375,10 @@ def save_archive(stream, item, directory, report=None):
 
 
 def check(cfg):
+    # v1 release signatures only identify x64 packages. Never replace a
+    # native ARM64 or x86 installation with a package built for another CPU.
+    if not X64_FEED:
+        return {"state":"manualCpu"}
     current = cfg["current"]
     if not version(current):
         raise Invalid

@@ -38,6 +38,8 @@
 !/tools/prepare_trelis.py
 !/engine/stream_tools.py
 !/engine/hardware.py
+!/engine/cpu_platform.py
+!/engine/x86_whisper.py
 !/engine/gpu_metrics.py
 !/engine/gpu_runtime.py
 !/engine/amd_runtime.py
@@ -73,6 +75,8 @@
 !/tools/check_upstream.py
 !/tools/icons.cjs
 !/tools/package.py
+!/tools/package_cpu.py
+!/tools/cpu-runtime.json
 !/docs/
 !/docs/.nojekyll
 !/docs/index.html

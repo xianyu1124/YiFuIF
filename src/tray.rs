@@ -111,7 +111,10 @@ impl Tray {
                 "译浮if · パネルを開く",
             ][self.locale]
         });
-        self.data.szTip[..tip.len()].copy_from_slice(&tip);
+        // NOTIFYICONDATAW is packed on i686. Build the UTF-16 text on aligned storage.
+        let mut text = [0u16; 128];
+        text[..tip.len()].copy_from_slice(&tip);
+        self.data.szTip = text;
         if self.added && Shell_NotifyIconW(NIM_MODIFY, &self.data) != 0 {
             return;
         }

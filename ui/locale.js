@@ -1146,6 +1146,9 @@ const labels={
  "只接收正式版更新。": ["Only stable releases are offered.","正式版のみ受け取ります。"],
  "同时接收正式版和公测版。公测功能可能有较大变化。": ["Includes stable and beta releases. Beta features may change substantially.","正式版とベータ版を受け取ります。ベータ版の機能は大きく変わる場合があります。"],
  "Beta 1 仅供在 GitHub 手动下载，不支持自动安装。": ["Beta 1 is available only as a manual download on GitHub.","Beta 1 は GitHub からの手動ダウンロードのみです。"],
+ "当前为 ARM64 或 x86 兼容测试版。请手动使用同架构的压缩包更新。": ["This ARM64 or x86 test build requires a manual update for the same architecture.","ARM64・x86 テスト版は、同じアーキテクチャの ZIP で手動更新してください。"],
+ "32 位版翻译方式": ["Translation on 32-bit Windows","32 ビット版の翻訳方法"],
+ "语音可在本机识别。双语字幕请选择翻译接口或 Ollama。": ["Speech recognition runs locally. Select a translation API or Ollama for bilingual captions.","音声認識はローカルで実行できます。二言語字幕には翻訳 API または Ollama を選択してください。"],
  "无法安全使用当前安装目录。请检查程序目录和残留的更新文件，或将便携包解压到新目录。": ["Check the installation folder for leftover update files or extract the portable ZIP to a new folder.","インストール先と残った更新ファイルを確認するか、新しいフォルダーに展開してください。"],
  "未能核对待安装的程序文件。请关闭其他译浮窗口，检查目录权限后重试。": ["Could not verify the staged files. Close other YiFuIF windows and check folder permissions before retrying.","更新ファイルを確認できません。他のウィンドウを閉じ、フォルダーの権限を確認して再試行してください。"],
  "自动检查更新": [

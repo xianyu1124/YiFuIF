@@ -9,12 +9,13 @@ import re
 import shutil
 import time
 import urllib.request
+from cpu_platform import ARCH
 
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG = json.loads(Path(__file__).with_name('models.json').read_text(encoding='utf8'))
 APP_VERSION = os.environ.get("YIFUIF_VERSION", "")
 USER_AGENT = (f"YiFuIF/{APP_VERSION}" if re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", APP_VERSION)
-              else "YiFuIF") + " (Windows; x64)"
+              else "YiFuIF") + f" (Windows; {ARCH})"
 
 
 class UserError(Exception):

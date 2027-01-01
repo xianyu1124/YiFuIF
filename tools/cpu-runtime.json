@@ -1,0 +1,50 @@
+{
+  "arm64": {
+    "crt": {
+      "concrt140.dll": "599bc7eaec13274536cc3ec2d18e810e79bc9eb915237b4ee6d25081b6926214",
+      "msvcp140.dll": "045faeab0b5710816ae160ea20dae8495ffc11bb51feca15d22aaf7ff3752cb3",
+      "msvcp140_1.dll": "af9dd287c5e5d47186fec391099e140bf9e758245d39c78e94f8cb4ffaada1e5",
+      "msvcp140_2.dll": "17dd07ea186d419e1803a4b25785644b59d4346dd1a00df709fb6eb403baa11e",
+      "msvcp140_atomic_wait.dll": "4384e35592b7be1f0b80718eba2f779060d73c3e232eb1bfadf8a4cb9b14601f",
+      "vcomp140.dll": "1a455c526e42d80d3aa3189e082500b6eb7837fcf8be0e9fbd1f26c92acdab71",
+      "vcruntime140.dll": "d8a8513921544569837e400d37cc71302819967ae6defa932266a7ecb41dbaf9",
+      "vcruntime140_1.dll": "42b5f76f1f0ae03c93fc4c107adf83c5f14e86032474860032cfe672d0836546"
+    },
+    "python": "e397423b13b1f1db294cd822b13a695b9f95193f2dc4572ff30dd5cd83b99c37",
+    "wheels": {
+      "av-19.1.0-cp312-abi3-win_arm64.whl": "021cf07707dc46d9ca5ad5827b9aaecb790e7ed700ac7d93e5bf29940569605c",
+      "cffi-2.1.1-cp312-cp312-win_arm64.whl": "7bde5e4cc5c10140859842b9d383af292b22639a4dffb725314baf45968cef80",
+      "ctranslate2-4.9.4-cp312-cp312-win_arm64.whl": "d56301ea6b3cf7ed76fd134bfef483167e24665b0ef4c6d1e7bb1c7fa152b25a",
+      "hf_xet-1.8.2-cp38-abi3-win_arm64.whl": "f0fda47ce4f11d968dfa6a89656fd46ca49309177578964136b32df517673219",
+      "imageio_ffmpeg-0.8.2-py3-none-win_arm64.whl": "bfff5584740caa1e84375f53d3e7dc2dd12051d5c56e3bc3611c76c6e2300c76",
+      "numpy-2.5.5-cp312-cp312-win_arm64.whl": "f6622e32cb46c60bee3b2c7dd7f5c22bdc86fcb8630336b4822ec81c3986111a",
+      "onnxruntime-1.32.0-cp312-cp312-win_arm64.whl": "64d394c69d561af3efd4d4f49dcac8f11d0ce135a20701c16d53b74056cd4cf8",
+      "protobuf-7.37.1-py3-none-any.whl": "4bd055200f6efc2ce1a7bdfc73c9849092b2c12b3a3f6be4d39cc1d1c4a7331d",
+      "pycparser-3.0-py3-none-any.whl": "b727414169a36b7d524c1c3e31839a521725078d7b2ff038656844266160a992",
+      "pyyaml-6.0.5-cp312-cp312-win_arm64.whl": "56b07bdc81243a3e010d92823d95058b5a87f8cb145b226b7c0485bce44fae35",
+      "sentencepiece-0.2.3-cp312-cp312-win_arm64.whl": "ceaf9a73f7e1672990547e8efe5bb79ea61884a8fe24600662d12e3a8aaf1a5b",
+      "soundcard-0.4.6-py3-none-any.whl": "ab44b8c1033ac6ec49c5d618ce096dab9b60c7d7a427c92bef15856e5ebb3e09",
+      "tokenizers-0.23.3-cp310-abi3-win_arm64.whl": "7e48734d2de9260d86f03ab056d2cfeeff3869f61dbd49aaa15a2793b5f3458b"
+    }
+  },
+  "x86": {
+    "crt": {
+      "concrt140.dll": "a2b04c69868b08a600518ebbad1661d38de4dd0e0a8e638c22d4641d410e50b1",
+      "msvcp140.dll": "97e71a3c697fb1ab3af777db39009e4602525e8c3aff0837ecc7031cba188165",
+      "msvcp140_1.dll": "01a58552686d0c6b9fd67a7ac81169fc0013aedf59a8efdc611f94907489a31c",
+      "msvcp140_2.dll": "2a5365e03cc6e78b408dfca81537f3734bf3d7cf9cc13ae33204dfbc641dbe43",
+      "msvcp140_atomic_wait.dll": "c4a2bae74e008a5bb2445f9078c14df9dcb03267248dfa64e7d04cdc8af5208e",
+      "vcruntime140.dll": "a9d7732a3c3de09f0601a7fa2555093dcb49f08e2fc62a86091461f0f38393ed"
+    },
+    "python": "49abd1c405addfd41cf955c2a2a7abcc3c3ee06e8b8013c70a71f61680aed208",
+    "wheels": {
+      "imageio_ffmpeg-0.8.2-py3-none-win32.whl": "e969f58f6aff16028943ee3185728a689cb9b74f7d7a43156a7d94318c1ed2cd",
+      "numpy-2.5.5-cp312-cp312-win32.whl": "263b2aa236d752b18f90c5107137d24b2e3856d7db37725609f0ab5bcdb58881",
+      "onnxruntime-1.20.1-cp312-cp312-win32.whl": "bd386cc9ee5f686ee8a75ba74037750aca55183085bf1941da8efcfe12d5b120",
+      "protobuf-7.37.1-cp310-abi3-win32.whl": "f2451de396a6af66a83f30ee5fdbbe45bd3d1e85f5c3b56b30715140560e5a5e",
+      "pyaudiowpatch-0.2.12.9-cp312-cp312-win32.whl": "ac7d187b2c470bc5c76cbc9e30c8127564fc3a653fcae9c820d6b3ddf417b6e4",
+      "pywhispercpp-1.5.3-cp312-cp312-win32.whl": "9200a9e3c8943b488584752392735cf6eae295f276d0de82a303e785135fda43",
+      "pyyaml-6.0.5-cp312-cp312-win32.whl": "bc89cfde795ecb6a2dc2486697f0efe0a96a8aef48af2787edf1aec31ad399cf"
+    }
+  }
+}
