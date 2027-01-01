@@ -3,13 +3,27 @@ const commands="uv venv --python 3.12 .runtime\nuv pip install --python .runtime
 const chapters={
   "zh": [
     {
+      "id": "compatibility",
+      "title": "选择 Windows 版本",
+      "steps": [
+        "x64 · 正式版",
+        "Intel 或 AMD 64 位电脑选这一版。Full 内置 NVIDIA 运行库。只用 CPU 或已有兼容运行库时选 Lite。两版均支持自动更新。",
+        "ARM64 Lite · 兼容性测试",
+        "适用于 Windows 11 ARM64，内置原生识别和本地翻译组件。尚未在 ARM64 实机验证启动、收音和听译。",
+        "x86 Lite · 兼容性测试",
+        "适用于 32 位 Windows。本地识别使用 whisper.cpp，需 AVX2，仅支持 Tiny 或 Base 系列。翻译需使用 API 或 Ollama，不支持 CTranslate2 离线翻译包。也可仅转写。已在 AMD64 上运行 32 位进程，尚未在 32 位系统验证。",
+        "两个测试版的共同限制",
+        "仅使用 CPU，需要 WebView2，不支持 x64 扩展和自动更新。请手动下载并完整解压到新目录，保留原版、Data 和模型目录。未内置 Deno，部分直播直链可能无法解析，可改用浏览器单标签页收音。"
+      ]
+    },
+    {
       "id": "quick",
       "title": "第一句字幕",
       "steps": [
         "从完整便携包开始",
         "在可写目录完整解压，打开 YiFuIF.exe。保留同级 engine、runtime、models。源码包不含可执行程序，需要先按文末步骤构建。",
         "选择音源和方向",
-        "选择「电脑声音」和语言方向，先用内置 Tiny 识别。在「翻译服务」选择本地模型或已配置的服务。模型未安装时按提示下载，仅需原文时选择仅转写。",
+        "选择「电脑声音」和语言方向，先用 Tiny 识别。选择本地翻译模型或已配置的服务，x86 版请选择 API 或 Ollama。缺少模型时按提示下载，仅需原文时选择仅转写。",
         "显示浮窗",
         "播放一段有权使用的对话，点「开始翻译」和「显示悬浮窗」。看到第一句后就可以最小化到托盘。按 Ctrl + K 可搜索设置。",
         "首次启动向导",
@@ -144,10 +158,10 @@ const chapters={
     },
     {
       "id": "updates",
-      "title": "软件更新",
+      "title": "软件更新与备份 · x64",
       "steps": [
         "首次安装",
-        "首次安装可选 Full 完整版或 Lite 轻量版。两者均含 YouTube 组件。Full 内置 NVIDIA 运行库，Lite 按需导入或下载。另两个压缩包只供旧版自动更新。首次安装请下载 Windows x64 便携包（Portable），完整解压到可写目录，打开 YiFuIF 文件夹中的 YiFuIF.exe。旧版解压后的文件夹名称可能不同，无需改名。从 v0.1.0 手动升级时，先从托盘退出并备份原目录。将新版解压到临时目录，把与 YiFuIF.exe 同级的文件和文件夹连同程序一起合并到原目录，保留 Data、GPU 和已下载的模型，再启动 YiFuIF.exe。",
+        "在 x64 电脑上首次安装可选 Full 完整版或 Lite 轻量版。两者均含 YouTube 组件。标有 “updater only” 的两个 ZIP 仅供旧版自动更新。请完整解压到可写目录，打开 YiFuIF 文件夹中的 YiFuIF.exe。旧版解压后的文件夹名称可能不同，无需改名。从 v0.1.0 手动升级时，先从托盘退出并备份原目录。将新版解压到临时目录，把与 YiFuIF.exe 同级的文件和文件夹连同程序一起合并到原目录，保留 Data、GPU 和已下载的模型，再启动 YiFuIF.exe。",
         "检查和下载",
         "默认检查正式版。选择公测通道后也会收到更新的公测版。0.5.1、Beta 2 和 Beta 3 可在「设置 → 软件更新」升级。安装前先备份，结束听译并等待下载、导出任务完成。Beta 1 的内部版本号与正式版相同，检查更新会显示已是最新版。请从托盘退出，备份原目录，将同一版本类型的正式包解压到新目录，再复制原有 Data 文件夹并在模型管理中添加原有模型目录。",
         "保留旧版",
@@ -157,13 +171,27 @@ const chapters={
   ],
   "en": [
     {
+      "id": "compatibility",
+      "title": "Choose a Windows build",
+      "steps": [
+        "x64 · Stable",
+        "For 64-bit Intel or AMD PCs. Full includes the NVIDIA runtime. Choose Lite for CPU use or if you already have a compatible runtime. Both support automatic updates.",
+        "ARM64 Lite · Preview",
+        "For Windows 11 on Arm. Includes native speech recognition and local translation components. Startup, capture and translation still need testing on ARM64 hardware.",
+        "x86 Lite · Preview",
+        "For 32-bit Windows. Local recognition uses whisper.cpp with AVX2 and Tiny or Base models only. Use a translation API or Ollama, or select transcription only. Local CTranslate2 translation packs are unavailable. Tested as a 32-bit process on AMD64. Testing on 32-bit Windows is pending.",
+        "Limits of both previews",
+        "CPU only. WebView2 is required. Automatic updates and x64 extensions are unavailable. Extract each manual download into a new folder to keep your app, Data and models intact. Deno is not included. If a stream URL fails, capture the browser tab instead."
+      ]
+    },
+    {
       "id": "quick",
       "title": "Your first caption",
       "steps": [
         "Start with the portable folder",
         "Extract everything to a writable folder and run YiFuIF.exe. Keep engine, runtime and models beside it. The source archive needs to be built first.",
         "Choose an input and language pair",
-        "Select computer audio and a language pair. Start with the bundled Tiny recognizer. Choose a local translation model or configured service, then download missing models when prompted. For source text alone, choose transcription only.",
+        "Select computer audio and a language pair. Start with Tiny. Choose a local translation model or configured service. On x86, use an API or Ollama. Download missing models when prompted. For source text alone, choose transcription only.",
         "Show the overlay",
         "Play speech you have permission to use, start translation and show the overlay. Once you see a caption, minimize to the tray. Press Ctrl + K in the app to find a setting.",
         "First launch",
@@ -298,10 +326,10 @@ const chapters={
     },
     {
       "id": "updates",
-      "title": "Software updates",
+      "title": "Updates and backups · x64",
       "steps": [
         "First installation",
-        "Choose Full or Lite for a new installation. Both include YouTube tools. Full bundles NVIDIA libraries. Lite lets you import or download them later. The other two archives are for older updaters only. For a new installation, extract the Windows x64 portable ZIP to a writable location and run YiFuIF.exe in the YiFuIF folder. Older archives may use a different folder name. You can keep it. To upgrade manually from v0.1.0, quit from the system tray and back up the entire app folder. Extract the ZIP to a temporary location, then merge the contents of the folder containing YiFuIF.exe into your existing app folder. Keep Data, GPU and your downloaded models. Start YiFuIF.exe.",
+        "On x64, choose Full or Lite. Both include YouTube tools. The two ZIPs marked “updater only” are reserved for older updaters. Extract the portable ZIP to a writable location and run YiFuIF.exe in the YiFuIF folder. Older archives may use a different folder name. You can keep it. To upgrade manually from v0.1.0, quit from the system tray and back up the entire app folder. Extract the ZIP to a temporary location, then merge the contents of the folder containing YiFuIF.exe into your existing app folder. Keep Data, GPU and your downloaded models. Start YiFuIF.exe.",
         "Check and download",
         "Only stable releases are offered by default. Opt into the beta channel to include newer test builds. On 0.5.1, Beta 2 or Beta 3, use Settings → Software updates. Back up first, stop translation and wait for downloads and exports to finish. Beta 1 reports the same version number as the stable release. Quit from the tray, back up the old folder and extract the matching Full or Lite edition into a new folder. Copy your Data folder and add the existing model folders in model management.",
         "Keep the previous version",
@@ -311,13 +339,27 @@ const chapters={
   ],
   "ja": [
     {
+      "id": "compatibility",
+      "title": "Windows 版の選び方",
+      "steps": [
+        "x64 · 安定版",
+        "Intel / AMD の 64 ビット PC 向けです。Full 版には NVIDIA ランタイムが含まれます。CPU で使う場合や対応ランタイムを導入済みの場合は Lite 版を選べます。どちらも自動更新に対応しています。",
+        "ARM64 Lite · 互換性テスト",
+        "Windows 11 ARM64 向けです。ネイティブの音声認識とローカル翻訳用のコンポーネントを同梱しています。ARM64 実機での起動、音声入力、翻訳は未検証です。",
+        "x86 Lite · 互換性テスト",
+        "32 ビット Windows 向けです。ローカル認識は whisper.cpp を使用し、AVX2 と Tiny または Base 系のモデルが必要です。翻訳には API または Ollama を選択してください。CTranslate2 の翻訳パックは使えません。文字起こしのみでも利用できます。AMD64 上で 32 ビットプロセスを確認済みですが、32 ビット OS では未検証です。",
+        "両テスト版の制限",
+        "CPU 専用で WebView2 が必要です。x64 拡張と自動更新は利用できません。更新は手動で行い、元のアプリ、Data、モデルを残して新しいフォルダーに展開してください。Deno は同梱していません。配信 URL が開けない場合はブラウザーのタブ音声を選択してください。"
+      ]
+    },
+    {
       "id": "quick",
       "title": "最初の字幕を表示する",
       "steps": [
         "ポータブル版から起動",
         "書き込み可能な場所へすべて展開し、YiFuIF.exe を起動します。engine、runtime、models を同じ階層に残してください。ソース版は末尾の手順でビルドします。",
         "音源と言語を選択",
-        "PC 音声と言語の組み合わせを選び、まずは内蔵の Tiny を使います。ローカルの翻訳モデルまたは設定済みのサービスを選び、必要なモデルをダウンロードします。原文のみの場合は文字起こしを選択します。",
+        "PC 音声と言語の組み合わせを選び、まずは Tiny を使います。ローカルの翻訳モデルまたは設定済みのサービスを選びます。x86 版は API または Ollama を使います。必要なモデルをダウンロードし、原文のみの場合は文字起こしを選択します。",
         "字幕を表示",
         "利用許可のある会話を再生し、翻訳を開始して字幕ウィンドウを表示します。字幕が出たらトレイに最小化できます。設定の検索は Ctrl + K です。",
         "初回起動",
@@ -452,10 +494,10 @@ const chapters={
     },
     {
       "id": "updates",
-      "title": "ソフトウェアの更新",
+      "title": "更新とバックアップ · x64",
       "steps": [
         "初回インストール",
-        "新規インストールでは Full 版または Lite 版を選択してください。両方に YouTube 用ツールが含まれます。NVIDIA ランタイムは Full 版に同梱され、Lite 版では後から導入できます。他の 2 つは旧版の自動更新専用です。初めて使う場合は、Windows x64 ポータブル版（Portable）の ZIP を書き込み可能な場所に展開し、YiFuIF フォルダーの YiFuIF.exe を起動します。旧版ではフォルダー名が異なる場合がありますが、変更は不要です。v0.1.0 から手動で更新する際は、通知領域からアプリを終了し、元のフォルダー全体をバックアップしてください。ZIP を一時フォルダーに展開し、YiFuIF.exe が入っているフォルダーの中身を元のアプリフォルダーに統合します。Data、GPU、ダウンロード済みのモデルは残し、YiFuIF.exe を起動してください。",
+        "x64 では Full 版または Lite 版を選択してください。どちらも YouTube 用ツールを含みます。「updater only」の ZIP 2 件は旧版の自動更新専用です。書き込み可能な場所に展開し、YiFuIF フォルダーの YiFuIF.exe を起動します。旧版ではフォルダー名が異なる場合がありますが、変更は不要です。v0.1.0 から手動で更新する際は、通知領域からアプリを終了し、元のフォルダー全体をバックアップしてください。ZIP を一時フォルダーに展開し、YiFuIF.exe が入っているフォルダーの中身を元のアプリフォルダーに統合します。Data、GPU、ダウンロード済みのモデルは残し、YiFuIF.exe を起動してください。",
         "更新の確認とダウンロード",
         "初期設定では正式版のみ通知します。ベータチャンネルでは新しいテスト版も対象です。0.5.1、Beta 2、Beta 3 は「設定 → ソフトウェア更新」から更新できます。バックアップを取り、翻訳を停止してダウンロードや書き出しの完了を待ちます。Beta 1 は正式版と内部バージョンが同じです。通知領域から終了し、元のフォルダーをバックアップして、同じ種類の正式版を別のフォルダーに展開してください。Data フォルダーをコピーし、モデル管理で既存のモデルフォルダーを追加します。",
         "旧版を残す",

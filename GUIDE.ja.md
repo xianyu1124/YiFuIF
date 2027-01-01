@@ -22,7 +22,19 @@
   <a href="#privacy"><img src="docs/assets/readme/privacy-ja.svg" width="244" alt="データとプライバシー"></a>
 </p>
 
-<p align="center"><strong>Windows x64　·　v1.0.0</strong></p>
+<p align="center"><strong>Windows　·　v1.0.0</strong></p>
+
+<a id="compatibility"></a>
+
+## <img src="docs/assets/readme/nav.svg" width="30" align="absmiddle" alt=""> **Windows 版の選び方**
+
+| 環境とバージョン | 利用条件 |
+| --- | --- |
+| **x64 · 安定版** | Intel / AMD の 64 ビット PC 向けです。Full 版には NVIDIA ランタイムが含まれます。CPU で使う場合や対応ランタイムを導入済みの場合は Lite 版を選べます。どちらも自動更新に対応しています。 |
+| **ARM64 Lite · 互換性テスト** | Windows 11 ARM64 向けです。ネイティブの音声認識とローカル翻訳用のコンポーネントを同梱しています。ARM64 実機での起動、音声入力、翻訳は未検証です。 |
+| **x86 Lite · 互換性テスト** | 32 ビット Windows 向けです。ローカル認識は whisper.cpp を使用し、AVX2 と Tiny または Base 系のモデルが必要です。翻訳には API または Ollama を選択してください。CTranslate2 の翻訳パックは使えません。文字起こしのみでも利用できます。AMD64 上で 32 ビットプロセスを確認済みですが、32 ビット OS では未検証です。 |
+
+**両テスト版の制限**　CPU 専用で WebView2 が必要です。x64 拡張と自動更新は利用できません。更新は手動で行い、元のアプリ、Data、モデルを残して新しいフォルダーに展開してください。Deno は同梱していません。配信 URL が開けない場合はブラウザーのタブ音声を選択してください。
 
 <a id="quick"></a>
 
@@ -34,7 +46,7 @@
 
 ### 音源と言語を選択
 
-PC 音声と言語の組み合わせを選び、まずは内蔵の Tiny を使います。ローカルの翻訳モデルまたは設定済みのサービスを選び、必要なモデルをダウンロードします。原文のみの場合は文字起こしを選択します。
+PC 音声と言語の組み合わせを選び、まずは Tiny を使います。ローカルの翻訳モデルまたは設定済みのサービスを選びます。x86 版は API または Ollama を使います。必要なモデルをダウンロードし、原文のみの場合は文字起こしを選択します。
 
 ### 字幕を表示
 
@@ -263,11 +275,11 @@ cargo build --release --locked
 
 <a id="updates"></a>
 
-## <img src="docs/assets/readme/spark.svg" width="30" align="absmiddle" alt=""> **ソフトウェアの更新**
+## <img src="docs/assets/readme/spark.svg" width="30" align="absmiddle" alt=""> **更新とバックアップ · x64**
 
 ### 初回インストール
 
-新規インストールでは Full 版または Lite 版を選択してください。両方に YouTube 用ツールが含まれます。NVIDIA ランタイムは Full 版に同梱され、Lite 版では後から導入できます。他の 2 つは旧版の自動更新専用です。初めて使う場合は、Windows x64 ポータブル版（Portable）の ZIP を書き込み可能な場所に展開し、YiFuIF フォルダーの YiFuIF.exe を起動します。旧版ではフォルダー名が異なる場合がありますが、変更は不要です。v0.1.0 から手動で更新する際は、通知領域からアプリを終了し、元のフォルダー全体をバックアップしてください。ZIP を一時フォルダーに展開し、YiFuIF.exe が入っているフォルダーの中身を元のアプリフォルダーに統合します。Data、GPU、ダウンロード済みのモデルは残し、YiFuIF.exe を起動してください。
+x64 では Full 版または Lite 版を選択してください。どちらも YouTube 用ツールを含みます。「updater only」の ZIP 2 件は旧版の自動更新専用です。書き込み可能な場所に展開し、YiFuIF フォルダーの YiFuIF.exe を起動します。旧版ではフォルダー名が異なる場合がありますが、変更は不要です。v0.1.0 から手動で更新する際は、通知領域からアプリを終了し、元のフォルダー全体をバックアップしてください。ZIP を一時フォルダーに展開し、YiFuIF.exe が入っているフォルダーの中身を元のアプリフォルダーに統合します。Data、GPU、ダウンロード済みのモデルは残し、YiFuIF.exe を起動してください。
 
 ### 更新の確認とダウンロード
 

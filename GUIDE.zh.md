@@ -22,7 +22,19 @@
   <a href="#privacy"><img src="docs/assets/readme/privacy-zh.svg" width="244" alt="数据与隐私"></a>
 </p>
 
-<p align="center"><strong>Windows x64　·　v1.0.0</strong></p>
+<p align="center"><strong>Windows　·　v1.0.0</strong></p>
+
+<a id="compatibility"></a>
+
+## <img src="docs/assets/readme/nav.svg" width="30" align="absmiddle" alt=""> **选择 Windows 版本**
+
+| 系统与版本 | 使用条件 |
+| --- | --- |
+| **x64 · 正式版** | Intel 或 AMD 64 位电脑选这一版。Full 内置 NVIDIA 运行库。只用 CPU 或已有兼容运行库时选 Lite。两版均支持自动更新。 |
+| **ARM64 Lite · 兼容性测试** | 适用于 Windows 11 ARM64，内置原生识别和本地翻译组件。尚未在 ARM64 实机验证启动、收音和听译。 |
+| **x86 Lite · 兼容性测试** | 适用于 32 位 Windows。本地识别使用 whisper.cpp，需 AVX2，仅支持 Tiny 或 Base 系列。翻译需使用 API 或 Ollama，不支持 CTranslate2 离线翻译包。也可仅转写。已在 AMD64 上运行 32 位进程，尚未在 32 位系统验证。 |
+
+**两个测试版的共同限制**　仅使用 CPU，需要 WebView2，不支持 x64 扩展和自动更新。请手动下载并完整解压到新目录，保留原版、Data 和模型目录。未内置 Deno，部分直播直链可能无法解析，可改用浏览器单标签页收音。
 
 <a id="quick"></a>
 
@@ -34,7 +46,7 @@
 
 ### 选择音源和方向
 
-选择「电脑声音」和语言方向，先用内置 Tiny 识别。在「翻译服务」选择本地模型或已配置的服务。模型未安装时按提示下载，仅需原文时选择仅转写。
+选择「电脑声音」和语言方向，先用 Tiny 识别。选择本地翻译模型或已配置的服务，x86 版请选择 API 或 Ollama。缺少模型时按提示下载，仅需原文时选择仅转写。
 
 ### 显示浮窗
 
@@ -263,11 +275,11 @@ cargo build --release --locked
 
 <a id="updates"></a>
 
-## <img src="docs/assets/readme/spark.svg" width="30" align="absmiddle" alt=""> **软件更新**
+## <img src="docs/assets/readme/spark.svg" width="30" align="absmiddle" alt=""> **软件更新与备份 · x64**
 
 ### 首次安装
 
-首次安装可选 Full 完整版或 Lite 轻量版。两者均含 YouTube 组件。Full 内置 NVIDIA 运行库，Lite 按需导入或下载。另两个压缩包只供旧版自动更新。首次安装请下载 Windows x64 便携包（Portable），完整解压到可写目录，打开 YiFuIF 文件夹中的 YiFuIF.exe。旧版解压后的文件夹名称可能不同，无需改名。从 v0.1.0 手动升级时，先从托盘退出并备份原目录。将新版解压到临时目录，把与 YiFuIF.exe 同级的文件和文件夹连同程序一起合并到原目录，保留 Data、GPU 和已下载的模型，再启动 YiFuIF.exe。
+在 x64 电脑上首次安装可选 Full 完整版或 Lite 轻量版。两者均含 YouTube 组件。标有 “updater only” 的两个 ZIP 仅供旧版自动更新。请完整解压到可写目录，打开 YiFuIF 文件夹中的 YiFuIF.exe。旧版解压后的文件夹名称可能不同，无需改名。从 v0.1.0 手动升级时，先从托盘退出并备份原目录。将新版解压到临时目录，把与 YiFuIF.exe 同级的文件和文件夹连同程序一起合并到原目录，保留 Data、GPU 和已下载的模型，再启动 YiFuIF.exe。
 
 ### 检查和下载
 

@@ -86,6 +86,9 @@ const messages={
     "full": "下载 Full",
     "lite": "下载 Lite",
     "edition": "Full 内置 NVIDIA 运行库。使用 CPU 可选 Lite。",
+    "compatStatus": "兼容性测试 · 仅 CPU",
+    "compatLimits": "使用限制",
+    "compatDetails": "ARM64 需 Windows 11，x86 翻译需 API 或 Ollama。请单独解压，手动更新。",
     "upgrades": "升级与备份",
     "screenshotNote": "以下画面使用 1.0 正式版界面和示例对话。",
     "styleAlt": "深色主题下的字幕样式与假名注音",
@@ -177,6 +180,9 @@ const messages={
     "full": "Download Full",
     "lite": "Download Lite",
     "edition": "Full includes the NVIDIA runtime. Choose Lite for CPU use or if you already have a compatible runtime.",
+    "compatStatus": "Preview · CPU only",
+    "compatLimits": "Requirements",
+    "compatDetails": "ARM64 needs Windows 11. x86 translation needs an API or Ollama. Extract separately and update manually.",
     "upgrades": "Updates and backups",
     "screenshotNote": "Screenshots show the 1.0 interface with sample dialogue.",
     "styleAlt": "Caption styles and Japanese readings in dark mode",
@@ -268,6 +274,9 @@ const messages={
     "full": "Full 版を入手",
     "lite": "Lite 版を入手",
     "edition": "Full 版は NVIDIA ランタイムを同梱。CPU で使う場合や対応ランタイムを導入済みの場合は Lite 版を選べます。",
+    "compatStatus": "互換性テスト · CPU 専用",
+    "compatLimits": "利用条件",
+    "compatDetails": "ARM64 は Windows 11、x86 の翻訳は API または Ollama が必要です。別のフォルダーに展開し、手動で更新してください。",
     "upgrades": "更新とバックアップ",
     "screenshotNote": "画面は 1.0 正式版での会話の表示例です。",
     "styleAlt": "ダークテーマでの字幕スタイル設定",
@@ -326,7 +335,7 @@ function filter(){
   status.append(clear)
  }
 }
-function mark(id=location.hash||'#quick'){
+function mark(id=location.hash||'#compatibility'){
  for(const a of $('#contents').children){
   if(a.hash===id)a.setAttribute('aria-current','location');
   else a.removeAttribute('aria-current')

@@ -22,7 +22,19 @@
   <a href="#privacy"><img src="docs/assets/readme/privacy-en.svg" width="244" alt="Data and privacy"></a>
 </p>
 
-<p align="center"><strong>Windows x64　·　v1.0.0</strong></p>
+<p align="center"><strong>Windows　·　v1.0.0</strong></p>
+
+<a id="compatibility"></a>
+
+## <img src="docs/assets/readme/nav.svg" width="30" align="absmiddle" alt=""> **Choose a Windows build**
+
+| Windows build | Requirements |
+| --- | --- |
+| **x64 · Stable** | For 64-bit Intel or AMD PCs. Full includes the NVIDIA runtime. Choose Lite for CPU use or if you already have a compatible runtime. Both support automatic updates. |
+| **ARM64 Lite · Preview** | For Windows 11 on Arm. Includes native speech recognition and local translation components. Startup, capture and translation still need testing on ARM64 hardware. |
+| **x86 Lite · Preview** | For 32-bit Windows. Local recognition uses whisper.cpp with AVX2 and Tiny or Base models only. Use a translation API or Ollama, or select transcription only. Local CTranslate2 translation packs are unavailable. Tested as a 32-bit process on AMD64. Testing on 32-bit Windows is pending. |
+
+**Limits of both previews**　CPU only. WebView2 is required. Automatic updates and x64 extensions are unavailable. Extract each manual download into a new folder to keep your app, Data and models intact. Deno is not included. If a stream URL fails, capture the browser tab instead.
 
 <a id="quick"></a>
 
@@ -34,7 +46,7 @@ Extract everything to a writable folder and run YiFuIF.exe. Keep engine, runtime
 
 ### Choose an input and language pair
 
-Select computer audio and a language pair. Start with the bundled Tiny recognizer. Choose a local translation model or configured service, then download missing models when prompted. For source text alone, choose transcription only.
+Select computer audio and a language pair. Start with Tiny. Choose a local translation model or configured service. On x86, use an API or Ollama. Download missing models when prompted. For source text alone, choose transcription only.
 
 ### Show the overlay
 
@@ -263,11 +275,11 @@ cargo build --release --locked
 
 <a id="updates"></a>
 
-## <img src="docs/assets/readme/spark.svg" width="30" align="absmiddle" alt=""> **Software updates**
+## <img src="docs/assets/readme/spark.svg" width="30" align="absmiddle" alt=""> **Updates and backups · x64**
 
 ### First installation
 
-Choose Full or Lite for a new installation. Both include YouTube tools. Full bundles NVIDIA libraries. Lite lets you import or download them later. The other two archives are for older updaters only. For a new installation, extract the Windows x64 portable ZIP to a writable location and run YiFuIF.exe in the YiFuIF folder. Older archives may use a different folder name. You can keep it. To upgrade manually from v0.1.0, quit from the system tray and back up the entire app folder. Extract the ZIP to a temporary location, then merge the contents of the folder containing YiFuIF.exe into your existing app folder. Keep Data, GPU and your downloaded models. Start YiFuIF.exe.
+On x64, choose Full or Lite. Both include YouTube tools. The two ZIPs marked “updater only” are reserved for older updaters. Extract the portable ZIP to a writable location and run YiFuIF.exe in the YiFuIF folder. Older archives may use a different folder name. You can keep it. To upgrade manually from v0.1.0, quit from the system tray and back up the entire app folder. Extract the ZIP to a temporary location, then merge the contents of the folder containing YiFuIF.exe into your existing app folder. Keep Data, GPU and your downloaded models. Start YiFuIF.exe.
 
 ### Check and download
 
